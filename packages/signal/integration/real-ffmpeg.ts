@@ -131,6 +131,8 @@ export function startManager(
     provider: FakePlayoutProvider;
     coordinator: InMemoryTransitionCoordinator;
     prepareLeadMs: number;
+    /** SPIKE (native canvas): encode each program at its source's size. */
+    nativeCanvas?: boolean;
   },
 ): ChannelStreamManagerContract {
   return createChannelStreamManager({
@@ -143,6 +145,7 @@ export function startManager(
       clock: runtime,
       terminationGraceMs: 5_000,
       itemReadinessTimeoutMs: 15_000,
+      nativeCanvas: options.nativeCanvas ?? false,
     }),
     clock: runtime,
     timers: runtime,

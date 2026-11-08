@@ -167,6 +167,8 @@ const channelStreams = composeChannelStreamManager({
     clock: runtime,
     ffmpegPath,
     fillerFontFile,
+    // SPIKE (native canvas): never set in production.
+    nativeCanvas: process.env.KRAZITV_SPIKE_NATIVE_CANVAS === "1",
   }),
   runtime,
 });

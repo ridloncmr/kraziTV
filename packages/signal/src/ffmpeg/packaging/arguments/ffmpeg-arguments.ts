@@ -8,14 +8,39 @@ import { JOIN_BACKLOG_MS } from "../../join-backlog.js";
 import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 
-const VIDEO_FILTER =
-  "scale=1920:1080:force_original_aspect_ratio=decrease," +
-  "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1";
+/**
+ * SPIKE (native canvas): the frame size one process encodes to. Production
+ * uses the 1080p default for every process; the spike lets each item take
+ * its source's size so a splice changes frame size.
+ */
+export type Canvas = {
+  width: number;
+  height: number;
+  /** SPIKE (native frame rate): frames per second as FFmpeg writes it, e.g. "24000/1001"; unset is 30. */
+  frameRate?: string;
+};
+const DEFAULT_CANVAS: Canvas = { width: 1920, height: 1080 };
+/** Whole frames per second, so the GOP stays one second at any rate. */
+const framesPerSecond = (canvas: Canvas): number =>
+  canvas.frameRate === undefined
+    ? 30
+    : Math.max(
+        1,
+        Math.round(
+          Number(canvas.frameRate.split("/")[0]) /
+            Number(canvas.frameRate.split("/")[1] ?? 1),
+        ),
+      );
+
+const videoFilter = ({ width, height }: Canvas): string =>
+  `scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
+  `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
 
 const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 
 const SILENT_AUDIO_SOURCE = "anullsrc=channel_layout=stereo:sample_rate=48000";
-const BLACK_VIDEO_SOURCE = "color=c=black:s=1920x1080:r=30";
+const blackVideoSource = (canvas: Canvas): string =>
+  `color=c=black:s=${canvas.width}x${canvas.height}:r=${canvas.frameRate ?? 30}`;
 
 // The owner's wording for an item that cannot air. Unlike filler's, it names
 // no time: the session cannot know when programming resumes.
@@ -49,6 +74,8 @@ interface FfmpegArgumentOptions {
    * the retained signal already holds the backlog (ADR 0016).
    */
   startsSession?: boolean;
+  /** SPIKE (native canvas): the frame size to encode to; unset is 1080p. */
+  canvas?: Canvas | undefined;
 }
 
 /** Validates one selected item and expresses the MVP packaging policy as argv. */
@@ -76,7 +103,7 @@ export function sessionBacklogMs(item: SignalPlayoutItem): number {
 /** Packages a program from its media, generating any stream it lacks. */
 function programArguments(
   item: ProgramItem,
-  { startsSession = false }: FfmpegArgumentOptions,
+  { startsSession = false, canvas = DEFAULT_CANVAS }: FfmpegArgumentOptions,
 ): readonly string[] {
   const invalidField = findInvalidField(item);
   if (invalidField !== undefined) {
@@ -87,7 +114,7 @@ function programArguments(
   // follow the media at input 0 in this order.
   const generatedSources = [
     ...(item.hasAudio ? [] : [SILENT_AUDIO_SOURCE]),
-    ...(item.hasVideo ? [] : [BLACK_VIDEO_SOURCE]),
+    ...(item.hasVideo ? [] : [blackVideoSource(canvas)]),
   ];
   const inputIndex = (source: string): number =>
     generatedSources.indexOf(source) + 1;
@@ -96,7 +123,7 @@ function programArguments(
     : `${inputIndex(SILENT_AUDIO_SOURCE)}:a:0`;
   const videoStream = item.hasVideo
     ? "0:v:0"
-    : `${inputIndex(BLACK_VIDEO_SOURCE)}:v:0`;
+    : `${inputIndex(blackVideoSource(canvas))}:v:0`;
   const hasBlackTail = item.blackTailMs > 0;
   const backlogMs = startsSession ? sessionBacklogMs(item) : 0;
 
@@ -134,8 +161,9 @@ function programArguments(
             ? ZERO_LATENCY_TUNING
             : [],
       videoFilter: hasBlackTail
-        ? `${VIDEO_FILTER},${BLACK_TAIL_VIDEO_FILTER}`
-        : VIDEO_FILTER,
+        ? `${videoFilter(canvas)},${BLACK_TAIL_VIDEO_FILTER}`
+        : videoFilter(canvas),
+      canvas,
       // `-re` paces input reads only, so the generated tail needs its own
       // wall-clock pacing. Pacing audio alone holds the interleaved video
       // too; a video `realtime` stage stacks with encoder buffering and can
@@ -158,7 +186,7 @@ function programArguments(
  */
 function fillerArguments(
   item: FillerItem,
-  { fontFile }: FfmpegArgumentOptions,
+  { fontFile, canvas = DEFAULT_CANVAS }: FfmpegArgumentOptions,
 ): readonly string[] {
   if (!isPositiveSafeInteger(item.airtimeMs)) {
     throw invalidPlayoutItem("airtimeMs");
@@ -184,7 +212,7 @@ function fillerArguments(
     "-f",
     "lavfi",
     "-i",
-    BLACK_VIDEO_SOURCE,
+    blackVideoSource(canvas),
     "-f",
     "lavfi",
     "-i",
@@ -199,6 +227,7 @@ function fillerArguments(
       encoderTuning: ZERO_LATENCY_TUNING,
       videoFilter: `drawtext=${drawtext}`,
       audioFilter: "arealtime",
+      canvas,
     }),
   ];
 }
@@ -236,12 +265,16 @@ function encodedOutput({
   encoderTuning,
   videoFilter,
   audioFilter,
+  canvas = DEFAULT_CANVAS,
 }: {
   /** x264 speed settings, which never change the stream layout. */
   encoderTuning: readonly string[];
   videoFilter: string;
   audioFilter: string | undefined;
+  /** SPIKE (native frame rate): only its frame rate is read here. */
+  canvas?: Canvas;
 }): string[] {
+  const gop = String(framesPerSecond(canvas));
   return [
     "-c:v",
     "libx264",
@@ -249,11 +282,11 @@ function encodedOutput({
     "-pix_fmt",
     "yuv420p",
     "-r",
-    "30",
+    canvas.frameRate ?? "30",
     "-g",
-    "30",
+    gop,
     "-keyint_min",
-    "30",
+    gop,
     "-sc_threshold",
     "0",
     "-vf",

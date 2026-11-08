@@ -1,0 +1,289 @@
+# Source Facts
+
+Status: Draft
+
+## Problem
+
+A catalog scan probes every file with ffprobe, but only three facts cross
+the probe boundary: duration, whether there is audio, and whether there is
+video ([`parse-ffprobe-output.ts`](../../../../../packages/media/src/probe/parse-ffprobe-output.ts)).
+kraziTV therefore cannot tell a 640x480 15 fps XviD rip from a 1080p HEVC
+remux, so it packages both the same way: scaled to a 1920x1080 canvas and
+re-encoded at full cost. Neither the owner nor kraziMorph
+([spec 0002](0002-broadcast-profile.md)) can make a source-aware decision
+without the source's facts, and the owner cannot see them in Media Library
+either.
+
+## Goals
+
+- Record each media item's video and audio facts at probe time, as stored
+  values with a version, so a plan never needs a second ffprobe.
+- Show those facts in Media Library details in the owner's words, and let
+  the **Filter…** dialog narrow the catalog by them, so an owner can find
+  everything for a cartoon channel or every interlaced rip in one go.
+- Add a **Decade** filter alongside, from each item's release year. It is
+  unrelated to source facts and rides along because it changes the same
+  dialog.
+- Treat facts as unknown for items probed before this spec until their root
+  is rescanned, and let every consumer handle unknown.
+- Keep the probe one bounded ffprobe run per file, plus one bounded
+  detection decode only for files whose header does not say whether they
+  are interlaced.
+
+## Non-goals
+
+- Deciding anything from the facts. kraziMorph does that in
+  [spec 0002](0002-broadcast-profile.md).
+- Owner-set facts. [Spec 0003](0003-source-hints.md) adds source hints.
+- Detecting anything beyond interlacing by decoding frames.
+- Bitrate, HDR metadata, subtitle streams, chapters, or more than the first
+  video and first audio stream.
+- A migration that probes existing items in the background. A rescan
+  re-probes every file already
+  ([`catalog-scanner.ts`](../../../../../apps/server/src/catalog-scan/scanner/catalog-scanner.ts)).
+
+## Dependencies And Spec Boundary
+
+Extends the catalog probe from
+[MVP spec 0002](../../001-mvp/specs/0002-media-catalog.md) and the Media
+Library details from
+[programming spec 0001](../../002-programming/specs/0001-metadata-enrichment.md).
+Source facts are technical facts about the file, distinct from content
+metadata: a correction never changes them, and a metadata refresh never
+reads them.
+
+## Vocabulary
+
+| Term             | Meaning                                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Source facts** | The technical facts ffprobe reports about one media item's first video and first audio stream, stored as probed. Null means not probed since this spec. |
+| **Display size** | The frame size in square pixels after the sample aspect ratio is applied: a 720x480 file with a 32:27 sample aspect has an 854x480 display size.        |
+
+## User-Facing Behavior
+
+**Details…** in Media Library gains a **File** section under the existing
+match and title facts:
+
+```text
+File
+  Video     1920x1080, 23.98 fps, H.264 (8-bit), progressive
+  Audio     AAC, 5.1, 48 kHz
+  Length    42:17
+```
+
+- Interlacing reads **progressive** or **interlaced**. When the file's
+  header does not say, the scan looked at the picture, and the detail reads
+  **interlaced (detected)** or **progressive (detected)**. It is left out
+  only when neither the header nor the picture gave an answer.
+- A display size that differs from the stored frame size shows both:
+  `720x480 (shown as 854x480)`.
+- An item probed before this spec shows **Rescan to read file details** in
+  place of the section.
+- Media Library's existing columns are unchanged.
+
+### Filters
+
+The **Filter media** dialog, which Media Library and the collection
+picker share, gains these sections. Ticks OR within a section and AND
+across sections, as the existing sections do.
+
+| Section          | Ticks                                                                         | From                                                                                                     |
+| ---------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Picture size** | **4K**, **1080p**, **720p**, **SD**                                           | Frame height: 2160 and above; 1080 to 2159; 720 to 1079; 719 and below, so PAL and NTSC land together.   |
+| **Shape**        | **Widescreen**, **4:3**                                                       | Display aspect, so an anamorphic DVD rip is widescreen: 16:9 or wider, else 4:3.                         |
+| **Interlacing**  | **Interlaced**, **Progressive**                                               | The stored field order, from the header or the scan's detection alike.                                   |
+| **Decade**       | One tick per decade present in the library, such as **1990s**, with its count | The first four digits of the item's release date: the owner's correction when there is one, else TMDB's. |
+
+**Details** gains **Needs rescan**, for items with no source facts yet, so
+an owner can see how much of the library is behind.
+
+An item with unknown facts matches none of the Picture size, Shape, or
+Interlacing ticks; an item with no release date matches no decade. The
+wiki's Media Library page lists the new sections under **Finding things**.
+
+## Technical Behavior
+
+### Probe
+
+`buildFfprobeArguments` requests, in addition to today's entries, for every
+stream: `codec_name`, `profile`, `level`, `width`, `height`,
+`sample_aspect_ratio`, `pix_fmt`, `field_order`, `avg_frame_rate`,
+`channels`, `sample_rate`, and `channel_layout`. The parser picks the first
+video stream that is not an attached picture and the first audio stream, as
+it does for `hasVideo` and `hasAudio` today.
+
+`MediaProbeResult` gains:
+
+```ts
+video: {
+  codec: string;          // ffprobe's codec_name, e.g. "h264"
+  profile: string | null; // "High", "Main 10"
+  level: number | null;
+  width: number;
+  height: number;
+  sampleAspectRatio: { num: number; den: number } | null;
+  pixelFormat: string;    // "yuv420p", "yuv420p10le"
+  fieldOrder: "progressive" | "interlaced" | null; // tt, bb, tb, bt map to interlaced
+  fieldOrderSource: "header" | "detected" | null;
+  frameRate: { num: number; den: number } | null;  // avg_frame_rate when positive
+} | null;
+audio: {
+  codec: string;          // "aac", "ac3"
+  channels: number;
+  sampleRate: number;
+  channelLayout: string | null;
+} | null;
+```
+
+Each block is null when the file has no such stream. A frame rate ffprobe
+reports as `0/0` is null. `field_order` values `tt`, `bb`, `tb`, and `bt`
+become `interlaced`; `progressive` stays; anything else, including absent,
+is null. The parser keeps today's duration rounding and today's errors;
+malformed stream fields make that block null rather than failing the
+probe, because a readable duration still makes the item playable.
+
+### Interlace detection
+
+A file whose header gives no `field_order` is common: 44% of the owner's
+library. For those files only, after ffprobe succeeds and reports a video
+stream, the scan runs one bounded FFmpeg decode of a 30-second sample
+starting a tenth of the way into the file, past most intros, through the
+`idet` filter and nothing else:
+
+```text
+ffmpeg -nostdin -v info -ss <10% of duration> -t 30 -i <file> -an -vf idet -f null -
+```
+
+`idet` reports, per sample, how many frames looked top-field-first,
+bottom-field-first, progressive, or undetermined under its multi-frame
+detection. The rule:
+
+| Multi-frame counts                                   | Stored `field_order` | Source     |
+| ---------------------------------------------------- | -------------------- | ---------- |
+| interlaced (TFF + BFF) > progressive                 | `interlaced`         | `detected` |
+| progressive > interlaced and undetermined under half | `progressive`        | `detected` |
+| anything else, or the decode fails or times out      | null                 | null       |
+
+The decode runs through the same concurrency limit and timeout as ffprobe
+(`FFPROBE_CONCURRENCY`, `FFPROBE_TIMEOUT_MS`), needs the server's resolved
+`FFMPEG_PATH`, which the prober gains as an option, and never changes the
+item's status: a failed detection leaves a playable item with an unknown
+field order. The sample cost about one second per file on the reference
+machine, so the one-time rescan of a 15,000-file library with 44% unlabeled
+files takes roughly two hours longer at a concurrency of one, and
+correspondingly less at the default of four. Later scans pay it only for
+files that are new or whose header is still blank.
+
+Telecined film, 24 fps pulled down to 29.97 fps, reads as interlaced to
+this rule and is deinterlaced by spec 0002, which is the right outcome for
+playback even though an inverse telecine would be purer.
+
+### Persistence
+
+One migration adds nullable columns to `media_items`:
+
+| Column                     | Type                         |
+| -------------------------- | ---------------------------- |
+| `video_codec`              | text                         |
+| `video_profile`            | text                         |
+| `video_level`              | integer                      |
+| `video_width`              | integer                      |
+| `video_height`             | integer                      |
+| `video_sar_num`            | integer                      |
+| `video_sar_den`            | integer                      |
+| `video_pixel_format`       | text                         |
+| `video_field_order`        | text                         |
+| `video_field_order_source` | text: `header` or `detected` |
+| `video_frame_rate_num`     | integer                      |
+| `video_frame_rate_den`     | integer                      |
+| `audio_codec`              | text                         |
+| `audio_channels`           | integer                      |
+| `audio_sample_rate`        | integer                      |
+| `audio_channel_layout`     | text                         |
+| `source_facts_version`     | integer                      |
+
+`source_facts_version` is 1 when this spec's probe wrote the row and null
+before, so a later spec that adds a fact can tell what needs a rescan
+without a column per fact. The scan writer sets every column from the probe
+result on each successful probe and clears them on a probe failure, as it
+clears `duration_ms` today. Columns rather than one JSON blob follow the
+schema's style and keep a `Needs rescan` filter a plain null check.
+
+### Reads
+
+- `PlayoutMedia` ([`playout/contracts.ts`](../../../../../packages/krazi-brain/src/playout/contracts.ts))
+  gains `sourceFacts: SourceFacts | null`, read in the same snapshot as the
+  entry. `ProgramPlayoutItem` and the signal port's selected program carry
+  it through unchanged, so SignalPackager receives the facts with the item
+  and never probes provider media, which spec 0006 of the MVP forbids.
+- `GET /media-items/:id` returns `sourceFacts` in the same shape, or null.
+- The catalog filter (`POST /media-items/matches`) gains `pictureSizes`,
+  `shapes`, `fieldOrders`, `decades`, and the detail `needs_rescan`, each
+  answered in SQL from the stored columns: height buckets on
+  `video_height`, the aspect from `video_width * video_sar_num /
+video_sar_den` against `video_height`, `video_field_order`, and
+  `substr(release_date, 1, 4)` of the effective release date. Decades come
+  back as `1990` for the 1990s.
+- `GET /media-items/decades` lists the decades present with their item
+  counts, the way the genre list serves the Genre section.
+
+### Scan cost
+
+The extra ffprobe entries make its JSON a few kilobytes per file, well
+inside the 1 MiB output limit, and add no decoding. Interlace detection
+adds about a second per unlabeled file, once, as described above. Scan
+progress counts a detection as part of the file's probe, so the owner sees
+one slower phase, not a new one.
+
+## Data Model Impact
+
+- `media_items`: the columns above. No new table.
+- No change to schedule entries, blocks, collections, or channels.
+
+## Architecture Boundaries
+
+| Area              | Impact                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| Schedule          | None.                                                                                        |
+| Playout timeline  | None; items gain a pass-through field.                                                       |
+| Channel state     | None.                                                                                        |
+| kraziBrain        | Carries `sourceFacts` on program playout items. Makes no decision from them.                 |
+| SignalPackager    | Receives facts on `SignalPlayoutItem`; uses them only once spec 0002 exists.                 |
+| Provider adapters | None.                                                                                        |
+| `packages/media`  | Owns the probe and the `SourceFacts` type; `apps/server` owns the columns and the API shape. |
+
+## Open Questions
+
+None.
+
+Decided on 2026-11-07: the filter dialog gains Picture size, Shape,
+Interlacing, Needs rescan, and Decade. Codec and audio layout stay out
+until a spec needs them.
+
+Decided on 2026-11-07: the scan detects interlacing with `idet` for files
+whose header does not say, so Auto deinterlacing works without owner hints.
+
+## Acceptance Criteria
+
+- `parseFfprobeOutput` returns the video and audio blocks for a fixture
+  with both streams, null blocks for audio-only and video-only fixtures,
+  `interlaced` for each of the four interlaced `field_order` values, and
+  null frame rate for `0/0`.
+- The real-ffprobe integration suite asserts the facts of a generated
+  anamorphic fixture, including its sample aspect ratio, and detection
+  reads `interlaced (detected)` for a generated interlaced fixture with its
+  header stripped and `progressive (detected)` for a progressive one.
+- A scan writes every column, a probe failure clears them, and an item from
+  before the migration reads null facts with `source_facts_version` null.
+- Playout reads carry `sourceFacts` onto program items, and the signal port
+  type-checks with the new field.
+- Media Library details show the **File** section as worded above and the
+  rescan notice for unprobed items.
+- The filter dialog shows the five new sections with the words above; the
+  catalog filter answers each from SQL, with unit tests for every bucket
+  edge: 719 against 720, 1079 against 1080, 2159 against 2160, a 16:9
+  anamorphic 720x480 as widescreen, a 1.78 and a 1.33 aspect, and a decade
+  from a corrected year that differs from TMDB's.
+- `GET /media-items/decades` lists only decades with at least one item.
+- The wiki's Media Library page documents the **File** section and the new
+  filter sections.

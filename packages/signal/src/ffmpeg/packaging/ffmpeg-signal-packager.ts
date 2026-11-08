@@ -7,6 +7,7 @@ import {
   buildFfmpegArguments,
   buildStandInArguments,
   sessionBacklogMs,
+  type Canvas,
 } from "./arguments/ffmpeg-arguments.js";
 import { FfmpegProcess } from "../process/ffmpeg-process.js";
 import { FfmpegSignalSession } from "./session/ffmpeg-signal-session.js";
@@ -45,6 +46,8 @@ type FfmpegSignalPackagerDependencies = {
   createReadinessInspector?: () => OutputReadinessInspector;
   /** The font filler messages are drawn in; unset uses fontconfig's default. */
   fillerFontFile?: string | undefined;
+  /** SPIKE (native canvas): the frame size each item encodes to; unset is 1080p. */
+  canvasFor?: (item: SignalPlayoutItem) => Canvas | undefined;
 };
 
 const DEFAULT_ITEM_READINESS_TIMEOUT_MS = 15_000;
@@ -122,6 +125,7 @@ export class FfmpegSignalPackager implements SignalPackager {
           item,
           buildStandInArguments(item, {
             fontFile: this.dependencies.fillerFontFile,
+            canvas: this.dependencies.canvasFor?.(item),
           }),
         ),
       isMediaPresent: this.dependencies.isMediaPresent,
@@ -159,6 +163,7 @@ export class FfmpegSignalPackager implements SignalPackager {
     return buildFfmpegArguments(item, {
       fontFile: this.dependencies.fillerFontFile,
       startsSession,
+      canvas: this.dependencies.canvasFor?.(item),
     });
   }
 

@@ -8,6 +8,7 @@ This folder stores research notes, references, useful commands, and operational 
 - [FFmpeg filler text](ffmpeg-filler-text.md)
 - [FFmpeg real-time startup](ffmpeg-real-time-startup.md)
 - [Live app access for agents](live-app-access.md)
+- [Native canvas splice spike](native-canvas-spike.md)
 - [Plex signal compatibility spike](plex-signal-spike.md)
 - [Project licensing](licensing.md)
 - [SQLite immediate transactions with Kysely](sqlite-immediate-transactions.md)
