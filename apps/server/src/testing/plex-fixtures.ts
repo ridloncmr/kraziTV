@@ -8,6 +8,7 @@ import type { PlexSettings } from "../plex/plex-routes.js";
 export const plexSettingsFixture: PlexSettings = {
   publicBaseUrl: "http://krazitv.test",
   deviceId: "FEEDC0DE",
+  tunerName: "kraziTV test",
   tunerCount: 3,
   listenHost: "0.0.0.0",
   // A documentation address, so it never names a real machine.
