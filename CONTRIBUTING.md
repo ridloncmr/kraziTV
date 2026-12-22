@@ -63,11 +63,10 @@ first. Install Chromium and the system libraries it needs once with
 These suites run only on request, and fail rather than skip when what they
 need is missing:
 
-| Command                | Run it when you change                                            | Needs              |
-| ---------------------- | ----------------------------------------------------------------- | ------------------ |
-| `npm run test:ffprobe` | media probing                                                     | `ffprobe`          |
-| `npm run test:ffmpeg`  | FFmpeg arguments, stream packaging, or the channel stream runtime | `ffmpeg`           |
-| `npm run test:tmdb`    | the TMDB client                                                   | `TMDB_API_KEY` set |
+| Command                | Run it when you change                                            | Needs     |
+| ---------------------- | ----------------------------------------------------------------- | --------- |
+| `npm run test:ffprobe` | media probing                                                     | `ffprobe` |
+| `npm run test:ffmpeg`  | FFmpeg arguments, stream packaging, or the channel stream runtime | `ffmpeg`  |
 
 ### Running One Test
 

@@ -43,7 +43,7 @@ schedule, or a broadcast signal.
   route, log line, error message, or stored diagnostic ever contains it. It
   leaves the server only in the `Authorization` header to TMDB.
 - The token is set through the web app, not an environment variable.
-  `TMDB_API_KEY` is read only by the opt-in integration suite.
+  `TMDB_API_KEY` is read only by the demo-library seed script.
 
 ## Consequences
 
