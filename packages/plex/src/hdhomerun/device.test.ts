@@ -8,6 +8,7 @@ import {
 
 const DEVICE = {
   deviceId: "0BADF00D",
+  tunerName: "kraziTV_dev",
   tunerCount: 3,
   baseUrl: "http://tv.lan:8080",
   lineupUrl: "http://tv.lan:8080/lineup.json",
@@ -32,6 +33,7 @@ describe("formatDiscovery", () => {
       ].sort(),
     );
     expect(discovery).toMatchObject({
+      FriendlyName: "kraziTV_dev",
       DeviceID: "0BADF00D",
       TunerCount: 3,
       BaseURL: "http://tv.lan:8080",
@@ -52,11 +54,12 @@ describe("formatLineupStatus", () => {
 });
 
 describe("formatDeviceXml", () => {
-  it("carries the device ID in the serial number and UDN", () => {
-    const xml = formatDeviceXml(DEVICE.deviceId);
+  it("carries the device ID in the serial number and UDN, and the tuner name", () => {
+    const xml = formatDeviceXml(DEVICE.deviceId, DEVICE.tunerName);
 
     expect(xml).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>/);
     expect(xml).toContain("<serialNumber>0BADF00D</serialNumber>");
     expect(xml).toContain("<UDN>uuid:0BADF00D</UDN>");
+    expect(xml).toContain("<friendlyName>kraziTV_dev</friendlyName>");
   });
 });

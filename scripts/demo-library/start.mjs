@@ -25,8 +25,9 @@ const server = spawn(process.execPath, ["apps/server/dist/index.js"], {
     PORT: "3100",
     PUBLIC_BASE_URL: DEMO_URL,
     KRAZITV_DATA_DIR: join(repoRoot, "data", "demo", "db"),
-    // A tuner ID of its own, so Plex never mistakes it for the real tuner.
+    // A tuner ID and name of its own, so Plex never mistakes it for the real tuner.
     KRAZITV_DEVICE_ID: "4B5A5444",
+    KRAZITV_TUNER_NAME: "kraziTV_demo",
     KRAZITV_PROGRAMMING_TIMEZONE: DEMO_TIMEZONE,
   },
 });

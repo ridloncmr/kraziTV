@@ -1,6 +1,6 @@
-// Fixed tuner metadata. Plex shows FriendlyName in setup; the rest only needs
-// to be stable, because Plex keys a tuner by DeviceID.
-const FRIENDLY_NAME = "kraziTV";
+// Fixed tuner metadata. Only needs to be stable, because Plex keys a tuner by
+// DeviceID; the name Plex shows comes from the deployment's identity.
+const MODEL_NAME = "kraziTV";
 const MANUFACTURER = "kraziTV";
 const MODEL_NUMBER = "KRAZITV-TUNER";
 const FIRMWARE_NAME = "krazitv";
@@ -11,6 +11,8 @@ const DEVICE_AUTH = "krazitv";
 /** The deployment's tuner identity, with absolute URLs the server already built. */
 interface DeviceIdentity {
   deviceId: string;
+  /** The name Plex lists the tuner under; validated to need no escaping. */
+  tunerName: string;
   tunerCount: number;
   baseUrl: string;
   lineupUrl: string;
@@ -22,7 +24,7 @@ interface DeviceIdentity {
  */
 export function formatDiscovery(identity: DeviceIdentity) {
   return {
-    FriendlyName: FRIENDLY_NAME,
+    FriendlyName: identity.tunerName,
     Manufacturer: MANUFACTURER,
     ModelNumber: MODEL_NUMBER,
     FirmwareName: FIRMWARE_NAME,
@@ -49,18 +51,18 @@ export function formatLineupStatus() {
 }
 
 /**
- * Builds the UPnP `device.xml`. Every value is a constant or the validated hex
- * device ID, so nothing needs XML escaping.
+ * Builds the UPnP `device.xml`. Every value is a constant, the validated hex
+ * device ID, or the validated tuner name, so nothing needs XML escaping.
  */
-export function formatDeviceXml(deviceId: string): string {
+export function formatDeviceXml(deviceId: string, tunerName: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <root xmlns="urn:schemas-upnp-org:device-1-0">
   <specVersion><major>1</major><minor>0</minor></specVersion>
   <device>
     <deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType>
-    <friendlyName>${FRIENDLY_NAME}</friendlyName>
+    <friendlyName>${tunerName}</friendlyName>
     <manufacturer>${MANUFACTURER}</manufacturer>
-    <modelName>${FRIENDLY_NAME}</modelName>
+    <modelName>${MODEL_NAME}</modelName>
     <modelNumber>${MODEL_NUMBER}</modelNumber>
     <serialNumber>${deviceId}</serialNumber>
     <UDN>uuid:${deviceId}</UDN>

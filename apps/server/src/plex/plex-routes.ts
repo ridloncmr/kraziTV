@@ -24,6 +24,7 @@ const XML_CONTENT_TYPE = "application/xml; charset=utf-8";
 export type PlexSettings = {
   publicBaseUrl: string;
   deviceId: string;
+  tunerName: string;
   tunerCount: number;
   /** The address the server listens on, the HOST setting. */
   listenHost: string;
@@ -45,7 +46,7 @@ export function registerPlexRoutes(
   mediaItems: MediaItemRepository,
   settings: PlexSettings,
 ): void {
-  const { publicBaseUrl, deviceId, tunerCount } = settings;
+  const { publicBaseUrl, deviceId, tunerName, tunerCount } = settings;
   // The settings that keep Plex on another device out, because they name
   // this computer only. Plex on this computer still reaches it.
   const localOnlySettings = [
@@ -66,6 +67,7 @@ export function registerPlexRoutes(
   server.get("/discover.json", async () =>
     formatDiscovery({
       deviceId,
+      tunerName,
       tunerCount,
       baseUrl: publicBaseUrl,
       lineupUrl: `${publicBaseUrl}${LINEUP_PATH}`,
@@ -86,7 +88,7 @@ export function registerPlexRoutes(
   });
 
   server.get("/device.xml", async (_request, reply) =>
-    reply.type(XML_CONTENT_TYPE).send(formatDeviceXml(deviceId)),
+    reply.type(XML_CONTENT_TYPE).send(formatDeviceXml(deviceId, tunerName)),
   );
 
   // A busy schedule writer propagates to the shared schedule_busy 503 handler.
