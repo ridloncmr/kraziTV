@@ -19,6 +19,7 @@ import { MediaItemRepository } from "./media-items/persistence/media-item-reposi
 import { CollectionMaintenance } from "./media-collections/maintenance/collection-maintenance.js";
 import { MediaCollectionRepository } from "./media-collections/persistence/media-collection-repository.js";
 import { ChannelRepository } from "./channels/repository/channel-repository.js";
+import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { composeChannelStreamManager } from "./channels/runtime/channel-stream-composition.js";
 import { toSignalLogger } from "./channels/runtime/signal-log.js";
 import { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
@@ -80,6 +81,7 @@ const mediaRoots = new MediaRootRepository(database.db);
 const mediaItems = new MediaItemRepository(database.db);
 const mediaCollections = new MediaCollectionRepository(database.db);
 const channels = new ChannelRepository(database.db);
+const broadcastProfiles = new BroadcastProfileRepository(database.db);
 const assignments = new AssignmentRepository(database.db);
 const rules = new RuleRepository(database.db);
 const reservations = new ReservationRepository(database.db);
@@ -195,6 +197,7 @@ const server = buildServer(
     // Disable and delete stop the same workers that serve tunes.
     channelRuntime: channelStreams,
     channelStreams,
+    broadcastProfiles,
     assignments,
     rules,
     reservations,
