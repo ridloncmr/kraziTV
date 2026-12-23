@@ -18,7 +18,12 @@ import type { ProgrammingRebuild } from "../http/contracts/programming.js";
 import { useRefreshScope } from "../http/resources/refresh-scope.js";
 import { useMutation, useResource } from "../http/resources/use-resource.js";
 import { CreateChannelDialog } from "./identity/create-channel-dialog.js";
-import { useCleanupRetries } from "./use-cleanup-retries.js";
+import {
+  type CleanupRetry,
+  isCleanupFailure,
+  isLifecycleRetry,
+  useCleanupRetries,
+} from "./use-cleanup-retries.js";
 
 /**
  * Channel lifecycle feedback distinguishes persisted identity changes from
@@ -115,10 +120,10 @@ export function ChannelsApp({
         : channel,
     );
   // A pending disable or delete must finish before the channel's lifecycle
-  // changes again; a rebuild retry does not block it, since both stop the worker.
+  // changes again; a rebuild or restart retry does not block it, since each stops the worker.
   const lifecycleRetryPending = (channelId: string) =>
     cleanup.retries.some(
-      (retry) => retry.id === channelId && retry.operation !== "rebuild",
+      (retry) => retry.id === channelId && isLifecycleRetry(retry),
     );
   const selectedChannel = displayedChannels?.find(
     (channel) => channel.id === selected,
@@ -194,13 +199,7 @@ export function ChannelsApp({
           className="cleanup-notice"
           role="alert"
         >
-          <strong>
-            {retry.operation === "rebuild"
-              ? "Schedule rebuilt with fresh programming."
-              : retry.committed
-                ? `Channel ${retry.operation === "delete" ? "deleted" : "disabled"}. Configuration saved.`
-                : "Channel remains disabled. Re-enable was not saved."}
-          </strong>
+          <strong>{cleanupHeading(retry)}</strong>
           <p>{retry.message}</p>
           <button
             disabled={mutation.pending}
@@ -215,6 +214,15 @@ export function ChannelsApp({
                   (result) => {
                     if (!result.stopFailed) cleanup.settle(retry.id, "rebuild");
                   },
+                );
+                return;
+              }
+              if (retry.operation === "restart") {
+                void mutation.run(
+                  `${resourcePath("channels", retry.id)}/broadcast-restart`,
+                  "POST",
+                  undefined,
+                  () => cleanup.settle(retry.id, "restart"),
                 );
                 return;
               }
@@ -390,11 +398,17 @@ export function ChannelsApp({
   );
 }
 
-/** Whether a request failed only because its runtime stop did not finish, which the cleanup notice reports. */
-function isCleanupFailure(error: Error | undefined): boolean {
-  return (
-    error instanceof ApiError && error.code === "channel_runtime_cleanup_failed"
-  );
+/** Says what became of the change whose runtime stop did not finish. */
+function cleanupHeading(retry: CleanupRetry): string {
+  if (retry.operation === "rebuild") {
+    return "Schedule rebuilt with fresh programming.";
+  }
+  if (retry.operation === "restart") {
+    return "Channel not restarted. Its broadcast settings are saved.";
+  }
+  return retry.committed
+    ? `Channel ${retry.operation === "delete" ? "deleted" : "disabled"}. Configuration saved.`
+    : "Channel remains disabled. Re-enable was not saved.";
 }
 
 /**

@@ -479,6 +479,69 @@ test("presses OK with Enter in a property sheet, closing it unchanged or saving 
   expect(listed.body).toMatchObject([{ number: "69", name: "Lakeside TV" }]);
 });
 
+test("saves a channel's broadcast profile and restarts it against real routes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { server } = await startTestServer();
+  const created = await createChannel(server, {
+    number: "69",
+    name: "Northwoods TV",
+  });
+  const { id } = created.json<{ id: string }>();
+  await injectBrowserApi(page, server);
+  await page.goto("/");
+  await page
+    .getByLabel("Desktop programs")
+    .getByRole("button", { name: "My Channels", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Northwoods TV", exact: true })
+    .dblclick();
+  const properties = page.getByRole("region", {
+    name: "Northwoods TV Properties",
+    exact: true,
+  });
+  // The empty lineup moves the sheet to Lineup once it reads.
+  await expect(properties.getByRole("tab", { name: "Lineup" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await properties.getByRole("tab", { name: "Broadcast" }).click();
+
+  await properties
+    .getByRole("combobox", { name: "Size", exact: true })
+    .selectOption("720p");
+  await properties
+    .getByRole("combobox", { name: "Effort" })
+    .selectOption("Highest, needs a very fast processor");
+  await expect(
+    properties.getByText(/^Highest needs a very fast processor/),
+  ).toBeVisible();
+  const restart = properties.getByRole("button", {
+    name: "Restart channel now…",
+  });
+  await expect(restart).toBeDisabled();
+  await page.screenshot({ path: "../../data/web-broadcast-tab.png" });
+  await properties.getByRole("button", { name: "Apply" }).click();
+  await expect(restart).toBeEnabled();
+  const stored = await send(server, "GET", `/channels/${id}/broadcast-profile`);
+  expect(stored.body).toMatchObject({
+    sizeMode: "auto",
+    ceiling: 720,
+    effort: "highest",
+  });
+
+  await restart.click();
+  await page.screenshot({ path: "../../data/web-broadcast-restart.png" });
+  await properties
+    .getByRole("button", { name: "Restart", exact: true })
+    .click();
+  await expect(
+    properties.getByText(/^The channel starts with your saved settings/),
+  ).toBeVisible();
+});
+
 test("operates the real catalog-to-Plex loop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const { server, prober: controlled } = await startScanServer();

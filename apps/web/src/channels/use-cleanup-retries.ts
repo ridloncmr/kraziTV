@@ -1,18 +1,21 @@
 import { useSyncExternalStore } from "react";
+import { ApiError } from "../http/api-error.js";
 
 /**
  * A failed worker stop to retry. A lifecycle retry repeats its disable or
  * delete; a rebuild retry repeats its fresh rebuild under the same key, which
- * the server recognizes and does not rebuild again.
+ * the server recognizes and does not rebuild again; a restart retry repeats
+ * its restart, which changes nothing but the worker.
  */
-type CleanupRetry =
+export type CleanupRetry =
   | {
       id: string;
       operation: "disable" | "delete";
       committed: boolean;
       message: string;
     }
-  | { id: string; operation: "rebuild"; key: string; message: string };
+  | { id: string; operation: "rebuild"; key: string; message: string }
+  | { id: string; operation: "restart"; message: string };
 let retries: CleanupRetry[] = [];
 const listeners = new Set<() => void>();
 
@@ -27,13 +30,20 @@ function remember(retry: CleanupRetry): void {
   for (const listener of listeners) listener();
 }
 
-/** A confirmed lifecycle stop also settles any earlier rebuild's worker cleanup. */
+/**
+ * Whether a retry still owes a change to the channel itself, a disable or
+ * delete, rather than only a worker stop.
+ */
+export function isLifecycleRetry(retry: CleanupRetry): boolean {
+  return retry.operation === "disable" || retry.operation === "delete";
+}
+
+/** Any confirmed stop also settles an earlier rebuild's or restart's, which waited only for the worker. */
 function settle(id: string, operation: CleanupRetry["operation"]): void {
   retries = retries.filter(
     (entry) =>
       entry.id !== id ||
-      (entry.operation !== operation &&
-        !(operation !== "rebuild" && entry.operation === "rebuild")),
+      (entry.operation !== operation && isLifecycleRetry(entry)),
   );
   for (const listener of listeners) listener();
 }
@@ -58,4 +68,11 @@ export function useCleanupRetries() {
     remember,
     settle,
   };
+}
+
+/** Whether a request failed only because its runtime stop did not finish, which a cleanup retry reports. */
+export function isCleanupFailure(error: Error | undefined): boolean {
+  return (
+    error instanceof ApiError && error.code === "channel_runtime_cleanup_failed"
+  );
 }

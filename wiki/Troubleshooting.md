@@ -43,7 +43,9 @@ Plex only reads the channel list when asked. See
 ## Plex stutters or buffers
 
 Each channel being watched is a full video conversion. Watch fewer channels
-at once, or run kraziTV on a faster computer. See
+at once, lower the channel's **Effort** or **Picture size** on its
+[Broadcast tab](My-Channels#the-broadcast-tab), or run kraziTV on a faster
+computer. See
 [What you need](Install#what-you-need).
 
 ## Guide times are hours off
