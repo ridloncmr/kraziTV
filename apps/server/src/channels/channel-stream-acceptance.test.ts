@@ -1,4 +1,5 @@
 import {
+  DEFAULT_BROADCAST_PROFILE,
   SystemRuntime,
   type ChannelStreamManagerContract,
 } from "@krazitv/signal";
@@ -7,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectRefusal } from "../testing/refusal-details.js";
 
 import { iso, send } from "../testing/api-requests.js";
+import { savedProfileFixture } from "../testing/broadcast-profile-fixtures.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { manualClock } from "../testing/manual-clock.js";
@@ -324,6 +326,74 @@ describe("administrative stops", () => {
     expect(status).toBe(200);
     expect(await readChunk(viewer.response)).toEqual(later);
     expect(packager.sessions[0]?.stopped).toBe(false);
+  });
+});
+
+describe("broadcast profile", () => {
+  const PROFILE_URL = `${CHANNEL_URL}/broadcast-profile`;
+  const RESTART_URL = `${CHANNEL_URL}/broadcast-restart`;
+
+  it("starts a session with the saved profile", async () => {
+    const { server, recording } = await startStreamingServer();
+    await send(server, "PUT", PROFILE_URL, savedProfileFixture);
+    const baseUrl = await listenOnLoopback(server);
+
+    await openStreamRequest(`${baseUrl}${STREAM_URL}`);
+
+    expect(recording.sessions.map((each) => each.broadcastProfile)).toEqual([
+      savedProfileFixture,
+    ]);
+  });
+
+  it("keeps a running session on its profile across a save, until a restart", async () => {
+    const { server, recording, clock } = await startStreamingServer();
+    const baseUrl = await listenOnLoopback(server);
+    const viewer = await openStreamRequest(`${baseUrl}${STREAM_URL}`);
+    await readChunk(viewer.response);
+
+    await send(server, "PUT", PROFILE_URL, savedProfileFixture);
+    // A special started now makes the worker look up what airs and commit it
+    // after the save.
+    clock.set(MID_SECOND + MINUTE);
+    const special = await saveReservation(
+      server,
+      "POST",
+      `${CHANNEL_URL}/reservations`,
+      {
+        startsAt: "now",
+        interrupts: true,
+        source: { kind: "media_items", mediaItemIds: ["item-001"] },
+      },
+    );
+    expect(special.status).toBe(201);
+    await vi.waitFor(() =>
+      expect(recording.sessions[0]?.commits).toHaveLength(1),
+    );
+    expect(recording.sessions.map((each) => each.broadcastProfile)).toEqual([
+      DEFAULT_BROADCAST_PROFILE,
+    ]);
+    expect(viewer.response.closed).toBe(false);
+
+    const restarted = await send(server, "POST", RESTART_URL);
+
+    expect(restarted.status).toBe(204);
+    expect(recording.sessions[0]?.stopped).toBe(true);
+    await settleWithin(responseFinished(viewer.response), 1_000, "viewer end");
+    const next = await openStreamRequest(`${baseUrl}${STREAM_URL}`);
+    expect(next.response.statusCode).toBe(200);
+    expect(recording.sessions.map((each) => each.broadcastProfile)).toEqual([
+      DEFAULT_BROADCAST_PROFILE,
+      savedProfileFixture,
+    ]);
+  });
+
+  it("restarts a channel nobody is watching without starting a session", async () => {
+    const { server, packager } = await startStreamingServer();
+
+    const restarted = await send(server, "POST", RESTART_URL);
+
+    expect(restarted.status).toBe(204);
+    expect(packager.sessions).toHaveLength(0);
   });
 });
 

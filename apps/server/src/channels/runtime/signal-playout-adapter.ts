@@ -57,11 +57,15 @@ export class SignalPlayoutAdapter
     channelId: string,
     atMs: number,
   ): Promise<CurrentPlayoutResult> {
-    const state = await this.#playout.getCurrent(channelId, atMs, this.#log);
-    if (state.kind !== "current" && state.kind !== "no_current") {
-      throw playoutFailureError(state, channelId);
+    const current = await this.#playout.getCurrentBroadcast(
+      channelId,
+      atMs,
+      this.#log,
+    );
+    if (current.kind !== "broadcast") {
+      throw playoutFailureError(current, channelId);
     }
-    return toCurrentPlayoutResult(state, this.#programmingTimezone);
+    return toCurrentPlayoutResult(current, this.#programmingTimezone);
   }
 
   /** Selects up to `count` items after the cursor for preparation. */

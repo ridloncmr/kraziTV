@@ -9,6 +9,30 @@ import { runImmediateTransaction } from "../database/writes/immediate-transactio
 import type { RecordSources } from "../database/writes/record-sources.js";
 
 /**
+ * Reads a channel's profile, or the defaults when it has saved none. Takes
+ * the handle so a playout read can include it in its own snapshot.
+ */
+export async function readBroadcastProfile(
+  db: Kysely<DatabaseSchema>,
+  channelId: string,
+): Promise<BroadcastProfile> {
+  const row = await db
+    .selectFrom("channel_broadcast_profiles")
+    .selectAll()
+    .where("channel_id", "=", channelId)
+    .executeTakeFirst();
+  if (row === undefined) return DEFAULT_BROADCAST_PROFILE;
+  return {
+    sizeMode: row.size_mode,
+    ceiling: row.ceiling,
+    quality: row.quality,
+    effort: row.effort,
+    deinterlace: row.deinterlace,
+    narrowAspect: row.narrow_aspect,
+  };
+}
+
+/**
  * Persists each channel's broadcast profile. A profile is not programming, so
  * a save never touches the schedule or any of the channel's revisions.
  */
@@ -25,22 +49,9 @@ export class BroadcastProfileRepository {
     this.#now = options.now ?? Date.now;
   }
 
-  /** Reads a channel's profile, or the defaults when it has saved none. */
-  async read(channelId: string): Promise<BroadcastProfile> {
-    const row = await this.#db
-      .selectFrom("channel_broadcast_profiles")
-      .selectAll()
-      .where("channel_id", "=", channelId)
-      .executeTakeFirst();
-    if (row === undefined) return DEFAULT_BROADCAST_PROFILE;
-    return {
-      sizeMode: row.size_mode,
-      ceiling: row.ceiling,
-      quality: row.quality,
-      effort: row.effort,
-      deinterlace: row.deinterlace,
-      narrowAspect: row.narrow_aspect,
-    };
+  /** Reads outside any snapshot, for the owner's settings form. */
+  read(channelId: string): Promise<BroadcastProfile> {
+    return readBroadcastProfile(this.#db, channelId);
   }
 
   /**
