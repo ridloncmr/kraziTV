@@ -175,7 +175,7 @@ describe("software retry of a hardware item", () => {
     const retry = new FakeProcess();
     const { child, session, timers, started } = startOnHardware([retry]);
 
-    timers.advanceBy(4_999);
+    timers.advanceBy(2_000);
     await write(child, transportPacket());
     timers.advanceBy(4_999);
     expect(started()).toEqual(["h264_vaapi"]);
@@ -193,6 +193,53 @@ describe("software retry of a hardware item", () => {
     await write(retry, usablePacket("retry"));
     await session.ready;
     await stopSession(session, retry);
+  });
+
+  it("retries a first process with nothing usable after eight seconds, whatever it wrote", async () => {
+    const retry = new FakeProcess();
+    const { child, session, timers, started } = startOnHardware([retry]);
+
+    for (let second = 0; second < 7; second += 1) {
+      timers.advanceBy(1_000);
+      await write(child, transportPacket());
+    }
+    timers.advanceBy(999);
+    expect(started()).toEqual(["h264_vaapi"]);
+
+    timers.advanceBy(1);
+    expect(started()).toEqual(["h264_vaapi", "libx264"]);
+    await write(retry, usablePacket("retry"));
+    await session.ready;
+    await stopSession(session, child, retry);
+  });
+
+  it("airs a hardware burst too slow for the whole backlog, rather than retrying it", async () => {
+    const harness = createPackagerHarness([], {
+      currentEncoder: () => VAAPI,
+      createReadinessInspector: undefined,
+    });
+    const session = harness.packager.start(
+      initialItem({ mediaOffsetMs: 60_000 }),
+      DEFAULT_BROADCAST_PROFILE,
+    );
+    session.output.resume();
+    const ready = trackSettlement(session.ready);
+    const keyframe = transportPacket({ pid: 256, keyframe: true });
+
+    for (let written = 0; written < 6; written += 1) {
+      harness.timers.advanceBy(1_000);
+      await write(harness.child, keyframe);
+    }
+    harness.timers.advanceBy(999);
+    await write(harness.child, transportPacket({ pid: 256 }));
+    expect(ready.settled).toBe(false);
+
+    harness.timers.advanceBy(1);
+    await write(harness.child, transportPacket({ pid: 256 }));
+    expect(ready.settled).toBe(true);
+    harness.timers.advanceBy(1_000);
+    expect(harness.spawner.spawnCalls).toHaveLength(1);
+    await stopSession(session, harness.child);
   });
 
   it("counts the first viewer's hold limit from the session's start, not the retry's", async () => {

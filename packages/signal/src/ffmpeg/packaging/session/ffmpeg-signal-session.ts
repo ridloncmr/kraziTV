@@ -85,7 +85,7 @@ export class FfmpegSignalSession implements SignalSession {
       process,
       initialItem,
       initialPlan,
-      options.createInitialReadinessInspector(),
+      options.createInitialReadinessInspector(initialPlan),
       undefined,
     );
   }
@@ -94,10 +94,12 @@ export class FfmpegSignalSession implements SignalSession {
    * Starts the next item's FFmpeg process now and holds its output until the
    * commit (ADR 0016), so a commit at a boundary known a lead ahead switches
    * to a process already producing packets. Resolves as soon as the process
-   * is started: readiness is observed while the output is held, and a
-   * process that fails or stays silent before its commit airs a stand-in at
-   * that commit. A program whose media cannot be read prepares its stand-in
-   * instead of FFmpeg (ADR 0020), so even that boundary is seamless.
+   * is started: readiness is observed while the output is held. A hardware
+   * process that fails or stays silent before its commit is replaced once by
+   * a software one under the same preparation (ADR 0023); with no retry left,
+   * that commit airs a stand-in. A program whose media cannot be read prepares
+   * its stand-in instead of FFmpeg (ADR 0020), so even that boundary is
+   * seamless.
    */
   async prepare(item: SignalPlayoutItem): Promise<SignalPreparation> {
     this.assertRunning();
@@ -338,7 +340,7 @@ export class FfmpegSignalSession implements SignalSession {
       process,
       failed.item,
       plan,
-      this.options.createInitialReadinessInspector(),
+      this.options.createInitialReadinessInspector(plan),
       undefined,
       "retry",
     );

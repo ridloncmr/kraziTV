@@ -5,10 +5,10 @@ import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import type { OutputReadinessInspector, PacketSink } from "../../contracts.js";
 import { MpegTsPacketForwarder } from "../../mpeg-ts/mpeg-ts-packet-forwarder.js";
 import type { FfmpegProcess } from "../../process/ffmpeg-process.js";
+import type { ReadinessTimeout } from "./contracts.js";
 import type { HeldOutput } from "./held-output.js";
 import { itemContext } from "./item-log-context.js";
 import { itemReadinessTimeout, prematureExit } from "./packaging-errors.js";
-import type { ReadinessTimeout } from "./readiness-timeout.js";
 
 /**
  * What a binding reports to its session, which decides what each means for
@@ -54,7 +54,7 @@ type ProcessBindingOptions = {
 
 /**
  * One FFmpeg process the session owns and how its output reaches the
- * session. It owns the process's readiness timer, its stall timer, and
+ * session. It owns the process's readiness timers, its stall timer, and
  * whether it has produced usable output; the session decides what a
  * readiness, failure, or stall means while the process airs (ADR 0016,
  * ADR 0020).
@@ -87,6 +87,8 @@ export class ProcessBinding {
    */
   private watching: boolean;
   private readinessTimer: ScheduledTask | undefined;
+  /** Times silence before usable output; the stall timer takes over after it. */
+  private silenceTimer: ScheduledTask | undefined;
   private stallTimer: ScheduledTask | undefined;
   private readonly readinessTimeout: ReadinessTimeout | undefined;
   private readonly inspector: OutputReadinessInspector;
@@ -96,7 +98,7 @@ export class ProcessBinding {
 
   /**
    * Starts forwarding and inspecting the process's output, and its readiness
-   * timer when it has one. A live process is watched for silence from the
+   * timers when it has any. A live process is watched for silence from the
    * start; a prepared one only once committed.
    */
   constructor(options: ProcessBindingOptions) {
@@ -120,7 +122,8 @@ export class ProcessBinding {
       options.held ?? options.output,
     );
     options.process.output.on("data", this.observe);
-    this.restartReadinessTimer();
+    this.readinessTimer = this.failAfter(options.readinessTimeout?.overallMs);
+    this.restartSilenceTimer();
     void options.process.completion.then(
       () => {
         this.exited();
@@ -165,6 +168,8 @@ export class ProcessBinding {
     this.inspecting = false;
     this.readinessTimer?.cancel();
     this.readinessTimer = undefined;
+    this.silenceTimer?.cancel();
+    this.silenceTimer = undefined;
   }
 
   /**
@@ -191,21 +196,23 @@ export class ProcessBinding {
         this.usableOutputSeen = true;
         this.cancelReadiness();
         this.events.onReady(this);
-      } else if (this.readinessTimeout?.countsFrom === "last_output") {
-        this.restartReadinessTimer();
+      } else {
+        this.restartSilenceTimer();
       }
     }
     this.restartStallTimer();
   };
 
-  /** Arms the readiness timer afresh, for a process that has one. */
-  private restartReadinessTimer(): void {
-    this.readinessTimer?.cancel();
-    if (this.readinessTimeout === undefined) return;
-    this.readinessTimer = this.timers.setTimeout(
-      () => this.fail(itemReadinessTimeout()),
-      this.readinessTimeout.ms,
-    );
+  /** Arms the silence timer afresh, for a process that must keep writing until it is ready. */
+  private restartSilenceTimer(): void {
+    this.silenceTimer?.cancel();
+    this.silenceTimer = this.failAfter(this.readinessTimeout?.silenceMs);
+  }
+
+  /** Fails the process as never ready after `ms`, unless cancelled first; no limit arms nothing. */
+  private failAfter(ms: number | undefined): ScheduledTask | undefined {
+    if (ms === undefined) return undefined;
+    return this.timers.setTimeout(() => this.fail(itemReadinessTimeout()), ms);
   }
 
   /** Arms the stall timer afresh when the process is watched and has produced usable output. */

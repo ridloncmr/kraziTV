@@ -14,6 +14,9 @@ Amended on 2026-12-23: `zerolatency` now runs with its sliced threads turned
 off, so a process that uses it keeps real time on a busy machine. See
 [the amendment](#amendment-2026-12-23-zero-latency-without-sliced-threads).
 
+[ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
+limit on holding a first tune when the graphics chip encodes the item.
+
 ## Context
 
 Every Plex tune froze on its first frame for about ten seconds, then played

@@ -12,8 +12,8 @@ import { packagingPlan } from "../../../testing/packaging-plan.js";
 import { RecordingLogger } from "../../../testing/recording-logger.js";
 import { settlePromises } from "../../../testing/settle-promises.js";
 import { FfmpegProcess } from "../../process/ffmpeg-process.js";
+import type { ReadinessTimeout } from "./contracts.js";
 import { ProcessBinding } from "./process-binding.js";
-import type { ReadinessTimeout } from "./readiness-timeout.js";
 
 const READINESS_TIMEOUT_MS = 1_000;
 const STALL_TIMEOUT_MS = 500;
@@ -22,7 +22,7 @@ const failureReason = (error: unknown): unknown =>
   error instanceof SignalError ? error.details["reason"] : error;
 
 const createHarness = (
-  countsFrom: ReadinessTimeout["countsFrom"] = "start",
+  readinessTimeout: ReadinessTimeout = { overallMs: READINESS_TIMEOUT_MS },
 ) => {
   const child = new FakeProcess();
   const spawner = new FakeProcessSpawner();
@@ -45,7 +45,7 @@ const createHarness = (
     output: { write: () => undefined },
     inspector: new MarkerReadinessInspector(),
     timers,
-    readinessTimeout: { ms: READINESS_TIMEOUT_MS, countsFrom },
+    readinessTimeout,
     stallTimeoutMs: STALL_TIMEOUT_MS,
     events: {
       onReady: () => events.push("ready"),
@@ -81,18 +81,21 @@ describe("ProcessBinding", () => {
   });
 
   it.each([
-    { countsFrom: "start", expected: ["failed:item_readiness_timeout"] },
-    { countsFrom: "last_output", expected: [] },
-  ] as const)(
-    "counts a readiness timeout from $countsFrom while output is not yet usable",
-    async ({ countsFrom, expected }) => {
-      const { child, timers, events } = createHarness(countsFrom);
+    { limit: "silence", overallMs: 10_000, failsAfterMs: 1_000 },
+    { limit: "overall", overallMs: 1_500, failsAfterMs: 501 },
+  ])(
+    "restarts only the silence limit on output that is not usable yet, failing at the $limit limit",
+    async ({ overallMs, failsAfterMs }) => {
+      const { child, timers, events } = createHarness({
+        overallMs,
+        silenceMs: 1_000,
+      });
 
-      timers.advanceBy(READINESS_TIMEOUT_MS - 1);
+      timers.advanceBy(999);
       child.writeStdout("not usable yet");
       await settlePromises();
-      timers.advanceBy(READINESS_TIMEOUT_MS - 1);
-      expect(events).toEqual(expected);
+      timers.advanceBy(failsAfterMs - 1);
+      expect(events).toEqual([]);
 
       timers.advanceBy(1);
       expect(events).toEqual(["failed:item_readiness_timeout"]);

@@ -9,6 +9,7 @@ import {
 } from "./arguments/ffmpeg-arguments.js";
 import { standInCard } from "./arguments/stand-in-card.js";
 import { FfmpegProcess } from "../process/ffmpeg-process.js";
+import type { ReadinessTimeout } from "./session/contracts.js";
 import { FfmpegSignalSession } from "./session/ffmpeg-signal-session.js";
 import { itemContext } from "./session/item-log-context.js";
 import type { OutputReadinessInspector } from "../contracts.js";
@@ -71,13 +72,20 @@ const DEFAULT_ITEM_READINESS_TIMEOUT_MS = 15_000;
 // five seconds of silence reaches them before their picture freezes. A slow
 // read that recovers is not lost: its item returns (ADR 0020).
 const DEFAULT_OUTPUT_STALL_TIMEOUT_MS = 5_000;
-// How long a session's first hardware process may stay silent before its item is
-// retried in software. The retry's burst took about 3 s on the reference
-// machine, so it still fits the server's 12 s startup timeout (ADR 0023).
-const INITIAL_HARDWARE_SILENCE_LIMIT_MS = 5_000;
 // How long a first viewer's tune may wait for the burst backlog. Plex waited
 // out 15 s tunes in testing; the server's startup timeout must exceed this.
 const INITIAL_HOLD_LIMIT_MS = 10_000;
+// The same limit for a first process on hardware, a second before the timeout
+// below: one still writing its burst then airs with the backlog it has, so
+// only one that is stuck fails and counts against the encoder.
+const INITIAL_HARDWARE_HOLD_LIMIT_MS = 7_000;
+// When a session's first hardware process gives way to its software retry. A
+// software burst took about 3 s on the reference machine, so even the overall
+// limit leaves it room in the server's 12 s startup timeout (ADR 0023).
+const INITIAL_HARDWARE_TIMEOUT: ReadinessTimeout = {
+  overallMs: 8_000,
+  silenceMs: 5_000,
+};
 // A few seconds of 1080p MPEG-TS is a few megabytes; this bounds a
 // preparation held far longer than its lead without ever cutting one short.
 const DEFAULT_PREPARED_OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
@@ -140,9 +148,9 @@ export class FfmpegSignalPackager implements SignalPackager {
       (() => new MpegTsReadinessInspector());
 
     return new FfmpegSignalSession(process, initialItem, initialPlan, {
-      createInitialReadinessInspector: () =>
+      createInitialReadinessInspector: (plan) =>
         this.dependencies.createReadinessInspector?.() ??
-        this.initialReadinessInspector(initialItem, startedAt),
+        this.initialReadinessInspector(initialItem, plan, startedAt),
       createReadinessInspector,
       planItem: (item, previous) =>
         this.planItem(item, broadcastProfile, previous),
@@ -163,7 +171,7 @@ export class FfmpegSignalPackager implements SignalPackager {
         ),
       isMediaPresent: this.dependencies.isMediaPresent,
       timers: this.dependencies.timers,
-      initialHardwareSilenceLimitMs: INITIAL_HARDWARE_SILENCE_LIMIT_MS,
+      initialHardwareTimeout: INITIAL_HARDWARE_TIMEOUT,
       itemReadinessTimeoutMs: this.itemReadinessTimeoutMs,
       outputStallTimeoutMs: this.outputStallTimeoutMs,
       preparedOutputLimitBytes: this.preparedOutputLimitBytes,
@@ -181,14 +189,19 @@ export class FfmpegSignalPackager implements SignalPackager {
    */
   private initialReadinessInspector(
     item: SignalPlayoutItem,
+    plan: PackagingPlan,
     startedAt: TimestampMs,
   ): OutputReadinessInspector {
     const backlogMs = sessionBacklogMs(item);
     if (backlogMs === 0) return new MpegTsReadinessInspector();
+    const holdLimitMs =
+      plan.video.encoder === "libx264"
+        ? INITIAL_HOLD_LIMIT_MS
+        : INITIAL_HARDWARE_HOLD_LIMIT_MS;
     return new MpegTsBacklogInspector(
       Math.floor(backlogMs / 1_000) + 1,
       this.dependencies.clock,
-      startedAt + INITIAL_HOLD_LIMIT_MS - this.dependencies.clock.now(),
+      startedAt + holdLimitMs - this.dependencies.clock.now(),
     );
   }
 
