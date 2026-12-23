@@ -8,7 +8,7 @@ import type {
   SpawnedProcess,
 } from "@krazitv/process";
 
-import { Deferred } from "./deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 
 /** An FFmpeg child whose output and closure the test scripts by hand. */
 export class FakeProcess implements SpawnedProcess {

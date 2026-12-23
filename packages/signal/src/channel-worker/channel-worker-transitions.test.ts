@@ -8,7 +8,7 @@ import type {
   SelectedPlayoutItem,
 } from "../playout/contracts.js";
 import { signalItemLabel } from "../testing/signal-item-label.js";
-import { Deferred } from "../testing/deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 import { FakeClock } from "../testing/fake-clock.js";
 import { FakePlayoutProvider } from "../testing/fake-playout-provider.js";
 import {

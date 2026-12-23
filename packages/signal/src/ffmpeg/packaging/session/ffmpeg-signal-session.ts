@@ -8,6 +8,7 @@ import type {
 } from "../../../signal-packager/contracts.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
 import type { TimerScheduler } from "../../../runtime/clock.js";
+import { Deferred } from "../../../runtime/deferred.js";
 import { RetryableAttempt } from "../../../runtime/retryable-attempt.js";
 import type { SignalLogger } from "../../../runtime/signal-logger.js";
 import { MpegTsContinuity } from "../../mpeg-ts/mpeg-ts-continuity.js";
@@ -70,14 +71,11 @@ export class FfmpegSignalSession implements SignalSession {
   private readonly packetOutput = new MpegTsTimestamps(
     new MpegTsContinuity(this.sessionOutput),
   );
-  private readonly resolveReady: () => void;
-  private readonly rejectReady: (reason: unknown) => void;
-  private readonly resolveCompletion: () => void;
-  private readonly rejectCompletion: (reason: unknown) => void;
-  private readySettled = false;
-  private completionSettled = false;
+  /** Settled once by the first process's readiness, or by an end before it. */
+  private readonly readiness = new Deferred<void>();
+  /** Settled once by a verified stop or the first fatal failure. */
+  private readonly outcome = new Deferred<void>();
   private stopping = false;
-  private stopped = false;
   private readonly stopAttempt = new RetryableAttempt();
   private active: ProcessBinding;
   private preparation: PreparedItem | undefined;
@@ -101,14 +99,8 @@ export class FfmpegSignalSession implements SignalSession {
     private readonly options: FfmpegSignalSessionOptions,
   ) {
     this.output = this.sessionOutput;
-    const ready = Promise.withResolvers<void>();
-    this.ready = ready.promise;
-    this.resolveReady = ready.resolve;
-    this.rejectReady = ready.reject;
-    const completion = Promise.withResolvers<void>();
-    this.completion = completion.promise;
-    this.resolveCompletion = completion.resolve;
-    this.rejectCompletion = completion.reject;
+    this.ready = this.readiness.promise;
+    this.completion = this.outcome.promise;
     void this.ready.catch(() => undefined);
     void this.completion.catch(() => undefined);
     this.active = this.attach(
@@ -171,7 +163,7 @@ export class FfmpegSignalSession implements SignalSession {
   stop(): Promise<void> {
     return this.stopAttempt.run(() => {
       this.stopping = true;
-      this.settleReadyWithError(packagingStoppedError());
+      this.readiness.reject(packagingStoppedError());
       if (this.preparation !== undefined) {
         void this.preparation.handle.discard().catch(() => undefined);
       }
@@ -282,10 +274,9 @@ export class FfmpegSignalSession implements SignalSession {
       this.options.logger.info("signal_prepared_item_ready", binding.context);
       return;
     }
-    if (!this.readySettled) {
-      this.options.logger.info("signal_initial_output_ready", binding.context);
-    }
-    this.settleReadySuccessfully();
+    if (this.readiness.isSettled) return;
+    this.options.logger.info("signal_initial_output_ready", binding.context);
+    this.readiness.resolve();
   }
 
   /** Forgets an ended process, which nothing needs to stop or bring back now. */
@@ -344,7 +335,7 @@ export class FfmpegSignalSession implements SignalSession {
     error: unknown,
     resumable = false,
   ): void {
-    if (this.stopping || this.completionSettled) return;
+    if (this.ending) return;
     if (resumable) {
       failed.cancelStallWatch();
       this.suspended = failed;
@@ -383,9 +374,7 @@ export class FfmpegSignalSession implements SignalSession {
    * seconds instead of the viewer losing the rest of it (ADR 0020).
    */
   private resume(binding: ProcessBinding, packets: Buffer): void {
-    if (this.suspended !== binding || this.stopping || this.completionSettled) {
-      return;
-    }
+    if (this.suspended !== binding || this.ending) return;
     this.suspended = undefined;
     this.retire(this.active);
     this.packetOutput.splice();
@@ -404,24 +393,15 @@ export class FfmpegSignalSession implements SignalSession {
     void binding.release((error) => this.fail(error));
   }
 
-  /** Resolves initial readiness once without affecting later item inspection. */
-  private settleReadySuccessfully(): void {
-    if (this.readySettled) return;
-    this.readySettled = true;
-    this.resolveReady();
-  }
-
   /** Retries process cleanup as a unit while preserving failed handles. */
   private async stopAllProcesses(): Promise<void> {
     await Promise.all(
       [...this.bindings.keys()].map((process) => process.stop()),
     );
-    this.stopped = true;
     this.sessionOutput.end();
-    if (!this.completionSettled) {
-      this.completionSettled = true;
+    if (!this.outcome.isSettled) {
       this.options.logger.info("signal_session_stopped", this.active.context);
-      this.resolveCompletion();
+      this.outcome.resolve();
     }
   }
 
@@ -436,29 +416,24 @@ export class FfmpegSignalSession implements SignalSession {
    * retryable unit.
    */
   private fail(error: unknown): void {
-    if (this.completionSettled || this.stopping) return;
-    this.settleReadyWithError(error);
-    this.completionSettled = true;
+    if (this.ending) return;
+    this.readiness.reject(error);
+    this.outcome.reject(error);
     for (const binding of this.bindings.values()) {
       void binding.release(() => undefined);
     }
     this.sessionOutput.end();
     this.options.logger.info("signal_session_failed", this.active.context);
-    this.rejectCompletion(error);
   }
 
-  /** Rejects initial readiness once; later failures leave it settled. */
-  private settleReadyWithError(error: unknown): void {
-    if (this.readySettled) return;
-    this.readySettled = true;
-    this.rejectReady(error);
+  /** Whether a stop or a fatal failure owns the session, so nothing new may start. */
+  private get ending(): boolean {
+    return this.stopping || this.outcome.isSettled;
   }
 
   /** Refuses all new work once stop or fatal failure owns the session. */
   private assertRunning(): void {
-    if (this.stopping || this.stopped || this.completionSettled) {
-      throw packagingStoppedError();
-    }
+    if (this.ending) throw packagingStoppedError();
   }
 
   /** The outstanding preparation this handle names; a stale handle never changes the session. */

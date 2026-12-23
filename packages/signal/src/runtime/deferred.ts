@@ -1,11 +1,15 @@
-/** A promise a test settles by hand, at most once, to script async ordering. */
+/**
+ * A promise settled from outside, at most once, whose owner can ask whether it
+ * has been: a signal session's readiness and completion, or an outcome a test
+ * scripts.
+ */
 export class Deferred<T> {
   readonly promise: Promise<T>;
   private resolvePromise!: (value: T | PromiseLike<T>) => void;
   private rejectPromise!: (reason?: unknown) => void;
   private settled = false;
 
-  /** Captures the settle functions so a test can drive the promise later. */
+  /** Captures the settle functions so the owner can settle the promise later. */
   constructor() {
     this.promise = new Promise<T>((resolve, reject) => {
       this.resolvePromise = resolve;
@@ -27,7 +31,7 @@ export class Deferred<T> {
     this.rejectPromise(reason);
   }
 
-  /** Lets a fake refuse work after its outcome is fixed, as a real child would. */
+  /** Lets an owner refuse work once its outcome is fixed. */
   get isSettled(): boolean {
     return this.settled;
   }

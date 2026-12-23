@@ -8,7 +8,7 @@ import type {
   SignalSession,
 } from "../signal-packager/contracts.js";
 import { packagingStoppedError } from "../errors.js";
-import { Deferred } from "./deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 
 type PreparationState = "pending" | "committed" | "discarded";
 
