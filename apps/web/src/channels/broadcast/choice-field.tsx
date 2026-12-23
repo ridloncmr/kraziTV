@@ -18,7 +18,7 @@ export function ChoiceField<Value extends string | number>({
   label: string;
   choices: readonly BroadcastChoice<Value>[];
   value: Value;
-  hint?: string;
+  hint?: string | undefined;
   warning?: string | undefined;
   disabled?: boolean;
   onChange: (value: Value) => void;

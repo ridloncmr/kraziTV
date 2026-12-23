@@ -8,10 +8,14 @@ import type {
   BroadcastProfile,
   Channel,
 } from "../../http/contracts/channels.js";
+import type { VideoEncoderReport } from "../../http/contracts/video-encoder.js";
 import { useMutation } from "../../http/resources/use-resource.js";
-import { BROADCAST_CHOICES } from "./broadcast-choices.js";
+import { BROADCAST_CHOICES, offeredSizes } from "./broadcast-choices.js";
 import { ChoiceField } from "./choice-field.js";
 import { RestartDialog } from "./restart-dialog.js";
+
+const EFFORT_HINT =
+  "Low uses about a third of the processor time of Medium at 1080p. The first program after a channel starts uses Low when it is joined in progress, because a viewer is waiting for it.";
 
 /**
  * Edits a channel's broadcast profile, saved by the sheet footer as General
@@ -23,6 +27,7 @@ export function BroadcastForm({
   channel,
   path,
   profile,
+  encoder,
   onDirtyChange,
 }: {
   channel: Channel;
@@ -30,6 +35,8 @@ export function BroadcastForm({
   path: string;
   /** The profile as saved when the form opened. */
   profile: BroadcastProfile;
+  /** What programs encode with now; undefined until read, when nothing is said about it. */
+  encoder: VideoEncoderReport | undefined;
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const mutation = useMutation();
@@ -43,6 +50,11 @@ export function BroadcastForm({
     (setting) => draft[setting] !== saved[setting],
   );
   useUnsavedReport(dirty, onDirtyChange);
+  const sizes = offeredSizes(encoder?.maxCeiling ?? 1080, [
+    saved.ceiling,
+    draft.ceiling,
+  ]);
+  const size = sizes.find((choice) => choice.value === draft.ceiling);
   const matchesShows = draft.sizeMode === "auto";
   /** Changes one setting and keeps the rest. */
   const edit = (change: Partial<BroadcastProfile>) =>
@@ -71,8 +83,13 @@ export function BroadcastForm({
             />
             <ChoiceField
               label="Size"
-              choices={BROADCAST_CHOICES.ceiling}
+              choices={sizes}
               value={draft.ceiling}
+              hint={
+                size && encoder && size.value > encoder.maxCeiling
+                  ? `${size.label}: not available now, airing at 1080p.`
+                  : undefined
+              }
               onChange={(ceiling) => edit({ ceiling })}
             />
             <small className="secondary">
@@ -91,7 +108,11 @@ export function BroadcastForm({
             label="Effort"
             choices={BROADCAST_CHOICES.effort}
             value={draft.effort}
-            hint="Low uses about a third of the processor time of Medium at 1080p. The first program after a channel starts uses Low when it is joined in progress, because a viewer is waiting for it."
+            hint={
+              encoder?.active === "h264_vaapi"
+                ? `The graphics chip is encoding, so Effort only applies when the processor takes over. ${EFFORT_HINT}`
+                : EFFORT_HINT
+            }
             warning={
               draft.effort === "highest"
                 ? "Highest needs a very fast processor for 1080p. If playback stutters, choose Medium."

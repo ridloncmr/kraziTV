@@ -352,6 +352,11 @@ try {
 
   await openProgram("Account Settings");
   await shot("account-settings", win("Account Settings"));
+  // Shows what this computer's own encoder check found.
+  await page.getByRole("button", { name: "Choose video encoder" }).click();
+  await settle();
+  await shot("video-encoder", win("Account Settings"));
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Set up TMDB" }).click();
   await settle();
   await shot("set-up-tmdb", win("Account Settings"), [

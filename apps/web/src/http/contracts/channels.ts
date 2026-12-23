@@ -69,8 +69,8 @@ export interface ChannelState {
 export interface BroadcastProfile {
   /** `auto` airs each item at its own size, up to `ceiling`; `fixed` airs all at that size. */
   sizeMode: "auto" | "fixed";
-  /** A frame height. */
-  ceiling: 480 | 720 | 1080;
+  /** A frame height. One the encoder cannot keep up with airs at 1080. */
+  ceiling: 480 | 720 | 1080 | 1440 | 2160;
   quality: "better" | "normal" | "smaller";
   effort: "low" | "medium" | "high" | "highest";
   deinterlace: "when_needed" | "never" | "always";
