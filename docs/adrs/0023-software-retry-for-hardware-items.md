@@ -1,0 +1,75 @@
+# 0023 A Hardware Item That Cannot Start Is Retried Once In Software
+
+## Status
+
+Accepted on 2026-12-23. Amends
+[ADR 0020](0020-failed-item-stand-in.md), under which a signal session never
+retries an item whose FFmpeg process failed.
+
+## Context
+
+[Broadcast profiles spec 0004](../specs/features/005-broadcast-profiles/specs/0004-hardware-encoding.md)
+lets programs encode on a graphics chip. That adds failures that have nothing
+to do with the media: a render node the process may no longer open, a driver
+that rejects a frame size, or a consumer NVIDIA card at its limit on
+simultaneous encodes. FFmpeg exits before it writes anything usable, though
+libx264 would have encoded the same file.
+
+ADR 0020 airs the **Programming offline** card for any failed item. That is
+right when the media is bad, since a second attempt would fail the same way.
+Here it would replace a playable program with a card for its whole airtime.
+
+The session cannot tell the two causes apart. FFmpeg's messages differ by
+driver and version, so reading them would be guesswork.
+
+## Decision
+
+- **A hardware process that fails before it airs is replaced once by a
+  software process for the same item.** This covers a prepared process that
+  fails before its commit, and a session's first process that fails before
+  the session is ready. The failure may be an exit with an error, an exit
+  before usable output, or a missed readiness timeout.
+- **The retry takes the failed process's place and changes nothing else.** It
+  starts at the same media offset. A prepared item's retry holds its output
+  under the same preparation, so there is still at most one prepared item
+  ([ADR 0016](0016-prepared-ffmpeg-process.md)); a commit that arrives before
+  the retry is ready goes ahead and waits for its output, as any early commit
+  does. A first item's retry keeps the session unready until it produces
+  usable output.
+- **One retry per item, from hardware to software only.** When the retry
+  fails, ADR 0020 applies as written. A software process, a stand-in, and
+  filler are never retried, and neither is a program whose media check found
+  the file missing.
+- **A discarded preparation or a stopping session never starts a retry**, and
+  discarding or stopping during one stops the retry's process too.
+
+What ADR 0020 decided and this keeps:
+
+- **The session never picks another item.** The retry is the same item at the
+  same offset with another encoder, which is packaging. What airs, and when,
+  stays with kraziBrain.
+- **A failure after the commit, or after the first item's readiness, still
+  airs a stand-in** until the next commit, on hardware as in software.
+  Restarting an item already on air would need a new media offset and a
+  second splice inside the program, which is not worth its complexity.
+- **A stand-in that fails still fails the session.** Stand-ins always encode
+  in software, so the card that covers a failure never depends on the
+  graphics chip.
+
+## Consequences
+
+- An item the graphics chip cannot start airs in software instead of as a
+  card. A corrupt or missing file still airs the card, after one more failed
+  attempt when hardware was tried first.
+- A first item retried this way runs late by the failed attempt. The next
+  commit still lands on time and cuts its last moments.
+- A session's first process has no readiness timeout of its own today, only
+  the worker's startup timeout, which fails the tune. A first hardware
+  process that hangs can be retried only if the session times it out early
+  enough for the retry to become ready within that startup timeout.
+- A prepared process that hangs is usually still inside its readiness timeout
+  when its commit arrives, because the timeout is longer than the prepare
+  lead. Its failure then comes after the commit and airs a stand-in.
+- A retry that becomes ready shows the file was fine, which is evidence
+  against the encoder that needs no reading of FFmpeg's messages. Spec 0004's
+  **Fallback** section owns how many such retries turn hardware off.
