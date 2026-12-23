@@ -37,6 +37,10 @@ const select = (label: string) =>
   screen.getByLabelText<HTMLSelectElement>(label);
 const button = (name: string) =>
   screen.getByRole<HTMLButtonElement>("button", { name });
+// The help text a control is described by, as a screen reader would read it.
+const described = (label: string) =>
+  document.getElementById(select(label).getAttribute("aria-describedby") ?? "")
+    ?.textContent;
 
 // Opens the tab over a server that stores each profile it is sent.
 async function openBroadcast(
@@ -79,6 +83,14 @@ const stopFailure = {
   },
 };
 
+// Asks for a restart whose stop does not finish, leaving the dialog open on it.
+async function failRestart(api: BrowserApi) {
+  api.reply(RESTART, stopFailure, "POST", 503);
+  fireEvent.click(button("Restart channel now…"));
+  fireEvent.click(button("Restart"));
+  await screen.findByText(/^The channel could not be stopped.*Choose Restart/);
+}
+
 it("shows a channel's defaults in the owner's words", async () => {
   await openBroadcast();
 
@@ -99,11 +111,60 @@ it("shows a channel's defaults in the owner's words", async () => {
     "Fix combing when found",
     "Keep their shape",
   ]);
-  expect(
-    [...select("Size").options].map((option) => option.textContent),
-  ).toEqual(["1080p", "720p", "480p"]);
   screen.getByText("Changes take effect the next time the channel starts.");
   expect(button("Apply").disabled).toBe(true);
+});
+
+it.each([
+  ["Picture size", ["Match each show, up to", "Always"]],
+  ["Size", ["1080p", "720p", "480p"]],
+  [
+    "Picture quality",
+    [
+      "Normal",
+      "Sharper, uses more bandwidth",
+      "Lighter, smaller and a little softer",
+    ],
+  ],
+  [
+    "Effort",
+    [
+      "Medium",
+      "Low, easiest on your computer",
+      "High",
+      "Highest, needs a very fast processor",
+    ],
+  ],
+  ["Interlacing", ["Fix combing when found", "Leave as is", "Always fix"]],
+  ["4:3 shows", ["Keep their shape", "Fit a widescreen picture"]],
+])(
+  "lists the choices of %s in order, default first",
+  async (label, choices) => {
+    await openBroadcast();
+
+    expect([...select(label).options].map((option) => option.text)).toEqual(
+      choices,
+    );
+  },
+);
+
+it("explains Effort, Interlacing, and 4:3 shows under each control", async () => {
+  await openBroadcast();
+
+  expect(described("Effort")).toBe(
+    "Low uses about a third of the processor time of Medium at 1080p. The first program after a channel starts uses Low when it is joined in progress, because a viewer is waiting for it.",
+  );
+  expect(described("Interlacing")).toBe(
+    "Interlaced video from DVDs and old broadcasts shows comb-like stripes on movement. kraziTV fixes it when it knows a file needs it. Always fix treats every file, which softens video that has no stripes.",
+  );
+  expect(described("4:3 shows")).toBe(
+    "Keep their shape airs a 4:3 picture and lets the player add its own side bars. Fit a widescreen picture draws the bars in.",
+  );
+
+  chooseOption(select("Picture size"), "Always");
+  expect(described("4:3 shows")).toBe(
+    "Always draws side bars beside 4:3 shows.",
+  );
 });
 
 it("shows for a channel whose lineup is empty", async () => {
@@ -220,6 +281,19 @@ it("disables 4:3 shows under Always, and keeps its choice for Match each show", 
   expect(chosenOption(select("4:3 shows"))).toBe("Fit a widescreen picture");
 });
 
+it("describes both picture size fields by the help text they share", async () => {
+  await openBroadcast();
+
+  for (const [mode, words] of [
+    ["Match each show, up to", /^Each show airs at its own size/],
+    ["Always", /^Every show is fitted to one widescreen picture/],
+  ] as const) {
+    chooseOption(select("Picture size"), mode);
+    expect(described("Picture size")).toMatch(words);
+    expect(described("Size")).toMatch(words);
+  }
+});
+
 it("asks before Cancel discards an edit, and saves nothing", async () => {
   const { saves } = await openBroadcast();
   chooseOption(select("Size"), "720p");
@@ -276,11 +350,8 @@ it("offers no restart for a disabled channel, which is not on the air", async ()
 
 it("settles a failed restart by trying again in the dialog", async () => {
   const { api } = await openBroadcast();
-  api.reply(RESTART, stopFailure, "POST", 503);
-  fireEvent.click(button("Restart channel now…"));
-  fireEvent.click(button("Restart"));
+  await failRestart(api);
 
-  await screen.findByText(/^The channel could not be stopped.*Choose Restart/);
   // The server's message is for logs.
   expect(screen.queryByText(/did not finish stopping/)).toBeNull();
   screen.getByText("Channel not restarted. Its broadcast settings are saved.");
@@ -294,10 +365,7 @@ it("settles a failed restart by trying again in the dialog", async () => {
 
 it("keeps a failed restart on My Channels after the window closes, without blocking Disable", async () => {
   const { api, view } = await openBroadcast();
-  api.reply(RESTART, stopFailure, "POST", 503);
-  fireEvent.click(button("Restart channel now…"));
-  fireEvent.click(button("Restart"));
-  await screen.findByText(/^The channel could not be stopped.*Choose Restart/);
+  await failRestart(api);
   view.unmount();
 
   render(createElement(ChannelWindows));
@@ -319,10 +387,7 @@ it("keeps a failed restart on My Channels after the window closes, without block
 
 it("clears a failed restart once disabling the channel stops it", async () => {
   const { api } = await openBroadcast();
-  api.reply(RESTART, stopFailure, "POST", 503);
-  fireEvent.click(button("Restart channel now…"));
-  fireEvent.click(button("Restart"));
-  await screen.findByText(/^Channel not restarted/);
+  await failRestart(api);
   fireEvent.click(button("Close Restart channel"));
   api.reply(
     "/channels/one",
@@ -335,4 +400,25 @@ it("clears a failed restart once disabling the channel stops it", async () => {
   await waitFor(() =>
     expect(screen.queryByText(/^Channel not restarted/)).toBeNull(),
   );
+});
+
+it("lets a channel with a failed restart be deleted, which clears the failure", async () => {
+  const { api } = await openBroadcast();
+  await failRestart(api);
+  fireEvent.click(button("Close Restart channel"));
+  expect(button("Delete…").disabled).toBe(false);
+  fireEvent.click(button("Delete…"));
+  // Opening the confirmation deletes nothing, so the failure still stands.
+  screen.getByText(/^Channel not restarted/);
+  api.reply("/channels", []);
+  api.reply("/channels/one", undefined, "DELETE", 204);
+
+  fireEvent.click(button("Delete channel permanently"));
+
+  await waitFor(() =>
+    expect(screen.queryByText(/^Channel not restarted/)).toBeNull(),
+  );
+  expect(
+    api.requestsTo("/channels/one").filter(({ method }) => method === "DELETE"),
+  ).toHaveLength(1);
 });
