@@ -9,6 +9,7 @@ import { resourcePath } from "../../http/api-client.js";
 import type { ContentMetadata, MediaItem } from "../../http/contracts/media.js";
 import type { TrackFolder } from "../../http/contracts/metadata.js";
 import { useMutation, useResource } from "../../http/resources/use-resource.js";
+import { PlaybackHintsDialog } from "../source-hints/playback-hints-dialog.js";
 import { CorrectDetailsDialog } from "./correct-details-dialog.js";
 import { matchStateLabel, tmdbFailureWords } from "./match-state-label.js";
 import { posterUrl } from "./poster-url.js";
@@ -34,6 +35,8 @@ import { audioLine, videoLine } from "./source-fact-lines.js";
  * picture, sound, and length come after TMDB's notice, which does not cover
  * them, or a prompt to rescan when no scan has recorded them. A track the
  * scan found but could not describe says so; one the file lacks has no line.
+ * The owner's playback hints show there even before a scan, and are set from
+ * any state.
  */
 export function MediaDetailsDialog({
   item,
@@ -53,15 +56,17 @@ export function MediaDetailsDialog({
   onRetry: (scope: "item" | "folder") => void;
   /** A rejection or its clearing committed; the listed item is now stale. */
   onChanged: () => void;
-  /** A correction or kept match committed; `updated` is the item as now shown. */
+  /** A correction, kept match, or playback hint committed; `updated` is the item as now shown. */
   onUpdated: (updated: MediaItem) => void;
   onClose: () => void;
 }) {
-  const { metadata, sourceFacts } = item;
+  const { metadata, sourceFacts, sourceHints } = item;
   const decision = useMutation();
   const rejection = `${resourcePath("metadata/matches", item.id)}/rejection`;
   const keep = `${resourcePath("metadata/matches", item.id)}/keep`;
-  const [correcting, setCorrecting] = useState(false);
+  const [editing, setEditing] = useState<"details" | "hints">();
+  // How many files the last hint save reached, which nothing else here shows.
+  const [notice, setNotice] = useState<string>();
   // Only a file nothing has decided yet asks; a refusal just hides the offer.
   const unresolved =
     metadata.matchState === "not_looked_up" &&
@@ -106,15 +111,33 @@ export function MediaDetailsDialog({
     { label: "Franchise", value: metadata.franchiseName },
     { label: "Tags", value: metadata.tags.join(", ") || null },
   ];
-  if (correcting) {
+  /** Opens an editor in this dialog's place; the last save's notice is then old. */
+  function edit(editor: "details" | "hints") {
+    setNotice(undefined);
+    setEditing(editor);
+  }
+  if (editing === "hints") {
+    return (
+      <PlaybackHintsDialog
+        item={item}
+        onSaved={(updated, message) => {
+          setEditing(undefined);
+          setNotice(message);
+          onUpdated(updated);
+        }}
+        onClose={() => setEditing(undefined)}
+      />
+    );
+  }
+  if (editing === "details") {
     return (
       <CorrectDetailsDialog
         item={item}
         onCorrected={(next) => {
-          setCorrecting(false);
+          setEditing(undefined);
           onUpdated(next);
         }}
-        onClose={() => setCorrecting(false)}
+        onClose={() => setEditing(undefined)}
       />
     );
   }
@@ -161,27 +184,40 @@ export function MediaDetailsDialog({
           <TmdbAttribution />
         </>
       )}
-      {sourceFacts ? (
+      {(sourceFacts || sourceHints) && (
         <>
           <h3>File</h3>
           <FactList
             facts={[
               {
                 label: "Video",
-                value: videoLine(sourceFacts.video, item.hasVideo),
+                value: videoLine(
+                  sourceFacts?.video ?? null,
+                  sourceFacts && item.hasVideo,
+                  sourceHints,
+                ),
               },
               {
                 label: "Audio",
-                value: audioLine(sourceFacts.audio, item.hasAudio),
+                value: audioLine(
+                  sourceFacts?.audio ?? null,
+                  sourceFacts && item.hasAudio,
+                ),
               },
-              { label: "Length", value: displayDuration(item.durationMs) },
+              {
+                label: "Length",
+                value: sourceFacts && displayDuration(item.durationMs),
+              },
             ]}
           />
         </>
-      ) : (
-        <p className="secondary">Rescan to read file details</p>
       )}
-      <RequestFeedback loading={decision.pending} error={decision.error} />
+      {!sourceFacts && <p className="secondary">Rescan to read file details</p>}
+      <RequestFeedback
+        loading={decision.pending}
+        error={decision.error}
+        message={notice}
+      />
       <div className="dialog-actions">
         {metadata.fileChanged && (
           <button
@@ -193,8 +229,11 @@ export function MediaDetailsDialog({
             Keep match
           </button>
         )}
-        <button disabled={decision.pending} onClick={() => setCorrecting(true)}>
+        <button disabled={decision.pending} onClick={() => edit("details")}>
           Correct details…
+        </button>
+        <button disabled={decision.pending} onClick={() => edit("hints")}>
+          Playback hints…
         </button>
         {metadata.matchState === "ambiguous" && (
           <button disabled={decision.pending} onClick={onChooseMatch}>

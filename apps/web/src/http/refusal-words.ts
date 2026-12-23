@@ -186,6 +186,8 @@ function codeWords(
   switch (code) {
     case "media_collection_in_use":
       return "This collection is in a channel's lineup or a special. Remove it there first.";
+    case "series_not_found":
+      return "No file is matched to this series any more. Close this and open it again.";
     case "programming_member_assigned":
       return "Another show on this channel already plays that.";
     case "internal_error":

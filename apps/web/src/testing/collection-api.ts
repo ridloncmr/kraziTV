@@ -19,6 +19,7 @@ export const episodes: MediaItem[] = [
     hasAudio: true,
     hasVideo: true,
     sourceFacts: null,
+    sourceHints: null,
     metadata: noMetadata,
   },
   {
@@ -31,6 +32,7 @@ export const episodes: MediaItem[] = [
     hasAudio: true,
     hasVideo: true,
     sourceFacts: null,
+    sourceHints: null,
     metadata: noMetadata,
   },
 ];

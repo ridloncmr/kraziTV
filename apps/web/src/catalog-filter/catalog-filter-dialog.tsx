@@ -60,6 +60,7 @@ const FIXED_SECTIONS: {
       { value: "tmdb_expired", label: "TMDB data expired" },
       { value: "refresh_failed", label: "TMDB refresh failed" },
       { value: "needs_rescan", label: "Needs rescan" },
+      { value: "hinted", label: "Playback hints by you" },
     ],
   },
   {

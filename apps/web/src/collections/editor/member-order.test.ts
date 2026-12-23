@@ -83,6 +83,7 @@ it("appends only new media, in path order, after the existing members", () => {
     hasAudio: true,
     hasVideo: true,
     sourceFacts: null,
+    sourceHints: null,
     metadata: noMetadata,
   });
   const added = appendMedia(

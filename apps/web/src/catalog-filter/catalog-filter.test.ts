@@ -113,6 +113,7 @@ it.each([
   ["Interlacing", "Progressive", { fieldOrder: ["progressive"] }],
   ["Decade", /^1990s\s*\(1,204\)$/, { decade: ["1990"] }],
   ["Details", "Needs rescan", { detail: ["needs_rescan"] }],
+  ["Details", "Playback hints by you", { detail: ["hinted"] }],
 ])("sends the field %s: %s names", async (legend, tick, sent) => {
   const api = await showFilterableLibrary();
   const dialog = openFilter();

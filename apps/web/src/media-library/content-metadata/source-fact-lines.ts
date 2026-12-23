@@ -1,4 +1,9 @@
-import type { AudioFacts, VideoFacts } from "../../http/contracts/media.js";
+import type {
+  AudioFacts,
+  SourceHints,
+  VideoFacts,
+} from "../../http/contracts/media.js";
+import { shapeHintLabel } from "../source-hints/source-hint-words.js";
 
 /** The names owners know codecs by, keyed by ffprobe's own. */
 const CODEC_NAMES: Record<string, string> = {
@@ -25,16 +30,30 @@ const CODEC_NAMES: Record<string, string> = {
 
 /**
  * Describes a file's picture on one line, leaving out each fact the scan could
- * not learn. `hasVideo` decides what a null block means.
+ * not learn. `hasVideo` decides what a null block means, and is null before a
+ * scan. The owner's hints come last, an interlacing hint in place of what the
+ * scan found, since it wins. Nothing known and nothing hinted has no line.
  */
 export function videoLine(
   video: VideoFacts | null,
   hasVideo: boolean | null,
+  hints: SourceHints | null,
 ): string | null {
-  if (video === null) return undescribedLine(hasVideo);
+  const interlacingHinted = hints !== null && hints.interlaced !== null;
+  const scanned =
+    video && interlacingHinted ? { ...video, fieldOrder: null } : video;
+  const known = [
+    ...(scanned ? pictureFacts(scanned) : [undescribedLine(hasVideo)]),
+    ...(hints ? hintFacts(hints) : []),
+  ];
+  return joinKnown(known) || null;
+}
+
+/** What the scan learned about the picture, with null for each unknown. */
+function pictureFacts(video: VideoFacts): (string | null)[] {
   const { codec, pixelFormat, frameRate, fieldOrder, fieldOrderSource } = video;
   const depth = bitDepth(pixelFormat);
-  return joinKnown([
+  return [
     frameSize(video),
     frameRate && `${Number((frameRate.num / frameRate.den).toFixed(2))} fps`,
     depth === null ? codecName(codec) : `${codecName(codec)} (${depth}-bit)`,
@@ -42,7 +61,18 @@ export function videoLine(
       (fieldOrderSource === "detected"
         ? `${fieldOrder} (detected)`
         : fieldOrder),
-  ]);
+  ];
+}
+
+/** Each hint the owner set, marked as theirs. */
+function hintFacts({ interlaced, shape, playSafe }: SourceHints): string[] {
+  return [
+    interlaced !== null && (interlaced ? "interlaced" : "progressive"),
+    shape !== null && shapeHintLabel(shape),
+    playSafe && "play it safe",
+  ]
+    .filter((hint) => hint !== false)
+    .map((hint) => `${hint} (your hint)`);
 }
 
 /** Describes a file's sound on one line. `hasAudio` decides what a null block means. */

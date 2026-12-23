@@ -102,6 +102,7 @@ export const adminFixtures: {
       hasAudio: true,
       hasVideo: true,
       sourceFacts: null,
+      sourceHints: null,
       metadata: noMetadata,
     },
     {
@@ -114,6 +115,7 @@ export const adminFixtures: {
       hasAudio: true,
       hasVideo: true,
       sourceFacts: null,
+      sourceHints: null,
       metadata: noMetadata,
     },
   ],

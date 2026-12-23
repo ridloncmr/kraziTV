@@ -1,6 +1,6 @@
 # Source Facts
 
-Status: Accepted
+Status: Implemented
 
 ## Problem
 
@@ -327,8 +327,8 @@ such as **6 channels**.
 - Media Library details show the **File** section as worded above and the
   rescan notice for unprobed items, and **Could not be read** for a track
   that exists without facts.
-- The filter dialog shows the five new sections with the words above; the
-  catalog filter answers each from SQL, with unit tests for every bucket
+- The filter dialog shows the four new sections and the **Needs rescan** tick
+  with the words above; the catalog filter answers each from SQL, with unit tests for every bucket
   edge: 719 against 720, 1079 against 1080, 2159 against 2160, a 16:9
   anamorphic 720x480 as widescreen, a 1.78 and a 1.33 aspect, and a decade
   from a corrected year that differs from TMDB's.
