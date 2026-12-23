@@ -69,6 +69,7 @@ type ApiErrorCode =
   | "scan_not_found"
   | "schedule_busy"
   | "season_not_in_series"
+  | "series_not_found"
   | "setup_required"
   | "stream_failed"
   | "stream_startup_timeout"

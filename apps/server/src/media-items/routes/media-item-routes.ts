@@ -41,7 +41,9 @@ const catalogFilter = z.strictObject({
     ]),
   ),
   contentType: repeated(z.enum(["movie", "episode", "extra", "unidentified"])),
-  detail: repeated(z.enum(["corrected", "tmdb_expired", "refresh_failed"])),
+  detail: repeated(
+    z.enum(["corrected", "tmdb_expired", "refresh_failed", "hinted"]),
+  ),
   collection: repeated(z.enum(["none"])),
   status: repeated(z.enum(["available", "missing", "probe_failed"])),
   mediaRootId: repeated(z.string()),

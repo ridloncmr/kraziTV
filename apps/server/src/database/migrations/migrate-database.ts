@@ -44,6 +44,7 @@ import { progressResetCountMigration } from "./036-progress-reset-count.js";
 import { refreshErrorKindMigration } from "./037-refresh-error-kind.js";
 import { sourceFactsMigration } from "./038-source-facts.js";
 import { broadcastProfilesMigration } from "./039-broadcast-profiles.js";
+import { sourceHintsMigration } from "./040-source-hints.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 
 const migrations: Readonly<Record<string, Migration>> = Object.freeze({
@@ -86,6 +87,7 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "037_refresh_error_kind": refreshErrorKindMigration,
   "038_source_facts": sourceFactsMigration,
   "039_broadcast_profiles": broadcastProfilesMigration,
+  "040_source_hints": sourceHintsMigration,
 });
 
 class CommittedMigrationProvider implements MigrationProvider {

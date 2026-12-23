@@ -13,6 +13,7 @@ import type { MetadataProviderRefTable } from "./metadata-provider-ref-table.js"
 import type { MediaCollectionExclusionTable } from "./media-collection-exclusion-table.js";
 import type { MediaCollectionItemTable } from "./media-collection-item-table.js";
 import type { MediaCollectionTable } from "./media-collection-table.js";
+import type { MediaItemSourceHintsTable } from "./media-item-source-hints-table.js";
 import type { MediaItemTable } from "./media-item-table.js";
 import type { MediaRootTable } from "./media-root-table.js";
 import type { ProgrammingAssignmentMemberTable } from "./programming-assignment-member-table.js";
@@ -32,6 +33,7 @@ import type { TagTable } from "./tag-table.js";
 export interface DatabaseSchema {
   media_roots: MediaRootTable;
   media_items: MediaItemTable;
+  media_item_source_hints: MediaItemSourceHintsTable;
   media_collections: MediaCollectionTable;
   media_collection_items: MediaCollectionItemTable;
   media_collection_exclusions: MediaCollectionExclusionTable;
