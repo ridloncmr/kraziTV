@@ -315,21 +315,34 @@ it("says the details may be out of date when the file cannot be read after a gro
 });
 
 it.each([
-  { action: "Keep match", route: "keep" },
-  { action: "Reject match", route: "rejection" },
-])(
+  {
+    action: "Keep match",
+    route: "keep",
+    method: "POST",
+    metadata: { fileChanged: true },
+  },
+  {
+    action: "Reject match",
+    route: "rejection",
+    method: "POST",
+    metadata: {},
+  },
+  {
+    action: "Clear rejection",
+    route: "rejection",
+    method: "DELETE",
+    metadata: { matchState: "rejected" },
+  },
+] as const)(
   "drops the last save's count on $action, even when it fails",
-  async ({ action, route }) => {
-    const item = {
-      ...ALIEN,
-      metadata: { ...ALIEN.metadata, fileChanged: true },
-    };
+  async ({ action, route, method, metadata }) => {
+    const item = { ...ALIEN, metadata: { ...ALIEN.metadata, ...metadata } };
     const { api, dialog } = await openHints(item);
     api.reply(itemPath(item, "source-hints"), item, "PUT");
     api.reply(
       `/metadata/matches/${encodeURIComponent(item.id)}/${route}`,
       { error: { code: "internal_error", message: "Server unavailable" } },
-      "POST",
+      method,
       500,
     );
     const details = await save(dialog);
