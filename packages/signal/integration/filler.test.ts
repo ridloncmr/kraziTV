@@ -3,15 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   createFfmpegSignalPackager,
   DEFAULT_BROADCAST_PROFILE,
-  defaultFillerFontFile,
   SystemRuntime,
 } from "../src/index.js";
-import { ffmpegPath, runFfmpeg, silentLogger, wait } from "./real-ffmpeg.js";
+import {
+  ffmpegPath,
+  fontFile,
+  runFfmpeg,
+  silentLogger,
+  wait,
+} from "./real-ffmpeg.js";
 
-// The font production would use: FFMPEG_FONT_FILE, else the platform default.
-const fontFile =
-  process.env.FFMPEG_FONT_FILE ||
-  defaultFillerFontFile(process.platform, process.env.WINDIR);
 const AIRTIME_MS = 3_000;
 
 describe("real FFmpeg filler", () => {

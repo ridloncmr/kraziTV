@@ -1,4 +1,6 @@
 // Real-FFmpeg helpers shared by this package's opt-in integration suites; nothing under src/ imports them.
+// `test:ffmpeg` runs two suites at a time: they check wall-clock delivery, and
+// a few 1080p channels encoding at once fall behind on a busy machine (ADR 0018).
 import { spawnSync } from "node:child_process";
 
 import { expect } from "vitest";
@@ -7,22 +9,42 @@ import {
   createChannelStreamManager,
   createFfmpegSignalPackager,
   DEFAULT_BROADCAST_PROFILE,
+  defaultFillerFontFile,
+  SystemRuntime,
+  type BroadcastProfile,
   type ChannelStreamManagerContract,
   type CurrentPlayoutResult,
+  type PlayoutCursor,
   type SelectedPlayoutItem,
-  type SystemRuntime,
 } from "../src/index.js";
-import type { FakePlayoutProvider } from "../src/testing/fake-playout-provider.js";
-import type { InMemoryTransitionCoordinator } from "../src/testing/in-memory-transition-coordinator.js";
+import { buildFfmpegArguments } from "../src/ffmpeg/packaging/arguments/ffmpeg-arguments.js";
+import { planPackaging } from "../src/krazi-morph/plan-packaging.js";
+import type { SourceFacts } from "../src/playout/contracts.js";
+import { FakePlayoutProvider } from "../src/testing/fake-playout-provider.js";
+import { InMemoryTransitionCoordinator } from "../src/testing/in-memory-transition-coordinator.js";
+import {
+  programSignalItem,
+  type ProgramSignalItem,
+} from "../src/testing/program-signal-item.js";
 import { ScriptedAuthorization } from "../src/testing/scripted-authorization.js";
+import { SOFTWARE_ENCODER } from "../src/video-encoder/contracts.js";
 
 type SelectedProgram = Extract<SelectedPlayoutItem, { kind: "program" }>;
+type VideoFacts = NonNullable<SourceFacts["video"]>;
 
 /** The FFmpeg the suites run: `FFMPEG_PATH`, else the one on PATH. */
 export const ffmpegPath = process.env.FFMPEG_PATH || "ffmpeg";
 
+/** The font production draws cards in: `FFMPEG_FONT_FILE`, else the platform's. */
+export const fontFile =
+  process.env.FFMPEG_FONT_FILE ||
+  defaultFillerFontFile(process.platform, process.env.WINDIR);
+
 /** The one channel the broadcast suites tune. */
 export const CHANNEL = "69";
+
+/** The longest pause delivery may show around a boundary (ADR 0016). */
+const DELIVERY_GAP_CEILING_MS = 700;
 
 /** A logger that says nothing, so the suites' output is FFmpeg's alone. */
 export const silentLogger = {
@@ -61,6 +83,75 @@ export function runFfmpeg(
     );
   }
   return result.stderr;
+}
+
+/**
+ * Makes a clip of a generated picture over a steady tone, so silence in a
+ * capture can only mean a hole or a card. `options` go to its encoder.
+ */
+export function makeTonedClip(
+  path: string,
+  video: string,
+  { seconds, frequency = 440 }: { seconds: number; frequency?: number },
+  ...options: string[]
+): void {
+  const tone = `sine=frequency=${frequency}:sample_rate=48000:d=${seconds}`;
+  runFfmpeg(
+    [
+      ...["-y", "-f", "lavfi", "-i", `${video}:d=${seconds}`],
+      ...["-f", "lavfi", "-i", tone, ...options],
+      ...["-c:v", "libx264", "-c:a", "aac", path],
+    ],
+    `FFmpeg could not generate the fixture ${path}`,
+  );
+}
+
+/**
+ * What a scan would record about a clip's picture: progressive square pixels
+ * at 30 fps unless a suite says otherwise.
+ */
+export function videoFacts(
+  width: number,
+  height: number,
+  overrides: Partial<VideoFacts> = {},
+): SourceFacts {
+  return {
+    video: {
+      codec: "h264",
+      width,
+      height,
+      sampleAspectRatio: { num: 1, den: 1 },
+      fieldOrder: "progressive",
+      fieldOrderSource: "header",
+      frameRate: { num: 30, den: 1 },
+      ...overrides,
+    },
+    audio: null,
+  };
+}
+
+/**
+ * Packages a silent one-second clip from what is known of it, with no session or
+ * schedule, and answers the file aired.
+ */
+export function packageClip(
+  mediaPath: string,
+  known: Pick<ProgramSignalItem, "sourceFacts"> & Partial<ProgramSignalItem>,
+  profile: BroadcastProfile = DEFAULT_BROADCAST_PROFILE,
+): string {
+  const item = programSignalItem({ mediaPath, hasAudio: false, ...known });
+  const plan = planPackaging(item, {
+    profile,
+    encoder: SOFTWARE_ENCODER,
+    startsSession: false,
+    previous: undefined,
+  });
+  const aired = `${mediaPath}.${profile.deinterlace}.ts`;
+  runFfmpeg(
+    ["-y", ...buildFfmpegArguments(item, plan).slice(0, -1), aired],
+    `FFmpeg could not package ${mediaPath}`,
+  );
+  return aired;
 }
 
 /**
@@ -112,10 +203,11 @@ export function program(
 export function current(
   item: SelectedProgram,
   evaluatedAt: number,
+  broadcastProfile: BroadcastProfile = DEFAULT_BROADCAST_PROFILE,
 ): CurrentPlayoutResult {
   return {
     status: "current",
-    broadcastProfile: DEFAULT_BROADCAST_PROFILE,
+    broadcastProfile,
     channelId: CHANNEL,
     scheduleRevision: item.scheduleRevision,
     evaluatedAt,
@@ -147,6 +239,7 @@ export function startManager(
       clock: runtime,
       terminationGraceMs: 5_000,
       itemReadinessTimeoutMs: 15_000,
+      fillerFontFile: fontFile,
     }),
     clock: runtime,
     timers: runtime,
@@ -159,4 +252,93 @@ export function startManager(
     idleGraceMs: 1_000,
     logger: silentLogger,
   });
+}
+
+/** One viewer's capture of a scripted broadcast. */
+interface BroadcastCapture {
+  startsAt: number;
+  capture: Buffer;
+  /** When each chunk reached the viewer. */
+  arrivals: number[];
+  /** What each boundary committed, in order, and when. */
+  commits: { cursor: PlayoutCursor; atMs: number }[];
+}
+
+/**
+ * Airs back-to-back items on the wall clock and captures them as one viewer
+ * would, from the first item's start until `captureMs` later. The last item
+ * must outlast the capture, because nothing follows it. Fails if the viewer is
+ * dropped.
+ */
+export async function captureBroadcast(
+  schedule: (
+    startsAt: number,
+  ) => readonly [SelectedProgram, ...SelectedPlayoutItem[]],
+  options: {
+    captureMs: number;
+    prepareLeadMs: number;
+    profile?: BroadcastProfile;
+  },
+): Promise<BroadcastCapture> {
+  const runtime = new SystemRuntime();
+  const startsAt = runtime.now();
+  const [first, ...following] = schedule(startsAt);
+  const provider = new FakePlayoutProvider();
+  provider.enqueueCurrent(current(first, startsAt, options.profile));
+  provider.enqueueCurrent(current(first, startsAt, options.profile));
+  for (const item of following) {
+    provider.enqueueFollowing({
+      status: "selected",
+      channelId: CHANNEL,
+      scheduleRevision: 7,
+      items: [item],
+    });
+  }
+  const coordinator = new InMemoryTransitionCoordinator(runtime);
+  coordinator.setSchedule(CHANNEL, 7, [first, ...following]);
+  const manager = startManager(runtime, {
+    provider,
+    coordinator,
+    prepareLeadMs: options.prepareLeadMs,
+  });
+
+  const subscription = await manager.subscribe(CHANNEL);
+  const chunks: Buffer[] = [];
+  const arrivals: number[] = [];
+  let closed = false;
+  subscription.stream.on("data", (chunk: Buffer) => {
+    chunks.push(chunk);
+    arrivals.push(runtime.now());
+  });
+  subscription.stream.on("close", () => (closed = true));
+  await wait(startsAt + options.captureMs - runtime.now());
+  expect(closed).toBe(false);
+  subscription.close();
+  await manager.shutdown();
+
+  return {
+    startsAt,
+    capture: Buffer.concat(chunks),
+    arrivals,
+    commits: coordinator.calls.map(({ candidate, atMs }) => ({
+      cursor: candidate.cursor,
+      atMs,
+    })),
+  };
+}
+
+/**
+ * Asserts delivery never paused at a boundary for the next process's startup
+ * (ADR 0016), from a second before it to well after it.
+ */
+export function expectNoDeliveryPause(
+  arrivals: readonly number[],
+  boundaryAt: number,
+): void {
+  const around = arrivals.filter(
+    (at) => at >= boundaryAt - 1_000 && at <= boundaryAt + 3_000,
+  );
+  expect(around.length).toBeGreaterThan(2);
+  const gaps = around.slice(1).map((at, index) => at - (around[index] ?? 0));
+  expect(Math.max(...gaps)).toBeLessThan(DELIVERY_GAP_CEILING_MS);
 }

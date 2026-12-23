@@ -9,7 +9,13 @@ import {
   DEFAULT_BROADCAST_PROFILE,
   SystemRuntime,
 } from "../src/index.js";
-import { ffmpegPath, runFfmpeg, silentLogger, wait } from "./real-ffmpeg.js";
+import {
+  ffmpegPath,
+  makeTonedClip,
+  runFfmpeg,
+  silentLogger,
+  wait,
+} from "./real-ffmpeg.js";
 
 const MEDIA_MS = 2_000;
 const BLACK_TAIL_MS = 3_000;
@@ -28,14 +34,7 @@ beforeAll(async () => {
   // toned clip proves silence does too; the silent one exercises the
   // synthesized-silence input.
   const tonedPath = join(fixtureDirectory, "pattern-and-tone.mkv");
-  runFfmpeg(
-    [
-      ...["-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=2"],
-      ...["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:d=2"],
-      ...["-c:v", "libx264", "-c:a", "aac", tonedPath],
-    ],
-    "FFmpeg could not generate the toned black-tail fixture",
-  );
+  makeTonedClip(tonedPath, "testsrc=s=320x240:r=30", { seconds: 2 });
   const silentPath = join(fixtureDirectory, "pattern-only.mkv");
   runFfmpeg(
     [
