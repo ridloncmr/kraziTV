@@ -37,12 +37,21 @@ export type MediaFilterKey =
   | "seriesTmdbId"
   | "franchiseTmdbId"
   | "genre"
-  | "tagId";
+  | "tagId"
+  | "pictureSize"
+  | "shape"
+  | "fieldOrder"
+  | "decade";
 /**
  * What the list keeps: an item matching any value of each listed key, and
  * every key at once. An absent or empty key keeps every item.
  */
 export type MediaFilter = Partial<Record<MediaFilterKey, readonly string[]>>;
+/** `GET /media-items/decades`: one release decade the catalog holds items from, by its first year. */
+export interface CatalogDecade {
+  decade: number;
+  itemCount: number;
+}
 /** One level of server folders offered when picking a media root. */
 export interface FolderListing {
   /** The listed folder, or null for the server's top level (drives or `/`). */

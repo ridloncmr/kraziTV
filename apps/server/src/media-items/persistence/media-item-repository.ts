@@ -1,11 +1,4 @@
-import {
-  sql,
-  type Expression,
-  type ExpressionBuilder,
-  type Kysely,
-  type Selectable,
-  type SqlBool,
-} from "kysely";
+import { sql, type Kysely, type Selectable } from "kysely";
 
 import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
@@ -15,17 +8,13 @@ import {
   parameterChunks,
 } from "../../database/writes/parameter-chunks.js";
 import type {
-  CatalogFilter,
-  ContentTypeFilter,
-  MatchStateFilter,
-  MetadataDetailFilter,
+  CatalogDecade,
   MediaItem,
   MediaItemPage,
   MediaItemQuery,
   RootMatchCounts,
 } from "../contracts.js";
 import { wouldSearch } from "../../catalog-scan/enrichment/group-lookups.js";
-import { correctsAnyFact } from "../../content-metadata/persistence/corrected-columns.js";
 import {
   SOURCE_HINT_COLUMNS,
   toSourceHints,
@@ -33,10 +22,17 @@ import {
 } from "../../source-hints/source-hint-columns.js";
 import {
   effectiveMetadata,
-  FILE_CHANGE_TOLERANCE_MS,
+  effectiveReleaseDecade,
   METADATA_COLUMNS,
   type MetadataColumns,
 } from "./effective-metadata.js";
+import {
+  filterConditions,
+  hasMatchState,
+  isFailedLookup,
+  isNotLookedUp,
+  isRetryable,
+} from "./item-conditions.js";
 import { toSourceFacts } from "./source-fact-columns.js";
 
 /**
@@ -155,6 +151,35 @@ export class MediaItemRepository {
   }
 
   /**
+   * Lists the decades cataloged items were released in, oldest first, each
+   * with as many items as filtering by it finds. An item with no release
+   * date belongs to none.
+   */
+  async listDecades(): Promise<CatalogDecade[]> {
+    return this.#db
+      .selectFrom("media_items")
+      .leftJoin(
+        "content_facts",
+        "content_facts.media_item_id",
+        "media_items.id",
+      )
+      .leftJoin(
+        "metadata_corrections",
+        "metadata_corrections.media_item_id",
+        "media_items.id",
+      )
+      .where("media_items.removed_at", "is", null)
+      .where(effectiveReleaseDecade, "is not", null)
+      .select((eb) => [
+        effectiveReleaseDecade.$notNull().as("decade"),
+        eb.fn.countAll<number>().as("itemCount"),
+      ])
+      .groupBy(effectiveReleaseDecade)
+      .orderBy(effectiveReleaseDecade)
+      .execute();
+  }
+
+  /**
    * Loads several items in one read, keyed by ID, so a guide of hundreds of
    * entries costs one query. Unknown and removed IDs are left out; the IDs
    * bind as one JSON parameter, so any number stays under SQLite's limit.
@@ -262,249 +287,6 @@ export async function findUnknownMediaItemIds(
     for (const { id } of rows) known.add(id);
   }
   return requested.filter((id) => !known.has(id));
-}
-
-/**
- * True for an item never looked up: it has no decision row. Reads
- * `metadata_matches` left-joined to the item, so the match-state filter,
- * the outstanding lookup retry, and each root's count share one rule.
- */
-export function isNotLookedUp(
-  eb: ExpressionBuilder<DatabaseSchema, "metadata_matches">,
-) {
-  return eb("metadata_matches.state", "is", null);
-}
-
-/**
- * True for an item whose last lookup failed: unmatched with a lookup error,
- * never an extra. Reads `metadata_matches` joined to the item, so the
- * outstanding lookup retry and each root's count share one rule.
- */
-export function isFailedLookup(
-  eb: ExpressionBuilder<DatabaseSchema, "metadata_matches">,
-) {
-  return eb.and([
-    eb("metadata_matches.state", "=", "unmatched"),
-    eb("metadata_matches.extra", "=", 0),
-    eb("metadata_matches.lookup_error", "is not", null),
-  ]);
-}
-
-/**
- * True for an item a lookup retry may look up: available with a probed
- * duration, and never an extra. Reads `metadata_matches` left-joined, so an
- * item never looked up qualifies.
- */
-export function isRetryable(
-  eb: ExpressionBuilder<DatabaseSchema, "media_items" | "metadata_matches">,
-) {
-  return eb.and([
-    eb("media_items.status", "=", "available"),
-    eb("media_items.duration_ms", "is not", null),
-    isNotExtra(eb),
-  ]);
-}
-
-// True for an item that is not an extra, including one with no decision row.
-function isNotExtra(eb: ExpressionBuilder<DatabaseSchema, "metadata_matches">) {
-  return eb.or([
-    eb("metadata_matches.extra", "is", null),
-    eb("metadata_matches.extra", "=", 0),
-  ]);
-}
-
-// Whether an item's effective match state is `state`, decided as
-// effectiveMetadata and the Media Library label decide it: no decision row
-// means never looked up, an extra has no match state, a lookup error tells a
-// failed lookup from one TMDB answered without a match, and a matched file
-// whose duration moved past the tolerance has changed.
-function hasMatchState(
-  eb: ExpressionBuilder<
-    DatabaseSchema,
-    "media_items" | "metadata_matches" | "content_facts"
-  >,
-  state: MatchStateFilter,
-): Expression<SqlBool> {
-  switch (state) {
-    case "not_looked_up":
-      return isNotLookedUp(eb);
-    case "file_changed":
-      return eb.and([
-        eb("metadata_matches.state", "=", "matched"),
-        sql<SqlBool>`abs(${eb.ref("media_items.duration_ms")} - ${eb.ref("metadata_matches.matched_duration_ms")}) > ${FILE_CHANGE_TOLERANCE_MS}`,
-      ]);
-    case "episode_unlisted":
-      return eb("content_facts.episode_unlisted", "=", 1);
-    case "lookup_failed":
-      return isFailedLookup(eb);
-    case "unmatched":
-      return eb.and([
-        eb("metadata_matches.state", "=", "unmatched"),
-        eb("metadata_matches.extra", "=", 0),
-        eb("metadata_matches.lookup_error", "is", null),
-      ]);
-    default:
-      return eb.and([
-        eb("metadata_matches.state", "=", state),
-        eb("metadata_matches.extra", "=", 0),
-      ]);
-  }
-}
-
-// Whether an item is of type `type`. An extra carries no accepted facts, but
-// it is checked first so a type never depends on that.
-function hasContentType(
-  eb: ExpressionBuilder<DatabaseSchema, "metadata_matches" | "content_facts">,
-  type: ContentTypeFilter,
-): Expression<SqlBool> {
-  if (type === "extra") return eb("metadata_matches.extra", "=", 1);
-  const known =
-    type === "unidentified"
-      ? eb.or([
-          eb("content_facts.content_type", "is", null),
-          eb("content_facts.content_type", "=", "unknown"),
-        ])
-      : eb("content_facts.content_type", "=", type);
-  return eb.and([isNotExtra(eb), known]);
-}
-
-// Whether an item carries `detail`. A correction counts only when it corrects
-// a fact, as it does for settling scans; tags alone do not.
-function hasDetail(
-  eb: ExpressionBuilder<
-    DatabaseSchema,
-    "media_items" | "metadata_provider_refs"
-  >,
-  detail: MetadataDetailFilter,
-): Expression<SqlBool> {
-  switch (detail) {
-    case "corrected":
-      return eb.exists(
-        eb
-          .selectFrom("metadata_corrections")
-          .select("metadata_corrections.media_item_id")
-          .whereRef("metadata_corrections.media_item_id", "=", "media_items.id")
-          .where(correctsAnyFact),
-      );
-    case "tmdb_expired":
-      return eb("metadata_provider_refs.expired_at", "is not", null);
-    case "refresh_failed":
-      return eb("metadata_provider_refs.refresh_error", "is not", null);
-    case "hinted":
-      return eb.exists(
-        eb
-          .selectFrom("media_item_source_hints")
-          .select("media_item_source_hints.media_item_id")
-          .whereRef(
-            "media_item_source_hints.media_item_id",
-            "=",
-            "media_items.id",
-          ),
-      );
-  }
-}
-
-// One condition per non-empty filter field, each matching any of its values.
-// Series identity follows effectiveContentIdentity: an episode whose series
-// the owner corrected to another name belongs to no TMDB series, so these
-// filters keep what the same collection criterion matches.
-function filterConditions(
-  eb: ExpressionBuilder<
-    DatabaseSchema,
-    | "media_items"
-    | "metadata_matches"
-    | "content_facts"
-    | "metadata_corrections"
-    | "metadata_provider_refs"
-  >,
-  filter: CatalogFilter,
-): Expression<SqlBool>[] {
-  const conditions: Expression<SqlBool>[] = [];
-  const {
-    matchStates = [],
-    contentTypes = [],
-    details = [],
-    collections = [],
-    statuses = [],
-    mediaRootIds = [],
-    seriesTmdbIds = [],
-    franchiseTmdbIds = [],
-    genres = [],
-    tagIds = [],
-  } = filter;
-  if (matchStates.length > 0) {
-    conditions.push(
-      eb.or(matchStates.map((state) => hasMatchState(eb, state))),
-    );
-  }
-  if (contentTypes.length > 0) {
-    conditions.push(
-      eb.or(contentTypes.map((type) => hasContentType(eb, type))),
-    );
-  }
-  if (details.length > 0) {
-    conditions.push(eb.or(details.map((detail) => hasDetail(eb, detail))));
-  }
-  if (collections.includes("none")) {
-    conditions.push(
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom("media_collection_items")
-            .select("media_collection_items.media_item_id")
-            .whereRef(
-              "media_collection_items.media_item_id",
-              "=",
-              "media_items.id",
-            ),
-        ),
-      ),
-    );
-  }
-  if (statuses.length > 0) {
-    conditions.push(eb("media_items.status", "in", statuses));
-  }
-  if (mediaRootIds.length > 0) {
-    conditions.push(eb("media_items.media_root_id", "in", mediaRootIds));
-  }
-  if (seriesTmdbIds.length > 0) {
-    conditions.push(
-      eb.and([
-        eb("content_facts.series_tmdb_id", "in", seriesTmdbIds),
-        eb.or([
-          eb("metadata_corrections.series_name", "is", null),
-          eb("content_facts.series_name", "is", null),
-          eb(
-            "metadata_corrections.series_name",
-            "=",
-            eb.ref("content_facts.series_name"),
-          ),
-        ]),
-      ]),
-    );
-  }
-  if (franchiseTmdbIds.length > 0) {
-    conditions.push(
-      eb("content_facts.franchise_tmdb_id", "in", franchiseTmdbIds),
-    );
-  }
-  if (genres.length > 0) {
-    conditions.push(
-      sql<SqlBool>`exists (select 1 from json_each(content_facts.genres) where json_each.value in (${sql.join(genres)}))`,
-    );
-  }
-  if (tagIds.length > 0) {
-    conditions.push(
-      eb.exists(
-        eb
-          .selectFrom("media_item_tags")
-          .select("media_item_tags.media_item_id")
-          .whereRef("media_item_tags.media_item_id", "=", "media_items.id")
-          .where("media_item_tags.tag_id", "in", tagIds),
-      ),
-    );
-  }
-  return conditions;
 }
 
 // Matches a title or path containing the search text. Both sides fold through
