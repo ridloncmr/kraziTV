@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -89,7 +89,10 @@ describe(
     const prober = () => createMediaProber({ ffprobePath, timeoutMs: 10_000 });
 
     it("rounds a half-millisecond duration up and detects audio", async () => {
+      const { size, mtimeMs } = await stat(toneMediaPath);
       await expect(prober().probe(toneMediaPath)).resolves.toMatchObject({
+        fileSize: size,
+        fileModifiedAt: Math.trunc(mtimeMs),
         durationMs: 2_501,
         hasAudio: true,
         hasVideo: true,

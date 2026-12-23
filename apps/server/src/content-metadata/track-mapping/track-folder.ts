@@ -9,7 +9,7 @@ import type { Kysely } from "kysely";
 import { pathHintsBelow } from "../../catalog-scan/scanner/catalog-candidate.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
-import { itemTags } from "../../media-items/media-item-repository.js";
+import { itemTags } from "../../media-items/persistence/media-item-repository.js";
 import type { FolderTrack, MetadataRefusal } from "../contracts.js";
 import { compareTracks } from "./track-proposal.js";
 

@@ -15,7 +15,7 @@ import { loadEnvFile } from "./config/env-file.js";
 import { findBuiltWebApp } from "./web-app/web-app-routes.js";
 import { openDatabase } from "./database/database.js";
 import { MediaRootRepository } from "./media-roots/media-root-repository.js";
-import { MediaItemRepository } from "./media-items/media-item-repository.js";
+import { MediaItemRepository } from "./media-items/persistence/media-item-repository.js";
 import { CollectionMaintenance } from "./media-collections/maintenance/collection-maintenance.js";
 import { MediaCollectionRepository } from "./media-collections/persistence/media-collection-repository.js";
 import { ChannelRepository } from "./channels/repository/channel-repository.js";

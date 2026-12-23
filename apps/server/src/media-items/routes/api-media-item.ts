@@ -1,5 +1,8 @@
-import { toApiTimestamp, toApiTimestampOrNull } from "../http/api-timestamp.js";
-import type { MediaItem } from "./contracts.js";
+import {
+  toApiTimestamp,
+  toApiTimestampOrNull,
+} from "../../http/api-timestamp.js";
+import type { MediaItem } from "../contracts.js";
 
 /**
  * Projects an item as the API promises it, converting internal epoch

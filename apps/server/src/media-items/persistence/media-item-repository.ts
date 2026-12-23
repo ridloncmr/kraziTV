@@ -7,13 +7,13 @@ import {
   type SqlBool,
 } from "kysely";
 
-import { fromNullableSqliteBoolean } from "../database/columns/sqlite-boolean.js";
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import type { MediaItemTable } from "../database/schema/media-item-table.js";
+import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 import {
   jsonIdList,
   parameterChunks,
-} from "../database/writes/parameter-chunks.js";
+} from "../../database/writes/parameter-chunks.js";
 import type {
   CatalogFilter,
   ContentTypeFilter,
@@ -23,9 +23,9 @@ import type {
   MediaItemPage,
   MediaItemQuery,
   RootMatchCounts,
-} from "./contracts.js";
-import { wouldSearch } from "../catalog-scan/enrichment/group-lookups.js";
-import { correctsAnyFact } from "../content-metadata/persistence/corrected-columns.js";
+} from "../contracts.js";
+import { wouldSearch } from "../../catalog-scan/enrichment/group-lookups.js";
+import { correctsAnyFact } from "../../content-metadata/persistence/corrected-columns.js";
 import {
   effectiveMetadata,
   FILE_CHANGE_TOLERANCE_MS,

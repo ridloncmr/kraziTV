@@ -34,13 +34,7 @@ export function createCatalogCandidate(
     probedAt: outcome.probedAt,
   };
   if (outcome.kind === "probed") {
-    return {
-      ...identity,
-      status: "available",
-      durationMs: outcome.result.durationMs,
-      hasAudio: outcome.result.hasAudio,
-      hasVideo: outcome.result.hasVideo,
-    };
+    return { ...outcome.result, ...identity, status: "available" };
   }
   // The code prefix keeps failure kinds, such as timeouts, distinguishable.
   return {

@@ -1,11 +1,11 @@
-import { fromNullableSqliteBoolean } from "../database/columns/sqlite-boolean.js";
-import type { MetadataMatchTable } from "../database/schema/metadata-match-table.js";
-import type { MetadataProviderRefTable } from "../database/schema/metadata-provider-ref-table.js";
+import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
+import type { MetadataMatchTable } from "../../database/schema/metadata-match-table.js";
+import type { MetadataProviderRefTable } from "../../database/schema/metadata-provider-ref-table.js";
 import type {
   ContentIdentity,
   ContentMetadata,
   CorrectableField,
-} from "./contracts.js";
+} from "../contracts.js";
 
 // How far a matched file's probed duration may drift from its match-time
 // duration before it reads as a different file; probes of one file vary

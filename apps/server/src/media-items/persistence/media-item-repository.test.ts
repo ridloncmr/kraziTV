@@ -1,20 +1,20 @@
 import type { Insertable } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { MediaItemTable } from "../database/schema/media-item-table.js";
+import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 import {
   animeRootFixture,
   FIXTURE_TIME,
   itemFixture,
   itemFixtureAt,
   rootFixture,
-} from "../testing/catalog-fixtures.js";
-import { NO_CONTENT_METADATA } from "../testing/metadata-match-fixtures.js";
+} from "../../testing/catalog-fixtures.js";
+import { NO_CONTENT_METADATA } from "../../testing/metadata-match-fixtures.js";
 import { MediaItemRepository } from "./media-item-repository.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
-} from "../testing/test-environment.js";
+} from "../../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
 

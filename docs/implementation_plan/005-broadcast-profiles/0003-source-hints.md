@@ -26,15 +26,15 @@ applies the hint before its own rules. Hints never touch schedules or matching.
 
 ## Reconnaissance
 
-| Capability      | Current file                                                                                         | What changes                                               |
-| --------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Owner values    | `apps/server/src/content-metadata/corrections/`                                                      | Pattern for a stored owner value; not extended.            |
-| Series identity | `apps/server/src/media-items/effective-metadata.ts`, `media-collections/criteria/matchable-items.ts` | Decides which episodes a series target reaches.            |
-| Item reads      | `apps/server/src/media-items/media-item-repository.ts` `hasDetail`, `api-media-item.ts`              | `sourceHints` in the shape; one filter detail.             |
-| Purge           | `apps/server/src/catalog-removal/purge/purge-removed-media.ts`                                       | The hint row goes with the item.                           |
-| Playout         | The path FACT-004 gave `sourceFacts`                                                                 | `sourceHints` travels beside it.                           |
-| Plan and argv   | `packages/signal/src/krazi-morph/`, `ffmpeg/packaging/arguments/ffmpeg-arguments.ts`                 | Hint rules and a crop filter.                              |
-| Details dialog  | `apps/web/src/media-library/content-metadata/media-details-dialog.tsx`, `correct-details-dialog.tsx` | **Playback hints…** opens in its place, as corrections do. |
+| Capability      | Current file                                                                                                     | What changes                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Owner values    | `apps/server/src/content-metadata/corrections/`                                                                  | Pattern for a stored owner value; not extended.            |
+| Series identity | `apps/server/src/media-items/persistence/effective-metadata.ts`, `media-collections/criteria/matchable-items.ts` | Decides which episodes a series target reaches.            |
+| Item reads      | `apps/server/src/media-items/persistence/media-item-repository.ts` `hasDetail`, `routes/api-media-item.ts`       | `sourceHints` in the shape; one filter detail.             |
+| Purge           | `apps/server/src/catalog-removal/purge/purge-removed-media.ts`                                                   | The hint row goes with the item.                           |
+| Playout         | The path FACT-004 gave `sourceFacts`                                                                             | `sourceHints` travels beside it.                           |
+| Plan and argv   | `packages/signal/src/krazi-morph/`, `ffmpeg/packaging/arguments/ffmpeg-arguments.ts`                             | Hint rules and a crop filter.                              |
+| Details dialog  | `apps/web/src/media-library/content-metadata/media-details-dialog.tsx`, `correct-details-dialog.tsx`             | **Playback hints…** opens in its place, as corrections do. |
 
 Test helpers to reuse: those named in the plans for
 [0001](0001-source-facts.md) and [0002](0002-broadcast-profile.md), plus

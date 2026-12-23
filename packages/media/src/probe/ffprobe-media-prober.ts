@@ -1,3 +1,5 @@
+import type { Stats } from "node:fs";
+
 import {
   assertPositiveSafeInteger,
   OutputTail,
@@ -10,6 +12,7 @@ import {
 } from "@krazitv/process";
 
 import type {
+  FileStamp,
   MediaProbeOptions,
   MediaProbeResult,
   MediaProber,
@@ -29,6 +32,8 @@ export interface FfprobeMediaProberOptions {
   /** Positive whole-millisecond budget for one probe, from spawn to closure request. */
   timeoutMs: number;
   spawner: ProcessSpawner;
+  /** Reads the file's size and modified time; Node's `stat` in production. */
+  stat: (path: string) => Promise<Pick<Stats, "size" | "mtimeMs">>;
 }
 
 /**
@@ -40,6 +45,7 @@ export class FfprobeMediaProber implements MediaProber {
   private readonly ffprobePath: string;
   private readonly timeoutMs: number;
   private readonly spawner: ProcessSpawner;
+  private readonly stat: FfprobeMediaProberOptions["stat"];
 
   /** Validates limits up front so a bad configuration fails at startup. */
   constructor(options: FfprobeMediaProberOptions) {
@@ -51,6 +57,7 @@ export class FfprobeMediaProber implements MediaProber {
     this.ffprobePath = options.ffprobePath;
     this.timeoutMs = options.timeoutMs;
     this.spawner = options.spawner;
+    this.stat = options.stat;
   }
 
   /**
@@ -62,6 +69,10 @@ export class FfprobeMediaProber implements MediaProber {
     options: MediaProbeOptions = {},
   ): Promise<MediaProbeResult> {
     const { signal } = options;
+    // Read first, so a file that changes while ffprobe runs looks changed to
+    // the next scan rather than already probed.
+    const fileStamp = await this.readFileStamp(path);
+    // Checked after the read, because an abort during it fires no listener below.
     if (signal?.aborted) throw stopError("cancelled", this.timeoutMs);
 
     let child: SpawnedProcess;
@@ -122,7 +133,24 @@ export class FfprobeMediaProber implements MediaProber {
     );
     if (failure !== undefined) throw failure;
 
-    return parseFfprobeOutput(Buffer.concat(stdoutChunks).toString("utf8"));
+    return {
+      ...parseFfprobeOutput(Buffer.concat(stdoutChunks).toString("utf8")),
+      ...fileStamp,
+    };
+  }
+
+  /**
+   * Reads the file's size and modified time. A failure leaves them unknown
+   * instead of failing the probe, because ffprobe itself reports an unreadable
+   * file with a better reason.
+   */
+  private async readFileStamp(path: string): Promise<FileStamp> {
+    try {
+      const { size, mtimeMs } = await this.stat(path);
+      return { fileSize: size, fileModifiedAt: Math.trunc(mtimeMs) };
+    } catch {
+      return { fileSize: null, fileModifiedAt: null };
+    }
   }
 }
 

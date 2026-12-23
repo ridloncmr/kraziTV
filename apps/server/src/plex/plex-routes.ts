@@ -11,7 +11,7 @@ import type { FastifyInstance } from "fastify";
 import { isLoopbackHost } from "../config/network.js";
 import type { ChannelRepository } from "../channels/repository/channel-repository.js";
 import { channelStreamPath } from "../channels/routes/channel-stream-routes.js";
-import type { MediaItemRepository } from "../media-items/media-item-repository.js";
+import type { MediaItemRepository } from "../media-items/persistence/media-item-repository.js";
 import { guidePrograms } from "../schedules/guide/guide-program.js";
 import type { SchedulePreview } from "../schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "../schedules/schedule-service.js";

@@ -8,17 +8,43 @@ import {
   rootFixture,
   titledItemFixture,
 } from "../../testing/catalog-fixtures.js";
+import { toSourceFacts } from "../../media-items/persistence/source-fact-columns.js";
 import type { CatalogCandidate } from "../contracts.js";
 import { CatalogScanWriter } from "./catalog-scan-writer.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
+import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
 import { sequentialIds } from "../../testing/record-sources.js";
 
 const SCANNED_AT = FIXTURE_TIME + 60_000;
 const PROBED_AT = FIXTURE_TIME + 30_000;
+
+/** How the facts of an `available` candidate, a silent video, are stored. */
+const PROBED_FACTS = {
+  video_codec: "h264",
+  video_profile: "High",
+  video_level: 40,
+  video_width: 1_920,
+  video_height: 1_080,
+  video_sar_num: 1,
+  video_sar_den: 1,
+  video_pixel_format: "yuv420p",
+  video_field_order: "progressive",
+  video_field_order_source: "header",
+  video_frame_rate_num: 24_000,
+  video_frame_rate_den: 1_001,
+  audio_codec: null,
+  audio_channels: null,
+  audio_sample_rate: null,
+  audio_channel_layout: null,
+  subtitle_tracks: "[]",
+  probed_file_size: PROBE_RESULT.fileSize,
+  probed_file_modified_at: PROBE_RESULT.fileModifiedAt,
+  source_facts_version: 1,
+} as const;
 
 afterEach(cleanUpTestEnvironment);
 
@@ -43,9 +69,10 @@ function available(
     title: name,
     probedAt: PROBED_AT,
     status: "available",
+    ...PROBE_RESULT,
     durationMs: 1_234,
     hasAudio: false,
-    hasVideo: true,
+    audio: null,
     ...overrides,
   } as CatalogCandidate;
 }
@@ -99,6 +126,7 @@ describe("CatalogScanWriter", () => {
     expect(await lastScannedAt(db)).toBe(SCANNED_AT);
     expect(await items(db)).toEqual([
       {
+        ...itemFixture,
         id: "item-002",
         media_root_id: rootFixture.id,
         path: "/media/movies/broken.mkv",
@@ -121,6 +149,7 @@ describe("CatalogScanWriter", () => {
         duration_ms: 7_300_000,
         has_audio: 0,
         has_video: 0,
+        ...PROBED_FACTS,
         updated_at: SCANNED_AT,
         last_seen_at: SCANNED_AT,
         last_probed_at: PROBED_AT,
@@ -134,6 +163,7 @@ describe("CatalogScanWriter", () => {
         duration_ms: 1_234,
         has_audio: 0,
         has_video: 1,
+        ...PROBED_FACTS,
         status: "available",
         probe_error: null,
         created_at: SCANNED_AT,
@@ -161,6 +191,82 @@ describe("CatalogScanWriter", () => {
       duration_ms: itemFixture.duration_ms,
       has_audio: itemFixture.has_audio,
       last_probed_at: PROBED_AT,
+    });
+  });
+
+  it("stores every source fact, and keeps them all when a later probe fails", async () => {
+    const { db, writer } = await setup();
+    const { video, audio } = PROBE_RESULT;
+    const subtitleTracks = [
+      {
+        index: 0,
+        codec: "subrip",
+        language: "eng",
+        forced: false,
+        default: true,
+      },
+      { index: 1, codec: null, language: null, forced: true, default: false },
+    ];
+    await writer.commit({
+      rootId: rootFixture.id,
+      scannedAt: SCANNED_AT,
+      candidates: [
+        available("example", { hasAudio: true, video, audio, subtitleTracks }),
+      ],
+    });
+
+    const [stored] = await items(db);
+    expect(stored).toMatchObject({
+      ...PROBED_FACTS,
+      audio_codec: "aac",
+      audio_channels: 2,
+      audio_sample_rate: 48_000,
+      audio_channel_layout: "stereo",
+      subtitle_tracks: JSON.stringify(subtitleTracks),
+    });
+    if (stored === undefined) throw new Error("The item was not stored");
+    expect(toSourceFacts(stored)).toEqual({ video, audio });
+
+    await writer.commit({
+      rootId: rootFixture.id,
+      scannedAt: SCANNED_AT + 1,
+      candidates: [failed("example")],
+    });
+
+    expect(await items(db)).toEqual([
+      {
+        ...stored,
+        status: "probe_failed",
+        probe_error: "ffprobe timed out",
+        updated_at: SCANNED_AT + 1,
+        last_seen_at: SCANNED_AT + 1,
+      },
+    ]);
+  });
+
+  it("clears facts a file no longer has when it is probed again", async () => {
+    const { db, writer } = await setup();
+    const commit = (scannedAt: number, overrides: Partial<CatalogCandidate>) =>
+      writer.commit({
+        rootId: rootFixture.id,
+        scannedAt,
+        candidates: [available("example", overrides)],
+      });
+    await commit(SCANNED_AT, {});
+
+    await commit(SCANNED_AT + 1, {
+      video: null,
+      fileSize: null,
+      fileModifiedAt: null,
+    });
+
+    const [item] = await items(db);
+    expect(item).toMatchObject({
+      video_codec: null,
+      video_field_order: null,
+      probed_file_size: null,
+      probed_file_modified_at: null,
+      source_facts_version: 1,
     });
   });
 
@@ -389,10 +495,10 @@ describe("CatalogScanWriter", () => {
   });
 
   describe("batched commit", () => {
-    // Three 1,000-row chunks, with the last chunk partly full so a writer
+    // Six 500-row chunks, with the last chunk partly full so a writer
     // that only flushes full chunks would visibly drop rows.
-    const CANDIDATE_COUNT = 2_500;
-    const CHUNK_COUNT = 3;
+    const CANDIDATE_COUNT = 2_600;
+    const CHUNK_COUNT = 6;
     const names = Array.from(
       { length: CANDIDATE_COUNT },
       (_, index) => `batch-${String(index).padStart(5, "0")}`,
@@ -502,14 +608,15 @@ describe("CatalogScanWriter", () => {
         duration_ms: 1_234,
         has_audio: 0,
         has_video: 1,
+        ...PROBED_FACTS,
         updated_at: SCANNED_AT,
         last_seen_at: SCANNED_AT,
         last_probed_at: PROBED_AT,
       });
-      // IDs are drawn only for the 1,000 new path keys, in candidate order.
+      // IDs are drawn only for the 1,100 new path keys, in candidate order.
       expect(byTitle.get(names[1_500])?.id).toBe("item-001");
       expect(byTitle.get(newName)?.id).toBe("item-501");
-      expect(byTitle.get(names.at(-1) ?? "")?.id).toBe("item-1000");
+      expect(byTitle.get(names.at(-1) ?? "")?.id).toBe("item-1100");
     });
   });
 

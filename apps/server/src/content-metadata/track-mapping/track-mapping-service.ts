@@ -8,7 +8,7 @@ import type { Kysely } from "kysely";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { CollectionMaintenance } from "../../media-collections/maintenance/collection-maintenance.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
-import { findUnknownMediaItemIds } from "../../media-items/media-item-repository.js";
+import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
 import type {
   MatchCandidate,
   MetadataMatchRecord,

@@ -4,11 +4,11 @@ import { z } from "zod";
 import {
   sendInvalidRequest,
   sendMediaItemNotFound,
-} from "../http/api-error.js";
-import { idParams } from "../http/request-schemas.js";
+} from "../../http/api-error.js";
+import { idParams } from "../../http/request-schemas.js";
 import { toApiMediaItem } from "./api-media-item.js";
-import type { CatalogFilter } from "./contracts.js";
-import type { MediaItemRepository } from "./media-item-repository.js";
+import type { CatalogFilter } from "../contracts.js";
+import type { MediaItemRepository } from "../persistence/media-item-repository.js";
 
 // Bounds one response so a large catalog never ships in a single read.
 const MAX_PAGE_SIZE = 200;

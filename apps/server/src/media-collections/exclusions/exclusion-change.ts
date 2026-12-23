@@ -1,4 +1,4 @@
-import { findUnknownMediaItemIds } from "../../media-items/media-item-repository.js";
+import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
 import type { ScheduleInputChange } from "../../schedules/contracts.js";
 import type { ExclusionChangeResult } from "../contracts.js";
 import { readMatchableItems } from "../criteria/matchable-items.js";
