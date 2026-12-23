@@ -74,7 +74,7 @@ it.each([
     "1920x1080, SOME NEW CODEC (8-bit)",
   ],
 ] as const)("words %s", (_case, facts, line) => {
-  expect(videoLine({ ...video, ...facts })).toBe(line);
+  expect(videoLine({ ...video, ...facts }, true)).toBe(line);
 });
 
 it.each([
@@ -100,10 +100,14 @@ it.each([
     "AAC, 6 channels, 48 kHz",
   ],
 ] as const)("words %s", (_case, facts, line) => {
-  expect(audioLine({ ...audio, ...facts })).toBe(line);
+  expect(audioLine({ ...audio, ...facts }, true)).toBe(line);
 });
 
-it("has no line for a picture or sound the scan recorded nothing about", () => {
-  expect(videoLine(null)).toBeNull();
-  expect(audioLine(null)).toBeNull();
+it.each([
+  ["says a track the file has could not be read", true, "Could not be read"],
+  ["has no line for a track the file lacks", false, null],
+  ["has no line for a track no scan looked for", null, null],
+] as const)("%s when it has no facts", (_case, hasTrack, line) => {
+  expect(videoLine(null, hasTrack)).toBe(line);
+  expect(audioLine(null, hasTrack)).toBe(line);
 });

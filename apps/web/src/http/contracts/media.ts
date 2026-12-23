@@ -67,13 +67,18 @@ export interface MediaItem {
   status: "available" | "missing" | "probe_failed";
   durationMs: number | null;
   probeError: string | null;
+  /** Whether the file has a sound track; null until a scan has looked. */
+  hasAudio: boolean | null;
+  /** Whether the file has a picture, cover art aside; null until a scan has looked. */
+  hasVideo: boolean | null;
   /** Null until a scan has recorded the file's picture and sound facts. */
   sourceFacts: SourceFacts | null;
   metadata: ContentMetadata;
 }
 /**
  * What the last readable scan learned about a file's picture and sound. A
- * block is null when the file has no such stream or it could not be described.
+ * block is null when the file has no such stream or it could not be described;
+ * the item's `hasVideo` and `hasAudio` tell the two apart.
  */
 export interface SourceFacts {
   video: VideoFacts | null;

@@ -122,7 +122,10 @@ The **File** section describes the file itself, as the last scan read it:
   rate.
 - **Length**: how long it runs.
 
-A detail the file does not give is left out. **Rescan to read file details**
+A detail the file does not give is left out, and so is the **Video** or
+**Audio** line of a file with no picture or no sound. **Could not be read** on
+one of those lines means the file has that track but the scan could not make
+out its details. **Rescan to read file details**
 means no scan has read these yet; choose **Scan** on the file's root.
 
 ![Media details](images/media-details.png)
