@@ -147,7 +147,7 @@ export type MediaDetailFilter =
 /** A named range of frame heights; `sd` is everything below 720. */
 export type PictureSizeFilter = "4k" | "1080p" | "720p" | "sd";
 
-/** A display aspect: `widescreen` is 16:9 or wider, and `4:3` the rest. */
+/** A display aspect: `widescreen` is 1.6 or wider, and `4:3` the rest. */
 export type ShapeFilter = "widescreen" | "4:3";
 
 /**

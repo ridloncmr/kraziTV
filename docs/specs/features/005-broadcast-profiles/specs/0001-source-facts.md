@@ -91,7 +91,7 @@ across sections, as the existing sections do.
 | Section          | Ticks                                                                         | From                                                                                                     |
 | ---------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | **Picture size** | **4K**, **1080p**, **720p**, **SD**                                           | Frame height: 2160 and above; 1080 to 2159; 720 to 1079; 719 and below, so PAL and NTSC land together.   |
-| **Shape**        | **Widescreen**, **4:3**                                                       | Display aspect, so an anamorphic DVD rip is widescreen: 16:9 or wider, else 4:3.                         |
+| **Shape**        | **Widescreen**, **4:3**                                                       | Display aspect, so an anamorphic DVD rip is widescreen: 1.6 (width over height) or wider, else 4:3.      |
 | **Interlacing**  | **Interlaced**, **Progressive**                                               | The stored field order, from the header or the scan's detection alike.                                   |
 | **Decade**       | One tick per decade present in the library, such as **1990s**, with its count | The first four digits of the item's release date: the owner's correction when there is one, else TMDB's. |
 
@@ -279,6 +279,12 @@ Decided on 2026-11-07: the filter dialog gains Picture size, Shape,
 Interlacing, Needs rescan, and Decade. Codec and audio layout stay out
 until a spec needs them.
 
+Decided on 2026-12-23: the Shape filter's Widescreen starts at a display
+aspect of 1.6, not 16:9, so encodes just short of 16:9 (848x480, 624x352,
+slightly cropped files) and 1.66:1 films are not listed as 4:3. This is the
+filter only; how a channel shapes a picture is
+[spec 0002](0002-broadcast-profile.md)'s and stays at 16:9.
+
 Decided on 2026-11-07: the scan detects interlacing with `idet` for files
 whose header does not say, so Auto deinterlacing works without owner hints.
 
@@ -305,8 +311,8 @@ whose header does not say, so Auto deinterlacing works without owner hints.
 - The filter dialog shows the five new sections with the words above; the
   catalog filter answers each from SQL, with unit tests for every bucket
   edge: 719 against 720, 1079 against 1080, 2159 against 2160, a 16:9
-  anamorphic 720x480 as widescreen, a 1.78 and a 1.33 aspect, and a decade
-  from a corrected year that differs from TMDB's.
+  anamorphic 720x480 as widescreen, aspects just below, at, and above 1.6,
+  and a decade from a corrected year that differs from TMDB's.
 - `GET /media-items/decades` lists only decades with at least one item.
 - The wiki's Media Library page documents the **File** section and the new
   filter sections.
