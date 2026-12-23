@@ -29,6 +29,13 @@ Save each plan in the feature folder that matches its spec, such as
 folder if it does not exist. `npm run plan:status` rejects plans left at the
 folder root.
 
+## Run Order
+
+When a feature's tickets span several plans, or several agents will work on it
+at once, also write its run order by **Writing A Run Order** in
+`docs/implementation_plan/README.md`. Then check that no two tickets in a wave
+edit the same file heavily; if they do, make one block the other.
+
 ## Ticket Shape
 
 Include:
@@ -39,7 +46,8 @@ Include:
 - Goal
 - Scope
 - Out of scope
-- Blocking dependencies
+- Blocking dependencies: ticket IDs or `None`, since the run order is generated
+  from them
 - Implementation notes
 - Verification
 - Docs impact, naming the `wiki/` page when an owner would notice the change
