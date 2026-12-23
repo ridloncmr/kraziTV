@@ -330,6 +330,13 @@ of its Debian and Node.js base:
 - **FFmpeg**, from Debian's `ffmpeg` package. Debian builds it with
   `--enable-gpl` and libx264, so the FFmpeg in the image is licensed under
   the [GNU GPL, version 2 or later](https://ffmpeg.org/legal.html).
+- **Mesa's VA driver**, from Debian's `mesa-va-drivers` and `mesa-libgallium`
+  packages, which FFmpeg loads to encode on an AMD graphics chip. Mesa is
+  mostly under the MIT license; the package's copyright file lists the rest.
+- **Intel's media driver**, in amd64 images only, from Debian's
+  `intel-media-va-driver` and `libigdgmm12` packages, which FFmpeg loads to
+  encode on an Intel graphics chip. It is under the MIT and BSD 3-clause
+  licenses, and is Debian's free build, without Intel's closed-source shaders.
 - **Other Debian packages**, each under its own license. Every package's
   license is in the image at `/usr/share/doc/<package>/copyright`.
 - **Node.js**, under the MIT license and the licenses of the code it bundles,

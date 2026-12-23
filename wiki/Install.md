@@ -133,6 +133,58 @@ On Windows with Docker Desktop, write the folder like
 From source, kraziTV sees every folder on the computer, so there is nothing
 to set up here: browse to each drive in Media Library.
 
+### Your graphics chip
+
+If this computer runs Linux and has an AMD, Intel, or NVIDIA graphics chip,
+kraziTV can use it to convert video instead of the processor, so more
+channels can play at once. This is optional: without it, everything works on
+the processor.
+
+Docker hides the chip from kraziTV until you hand it over. Find your chip,
+and add its lines to your `docker run` command, above the
+`ghcr.io/ridloncmr/krazitv` line:
+
+| Chip   | How well it is tested                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| AMD    | Tested, on a Radeon RX 480.                                                                                            |
+| Intel  | Not tested. It should work on a 6th-generation Core processor (2015) or newer; the driver cannot encode on older ones. |
+| NVIDIA | Experimental. No one has tried it yet.                                                                                 |
+
+**AMD and Intel:**
+
+```bash
+  --device /dev/dri \
+  --group-add "$(stat -c '%g' /dev/dri/renderD128)" \
+```
+
+The first line hands over the chip, and the second gives kraziTV permission
+to use it. If `stat` says there is no such file, run `ls /dev/dri` and use
+the `renderD` name it lists. If it lists none, this computer has no graphics
+driver Docker can use.
+
+**NVIDIA (experimental):** install NVIDIA's driver and the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+on this computer first, then add:
+
+```bash
+  --gpus all \
+  -e NVIDIA_DRIVER_CAPABILITIES=compute,video,utility \
+```
+
+If kraziTV is already running, remove the old container and run the whole
+command again with the new lines, as in [Updating](#updating). Your channels
+and catalog are kept.
+
+**Check that it worked.** kraziTV tests the chip each time it starts, which
+takes about ten seconds. Then open [Account Settings](Account-Settings), pick
+**Choose video encoder**, and read the text beside **Automatic**:
+
+| It says                                                              | What it means                                                                                                                     |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| uses the graphics chip (VAAPI), found on this computer               | It worked, on an AMD or Intel chip.                                                                                               |
+| uses the NVIDIA graphics card (experimental), found on this computer | It worked, on an NVIDIA card.                                                                                                     |
+| no graphics chip found that can encode, so it uses the processor     | kraziTV cannot see the chip, or the chip is too slow or too old. Check the lines above. Channels still play, using the processor. |
+
 ## From source
 
 You need Node.js 22.13 or newer, npm 10 or newer, and FFmpeg 6.1 or newer

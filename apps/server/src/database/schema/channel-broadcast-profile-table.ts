@@ -13,6 +13,7 @@ export interface ChannelBroadcastProfileTable {
   effort: BroadcastProfile["effort"];
   deinterlace: BroadcastProfile["deinterlace"];
   narrow_aspect: BroadcastProfile["narrowAspect"];
+  sound: BroadcastProfile["sound"];
   created_at: number;
   updated_at: number;
 }

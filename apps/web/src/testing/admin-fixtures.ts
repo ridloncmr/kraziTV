@@ -10,6 +10,7 @@ import type {
   MediaItem,
   SourceFacts,
 } from "../http/contracts/media.js";
+import type { VideoEncoderReport } from "../http/contracts/video-encoder.js";
 import type {
   MatchCandidates,
   CandidateSearch,
@@ -75,6 +76,31 @@ export const defaultBroadcastProfile: BroadcastProfile = {
   effort: "medium",
   deinterlace: "when_needed",
   narrowAspect: "native",
+  sound: "stereo",
+};
+
+/** What the server answers before its first encoder check ends, and with nothing saved. */
+export const uncheckedEncoder: VideoEncoderReport = {
+  choice: "auto",
+  active: null,
+  maxCeiling: 1080,
+  checking: false,
+  disabledAfterFailure: false,
+  candidates: [],
+};
+
+/** What the server answers once a check found an AMD chip that keeps up with 1440p. */
+export const vaapiEncoder: VideoEncoderReport = {
+  ...uncheckedEncoder,
+  active: "h264_vaapi",
+  maxCeiling: 1440,
+  candidates: [
+    {
+      name: "h264_vaapi",
+      status: "works",
+      detail: "/dev/dri/renderD128: 2.8 times real time",
+    },
+  ],
 };
 
 /** A guide program the server could word nothing about. */

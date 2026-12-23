@@ -24,6 +24,7 @@ const DEFAULTS = {
   effort: "medium",
   deinterlace: "when_needed",
   narrowAspect: "native",
+  sound: "stereo",
 };
 /** Boots a server holding the fixture channel, with profiles saved on a manual clock. */
 async function startProfileServer() {
@@ -91,6 +92,8 @@ describe("broadcast profile routes", () => {
     ["deinterlace", "auto"],
     ["narrowAspect", "stretch"],
     ["narrowAspect", undefined],
+    ["sound", "5.1"],
+    ["sound", undefined],
   ])("refuses %s %s and keeps the saved profile", async (field, value) => {
     const { server } = await startProfileServer();
     await send(server, "PUT", PROFILE_URL, savedProfileFixture);
