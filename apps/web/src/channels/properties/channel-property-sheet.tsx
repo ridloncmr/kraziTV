@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { TabbedPanel } from "../../controls/tabbed-panel/tabbed-panel.js";
 import type { ProgramId } from "../../desktop/contracts.js";
 import type { Channel } from "../../http/contracts/channels.js";
+import { BroadcastTab } from "../broadcast/broadcast-tab.js";
 import { GeneralTab } from "../identity/general-tab.js";
 import { LineupTab } from "../lineup/lineup-tab.js";
 import { PreviewTab } from "../preview/preview-tab.js";
@@ -11,10 +12,11 @@ import { SpecialsSection } from "../specials/specials-section.js";
 
 /** One tab of a channel's property sheet. */
 export type ChannelTab =
-  "general" | "lineup" | "rules" | "specials" | "preview";
+  "general" | "broadcast" | "lineup" | "rules" | "specials" | "preview";
 
 const TABS: readonly { key: ChannelTab; label: string }[] = [
   { key: "general", label: "General" },
+  { key: "broadcast", label: "Broadcast" },
   { key: "lineup", label: "Lineup" },
   { key: "rules", label: "Rules" },
   { key: "specials", label: "Specials" },
@@ -26,7 +28,7 @@ const TABS: readonly { key: ChannelTab; label: string }[] = [
 const NEEDS_A_SHOW: ReadonlySet<ChannelTab> = new Set(["rules", "preview"]);
 
 /**
- * The selected channel as an XP property sheet: General, Lineup, Rules,
+ * The selected channel as an XP property sheet: General, Broadcast, Lineup, Rules,
  * Specials, and Preview tabs, under a heading whose **Watch** opens TV on
  * the channel, as My Channels' Watch does, so the owner can see what they
  * just built. The window owns the chosen tab, so it stays while the program
@@ -97,6 +99,13 @@ export function ChannelPropertySheet({
           <GeneralTab
             channel={channel}
             changed={changed}
+            onDirtyChange={onDirtyChange}
+          />
+        )}
+        {shown === "broadcast" && (
+          <BroadcastTab
+            channel={channel}
+            visible={visible}
             onDirtyChange={onDirtyChange}
           />
         )}

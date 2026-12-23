@@ -25,21 +25,62 @@ for shows.
 
 ## Channel Properties
 
-Each channel has its own window with five tabs. **Watch**, beside the
+Each channel has its own window with six tabs. **Watch**, beside the
 channel's name at the top, opens it in [TV](TV) so you can see what you
 just built. It is greyed out while the channel is disabled.
 
-| Tab          | What it holds                                                              |
-| ------------ | -------------------------------------------------------------------------- |
-| **General**  | The number and name                                                        |
-| **Lineup**   | The shows the channel takes turns between, and its marathon setting        |
-| **Rules**    | Different programming on certain days, dates, or hours. See [Rules](Rules) |
-| **Specials** | Something exact at an exact time. See [Specials](Specials)                 |
-| **Preview**  | The next turns as kraziTV would play them                                  |
+| Tab           | What it holds                                                              |
+| ------------- | -------------------------------------------------------------------------- |
+| **General**   | The number and name                                                        |
+| **Broadcast** | Picture size, quality, and how hard your computer works                    |
+| **Lineup**    | The shows the channel takes turns between, and its marathon setting        |
+| **Rules**     | Different programming on certain days, dates, or hours. See [Rules](Rules) |
+| **Specials**  | Something exact at an exact time. See [Specials](Specials)                 |
+| **Preview**   | The next turns as kraziTV would play them                                  |
 
 Rules and Preview appear once the lineup has at least one show. You can
 change a channel's number or name on General at any time without disturbing
 what is airing.
+
+## The Broadcast tab
+
+Broadcast sets how the channel's picture is made. The defaults suit most
+channels, so you only need this tab if something looks wrong or your
+computer struggles.
+
+- **Picture size**: **Match each show, up to** a size airs each show at its
+  own size, shape, and frame rate. A larger show is scaled down to the size
+  you choose, **1080p**, **720p**, or **480p**; a smaller one is never
+  enlarged, because your TV does that better. The picture can change size
+  between shows. If a player misbehaves when it does, choose **Always**,
+  which fits every show to one widescreen picture at 30 frames per second.
+- **Picture quality**: **Normal**, **Sharper**, which uses more bandwidth,
+  or **Lighter**, which is smaller and a little softer.
+- **Effort**: how hard your computer works on the picture. **Low** uses
+  about a third of the processor time of **Medium** at 1080p. **High** and
+  **Highest** work harder for a better picture, and Highest needs a very
+  fast processor; if playback stutters, choose Medium. When someone tunes in
+  partway through a program, that first program uses Low so they are not
+  kept waiting.
+- **Interlacing**: interlaced video from DVDs and old broadcasts shows
+  comb-like stripes on movement. **Fix combing when found** fixes the files
+  kraziTV knows need it. If you still see stripes, **Always fix** treats
+  every file, which softens video that has none. **Leave as is** fixes
+  nothing. To correct a few files instead, use their
+  [Playback hints](Media-Library#playback-hints).
+- **4:3 shows**: **Keep their shape** airs an older, squarer show as it is,
+  and your player adds the side bars. **Fit a widescreen picture** draws the
+  bars in. It is greyed out under **Always**, which always draws them.
+
+**OK** or **Apply** saves your changes, and they take effect the next time
+the channel starts. A channel starts when someone tunes in and stops a
+little while after the last viewer leaves. To use them right away, click
+**Restart channel now…**. Viewers are disconnected and have to tune in
+again. The button is greyed out until your changes are saved, and while the
+channel is disabled.
+
+If a restart fails because the channel would not stop, a yellow notice at
+the top of My Channels offers **Retry stopping the broadcast**.
 
 ## The Lineup tab
 
@@ -100,7 +141,9 @@ greyed out until a show allows marathons.
 
 ## Changing a channel on the air
 
-Every change applies as soon as you save it. Whatever is airing right now
+Every change to what a channel plays applies as soon as you save it.
+([Broadcast](#the-broadcast-tab) settings wait until the channel next
+starts.) Whatever is airing right now
 always finishes; kraziTV rebuilds the schedule after it. If a program is
 on the air when you save, it asks what to do:
 
