@@ -96,6 +96,7 @@ export function program(
     mediaPath,
     hasAudio: true,
     hasVideo: true,
+    sourceFacts: null,
     title: scheduleEntryId,
     startsAt,
     endsAt: startsAt + durationMs,

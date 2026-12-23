@@ -2,6 +2,7 @@ import { SCHEDULE_HORIZON_MS } from "@krazitv/krazi-brain";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
+import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import { manualClock } from "../../testing/manual-clock.js";
 import { sequentialIds } from "../../testing/record-sources.js";
 import { recordingLog } from "../../testing/recording-log.js";
@@ -76,6 +77,7 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
         mediaPath: expect.any(String),
         hasAudio: expect.any(Boolean),
         hasVideo: true,
+        sourceFacts: null,
         title: expect.any(String),
         startsAt: T0 + 22 * MINUTE,
         endsAt: T0 + 45 * MINUTE,
@@ -93,6 +95,29 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
     const result = await adapter.getCurrent(channelId, MID_SECOND);
 
     expect(result).toMatchObject({ item: { hasVideo: false } });
+  });
+
+  it("gives packaging the source facts of the current and following items", async () => {
+    const { video, audio } = PROBE_RESULT;
+    const second = { video, audio };
+    const third = { video: null, audio };
+    const { channelId, adapter } = await setup({
+      items: [
+        EPISODES[0],
+        { ...EPISODES[1], sourceFacts: second },
+        { ...EPISODES[2], sourceFacts: third },
+      ],
+    });
+
+    const current = await adapter.getCurrent(channelId, MID_SECOND);
+    const following = await adapter.getFollowing(
+      channelId,
+      { kind: "program", scheduleEntryId: "entry-002" },
+      1,
+    );
+
+    expect(current).toMatchObject({ item: { sourceFacts: second } });
+    expect(following).toMatchObject({ items: [{ sourceFacts: third }] });
   });
 
   it("passes a schedule gap through with its revision", async () => {

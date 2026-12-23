@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
+import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import {
   insertScheduleEntries,
   seedScheduleScenario,
@@ -23,16 +24,18 @@ afterEach(cleanUpTestEnvironment);
 const MINUTE = 60_000;
 const T0 = FIXTURE_TIME;
 const OTHER_CHANNEL_ID = "channel-other";
+const SOURCE_FACTS = { video: PROBE_RESULT.video, audio: PROBE_RESULT.audio };
 
 // Three contiguous entries, a gap, then one entry whose sequence number jumps
 // as it would after a regeneration. Entry 1's media is missing with no audio
-// fact; entry 2's is audio-only. A second channel airs during the gap and after the last entry, so any
-// query that drops its channel filter returns the wrong rows.
+// fact; entry 2's is audio-only. Only entry 0's media has source facts. A
+// second channel airs during the gap and after the last entry, so any query
+// that drops its channel filter returns the wrong rows.
 async function setup() {
   const { db } = await openTestDatabase();
   const { channelId, itemIds } = await seedScheduleScenario(db, {
     items: [
-      { durationMs: 22 * MINUTE },
+      { durationMs: 22 * MINUTE, sourceFacts: SOURCE_FACTS },
       { durationMs: 23 * MINUTE, status: "missing", hasAudio: null },
       { durationMs: 24 * MINUTE, hasVideo: false },
     ],
@@ -113,8 +116,17 @@ describe("playout queries", () => {
         durationMs: 22 * MINUTE,
         hasAudio: true,
         hasVideo: true,
+        sourceFacts: SOURCE_FACTS,
       },
     });
+  });
+
+  it("projects null source facts for media no scan has recorded them for", async () => {
+    const { db, channelId } = await setup();
+
+    const entry = await findPlayoutEntryById(db, channelId, "entry-1");
+
+    expect(entry?.media.sourceFacts).toBeNull();
   });
 
   it("projects an audio-only item's missing video stream", async () => {
