@@ -16,9 +16,11 @@ import {
   bareProgram,
   collectionWith,
   favoritesAssignment,
+  defaultBroadcastProfile,
 } from "../testing/admin-fixtures.js";
 import { account } from "../testing/auth-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
+import { chooseOption } from "../testing/choose-option.js";
 import { serveCollection } from "../testing/collection-api.js";
 import { fakeBroadcasts } from "../testing/fake-broadcasts.js";
 import { pressKey } from "../testing/press-key.js";
@@ -630,6 +632,11 @@ it.each([
       }),
   },
   {
+    tab: "Broadcast",
+    edit: async (window: HTMLElement) =>
+      chooseOption(await within(window).findByLabelText("Effort"), "High"),
+  },
+  {
     tab: "Rules",
     edit: async (window: HTMLElement) => {
       fireEvent.click(
@@ -663,6 +670,7 @@ it.each([
     api.reply("/channels/one/programming-assignments", [
       favoritesAssignment("chronological"),
     ]);
+    api.reply("/channels/one/broadcast-profile", defaultBroadcastProfile);
     api.reply("/channels/one/programming-rules", []);
     api.reply("/channels/one/reservations", []);
     api.reply("/programming-timezone", { programmingTimezone: "UTC" });

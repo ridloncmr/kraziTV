@@ -339,7 +339,7 @@ it("opens a channel with an empty lineup on Lineup, without Rules or Preview", a
   expect(
     screen.getByRole("tab", { name: "Lineup" }).getAttribute("aria-selected"),
   ).toBe("true");
-  expect(tabNames()).toEqual(["General", "Lineup", "Specials"]);
+  expect(tabNames()).toEqual(["General", "Broadcast", "Lineup", "Specials"]);
 });
 
 it("shows every tab once the lineup has a show, keeps each open channel on its own tab, and has no schedule debug line", async () => {
@@ -372,6 +372,7 @@ it("shows every tab once the lineup has a show, keeps each open channel on its o
   await screen.findByRole("tab", { name: "Rules" });
   expect(tabNames()).toEqual([
     "General",
+    "Broadcast",
     "Lineup",
     "Rules",
     "Specials",
