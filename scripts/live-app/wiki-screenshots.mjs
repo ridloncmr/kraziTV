@@ -30,6 +30,7 @@ const names = {
   channelWithMarathons: "Classic TV",
   rule: "Halloween",
   mediaItem: "The Lone Ranger – S01E01",
+  mediaItemSeries: "The Lone Ranger",
   collection: "The Dick Van Dyke Show",
   manualCollection: "Comedy Classics",
   guideChannel: "Classic TV",
@@ -174,6 +175,16 @@ try {
   await page.getByRole("button", { name: "Correct details…" }).click();
   await settle();
   await shot("correct-details", lastDialog());
+  await cancelDialog();
+  await page.getByRole("button", { name: "Playback hints…" }).click();
+  await settle();
+  await lastDialog()
+    .getByLabel("Picture shape")
+    .selectOption({ label: "4:3 inside black bars" });
+  await lastDialog()
+    .getByLabel("Apply to")
+    .selectOption({ label: `Every episode of ${names.mediaItemSeries}` });
+  await shot("playback-hints", lastDialog());
   await cancelDialog();
   await page.keyboard.press("Escape");
   await closeWindow("Media Library");

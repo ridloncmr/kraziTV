@@ -397,6 +397,56 @@ describe("broadcast profile", () => {
   });
 });
 
+describe("source hints", () => {
+  it("leaves the airing file alone when its hints are saved, using them the next time it starts", async () => {
+    const { server, recording, clock } = await startStreamingServer();
+    const baseUrl = await listenOnLoopback(server);
+    const viewer = await openStreamRequest(`${baseUrl}${STREAM_URL}`);
+    await readChunk(viewer.response);
+    const hints = { interlaced: true, shape: "4:3", playSafe: false };
+
+    const saved = await send(
+      server,
+      "PUT",
+      "/media-items/item-002/source-hints",
+      hints,
+    );
+    expect(saved.status).toBe(200);
+    // A special of the same file starts it again on the same signal. A save
+    // that restarted the airing file would show as a commit before this one.
+    clock.set(MID_SECOND + MINUTE);
+    const special = await saveReservation(
+      server,
+      "POST",
+      `${CHANNEL_URL}/reservations`,
+      {
+        startsAt: "now",
+        interrupts: true,
+        source: { kind: "media_items", mediaItemIds: ["item-002"] },
+      },
+    );
+    expect(special.status).toBe(201);
+    await vi.waitFor(() =>
+      expect(recording.sessions[0]?.commits.length).toBeGreaterThan(0),
+    );
+
+    expect(recording.sessions).toHaveLength(1);
+    const [session] = recording.sessions;
+    expect(session?.initialItem).toMatchObject({
+      mediaItemId: "item-002",
+      sourceHints: null,
+    });
+    expect(session?.commits.map(({ item }) => item)).toEqual([
+      expect.objectContaining({
+        mediaItemId: "item-002",
+        mediaOffsetMs: 0,
+        sourceHints: hints,
+      }),
+    ]);
+    expect(viewer.response.closed).toBe(false);
+  });
+});
+
 describe("server shutdown", () => {
   it("settles a still-starting worker and answers its tune", async () => {
     const { server, packager } = await startStreamingServer();

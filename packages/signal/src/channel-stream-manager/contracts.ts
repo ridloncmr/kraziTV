@@ -24,6 +24,11 @@ export interface ChannelStreamManagerContract {
   scheduleChanged(channelId: ChannelId): void;
   /** Immediately settles one channel's runtime after an administrative change. */
   stopChannel(channelId: ChannelId, reason: ChannelStopReason): Promise<void>;
+  /**
+   * Whether any channel has a worker: starting, watched, in its idle grace
+   * period, or not yet cleaned up after a failed stop.
+   */
+  hasWorkers(): boolean;
   /** Permanently rejects new work and settles all owned workers. */
   shutdown(): Promise<void>;
 }

@@ -135,6 +135,11 @@ export class ChannelStreamManager implements ChannelStreamManagerContract {
       lifecycle.scheduleChangeNoticed = true;
   }
 
+  /** A channel keeps its lifecycle for as long as a worker may hold FFmpeg. */
+  hasWorkers(): boolean {
+    return this.lifecycles.size > 0;
+  }
+
   /** Permanently rejects new work and settles every worker known to this manager. */
   shutdown(): Promise<void> {
     return this.shutdownAttempt.run(() => this.shutDownChannels());

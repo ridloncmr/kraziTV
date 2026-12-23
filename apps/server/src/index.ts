@@ -1,5 +1,9 @@
 import { createMediaProber, TmdbClient } from "@krazitv/media";
-import { createFfmpegSignalPackager, SystemRuntime } from "@krazitv/signal";
+import {
+  createEncoderState,
+  createFfmpegSignalPackager,
+  SystemRuntime,
+} from "@krazitv/signal";
 import { pino } from "pino";
 
 import { buildServer } from "./app.js";
@@ -21,6 +25,7 @@ import { MediaCollectionRepository } from "./media-collections/persistence/media
 import { ChannelRepository } from "./channels/repository/channel-repository.js";
 import { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
+import { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
 import { composeChannelStreamManager } from "./channels/runtime/channel-stream-composition.js";
 import { toSignalLogger } from "./channels/runtime/signal-log.js";
 import { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
@@ -162,6 +167,11 @@ const scanner = new CatalogScanner({
   },
   log: logger,
 });
+const signalLogger = toSignalLogger(logger);
+const videoEncoder = new VideoEncoderService(
+  database.db,
+  createEncoderState({ logger: signalLogger, timers: runtime, ffmpegPath }),
+);
 const channelStreams = composeChannelStreamManager({
   db: database.db,
   playout,
@@ -169,11 +179,12 @@ const channelStreams = composeChannelStreamManager({
   log: logger,
   programmingTimezone,
   packager: createFfmpegSignalPackager({
-    logger: toSignalLogger(logger),
+    logger: signalLogger,
     timers: runtime,
     clock: runtime,
     ffmpegPath,
     fillerFontFile,
+    currentEncoder: () => videoEncoder.currentEncoder(),
   }),
   runtime,
 });
@@ -200,6 +211,7 @@ const server = buildServer(
     channelRuntime: channelStreams,
     channelStreams,
     broadcastProfiles,
+    videoEncoder,
     sourceHints,
     assignments,
     rules,

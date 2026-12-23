@@ -1,5 +1,6 @@
 // Factories the server composes the signal runtime from.
 export { createChannelStreamManager } from "./create-channel-stream-manager.js";
+export { createEncoderState } from "./create-encoder-state.js";
 export { createFfmpegSignalPackager } from "./create-ffmpeg-signal-packager.js";
 export { defaultFillerFontFile } from "./ffmpeg/packaging/arguments/default-filler-font.js";
 export { SystemRuntime } from "./runtime/system-runtime.js";
@@ -33,6 +34,14 @@ export type {
 // Runtime ports injected so time and logging stay deterministic in tests.
 export type { Clock, ScheduledTask, TimerScheduler } from "./runtime/clock.js";
 export type { SignalLogger } from "./runtime/signal-logger.js";
+
+// What programs encode with: the check's result, and the answer the server
+// gives the packager once it has applied the owner's choice.
+export { EncoderState } from "./video-encoder/encoder-state.js";
+export type {
+  CurrentEncoder,
+  EncoderCheckResult,
+} from "./video-encoder/contracts.js";
 
 // The packaging port a SignalPackager implementation fulfils.
 export type {

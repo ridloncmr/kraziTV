@@ -68,6 +68,17 @@ export class ControlledChannelStreams implements ChannelStreams {
   }
 
   /**
+   * True while a tune is unsettled or its stream is open. The real manager
+   * also keeps a worker through its idle grace period; this one has none.
+   */
+  hasWorkers(): boolean {
+    return (
+      this.#unsettled.size > 0 ||
+      this.#opened.some((stream) => !stream.destroyed)
+    );
+  }
+
+  /**
    * Fails unsettled tunes and ends opened streams, as the real manager does,
    * so a server closing mid-test answers 503 instead of hanging.
    */
