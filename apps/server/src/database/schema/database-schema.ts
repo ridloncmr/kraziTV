@@ -1,4 +1,5 @@
 import type { AccountTable } from "./account-table.js";
+import type { ChannelBroadcastProfileTable } from "./channel-broadcast-profile-table.js";
 import type { ChannelCollectionProgressTable } from "./channel-collection-progress-table.js";
 import type { ChannelProgrammingSettingsTable } from "./channel-programming-settings-table.js";
 import type { ChannelScheduleStateTable } from "./channel-schedule-state-table.js";
@@ -12,6 +13,7 @@ import type { MetadataProviderRefTable } from "./metadata-provider-ref-table.js"
 import type { MediaCollectionExclusionTable } from "./media-collection-exclusion-table.js";
 import type { MediaCollectionItemTable } from "./media-collection-item-table.js";
 import type { MediaCollectionTable } from "./media-collection-table.js";
+import type { MediaItemSourceHintsTable } from "./media-item-source-hints-table.js";
 import type { MediaItemTable } from "./media-item-table.js";
 import type { MediaRootTable } from "./media-root-table.js";
 import type { ProgrammingAssignmentMemberTable } from "./programming-assignment-member-table.js";
@@ -31,6 +33,7 @@ import type { TagTable } from "./tag-table.js";
 export interface DatabaseSchema {
   media_roots: MediaRootTable;
   media_items: MediaItemTable;
+  media_item_source_hints: MediaItemSourceHintsTable;
   media_collections: MediaCollectionTable;
   media_collection_items: MediaCollectionItemTable;
   media_collection_exclusions: MediaCollectionExclusionTable;
@@ -38,6 +41,7 @@ export interface DatabaseSchema {
   programming_source_assignments: ProgrammingSourceAssignmentTable;
   programming_assignment_members: ProgrammingAssignmentMemberTable;
   channel_programming_settings: ChannelProgrammingSettingsTable;
+  channel_broadcast_profiles: ChannelBroadcastProfileTable;
   programming_blocks: ProgrammingBlockTable;
   programming_rules: ProgrammingRuleTable;
   programming_rule_sources: ProgrammingRuleSourceTable;

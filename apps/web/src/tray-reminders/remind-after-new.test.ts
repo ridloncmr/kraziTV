@@ -11,7 +11,7 @@ import { DAY_MS, elapse } from "../testing/fake-time.js";
 import { pressEnter } from "../testing/press-enter.js";
 import { regainFocus } from "../testing/regain-focus.js";
 import { idleRoot } from "../testing/scan-fixtures.js";
-import { bootTray, SETTLED_LIBRARY } from "../testing/tray-boot.js";
+import { bootTray, SETTLED_LIBRARY, settleTray } from "../testing/tray-boot.js";
 import {
   storedReminder,
   storeReminder,
@@ -132,18 +132,13 @@ it.each([
   async (_, waiting, opens) => {
     // Answered moments ago: a 7-day snooze would still hold it back.
     answered({ afterNew: 5, lowestSeen: 12 });
-    const api = await bootTray({
+    await settleTray({
       ...SETTLED_LIBRARY,
       recommendations: severalRecommendations("series", waiting),
     });
-    await vi.waitFor(() =>
-      expect(api.requestsTo(RECOMMENDATIONS)).not.toHaveLength(0),
-    );
 
     // The icon shows either way, so the owner can still open it.
-    await screen.findByRole("button", {
-      name: `kraziTV found ${waiting} shows`,
-    });
+    expect(trayIcon(`kraziTV found ${waiting} shows`)).toBeTruthy();
     expect(trayBalloon(/kraziTV found/) !== null).toBe(opens);
   },
 );

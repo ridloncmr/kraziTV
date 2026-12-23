@@ -3,27 +3,22 @@ import { describe, expect, it } from "vitest";
 import { SignalError } from "../../../errors.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import {
+  programSignalItem,
+  type ProgramSignalItem,
+} from "../../../testing/program-signal-item.js";
+import {
   buildFfmpegArguments,
   buildStandInArguments,
 } from "./ffmpeg-arguments.js";
 
-type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type FillerItem = Extract<SignalPlayoutItem, { kind: "filler" }>;
 
-const item = (overrides: Partial<ProgramItem> = {}): ProgramItem => ({
-  kind: "program",
-  channelId: "channel-1",
-  scheduleEntryId: "entry-1",
-  mediaItemId: "media-1",
-  mediaPath: "C:/media/My Movie.mkv",
-  hasAudio: true,
-  hasVideo: true,
-  sourceFacts: null,
-  mediaOffsetMs: 12_345,
-  playDurationMs: 67_890,
-  blackTailMs: 0,
-  ...overrides,
-});
+const item = (overrides: Partial<ProgramSignalItem> = {}): ProgramSignalItem =>
+  programSignalItem({
+    mediaOffsetMs: 12_345,
+    playDurationMs: 67_890,
+    ...overrides,
+  });
 
 /** The stream each `-map` selects, in output order. */
 const mappedStreams = (args: readonly string[]): string[] =>
@@ -289,7 +284,7 @@ describe("buildFfmpegArguments", () => {
     (hasVideo) => {
       expect(() =>
         buildFfmpegArguments(
-          item({ hasVideo } as unknown as Partial<ProgramItem>),
+          item({ hasVideo } as unknown as Partial<ProgramSignalItem>),
         ),
       ).toThrowError(
         expect.objectContaining<Partial<SignalError>>({
@@ -305,7 +300,7 @@ describe("buildFfmpegArguments", () => {
     (hasAudio) => {
       expect(() =>
         buildFfmpegArguments(
-          item({ hasAudio } as unknown as Partial<ProgramItem>),
+          item({ hasAudio } as unknown as Partial<ProgramSignalItem>),
         ),
       ).toThrowError(
         expect.objectContaining<Partial<SignalError>>({

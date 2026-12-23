@@ -18,6 +18,8 @@ import type { MediaItemRepository } from "./media-items/persistence/media-item-r
 import type { MediaCollectionRepository } from "./media-collections/persistence/media-collection-repository.js";
 import type { CatalogRemovalService } from "./catalog-removal/catalog-removal-service.js";
 import type { ChannelRepository } from "./channels/repository/channel-repository.js";
+import type { SourceHintRepository } from "./source-hints/source-hint-repository.js";
+import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import type { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
 import type { RuleRepository } from "./programming-rules/rule-repository.js";
 import type { ReservationRepository } from "./reservations/persistence/reservation-repository.js";
@@ -58,6 +60,7 @@ function createDependencies(
     mediaRoots: {} as MediaRootRepository,
     scanner: scanner as CatalogScanner,
     mediaItems: {} as MediaItemRepository,
+    sourceHints: {} as SourceHintRepository,
     mediaCollections: {} as MediaCollectionRepository,
     catalogRemovals: {
       purge: async () => undefined,
@@ -65,6 +68,7 @@ function createDependencies(
     channels: {} as ChannelRepository,
     channelRuntime: new RecordingChannelRuntime(),
     channelStreams,
+    broadcastProfiles: {} as BroadcastProfileRepository,
     assignments: {} as AssignmentRepository,
     rules: {} as RuleRepository,
     reservations: {} as ReservationRepository,

@@ -192,6 +192,7 @@
       "files": [
         "apps/server/src/database/schema/channel-table.ts",
         "apps/server/src/database/schema/media-collection-table.ts",
+        "apps/server/src/database/schema/media-item-source-hints-table.ts",
         "apps/server/src/database/schema/media-item-table.ts",
         "apps/server/src/database/schema/media-root-table.ts",
         "apps/server/src/database/schema/metadata-match-table.ts",

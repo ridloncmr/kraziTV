@@ -26,6 +26,8 @@ import {
 } from "../database/database.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { ChannelRepository } from "../channels/repository/channel-repository.js";
+import { SourceHintRepository } from "../source-hints/source-hint-repository.js";
+import { BroadcastProfileRepository } from "../broadcast-profiles/broadcast-profile-repository.js";
 import { AssignmentRepository } from "../programming-assignments/persistence/assignment-repository.js";
 import { RuleRepository } from "../programming-rules/rule-repository.js";
 import { ReservationRepository } from "../reservations/persistence/reservation-repository.js";
@@ -205,12 +207,14 @@ export async function startTestServer(
     mediaRoots,
     scanner: defaultScanner(mediaRoots, schedules),
     mediaItems: new MediaItemRepository(database.db),
+    sourceHints: new SourceHintRepository(database.db),
     mediaCollections: new MediaCollectionRepository(database.db),
     collectionMaintenance: defaultMaintenance(schedules),
     catalogRemovals: defaultRemovals(schedules),
     channels: new ChannelRepository(database.db),
     channelRuntime: new RecordingChannelRuntime(),
     channelStreams: new ControlledChannelStreams(),
+    broadcastProfiles: new BroadcastProfileRepository(database.db),
     assignments: new AssignmentRepository(database.db),
     rules: new RuleRepository(database.db),
     reservations: new ReservationRepository(database.db),

@@ -2,6 +2,7 @@ import type { SourceFacts } from "@krazitv/media";
 
 import type { MediaItemStatus } from "../database/schema/media-item-table.js";
 import type { LookupErrorKind } from "../database/schema/metadata-match-table.js";
+import type { SourceHints } from "../source-hints/contracts.js";
 
 export interface MediaItem {
   id: string;
@@ -20,6 +21,8 @@ export interface MediaItem {
   lastProbedAt: number | null;
   /** Null until a scan has recorded the file's picture and sound facts. */
   sourceFacts: SourceFacts | null;
+  /** Null when the owner has hinted nothing about the file. */
+  sourceHints: SourceHints | null;
   metadata: ContentMetadata;
 }
 
@@ -131,11 +134,12 @@ export type MatchStateFilter =
 export type ContentTypeFilter = "movie" | "episode" | "extra" | "unidentified";
 
 /**
- * A fact about an item's metadata worth finding across the catalog: the
- * owner corrected it, its TMDB data expired, or its last refresh failed.
+ * A fact about an item worth finding across the catalog: the owner corrected
+ * its metadata, its TMDB data expired, its last refresh failed, or the owner
+ * gave its file source hints.
  */
 export type MetadataDetailFilter =
-  "corrected" | "tmdb_expired" | "refresh_failed";
+  "corrected" | "tmdb_expired" | "refresh_failed" | "hinted";
 
 /**
  * What a list keeps: an item matching any value of each non-empty field,

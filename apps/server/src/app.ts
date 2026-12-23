@@ -46,6 +46,10 @@ import {
   type StopInterrupted,
 } from "./channels/runtime/settle-runtime-stop.js";
 import { registerChannelStreamRoutes } from "./channels/routes/channel-stream-routes.js";
+import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
+import { registerBroadcastProfileRoutes } from "./broadcast-profiles/broadcast-profile-routes.js";
+import type { SourceHintRepository } from "./source-hints/source-hint-repository.js";
+import { registerSourceHintRoutes } from "./source-hints/source-hint-routes.js";
 import type { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
 import { registerAssignmentRoutes } from "./programming-assignments/routes/assignment-routes.js";
 import { registerMarathonSettingsRoutes } from "./programming-assignments/routes/marathon-settings-routes.js";
@@ -99,6 +103,7 @@ export type ServerDependencies = {
   mediaRoots: MediaRootRepository;
   scanner: CatalogScanner;
   mediaItems: MediaItemRepository;
+  sourceHints: SourceHintRepository;
   mediaCollections: MediaCollectionRepository;
   /** Passes once at boot, and stops before the database closes. */
   collectionMaintenance: Pick<CollectionMaintenance, "request" | "shutdown">;
@@ -106,6 +111,7 @@ export type ServerDependencies = {
   channels: ChannelRepository;
   channelRuntime: ChannelRuntime;
   channelStreams: ChannelStreams;
+  broadcastProfiles: BroadcastProfileRepository;
   assignments: AssignmentRepository;
   rules: RuleRepository;
   reservations: ReservationRepository;
@@ -210,6 +216,11 @@ function registerRoutes(
     dependencies.mediaRoots,
   );
   registerMediaItemRoutes(server, dependencies.mediaItems);
+  registerSourceHintRoutes(
+    server,
+    dependencies.sourceHints,
+    dependencies.mediaItems,
+  );
   // Stops a channel's worker after a change the owner chose to interrupt.
   const stopInterrupted: StopInterrupted = (channelId, log) =>
     stopChannelUnderLock(
@@ -244,6 +255,11 @@ function registerRoutes(
     channelStopTimeoutMs,
   );
   registerChannelStreamRoutes(server, dependencies.channelStreams);
+  registerBroadcastProfileRoutes(
+    server,
+    dependencies.broadcastProfiles,
+    dependencies.channels,
+  );
   registerAssignmentRoutes(
     server,
     dependencies.assignments,
