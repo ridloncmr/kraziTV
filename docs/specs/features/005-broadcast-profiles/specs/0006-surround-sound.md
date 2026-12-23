@@ -1,6 +1,6 @@
 # Surround Sound
 
-Status: Draft
+Status: Accepted
 
 ## Problem
 
@@ -23,10 +23,11 @@ every channel, every time.
   decode them through Media Source Extensions, so the TV program would go
   silent on that channel.
 - 7.1 or object audio.
-- Changing the audio layout at a splice. Whether a stereo sitcom may be
-  followed by a 5.1 movie on the same signal without re-encoding the
-  sitcom to 5.1 is the open question below and needs a spike.
+- Changing the audio layout at a splice. Every item on a surround
+  channel is encoded to 5.1, stereo sitcoms included.
 - Loudness normalization or dialogue enhancement.
+- A promise that it works with every receiver or in Safari. It ships off by
+  default and labelled experimental, because neither can be tested here.
 
 ## Dependencies And Spec Boundary
 
@@ -39,13 +40,14 @@ and join code are unchanged.
 
 The Broadcast tab gains **Sound** after **4:3 shows**:
 
-| Control   | Choices, default first                                                               |
-| --------- | ------------------------------------------------------------------------------------ |
-| **Sound** | **Stereo**; **Surround (5.1)**, for Plex and a receiver; stereo files play up front. |
+| Control   | Choices, default first                                                 |
+| --------- | ---------------------------------------------------------------------- |
+| **Sound** | **Stereo**; **Surround (5.1), experimental**, for Plex and a receiver. |
 
 Help text: "Surround sends 5.1 sound to Plex. Files with stereo sound play
 through the front speakers. In the browser, TV plays surround channels
-folded down to stereo." It takes effect the next time the channel starts,
+folded down to stereo. This is experimental: if a player has no sound, choose
+Stereo." It takes effect the next time the channel starts,
 like every profile field.
 
 Media Library details already show the file's channel count from spec
@@ -74,8 +76,8 @@ Under `surround`, every item of the session is encoded to six channels in
 the standard `5.1` layout at 384 kbit/s, so the session keeps one audio
 layout: a stereo source is placed in the front left and right channels
 with the others silent, a mono source in the center, and a 7.1 source
-folded to 5.1, all by FFmpeg's channel layout conversion with no level
-change. Under `stereo`, today's two channels at the AAC encoder's default.
+folded to 5.1, all by FFmpeg's channel layout conversion. A
+check with FFmpeg 6.1 confirmed that placement for mono and stereo. Under `stereo`, today's two channels at the AAC encoder's default.
 The reasons list gains `{ rule: "sound"; layout: "stereo" | "5.1" }`.
 
 ### Argument builder
@@ -89,8 +91,8 @@ are unchanged.
 ### Browser playback
 
 mpegts.js hands AAC to the browser's decoder, which folds 5.1 down to the
-output device. The spike below confirms this per browser before this spec
-is accepted.
+output device. The browser check under Acceptance Criteria
+confirms this for Chromium and Firefox.
 
 ## Data Model Impact
 
@@ -109,26 +111,14 @@ is accepted.
 | Provider adapters | None. Plex receives a 5.1 AAC track and transcodes per client. |
 | Web app           | One control on the Broadcast tab.                              |
 
-## Spike Before Acceptance
-
-1. A 5.1 AAC channel through mpegts.js in Chromium, Firefox, and Safari:
-   plays, folds down, no error.
-2. The same channel through Plex to a client with a receiver: 5.1 arrives,
-   and Plex's own transcode to a stereo client still works.
-3. A session that splices stereo-source and 5.1-source items, both encoded
-   to 5.1, decodes cleanly and plays on every consumer above.
-4. Optionally, a session whose layout changes at a splice, stereo to 5.1,
-   to learn whether the non-goal above could be lifted.
-
 ## Open Questions
 
-1. Should the layout follow each item instead of the channel? Only if
-   spike item 4 passes everywhere, and even then the browser's decoder
-   re-initialization is the risk.
-2. Does a stereo source upmixed to 5.1 sound right on a receiver, or do
-   some receivers apply surround processing to the silent channels? If
-   so, the upmix may need the front channels duplicated to the surrounds
-   at a lower level.
+None.
+
+Decided on 2026-12-23: surround ships in 1.1 as experimental, checked only in
+the browsers agents can run. The layout follows the channel, never the item.
+The surround speakers stay silent for stereo files; owners' reports decide
+whether that changes.
 
 ## Acceptance Criteria
 
@@ -141,5 +131,9 @@ is accepted.
   both.
 - The Broadcast tab shows **Sound** with the words above and the wiki's
   My Channels page documents it.
-- The spike items above are recorded in the knowledge base before the
-  status moves to Accepted.
+- A surround channel that splices a stereo-source and a 5.1-source item plays
+  for two minutes in the TV program in Chromium and in Firefox with no media
+  error and with sound. The result is recorded in the knowledge base. If
+  either browser fails, the **Sound** control does not ship.
+- The wiki says surround is experimental and that receivers and Safari are
+  untested.

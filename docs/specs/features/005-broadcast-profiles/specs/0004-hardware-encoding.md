@@ -1,6 +1,6 @@
 # Hardware Encoding
 
-Status: Draft
+Status: Accepted
 
 ## Problem
 
@@ -8,172 +8,237 @@ Every channel encodes with libx264 on the processor. On the reference
 machine one 1080p channel at the default effort costs 5.7 processor-seconds
 per second of video; a weaker server cannot hold one channel, and a strong
 one holds a few. Graphics chips encode H.264 for a fraction of that, and
-most servers in the hobby have one: Intel and AMD through VAAPI on Linux,
-NVIDIA through NVENC, Apple through VideoToolbox. kraziTV cannot use any of
-them.
+many servers in the hobby have one. kraziTV cannot use any of them.
 
 ## Goals
 
 - Use a hardware encoder when the machine has one, chosen once for the
   whole server and detected rather than configured.
-- Fall back to software before a process starts, never after, so a bad
-  driver cannot reach the stand-in path or hold a tune.
-- Keep every broadcast-profile choice meaningful on hardware: ceiling,
-  quality, effort, interlacing, native canvas, and frame rate.
-- Unlock the 1440p and 4K ceilings while a hardware encoder is active.
-- Make the Docker setup for each encoder a documented, tested path.
+- Support AMD and Intel through VAAPI on Linux and in Docker, and NVIDIA
+  through NVENC as experimental.
+- When the graphics chip cannot start an item, encode that item in software
+  instead of airing the offline card.
+- Keep ceiling, quality, interlacing, native canvas, and frame rate
+  meaningful on hardware.
+- Offer the 1440p and 4K ceilings only when the encoder was measured fast
+  enough for them.
 
 ## Non-goals
 
-- Hardware decoding. The decode side stays software; it is a minor share
-  of the cost and hardware decoders are pickier about inputs.
-- Hardware deinterlacing or scaling. Filters stay software and the frame
-  is uploaded after them; a later change may move them.
+- Quick Sync through `h264_qsv`, since VAAPI already drives Intel chips, and
+  Apple's VideoToolbox. Neither can be tested on the hardware at hand.
+- Hardware decoding, deinterlacing, or scaling. Filters stay software and
+  the frame is uploaded after them.
 - Encoders other than H.264. HEVC output would break the browser TV program.
-- Choosing an encoder per channel. One machine, one GPU.
-- AMD AMF on Windows, Vulkan video, or V4L2 on single-board computers,
-  until someone runs kraziTV there.
+- Choosing an encoder per channel, or using two graphics chips at once.
+- AMD AMF on Windows, Vulkan video, or V4L2 on single-board computers.
 
 ## Dependencies And Spec Boundary
 
 Extends the `video.encoder` block of kraziMorph's plan in
-[spec 0002](0002-broadcast-profile.md). The session, splice, join, and
-stand-in code are unchanged; only argv differs.
+[spec 0002](0002-broadcast-profile.md). The splice, join, and stand-in code are unchanged. The session
+gains one software retry before a stand-in, described under Fallback.
 
 ## User-Facing Behavior
 
-Account Settings gains a **Video encoder** section under **TMDB**:
+Account Settings' **Pick a task...** list gains **Choose video encoder**
+after **Set up TMDB**. It opens a task view like the others, with **Save** and
+**Cancel**:
 
 ```text
-Video encoder   ( ) Automatic   uses Intel Quick Sync (VAAPI), found on this computer
-                ( ) Software only
+Video encoder   (o) Automatic       uses the graphics chip (VAAPI), found on this computer
+                ( ) Software only   uses the processor
+                [Test encoder]
 ```
 
-- **Automatic** is the default and names the encoder kraziTV found and
-  tested at startup, or reads "no hardware encoder found, using software".
+- **Automatic** is the default. Its text names what kraziTV found:
+  "uses the graphics chip (VAAPI), found on this computer", "uses the NVIDIA
+  graphics card (experimental), found on this computer", or "no graphics chip
+  found that can encode, so it uses the processor".
 - **Software only** forces libx264, for an owner whose hardware encoder
   gives a worse picture than they like.
-- The section ends with a sentence saying the change takes effect the next
-  time each channel starts, and a **Test encoder** button that runs the
-  startup check again and reports the result, for an owner who just passed
-  a device through to Docker.
-- The Broadcast tab's size list shows **1440p** and **4K** only while a
-  hardware encoder is active; a channel saved at 4K whose encoder later
-  disappears airs at 1080p and Live Monitor says why
-  ([spec 0005](0005-broadcast-diagnostics.md)).
-- The wiki's Install page gains a hardware encoding section: the Docker
-  device flags per vendor, the image's drivers, and how to tell it worked.
+- A changed choice applies from the next program on each channel, and the
+  view says so.
+- **Test encoder** runs the startup check again and reports the result, for
+  an owner who just passed a device through to Docker.
+- The Broadcast tab's size list shows **1440p** and **4K** only when the
+  check found the encoder fast enough for that size. A channel saved at one
+  of them airs at 1080p while it is unavailable, and the tab keeps showing the
+  saved size with "not available now, airing at 1080p".
+- With VAAPI active, the Broadcast tab says under **Effort**: "The graphics
+  chip is encoding, so Effort only applies when the processor takes over."
+- The wiki's Install page gains a hardware encoding section, described under
+  Docker below.
 
 ## Technical Behavior
 
 ### Detection
 
-At startup, and on **Test encoder**, the server tries each candidate the
-FFmpeg build lists, in this order, with a one-second encode of a generated
-frame to `-f null`, bounded to five seconds each:
+After the server starts listening, and on **Test encoder**, it tries each
+candidate in order and stops at the first that works:
 
-| Candidate           | Needs                                                |
-| ------------------- | ---------------------------------------------------- |
-| `h264_videotoolbox` | macOS                                                |
-| `h264_nvenc`        | an NVIDIA GPU and driver visible to the process      |
-| `h264_vaapi`        | a render node, `/dev/dri/renderD*`, with a VA driver |
-| `h264_qsv`          | the same render node and Intel's media SDK           |
+| Candidate    | Device                                                          | Status       |
+| ------------ | --------------------------------------------------------------- | ------------ |
+| `h264_vaapi` | the first `/dev/dri/renderD*`, by number, whose encode succeeds | supported    |
+| `h264_nvenc` | an NVIDIA GPU and driver visible to the process                 | experimental |
 
-The first that succeeds is the active hardware encoder; failures are logged
-with FFmpeg's last line. The result lives in memory with the settings, and
-`GET /settings/video-encoder` returns `{ choice, active, candidates: [{ name, status, detail }] }`.
+VAAPI comes first because it is the one tested. A check encodes a generated
+1080p pattern at 30 fps for four seconds of video to `-f null`, bounded to
+five seconds. It passes when FFmpeg exits cleanly and encodes at 1.5 times
+real time or faster. The active encoder then gets the same check at 1440p
+and, if that passes, at 2160p, which sets the largest ceiling offered. A
+failure is logged with FFmpeg's last line. Checks run one at a time, and
+while one runs, plans use the last known result, or software before the first.
+**Test encoder** answers 409 `channels_airing` while any channel has a
+worker, because the load would slow the broadcast and skew the result.
+
+The reference machine's RX 480 encodes 1080p30 at 2.8 times real time,
+1440p30 at 1.66, and 2160p30 at 0.75, so it offers 1440p and not 4K.
+
+The result lives in memory. `GET /settings/video-encoder` returns
+`{ choice, active, maxCeiling, checking, disabledAfterFailure, candidates: [{ name, status, detail }] }`,
+and `POST /settings/video-encoder/test` runs the check and returns the same.
 
 ### Setting
 
-`server_settings.video_encoder`: `auto` or `software`. `PUT /settings/video-encoder`
-saves it; the next worker start reads it.
+`server_settings.video_encoder`: `auto` or `software`, default `auto`.
+`PUT /settings/video-encoder` saves it. The packager is created with a
+`currentEncoder()` option that answers the active encoder and largest
+ceiling, and reads it once per plan.
 
 ### Plan and argv
 
-`PackagingPlan.video.encoder` becomes `"libx264" | "h264_vaapi" | "h264_nvenc" | "h264_qsv" | "h264_videotoolbox"`,
-chosen by kraziMorph from the active encoder, with the reason
-`{ rule: "encoder"; name; because: "hardware" | "software_only" | "none_found" | "disabled_after_failure" }`.
-Quality and effort map per encoder so the Broadcast tab keeps its meaning:
+`PackagingPlan.video` becomes a union, because each encoder has its own
+settings:
 
-| Encoder           | Quality (Sharper / Normal / Lighter) | Effort (Low / Medium / High / Highest)        |
-| ----------------- | ------------------------------------ | --------------------------------------------- |
-| libx264           | CRF 20 / 23 / 26                     | veryfast / medium / slow / slower             |
-| h264_vaapi        | `-rc_mode CQP -qp` 20 / 24 / 28      | `-compression_level` 7 / 4 / 2 / 1            |
-| h264_nvenc        | `-rc vbr -cq` 20 / 24 / 28           | `-preset` p2 / p4 / p6 / p7                   |
-| h264_qsv          | `-global_quality` 20 / 24 / 28       | `-preset` veryfast / medium / slow / veryslow |
-| h264_videotoolbox | `-q:v` 65 / 55 / 45                  | none; `-realtime 1` for the first process     |
+```ts
+type VideoEncoding =
+  | { encoder: "libx264"; preset: string; crf: number }
+  | { encoder: "h264_vaapi"; device: string; qp: number }
+  | { encoder: "h264_nvenc"; preset: string; cq: number };
+```
 
-The frame leaves the software filter chain through `format=nv12,hwupload`
-for VAAPI and QSV with the device opened by `-init_hw_device`; NVENC and
-VideoToolbox take system-memory frames. GOP, keyframe interval, pixel
-format, and the MPEG-TS settings are unchanged, so the join backlog's one
-keyframe per second holds. The first process of a session keeps its burst;
-the low-latency tuning that x264 needs becomes each encoder's equivalent
-or nothing, and the spike measures that startup stays inside the lead.
+`planPackaging`'s context gains `encoder`, and the plan the reason
+`{ rule: "encoder"; name; because: "hardware" | "software_only" | "none_found" | "retry" | "disabled_after_failure" }`.
+A ceiling above `maxCeiling` plans at 1080 with
+`{ rule: "ceiling_unavailable"; saved: number }`.
+
+| Encoder    | Quality (Sharper / Normal / Lighter) | Effort (Low / Medium / High / Highest) |
+| ---------- | ------------------------------------ | -------------------------------------- |
+| libx264    | `-crf` 20 / 23 / 26                  | veryfast / medium / slow / slower      |
+| h264_vaapi | `-rc_mode CQP -qp` 19 / 22 / 25      | not used; the driver's default         |
+| h264_nvenc | `-rc vbr -b:v 0 -cq` 20 / 23 / 26    | `-preset` p2 / p4 / p6 / p7            |
+
+The VAAPI numbers match x264's similarity score at each step on one film
+scene on the reference machine
+([measurements](../../../../knowledge_base/broadcast-profile-measurements.md)).
+VAAPI ignores Effort because `-compression_level` means different things to
+different drivers: on the RX 480, level 7 was the slowest, not the fastest.
+The NVENC numbers are untested starting points.
+
+- **VAAPI** adds `-init_hw_device vaapi=va:<device>` and
+  `-filter_hw_device va` before the inputs and ends the filter chain, black
+  tail included, with `format=nv12,hwupload`. `-pix_fmt` is omitted, since
+  the frames are already on the device.
+- **NVENC** takes system-memory frames and adds `-no-scenecut 1` and
+  `-forced-idr 1`.
+- `-sc_threshold` and `-tune zerolatency` are x264's and are omitted for
+  both. The GOP stays one second at every rate, so the join backlog's one
+  keyframe per second holds. A session's first process keeps its burst and
+  has no `startup` reason on hardware, which has no preset to override.
+- Filler and stand-ins always use libx264, so the card that covers a failure
+  never depends on the graphics chip. A session therefore splices between
+  encoders, which the integration suite must cover.
 
 ### Fallback
 
-A hardware process that exits before readiness with an encoder or device
-error in its last stderr line marks the encoder failed for the server:
-that item airs its stand-in as any failed item does ([ADR 0020](../../../../adrs/0020-failed-item-stand-in.md)),
-every later plan chooses software with the reason `disabled_after_failure`,
-Live Monitor and Account Settings say so, and the log records
-`signal_hardware_encoder_disabled`. **Test encoder** or a restart clears
-it. A process that fails for any other reason leaves the encoder active.
+A hardware process that fails before its commit, or a session's first
+process that fails before the session is ready, is replaced once by a
+software process for the same item, with the plan reason `retry`. Only a
+failure of that one brings in a stand-in. This covers an exit with an error,
+an exit before usable output, and a missed readiness timeout. A first item
+retried this way starts at the same media offset and runs late by the failed
+attempt; the next commit still lands on time and cuts its last moments, as
+with a stalled item that recovers.
+
+A hardware process that fails after its commit airs its stand-in until the
+next item, as any airing item does. Restarting mid-program is not worth its
+complexity here.
+
+The session counts evidence against the encoder without reading FFmpeg's
+messages: a retry whose software process becomes ready proves the file was
+fine. After three such retries in a row across the server, with no hardware
+process becoming ready between them, every later plan uses software with
+`disabled_after_failure`, and the log records
+`signal_hardware_encoder_disabled`. **Test encoder** or a restart clears it.
+Three in a row, rather than one, lets a consumer NVIDIA card reach its limit
+on simultaneous encodes without losing hardware for the channels already on
+it: the extra item simply airs in software.
+
+[ADR 0020](../../../../adrs/0020-failed-item-stand-in.md) says a session never
+retries. The implementing change records an ADR that amends it for this one
+case, before the code lands.
 
 ### Docker
 
-The image gains the VA drivers for Intel and AMD; NVIDIA comes from the
-container runtime. The install page documents `--device /dev/dri` and
-`--gpus all`, and the compose file carries both as commented lines.
+The image adds the VA drivers for AMD and Intel from Debian's packages. It
+runs as the `node` user, which cannot open a render node by default, so the
+wiki's Install page documents both flags for AMD and Intel:
+
+```sh
+--device /dev/dri --group-add "$(stat -c '%g' /dev/dri/renderD128)"
+```
+
+For NVIDIA it documents `--gpus all` with the NVIDIA container toolkit and
+the `video` driver capability, marked experimental. It ends with how to tell
+it worked: the text beside **Automatic**.
 
 ## Data Model Impact
 
 - `server_settings.video_encoder`.
+- `channel_broadcast_profiles.ceiling` also accepts `1440` and `2160`.
 
 ## Architecture Boundaries
 
-| Area              | Impact                                                            |
-| ----------------- | ----------------------------------------------------------------- |
-| Schedule          | None.                                                             |
-| Playout timeline  | None.                                                             |
-| Channel state     | None.                                                             |
-| kraziBrain        | None.                                                             |
-| SignalPackager    | Encoder choice in kraziMorph, per-encoder argv, the failure mark. |
-| Provider adapters | None.                                                             |
-| `apps/server`     | Detection at startup, the setting, the route, the Docker image.   |
-| Web app           | The Account Settings section; the Broadcast tab's size list.      |
-
-## Spike Before Acceptance
-
-1. Each encoder's argv through the real session on hardware the owner can
-   reach: the reference machine's NVIDIA and Intel render node, and Docker
-   with each device passed through.
-2. Startup to first usable output for the first process of a session under
-   each encoder, against the 3-second prepare lead and the tune budget.
-3. Native canvas and frame rate changes at splices under each encoder, with
-   the existing clean-decode check.
-4. Picture quality at **Normal** per encoder against x264, so the quality
-   table above is tuned rather than guessed.
+| Area              | Impact                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| Schedule          | None.                                                                                  |
+| Playout timeline  | None.                                                                                  |
+| Channel state     | None.                                                                                  |
+| kraziBrain        | None.                                                                                  |
+| SignalPackager    | Encoder choice in kraziMorph, per-encoder argv, the software retry, the failure count. |
+| Provider adapters | None.                                                                                  |
+| `apps/server`     | Detection at startup, the setting, the route, the Docker image.                        |
+| Web app           | The Account Settings task; the Broadcast tab's size list.                              |
 
 ## Open Questions
 
-1. Should the detection prefer VAAPI over NVENC on a machine with both? The
-   table above prefers NVENC; the spike's quality comparison decides.
-2. Does a 4K ceiling need a check that the active encoder handles 4K in
-   real time, or is the owner's choice enough with a warning?
+None.
+
+Decided on 2026-12-23: 1.1 supports VAAPI, tested on AMD, and NVENC as
+experimental, because no NVIDIA hardware is available to test it. Intel uses
+the VAAPI path and is untested; the wiki says so for both. A 4K ceiling needs
+a measured check, not a warning.
 
 ## Acceptance Criteria
 
-- Detection finds the reference machine's encoders, orders them as above,
-  and reports failures with FFmpeg's last line.
-- `planPackaging` chooses the active encoder with its reason, maps quality
-  and effort per the table, and falls back after a marked failure.
-- The argument builder test asserts the argv for each encoder, including
-  the upload step for VAAPI and QSV.
-- A hardware process failing before readiness marks the encoder failed,
-  airs the stand-in, and the next item uses software, in a unit test with
-  a fake process and in the real-FFmpeg suite with a bogus device.
-- The Account Settings section and the Broadcast tab's conditional sizes
-  match this spec; the wiki's Install and Account Settings pages document
-  them.
+- On the reference machine, detection picks `h264_vaapi` with a largest
+  ceiling of 1440. With fake processes, unit tests cover the candidate order,
+  a check that is too slow, one that times out, and none found.
+- `planPackaging` covers each encoder with its reason, the quality and effort
+  table, and a saved ceiling above the largest available.
+- The argument builder test asserts the argv for each encoder, including the
+  upload step after a black tail, and libx264 for filler and stand-ins.
+- With fake processes: a hardware failure before commit airs the item in
+  software with no stand-in; so does a first process's; a software failure
+  after that airs the stand-in; three retries in a row disable hardware; a
+  hardware success between them resets the count; a corrupt file that fails
+  both ways never counts.
+- `npm run test:vaapi`, a new opt-in suite like `test:ffmpeg`, splices a
+  VAAPI item to a software filler to a VAAPI item of another size and frame
+  rate. It decodes cleanly with one keyframe per second, and a bogus render
+  node airs the item in software. It runs on the reference machine, not CI.
+- The Docker image built from the change detects VAAPI on the reference
+  machine with the documented flags.
+- The Account Settings task and the Broadcast tab match this spec, and the
+  wiki's Install page and its page for Account Settings document them.

@@ -1,6 +1,6 @@
 # Source Facts
 
-Status: Draft
+Status: Accepted
 
 ## Problem
 
@@ -36,8 +36,9 @@ either.
   [spec 0002](0002-broadcast-profile.md).
 - Owner-set facts. [Spec 0003](0003-source-hints.md) adds source hints.
 - Detecting anything beyond interlacing by decoding frames.
-- Bitrate, HDR metadata, subtitle streams, chapters, or more than the first
-  video and first audio stream.
+- Bitrate, HDR metadata, chapters, or more than the first video and first audio stream.
+- Using or showing subtitle tracks. This probe stores them so that
+  [spec 0007](0007-subtitles.md), planned for 1.2, needs no second rescan.
 - A migration that probes existing items in the background. A rescan
   re-probes every file already
   ([`catalog-scanner.ts`](../../../../../apps/server/src/catalog-scan/scanner/catalog-scanner.ts)).
@@ -108,7 +109,8 @@ wiki's Media Library page lists the new sections under **Finding things**.
 `buildFfprobeArguments` requests, in addition to today's entries, for every
 stream: `codec_name`, `profile`, `level`, `width`, `height`,
 `sample_aspect_ratio`, `pix_fmt`, `field_order`, `avg_frame_rate`,
-`channels`, `sample_rate`, and `channel_layout`. The parser picks the first
+`channels`, `sample_rate`, `channel_layout`, the `language` tag, and the
+`forced` and `default` dispositions. The parser picks the first
 video stream that is not an attached picture and the first audio stream, as
 it does for `hasVideo` and `hasAudio` today.
 
@@ -134,6 +136,11 @@ audio: {
   channelLayout: string | null;
 } | null;
 ```
+
+It also gains `subtitleTracks`, an array of
+`{ index, codec, language, forced, default }` in stream order, empty when the
+file has none. `index` counts subtitle streams from zero, as FFmpeg's `0:s:N`
+does, and `language` is the tag as written, or null.
 
 Each block is null when the file has no such stream. A frame rate ffprobe
 reports as `0/0` is null. `field_order` values `tt`, `bb`, `tb`, and `bt`
@@ -171,8 +178,15 @@ item's status: a failed detection leaves a playable item with an unknown
 field order. The sample cost about one second per file on the reference
 machine, so the one-time rescan of a 15,000-file library with 44% unlabeled
 files takes roughly two hours longer at a concurrency of one, and
-correspondingly less at the default of four. Later scans pay it only for
-files that are new or whose header is still blank.
+correspondingly less at the default of four.
+
+A rescan probes every file again, so detection must not repeat with it. The
+probe records the file's size and modified time, read with `stat` just before
+ffprobe runs. When a file's header is blank and its stored size, modified
+time, and `source_facts_version` all match, the scan keeps the stored
+detection result, including an undetermined one, and runs no decode. When the
+decode fails or times out, the scan stores a null size and modified time, so
+the next scan tries again. ffprobe itself still runs for every file, as today.
 
 Telecined film, 24 fps pulled down to 29.97 fps, reads as interlaced to
 this rule and is deinterlaced by spec 0002, which is the right outcome for
@@ -200,14 +214,19 @@ One migration adds nullable columns to `media_items`:
 | `audio_channels`           | integer                      |
 | `audio_sample_rate`        | integer                      |
 | `audio_channel_layout`     | text                         |
+| `subtitle_tracks`          | text: JSON array             |
+| `probed_file_size`         | integer                      |
+| `probed_file_modified_at`  | integer milliseconds         |
 | `source_facts_version`     | integer                      |
 
 `source_facts_version` is 1 when this spec's probe wrote the row and null
 before, so a later spec that adds a fact can tell what needs a rescan
 without a column per fact. The scan writer sets every column from the probe
-result on each successful probe and clears them on a probe failure, as it
-clears `duration_ms` today. Columns rather than one JSON blob follow the
-schema's style and keep a `Needs rescan` filter a plain null check.
+result on each successful probe and keeps the stored values on a probe
+failure, as it keeps `duration_ms` today. Columns rather than one JSON blob follow the
+schema's style and keep a `Needs rescan` filter a plain null check. Subtitle
+tracks are the exception: a reader wants the whole list and nothing filters
+on it.
 
 ### Reads
 
@@ -231,7 +250,7 @@ video_sar_den` against `video_height`, `video_field_order`, and
 
 The extra ffprobe entries make its JSON a few kilobytes per file, well
 inside the 1 MiB output limit, and add no decoding. Interlace detection
-adds about a second per unlabeled file, once, as described above. Scan
+adds about a second per unlabeled file, repeated only when the file changes. Scan
 progress counts a detection as part of the file's probe, so the owner sees
 one slower phase, not a new one.
 
@@ -273,8 +292,12 @@ whose header does not say, so Auto deinterlacing works without owner hints.
   anamorphic fixture, including its sample aspect ratio, and detection
   reads `interlaced (detected)` for a generated interlaced fixture with its
   header stripped and `progressive (detected)` for a progressive one.
-- A scan writes every column, a probe failure clears them, and an item from
+- A scan writes every column, a probe failure keeps the stored values, and an item from
   before the migration reads null facts with `source_facts_version` null.
+- A second scan of an unchanged file with a blank header runs no detection
+  decode; a changed size or modified time, or an earlier failed decode, runs
+  one.
+- The probe stores every subtitle track with its language and flags.
 - Playout reads carry `sourceFacts` onto program items, and the signal port
   type-checks with the new field.
 - Media Library details show the **File** section as worded above and the

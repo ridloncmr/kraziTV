@@ -2,6 +2,15 @@
 
 Status: Draft
 
+Planned for 1.2, decided on 2026-12-23; not part of the 1.1 build. FFmpeg's
+`subtitles` filter reads through the file before its first frame. On the
+reference machine that took 8 seconds for a 1.8 GB episode, and a 5.5 GB film
+produced no frame within a 50-second limit, while a prepared item has a
+three-second lead. Text subtitles therefore need extracting before their show
+airs, and this spec must be redesigned around that before it is accepted.
+[Spec 0001](0001-source-facts.md) already stores the subtitle track list in
+1.1, so no rescan will be needed.
+
 ## Problem
 
 kraziTV drops every subtitle track. A channel of subtitled anime or
@@ -99,7 +108,9 @@ subtitles in time after a join; the spec promises only that they are.
 
 ### Cost
 
-libass rendering adds little; a bitmap overlay decodes a second stream.
+libass rendering adds little once the subtitles are loaded, but loading them
+reads through the file, as the note at the top explains; a bitmap overlay
+decodes a second stream.
 Both are far below the encoder's cost. A burned-in track cannot change at
 a splice because it is pixels, so nothing in the session changes.
 
