@@ -72,6 +72,15 @@ at the top of each plan are generated from ticket Status blocks by
 - [Release Polish Spec 0005 Implementation Plan: Third Polish Pass](004-release-polish/0005-third-polish-pass.md) - 24 of 24 tickets complete
 - [Release Polish Spec 0006 Implementation Plan: Tray Reminders](004-release-polish/0006-tray-reminders.md) - 8 of 8 tickets complete
 
+### 005-broadcast-profiles
+
+- [Broadcast Profiles Spec 0001 Implementation Plan: Source Facts](005-broadcast-profiles/0001-source-facts.md) - 0 of 7 tickets complete
+- [Broadcast Profiles Spec 0002 Implementation Plan: Broadcast Profile And kraziMorph](005-broadcast-profiles/0002-broadcast-profile.md) - 0 of 7 tickets complete
+- [Broadcast Profiles Spec 0003 Implementation Plan: Source Hints](005-broadcast-profiles/0003-source-hints.md) - 0 of 4 tickets complete
+- [Broadcast Profiles Spec 0004 Implementation Plan: Hardware Encoding](005-broadcast-profiles/0004-hardware-encoding.md) - 0 of 8 tickets complete
+- [Broadcast Profiles Spec 0005 Implementation Plan: Broadcast Diagnostics](005-broadcast-profiles/0005-broadcast-diagnostics.md) - 0 of 3 tickets complete
+- [Broadcast Profiles Spec 0006 Implementation Plan: Surround Sound](005-broadcast-profiles/0006-surround-sound.md) - 0 of 3 tickets complete
+
 <!-- plan-index:end -->
 
 ## MVP Build Order

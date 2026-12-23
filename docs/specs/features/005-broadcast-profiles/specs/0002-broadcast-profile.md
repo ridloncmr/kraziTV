@@ -1,6 +1,6 @@
 # Broadcast Profile And kraziMorph
 
-Status: Draft
+Status: Accepted
 
 ## Problem
 
@@ -63,7 +63,7 @@ and keeps [ADR 0016](../../../../adrs/0016-prepared-ffmpeg-process.md),
 [ADR 0021](../../../../adrs/0021-continuous-splice-timestamps.md) as they
 are. Per [ADR 0005](../../../../adrs/0005-signal-packager-package-boundary.md)
 the decision engine is SignalPackager's; the profile is server
-configuration carried on the playout item, as filler's wording is.
+configuration the server reads and hands to the session when it starts.
 
 ## Vocabulary
 
@@ -86,13 +86,13 @@ Channel Properties gains a **Broadcast** tab after **General**, shown for
 every channel. It is a form with the property-sheet footer, OK, Cancel, and
 Apply, like **General**. Top to bottom:
 
-| Control             | Choices, default first                                                                                |
-| ------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Picture size**    | **Match each show, up to** a size, or **Always** a size. Sizes: **1080p**, 720p, 480p.                |
-| **Picture quality** | **Normal**; **Sharper**, uses more bandwidth; **Lighter**, smaller and a little softer.               |
-| **Effort**          | **Medium**; **Low**, easiest on your computer; **High**; **Highest**, best picture for the bandwidth. |
-| **Interlacing**     | **Fix combing when found**; **Leave as is**; **Always fix**.                                          |
-| **4:3 shows**       | **Keep their shape**; **Fit a widescreen picture**.                                                   |
+| Control             | Choices, default first                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| **Picture size**    | **Match each show, up to** a size, or **Always** a size. Sizes: **1080p**, 720p, 480p.             |
+| **Picture quality** | **Normal**; **Sharper**, uses more bandwidth; **Lighter**, smaller and a little softer.            |
+| **Effort**          | **Medium**; **Low**, easiest on your computer; **High**; **Highest**, needs a very fast processor. |
+| **Interlacing**     | **Fix combing when found**; **Leave as is**; **Always fix**.                                       |
+| **4:3 shows**       | **Keep their shape**; **Fit a widescreen picture**.                                                |
 
 Under the controls one sentence reads **Changes take effect the next time
 the channel starts.**, with **Restart channel now…** beside it, the same
@@ -111,7 +111,13 @@ pattern as **Rebuild the schedule…** on Preview.
 - **Effort** maps to x264 presets: **Low** `veryfast`, **Medium** `medium`,
   **High** `slow`, **Highest** `slower`. Medium is today's default. The help
   text says what it costs in words: "Low uses about a third of the
-  processor time of Medium at 1080p."
+  processor time of Medium at 1080p." While **Highest** is chosen, a warning
+  under the control reads "Highest needs a very fast processor for 1080p. If
+  playback stutters, choose Medium." It never blocks saving. On the reference
+  machine, with nothing else running, a 1080p film encoded at 2.57 times real
+  time on Medium, 2.04 on High, and 1.11 on Highest. The first program after
+  a channel starts uses Low whenever it is joined in progress, because a
+  viewer is waiting on it, and the help text says so.
 - **Interlacing** is deinterlacing. **Fix combing when found** deinterlaces
   items whose source facts, from the file's header or the scan's
   detection, or hints say interlaced. **Leave as is** turns it off.
@@ -125,8 +131,8 @@ pattern as **Rebuild the schedule…** on Preview.
   the bars drawn in, which is today's look. It applies only under **Match
   each show**; **Always** draws bars.
 - Saving a profile changes nothing on the air. **Restart channel now…**
-  opens a window dialog that explains it will restart the channel's
-  broadcast, cutting anyone watching for a few seconds, and offers
+  opens a window dialog that says "Viewers watching now are
+  disconnected and must tune in again.", as the rebuild dialog does, and offers
   **Restart** and **Cancel**.
 
 ### What the owner sees on the air
@@ -139,6 +145,8 @@ pattern as **Rebuild the schedule…** on Preview.
 - Filler, black tails, and stand-ins take the canvas of the item they
   belong to or follow, so an off-air card after a 4:3 show is 4:3 and a
   black tail never changes the picture's shape mid-program.
+- Off-air and **Programming offline** cards scale their text to the picture, so
+  the whole message fits at every size.
 - An item whose source facts are unknown airs as today: scaled to a 16:9
   canvas at the ceiling, not deinterlaced. Nothing is guessed.
 
@@ -158,25 +166,28 @@ first save:
 | `effort`                   | `low`, `medium`, `high`, `highest`                  |
 | `deinterlace`              | `when_needed`, `never`, `always`                    |
 | `narrow_aspect`            | `native`, `pillarbox`                               |
-| `profile_revision`         | counts saves, for diagnostics                       |
 | `created_at`, `updated_at` |                                                     |
 
 A channel without a row has `auto`, `1080`, `normal`, `medium`,
 `when_needed`, `native`. The API is
 `GET` and `PUT /channels/:id/broadcast-profile`, validated like
-programming settings. The profile is read in the playout snapshot and
-carried on `ProgramPlayoutItem`, `FillerPlayoutItem`, and both selected
-item kinds as `broadcastProfile`, so a session always packages an item with
-the profile that was current when the item was selected. kraziBrain never
-reads a profile field.
+programming settings.
+
+A session uses one profile from start to stop. The server's playout adapter
+reads it in the same snapshot as the current item and returns it as
+`broadcastProfile` on `CurrentPlayoutResult`. The worker passes it to
+`SignalPackager.start(initialItem, broadcastProfile)`, and the session keeps
+it for every later item. Following items never carry a profile, so a save
+cannot change a running broadcast, and kraziBrain never sees one.
 
 **Restart channel now** calls `POST /channels/:id/broadcast-restart`, which uses the
 channel stream manager's administrative stop
 ([ADR 0008](../../../../adrs/0008-shared-active-channel-stream-workers.md))
-without disabling the channel; the next tune starts a worker with the saved
-profile. Without it, a saved profile reaches the air when the worker next
-starts, because every item of a session must share the session's codec and
-audio layout and the session's first process fixes them.
+through the existing `stopChannelUnderLock` with the reason `interrupted`,
+which leaves the channel enabled. A stop that does not settle answers the
+existing retryable `channel_runtime_cleanup_failed`. The next tune starts a
+worker with the saved profile. A channel nobody is watching has no worker, so
+the restart succeeds and does nothing.
 
 ### kraziMorph and the packaging plan
 
@@ -185,7 +196,12 @@ audio layout and the session's first process fixes them.
 ```ts
 planPackaging(
   item: SignalPlayoutItem,
-  context: { startsSession: boolean },
+  context: {
+    profile: BroadcastProfile;
+    startsSession: boolean;
+    /** The plan of the item before this one; undefined for a session's first. */
+    previous: PackagingPlan | undefined;
+  },
 ): PackagingPlan
 ```
 
@@ -203,15 +219,18 @@ type PlanReason =
   | { rule: "native_frame_rate"; fps: string }
   | {
       rule: "default_frame_rate";
-      because: "fixed" | "unknown" | "out_of_range";
+      because: "fixed" | "unknown" | "too_low";
     }
   | { rule: "ceiling"; ceiling: number }
   | { rule: "fixed_canvas" }
   | { rule: "pillarbox" }
   | { rule: "unknown_facts"; fallback: "default_canvas" }
+  | { rule: "no_video" }
+  | { rule: "previous_item" }
   | { rule: "deinterlace"; because: "header" | "detected" | "hint" | "always" }
   | { rule: "quality"; crf: number }
-  | { rule: "effort"; preset: string };
+  | { rule: "effort"; preset: string }
+  | { rule: "startup"; preset: "veryfast" };
 ```
 
 Rules, in order, each adding a reason:
@@ -223,27 +242,33 @@ Rules, in order, each adding a reason:
    width at that height, never scaled up. A display aspect narrower than
    16:9 under `pillarbox` widens the canvas to 16:9 at the item's height
    and the filter pads. Unknown facts give the ceiling's 16:9 frame and the
-   `unknown_facts` reason.
-2. **Frame rate.** Under `auto` with a known source frame rate between 10
-   and 60 fps, the item's rate; otherwise 30. The GOP and minimum keyframe
+   `unknown_facts` reason; a file with no video stream gives the same frame
+   and `no_video`.
+2. **Frame rate.** Under `auto` with a known source frame rate of 10 fps or
+   more, the item's rate, halved until it is at most 60; otherwise 30. The GOP and minimum keyframe
    interval are that many frames, so there is one keyframe per second at
    every rate, which the join backlog counts on
-   ([ADR 0018](../../../../adrs/0018-join-backlog.md)). A rate above 60
-   is halved until it fits, so 120 fps phone video airs at 30 or 60 rather
-   than doubling the encode.
+   ([ADR 0018](../../../../adrs/0018-join-backlog.md)). So 120 fps phone video airs at 60.
 3. **Deinterlace.** `when_needed` with facts `interlaced`, or `always`:
    `bwdif=mode=send_frame` before the scale. Otherwise none.
 4. **Encoder.** `quality` to CRF and `effort` to preset as the tab says. A
-   session's first process keeps the burst and zero-latency rules of
-   [ADR 0018](../../../../adrs/0018-join-backlog.md); they override the
-   preset for that process only and add no reason, since they are startup
-   mechanics, not policy.
+   session's first process that bursts its join backlog
+   ([ADR 0018](../../../../adrs/0018-join-backlog.md)) gets `veryfast`
+   instead, for that whole item, with the `startup` reason in place of
+   `effort`, so the plan always names the preset in use. The builder still
+   adds zero-latency tuning where it does today, beside the preset.
 
-Filler and stand-ins have no facts; their plan takes the canvas of the item
-they stand for, which the session already passes to `buildStandInArguments`,
-and filler's canvas is the previous program's, which the worker carries on
-the filler item as `canvas` when it selects it after a program. A filler
-that starts a session takes the ceiling's frame.
+Filler and stand-ins have no facts. Filler takes the canvas and frame rate of
+`previous`, with the `previous_item` reason, and the ceiling's frame at 30 fps
+when it starts a session. A stand-in takes the canvas and frame rate of the
+plan it replaces. A black tail belongs to its program's plan. The session
+owns this: it keeps each binding's plan and passes the airing item's as
+`previous` when it prepares the next one. The worker and kraziBrain never
+handle a canvas.
+
+Card text is drawn at one thirtieth of the canvas width, which is today's 64
+pixels at 1920. At a fixed 64 pixels, "Programming resumes at 8:00 PM" loses
+both ends on a 640x480 canvas.
 
 The plan is logged as `signal_item_planned` with the item's log context,
 the canvas, the encoder settings, and the reasons, before
@@ -269,8 +294,8 @@ frame-rate changes.
 ## Data Model Impact
 
 - New table `channel_broadcast_profiles`.
-- `ProgramPlayoutItem`, `FillerPlayoutItem`, `SelectedPlayoutItem`, and
-  `SignalPlayoutItem` gain `broadcastProfile`; filler items gain `canvas`.
+- `CurrentPlayoutResult` gains `broadcastProfile` when an item is current. Playout
+  items gain nothing.
 - No change to schedule entries or blocks.
 
 ## Architecture Boundaries
@@ -278,14 +303,23 @@ frame-rate changes.
 | Area              | Impact                                                                                      |
 | ----------------- | ------------------------------------------------------------------------------------------- |
 | Schedule          | None.                                                                                       |
-| Playout timeline  | Items carry the profile; derivation is unchanged.                                           |
+| Playout timeline  | None.                                                                                       |
 | Channel state     | None.                                                                                       |
-| kraziBrain        | Pass-through of the profile. No decision.                                                   |
+| kraziBrain        | None. The server's playout adapter reads the profile.                                       |
 | SignalPackager    | Gains kraziMorph and consumes its plan. Owns every encoding decision.                       |
 | Provider adapters | None. Plex and the browser receive a stream whose frame size changes at program boundaries. |
 | Web app           | The Broadcast tab, the restart dialog, and the wiki's My Channels page.                     |
 
 ## Open Questions
+
+None.
+
+Existing channels have no saved profile, so they move to **Match each show**
+as their files are rescanned after the upgrade. The release notes say so and
+name **Always 1080p** as the way back.
+
+Decided on 2026-12-23: a profile applies from session start to session stop;
+**Highest** stays, with a warning.
 
 Decided on 2026-11-07: native frame rate is in. The second spike round
 showed 15, 23.976, 29.97, and 30 fps items splicing cleanly for FFmpeg,
@@ -303,15 +337,21 @@ never makes a channel worse on a machine that cannot keep up.
   1080 ceiling, interlaced 1080i, and unknown facts, under each size mode,
   each deinterlace policy, and each narrow-aspect policy, asserting the
   canvas, filters, encoder settings, and the reasons list.
-- A plan for unknown facts under default settings produces today's argv
-  exactly, so an unprobed library behaves as before.
+- A plan for unknown facts under default settings produces today's argv, except
+  that a process with no preset today now names x264's defaults, `-preset
+medium`, and every process names `-crf 23`. An unprobed library behaves as
+  before.
+- Frame rates of 9.99, 10, 60, and 120 fps plan 30, 10, 60, and 60.
+- A session started before a profile save packages every later item with its
+  original profile.
 - The real-FFmpeg integration suite keeps the native-canvas and
   native-frame-rate splice tests from the spike as permanent tests, and adds a deinterlaced interlaced
   fixture and a `fixed` profile crossing items of different sizes.
-- Filler, black tail, and stand-in fixtures air on the canvas of the item
-  they belong to or follow.
+- Filler, black tail, and stand-in fixtures air on the canvas and at the frame
+  rate of the item they belong to or follow, and the longest card message fits
+  a 640x480 canvas.
 - `GET` and `PUT /channels/:id/broadcast-profile` validate and persist the
-  profile; the playout snapshot carries it; `POST /channels/:id/broadcast-restart`
+  profile; the current playout result carries it; `POST /channels/:id/broadcast-restart`
   stops and the next tune starts with the new profile.
 - The Broadcast tab, its words, and the restart dialog match this spec,
   and the wiki's My Channels page documents the tab.

@@ -1,6 +1,6 @@
 # Broadcast Diagnostics
 
-Status: Draft
+Status: Accepted
 
 ## Problem
 
@@ -23,7 +23,8 @@ file and which setting, fact, or hint made it do that.
 
 - Live processor or bandwidth meters. The Live Monitor memory note's
   "2000s hacker dashboard" is a later idea, not this spec.
-- History of past items. Only the item on the air and the one prepared.
+- History of past items, or the next one. A session plans the next item only
+  three seconds before it airs, too late to be worth a line.
 - Any control. Live Monitor reads; the Broadcast tab and the hints dialog
   write.
 
@@ -36,26 +37,26 @@ is the program from [MVP spec 0008](../../001-mvp/specs/0008-web-admin.md).
 
 ## User-Facing Behavior
 
-Live Monitor gains a **Broadcast** panel under what is on the air, shown
-only while someone is watching the channel:
+Live Monitor gains a **Broadcast** panel under what is on the air. While the
+channel is being sent it reads:
 
 ```text
 Broadcast
   Source      640x480 4:3, 15 fps, MPEG-4, progressive (detected), stereo
   Sending     640x480, 15 fps, H.264 on the processor, Normal quality, Medium effort
   Because     Picture size is Match each show, so the file keeps its size.
-              The file is progressive, so nothing to fix.
-              No hardware encoder found, so the processor encodes.
-  Next        1920x1080, 23.98 fps, prepared
+              No graphics chip found that can encode, so the processor does.
 ```
 
-- Each reason in the plan has one sentence here. A hint reads "You marked
+- Each reason in the plan has one sentence here. **Sending** names the effort
+  in use, so a channel's first program reads **Low effort** with "kraziTV
+  starts a channel on Low so it comes on quickly." A hint reads "You marked
   this file interlaced." A fallback reads "The file's details are unknown,
   so it gets the channel's fixed size. Rescan to read them."
 - While a stand-in airs: **Showing the Programming offline card** with the
   failure's reason in words, as the log has it.
-- After a hardware encoder failure: **Hardware encoding stopped after an
-  error; using the processor. Test it again in Account Settings.**
+- After a hardware encoder failure: **The graphics chip stopped encoding after repeated
+  errors, so the processor is doing it. Test it again in Account Settings.**
 - When nobody is watching: **Nothing is being sent; kraziTV encodes only
   while someone watches.**
 
@@ -64,19 +65,19 @@ Broadcast
 ### Runtime read
 
 `ChannelStreamManagerContract` gains `describe(channelId)`, answering
-`undefined` without a worker, else the session's current and prepared
-items with their plans, whether a stand-in is airing and its failure
-summary, and the item's start time. The session keeps the plan on each
-process binding when it starts the process; nothing is recomputed.
+`undefined` without a worker, else the airing item with its plan, whether a
+stand-in is airing and its failure code, and the item's start time. The
+failure code never carries FFmpeg's message, which can name a file path. The session keeps the plan on each process binding, as spec 0002 already needs; nothing is
+recomputed.
 
 ### API
 
 `GET /channels/:id/now` gains `broadcast: BroadcastState | null`, where
 null means no worker. `BroadcastState` carries the airing item's source
-facts summary, its plan, its reasons, the prepared item's plan, the
-stand-in state, and the server's encoder state from spec 0004. The route
+facts summary, its plan with its reasons, the stand-in state, and the server's encoder state from spec 0004. The route
 reads the runtime through the manager, never the database, so the schedule
-answer and the runtime answer stay separate fields.
+answer and the runtime answer stay separate fields. With `at` in the query,
+`broadcast` is null, because the runtime only knows the present.
 
 ### Words
 
@@ -102,14 +103,14 @@ None.
 
 ## Open Questions
 
-1. Should the panel also show on the Preview tab for upcoming items, as a
-   dry run of the plan? That would need kraziMorph callable from the
-   server without a session; possible since it is pure, but a second
-   consumer.
+None.
+
+Decided on 2026-12-23: the Preview tab does not show plans for upcoming items
+in 1.1.
 
 ## Acceptance Criteria
 
-- `describe` answers the airing and prepared plans, the stand-in state,
+- `describe` answers the airing plan, the stand-in state,
   and undefined without a worker, in the manager's unit tests.
 - The now route returns `broadcast` null without a worker and the state
   with one, with the plan matching the logged `signal_item_planned`.
