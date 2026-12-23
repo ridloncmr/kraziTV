@@ -135,6 +135,8 @@ From here you can:
 - **Correct details…** to set the title, series, season, episode, or year
   yourself. Your values win over TMDB's and survive every scan. Leave a
   field empty to go back to TMDB's value.
+- **Playback hints…** when the file is wrong about its own picture or
+  misbehaves on the air. See [Playback hints](#playback-hints).
 - **Choose match…** when the file needs your choice.
 - **Reject match** when TMDB got it wrong. Scans will not match it again
   until you **Clear rejection**.

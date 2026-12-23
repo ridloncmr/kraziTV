@@ -65,8 +65,15 @@ export function MediaDetailsDialog({
   const rejection = `${resourcePath("metadata/matches", item.id)}/rejection`;
   const keep = `${resourcePath("metadata/matches", item.id)}/keep`;
   const [editing, setEditing] = useState<"details" | "hints">();
-  // How many files the last hint save reached, which nothing else here shows.
-  const [notice, setNotice] = useState<string>();
+  // How many files the last hint save reached, which nothing else here shows,
+  // and whether it was a group's, after which this file is read again. It goes
+  // when the owner does anything else here.
+  const [hintSave, setHintSave] = useState<{
+    message: string;
+    rereads: boolean;
+  }>();
+  const reread = useMutation();
+  const pending = decision.pending || reread.pending;
   // Only a file nothing has decided yet asks; a refusal just hides the offer.
   const unresolved =
     metadata.matchState === "not_looked_up" &&
@@ -111,20 +118,41 @@ export function MediaDetailsDialog({
     { label: "Franchise", value: metadata.franchiseName },
     { label: "Tags", value: metadata.tags.join(", ") || null },
   ];
-  /** Opens an editor in this dialog's place; the last save's notice is then old. */
+  /** Opens an editor in this dialog's place; the last hint save's count is then old. */
   function edit(editor: "details" | "hints") {
-    setNotice(undefined);
+    setHintSave(undefined);
     setEditing(editor);
+  }
+  /** Sends a match decision; the last hint save's count is then old. */
+  function decide<T>(
+    path: string,
+    method: string,
+    onSuccess: (value: T) => void,
+  ) {
+    setHintSave(undefined);
+    void decision.run(path, method, undefined, onSuccess);
+  }
+  /**
+   * Reports a hint save. A group's is reported before this file is read
+   * again, so the lists reload even when that read fails.
+   */
+  function hintsSaved(message: string, updated?: MediaItem) {
+    setEditing(undefined);
+    setHintSave({ message, rereads: updated === undefined });
+    onUpdated(updated ?? item);
+    if (updated === undefined)
+      void reread.run(
+        resourcePath("media-items", item.id),
+        "GET",
+        undefined,
+        onUpdated,
+      );
   }
   if (editing === "hints") {
     return (
       <PlaybackHintsDialog
         item={item}
-        onSaved={(updated, message) => {
-          setEditing(undefined);
-          setNotice(message);
-          onUpdated(updated);
-        }}
+        onSaved={hintsSaved}
         onClose={() => setEditing(undefined)}
       />
     );
@@ -142,11 +170,7 @@ export function MediaDetailsDialog({
     );
   }
   return (
-    <WindowDialog
-      title="Media details"
-      busy={decision.pending}
-      onClose={onClose}
-    >
+    <WindowDialog title="Media details" busy={pending} onClose={onClose}>
       <p>
         {item.title}
         <small className="secondary path-cell">{item.path}</small>
@@ -214,72 +238,69 @@ export function MediaDetailsDialog({
       )}
       {!sourceFacts && <p className="secondary">Rescan to read file details</p>}
       <RequestFeedback
-        loading={decision.pending}
+        loading={pending}
         error={decision.error}
-        message={notice}
+        message={hintSave?.message}
       />
+      {hintSave?.rereads && reread.error && (
+        <p role="alert" title={reread.error.message}>
+          This file&apos;s details could not be loaded again, so they may be out
+          of date. Close this and open it again.
+        </p>
+      )}
       <div className="dialog-actions">
         {metadata.fileChanged && (
           <button
-            disabled={decision.pending}
-            onClick={() =>
-              void decision.run(keep, "POST", undefined, onUpdated)
-            }
+            disabled={pending}
+            onClick={() => decide(keep, "POST", onUpdated)}
           >
             Keep match
           </button>
         )}
-        <button disabled={decision.pending} onClick={() => edit("details")}>
+        <button disabled={pending} onClick={() => edit("details")}>
           Correct details…
         </button>
-        <button disabled={decision.pending} onClick={() => edit("hints")}>
+        <button disabled={pending} onClick={() => edit("hints")}>
           Playback hints…
         </button>
         {metadata.matchState === "ambiguous" && (
-          <button disabled={decision.pending} onClick={onChooseMatch}>
+          <button disabled={pending} onClick={onChooseMatch}>
             Choose match…
           </button>
         )}
         {trackFolder.data && (
-          <button disabled={decision.pending} onClick={onMapTracks}>
+          <button disabled={pending} onClick={onMapTracks}>
             Map tracks to episodes…
           </button>
         )}
         {(metadata.matchState === "ambiguous" ||
           metadata.matchState === "matched") && (
           <button
-            disabled={decision.pending}
-            onClick={() =>
-              void decision.run(rejection, "POST", undefined, onChanged)
-            }
+            disabled={pending}
+            onClick={() => decide(rejection, "POST", onChanged)}
           >
             Reject match
           </button>
         )}
         {item.status === "available" && metadata.matchState !== "extra" && (
           <>
-            <button disabled={decision.pending} onClick={() => onRetry("item")}>
+            <button disabled={pending} onClick={() => onRetry("item")}>
               Retry lookup
             </button>
-            <button
-              disabled={decision.pending}
-              onClick={() => onRetry("folder")}
-            >
+            <button disabled={pending} onClick={() => onRetry("folder")}>
               Retry folder lookups
             </button>
           </>
         )}
         {metadata.matchState === "rejected" && (
           <button
-            disabled={decision.pending}
-            onClick={() =>
-              void decision.run(rejection, "DELETE", undefined, onChanged)
-            }
+            disabled={pending}
+            onClick={() => decide(rejection, "DELETE", onChanged)}
           >
             Clear rejection
           </button>
         )}
-        <button disabled={decision.pending} onClick={onClose}>
+        <button disabled={pending} onClick={onClose}>
           Close
         </button>
       </div>

@@ -20,6 +20,6 @@ export function savedHintsMessage(count: number, hints: SourceHints): string {
 }
 
 /** Whether any hint is set; the server stores nothing for all defaults. */
-export function hasHints(hints: SourceHints): boolean {
+function hasHints(hints: SourceHints): boolean {
   return hints.interlaced !== null || hints.shape !== null || hints.playSafe;
 }

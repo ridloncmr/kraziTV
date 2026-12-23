@@ -79,6 +79,16 @@ async function save(dialog: HintsDialog) {
   return within(await screen.findByRole("dialog", { name: "Media details" }));
 }
 
+/** Answers a group save with `itemCount`, then the opened file's reread with `reread`. */
+function replyToGroupSave(
+  api: BrowserApi,
+  itemCount: number,
+  reread: MediaItem,
+) {
+  api.reply(BATCH, { itemCount }, "POST");
+  api.reply(`/media-items/${encodeURIComponent(reread.id)}`, reread);
+}
+
 /** The bodies sent to a write route, in order. */
 function bodiesTo(api: BrowserApi, path: string) {
   return api.requestsTo(path).map((request) => request.body);
@@ -137,7 +147,10 @@ it("saves this file's hints and shows the server's item, marked as the owner's",
 it("applies to every episode of the series after saying it replaces their hints, and counts the files", async () => {
   const { api, dialog } = await openHints(FIREFLY, FIREFLY_TARGETS);
   // The count can move between the read and the save; the save's is reported.
-  api.reply(BATCH, { itemCount: 1205 }, "POST");
+  replyToGroupSave(api, 1205, {
+    ...FIREFLY,
+    sourceHints: { interlaced: false, shape: null, playSafe: false },
+  });
   await dialog.findByRole("option", { name: "Every episode of Firefly" });
   expect(optionsOf(dialog, "Apply to")).toEqual([
     "This file",
@@ -162,12 +175,15 @@ it("applies to every episode of the series after saying it replaces their hints,
   expect(
     details.getByText("1,205 files now have these playback hints."),
   ).toBeTruthy();
-  expect(details.getByText("progressive (your hint)")).toBeTruthy();
+  expect(await details.findByText("progressive (your hint)")).toBeTruthy();
 });
 
 it("applies to every file in the chosen collection", async () => {
   const { api, dialog } = await openHints(FIREFLY, FIREFLY_TARGETS);
-  api.reply(BATCH, { itemCount: 1 }, "POST");
+  replyToGroupSave(api, 1, {
+    ...FIREFLY,
+    sourceHints: { interlaced: null, shape: null, playSafe: true },
+  });
   await dialog.findByRole("option", { name: "Every file in Westerns" });
 
   fireEvent.click(dialog.getByRole("checkbox", { name: "Play it safe" }));
@@ -181,7 +197,7 @@ it("applies to every file in the chosen collection", async () => {
       target: { kind: "collection", mediaCollectionId: "westerns" },
     },
   ]);
-  expect(details.getByText("play it safe (your hint)")).toBeTruthy();
+  expect(await details.findByText("play it safe (your hint)")).toBeTruthy();
 });
 
 it("disables the other hints while Play it safe is ticked, keeping and saving what they say", async () => {
@@ -236,7 +252,7 @@ it("clears a whole series' hints with every default", async () => {
     sourceHints: { interlaced: null, shape: null, playSafe: true },
   };
   const { api, dialog } = await openHints(item, FIREFLY_TARGETS);
-  api.reply(BATCH, { itemCount: 14 }, "POST");
+  replyToGroupSave(api, 14, { ...item, sourceHints: null });
   await dialog.findByRole("option", { name: "Every episode of Firefly" });
 
   fireEvent.click(dialog.getByRole("checkbox", { name: "Play it safe" }));
@@ -246,8 +262,85 @@ it("clears a whole series' hints with every default", async () => {
   expect(
     details.getByText("14 files now have no playback hints."),
   ).toBeTruthy();
-  expect(details.queryByText(/your hint/)).toBeNull();
+  await waitFor(() => expect(details.queryByText(/your hint/)).toBeNull());
 });
+
+it("shows the hints the server has when the file left the group before the save", async () => {
+  const item = {
+    ...FIREFLY,
+    sourceHints: { interlaced: true, shape: null, playSafe: false },
+  };
+  const { api, dialog } = await openHints(item, FIREFLY_TARGETS);
+  replyToGroupSave(api, 13, { ...item, title: "Reread" });
+  await dialog.findByRole("option", { name: "Every episode of Firefly" });
+
+  pick(dialog, "Interlacing", "Progressive");
+  pick(dialog, "Apply to", "Every episode of Firefly");
+  const details = await save(dialog);
+
+  expect(await details.findByText("Reread")).toBeTruthy();
+  expect(details.getByText("interlaced (your hint)")).toBeTruthy();
+  expect(
+    details.getByText("13 files now have these playback hints."),
+  ).toBeTruthy();
+});
+
+it("says the details may be out of date when the file cannot be read after a group save, until the next save", async () => {
+  const { api, dialog } = await openHints(FIREFLY, FIREFLY_TARGETS);
+  api.reply(BATCH, { itemCount: 14 }, "POST");
+  api.reply(
+    `/media-items/${encodeURIComponent(FIREFLY.id)}`,
+    { error: { code: "internal_error", message: "Server unavailable" } },
+    "GET",
+    500,
+  );
+  api.reply(itemPath(FIREFLY, "source-hints"), FIREFLY, "PUT");
+  await dialog.findByRole("option", { name: "Every episode of Firefly" });
+
+  pick(dialog, "Apply to", "Every episode of Firefly");
+  const details = await save(dialog);
+
+  expect(await details.findByText(/may be out of date/)).toBeTruthy();
+  expect(details.getByText(/14 files now have/)).toBeTruthy();
+  await waitFor(() =>
+    expect(api.readAfterLastWrite("/media-items")).toBe(true),
+  );
+
+  fireEvent.click(details.getByRole("button", { name: "Playback hints…" }));
+  const again = await save(
+    within(screen.getByRole("dialog", { name: "Playback hints" })),
+  );
+  expect(again.getByText(/1 file now has/)).toBeTruthy();
+  expect(again.queryByText(/may be out of date/)).toBeNull();
+});
+
+it.each([
+  { action: "Keep match", route: "keep" },
+  { action: "Reject match", route: "rejection" },
+])(
+  "drops the last save's count on $action, even when it fails",
+  async ({ action, route }) => {
+    const item = {
+      ...ALIEN,
+      metadata: { ...ALIEN.metadata, fileChanged: true },
+    };
+    const { api, dialog } = await openHints(item);
+    api.reply(itemPath(item, "source-hints"), item, "PUT");
+    api.reply(
+      `/metadata/matches/${encodeURIComponent(item.id)}/${route}`,
+      { error: { code: "internal_error", message: "Server unavailable" } },
+      "POST",
+      500,
+    );
+    const details = await save(dialog);
+    expect(details.getByText(/1 file now has/)).toBeTruthy();
+
+    fireEvent.click(details.getByRole("button", { name: action }));
+
+    expect(await details.findByRole("alert")).toBeTruthy();
+    expect(details.queryByText(/1 file now has/)).toBeNull();
+  },
+);
 
 it("changes nothing on Cancel, and drops the last save's count when reopened", async () => {
   const { api, dialog } = await openHints(ALIEN);
