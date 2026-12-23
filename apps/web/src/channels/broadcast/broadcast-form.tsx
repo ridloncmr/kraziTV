@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { UnsavedChangesDialog } from "../../controls/dialogs/unsaved-changes-dialog.js";
 import { SheetFooter } from "../../controls/sheet-footer/sheet-footer.js";
@@ -33,6 +33,7 @@ export function BroadcastForm({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const mutation = useMutation();
+  const sizeHintId = useId();
   const closeWindow = useCloseWindow();
   const [saved, setSaved] = useState(profile);
   const [draft, setDraft] = useState(profile);
@@ -67,15 +68,17 @@ export function BroadcastForm({
               label="Picture size"
               choices={BROADCAST_CHOICES.sizeMode}
               value={draft.sizeMode}
+              sharedHintId={sizeHintId}
               onChange={(sizeMode) => edit({ sizeMode })}
             />
             <ChoiceField
               label="Size"
               choices={BROADCAST_CHOICES.ceiling}
               value={draft.ceiling}
+              sharedHintId={sizeHintId}
               onChange={(ceiling) => edit({ ceiling })}
             />
-            <small className="secondary">
+            <small id={sizeHintId} className="secondary">
               {matchesShows
                 ? "Each show airs at its own size, shape, and frame rate. A larger one is scaled down to this size; a smaller one is never enlarged."
                 : "Every show is fitted to one widescreen picture of this size, at 30 frames per second. Use it when a player misbehaves as the picture changes size between shows."}
