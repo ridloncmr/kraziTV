@@ -1018,6 +1018,21 @@
 .form-stack > ol {
   margin: 0;
 }
+/* The Broadcast tab's fields sit in a window that can be maximized, so they stop at a readable width. */
+.broadcast-fields {
+  max-width: 480px;
+}
+/* A sentence with the button that acts on it beside it. */
+.restart-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 14px;
+}
+.restart-line p {
+  margin: 0;
+}
 /* A caption with the one control or list it names, kept close together. */
 .field-group {
   display: flex;

@@ -62,3 +62,18 @@ export interface ChannelState {
   /** Why nothing is on air, present only when `currentItem` is null. */
   reason?: "schedule_gap" | "media_unavailable";
 }
+/**
+ * How one channel's broadcast looks, as its Broadcast tab saves it. The
+ * server answers its defaults for a channel that never saved one.
+ */
+export interface BroadcastProfile {
+  /** `auto` airs each item at its own size, up to `ceiling`; `fixed` airs all at that size. */
+  sizeMode: "auto" | "fixed";
+  /** A frame height. */
+  ceiling: 480 | 720 | 1080;
+  quality: "better" | "normal" | "smaller";
+  effort: "low" | "medium" | "high" | "highest";
+  deinterlace: "when_needed" | "never" | "always";
+  /** Whether a 4:3 item keeps its shape under `auto` or gets bars drawn in. */
+  narrowAspect: "native" | "pillarbox";
+}
