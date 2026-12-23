@@ -61,10 +61,14 @@ export function videoEncoderArguments(
       ];
     case "h264_vaapi":
       // No `-pix_fmt`: the frames are already on the graphics chip. The upload
-      // comes last, because every other filter works in system memory.
+      // comes last, because every other filter works in system memory. When a
+      // file changes size or pixel format partway, FFmpeg would add a scaler of
+      // its own after the upload, which cannot read those frames and ends the
+      // program; the filters already fit every frame to the canvas.
       return [
         ...["-c:v", video.encoder],
         ...["-rc_mode", "CQP", "-qp", `${video.qp}`],
+        ...["-autoscale", "0"],
         ...timing,
         ...videoFilterArguments([...filters, VAAPI_UPLOAD_FILTER]),
       ];

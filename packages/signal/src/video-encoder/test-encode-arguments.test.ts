@@ -13,8 +13,8 @@ describe("buildTestEncodeArguments", () => {
       "-hide_banner -nostdin -loglevel error -nostats -progress pipe:1 " +
         "-init_hw_device vaapi=va:/dev/dri/renderD129 -filter_hw_device va " +
         "-f lavfi -i testsrc2=size=2560x1440:rate=30:duration=4 " +
-        "-c:v h264_vaapi -rc_mode CQP -qp 22 -r 30 -g 30 " +
-        "-vf format=nv12,hwupload -f null -",
+        "-c:v h264_vaapi -rc_mode CQP -qp 22 -autoscale 0 " +
+        "-r 30 -g 30 -vf format=nv12,hwupload -f null -",
     );
   });
 

@@ -607,7 +607,7 @@ const SMALL_FILM_FIT =
   "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,setsar=1";
 
 describe("buildFfmpegArguments: hardware encoders", () => {
-  it("opens the graphics chip before the input and uploads each frame last for VAAPI", () => {
+  it("opens the graphics chip before the input and uploads each frame last for VAAPI, with no scaler of FFmpeg's own after it", () => {
     const args = buildFfmpegArguments(
       item(),
       smallFilmPlan({ video: VAAPI_VIDEO }),
@@ -620,6 +620,7 @@ describe("buildFfmpegArguments: hardware encoders", () => {
     ]);
     expect(args.slice(args.indexOf("-c:v"), args.indexOf("-c:a"))).toEqual([
       ...["-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "22"],
+      ...["-autoscale", "0"],
       ...["-r", "24000/1001", "-g", "24"],
       ...["-vf", `${SMALL_FILM_FIT},format=nv12,hwupload`],
     ]);

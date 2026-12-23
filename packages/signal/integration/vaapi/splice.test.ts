@@ -1,5 +1,5 @@
 // Opt-in check that broadcasts encoded on the graphics chip splice with software cards.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,11 +20,13 @@ import {
 } from "../../src/testing/program-signal-item.js";
 import { RecordingLogger } from "../../src/testing/recording-logger.js";
 import { listRenderNodes } from "../../src/video-encoder/render-nodes.js";
+import { decodeCapture } from "../captured-frames.js";
 import {
-  expectCleanDecode,
   ffmpegPath,
+  makeTonedClip,
   runFfmpeg,
   silentLogger,
+  videoFacts,
   wait,
 } from "../real-ffmpeg.js";
 
@@ -52,16 +54,8 @@ beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), "krazitv-vaapi-splice-"));
   for (const clip of [FILM_CLIP, TV_CLIP]) {
     const { size, frameRate } = clip;
-    const pattern = `testsrc2=s=${size.width}x${size.height}:r=${frameRate.num}/${frameRate.den}:d=12`;
-    runFfmpeg(
-      [
-        ...["-y", "-f", "lavfi", "-i", pattern],
-        ...["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:d=12"],
-        ...["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p"],
-        ...["-c:a", "aac", clipPath(clip)],
-      ],
-      "FFmpeg could not generate the VAAPI splice fixture",
-    );
+    const pattern = `testsrc2=s=${size.width}x${size.height}:r=${frameRate.num}/${frameRate.den}`;
+    makeTonedClip(clipPath(clip), pattern, { seconds: 12 });
   }
 });
 
@@ -74,6 +68,44 @@ afterAll(async () => {
 const clipPath = ({ size }: Clip): string =>
   join(directory, `${size.width}.mkv`);
 
+/**
+ * Makes a recording as a TV tuner leaves one: MPEG-TS that changes from
+ * widescreen to 4:3 after two seconds, then to 10-bit color after four. Its sound never breaks,
+ * so the parts' own is replaced: joined, it would overlap at each change.
+ */
+async function makeChangingRecording(): Promise<string> {
+  const parts = [
+    { size: "1280x720", pixelFormat: "yuv420p" },
+    { size: "640x480", pixelFormat: "yuv420p" },
+    { size: "640x480", pixelFormat: "yuv420p10le" },
+  ].map(({ size, pixelFormat }, index) => {
+    const path = join(directory, `part-${index}.ts`);
+    makeTonedClip(
+      path,
+      `testsrc2=s=${size}:r=30`,
+      { seconds: 2 },
+      ...["-pix_fmt", pixelFormat],
+    );
+    return path;
+  });
+  const list = join(directory, "parts.txt");
+  await writeFile(
+    list,
+    parts.map((path) => `file '${path}'\nduration 2\n`).join(""),
+  );
+  const recording = join(directory, "recording.ts");
+  runFfmpeg(
+    [
+      ...["-y", "-f", "concat", "-safe", "0", "-i", list],
+      ...["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:d=6"],
+      ...["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac"],
+      recording,
+    ],
+    "FFmpeg could not join the changing recording",
+  );
+  return recording;
+}
+
 /** A program airing a clip at the clip's own size and rate. */
 const programOf = (
   clip: Clip,
@@ -81,17 +113,9 @@ const programOf = (
 ): ProgramSignalItem =>
   programSignalItem({
     mediaPath: clipPath(clip),
-    sourceFacts: {
-      video: {
-        codec: "h264",
-        ...clip.size,
-        sampleAspectRatio: { num: 1, den: 1 },
-        fieldOrder: "progressive",
-        fieldOrderSource: "header",
-        frameRate: clip.frameRate,
-      },
-      audio: null,
-    },
+    sourceFacts: videoFacts(clip.size.width, clip.size.height, {
+      frameRate: clip.frameRate,
+    }),
     ...overrides,
   });
 
@@ -134,31 +158,6 @@ async function broadcast(
   return Buffer.concat(chunks);
 }
 
-/** The size and time of every frame decoded, and whether it is a keyframe. */
-function decodedFrames(
-  capture: Buffer,
-): { size: string; at: number; key: boolean }[] {
-  const analysis = runFfmpeg(
-    [
-      ...["-i", "pipe:0", "-map", "0:v:0", "-map", "0:a:0"],
-      // Each frame keeps its own size and MPEG-TS time. The null output would
-      // otherwise scale to the first item's size and round to its frame rate.
-      ...["-autoscale", "0", "-enc_time_base:v", "1:90000"],
-      ...["-vf", "showinfo", "-f", "null", "-"],
-    ],
-    "FFmpeg could not decode the VAAPI capture",
-    capture,
-  );
-  expectCleanDecode(analysis);
-  return [
-    ...analysis.matchAll(/pts_time:([\d.]+).*? s:(\d+x\d+) .*?iskey:([01])/g),
-  ].map(([, at, size, key]) => ({
-    at: Number(at),
-    size: size ?? "",
-    key: key === "1",
-  }));
-}
-
 describe("real VAAPI broadcast", () => {
   it("splices a program to a software card to a program of another size and rate", async () => {
     const logger = new RecordingLogger();
@@ -195,12 +194,14 @@ describe("real VAAPI broadcast", () => {
       { video: { encoder: "h264_vaapi", device } },
     ]);
 
-    const frames = decodedFrames(capture);
+    const { frames } = decodeCapture(capture);
     expect([...new Set(frames.map(({ size }) => size))]).toEqual([
       "1920x802",
       "640x480",
     ]);
-    const keyframes = frames.filter(({ key }) => key).map(({ at }) => at);
+    const keyframes = frames
+      .filter(({ isKeyframe }) => isKeyframe)
+      .map(({ atS }) => atS);
     const gaps = keyframes.slice(1).map((at, i) => at - (keyframes[i] ?? 0));
     // Four seconds of burst, then twelve on air.
     expect(keyframes.length).toBeGreaterThanOrEqual(14);
@@ -220,11 +221,35 @@ describe("real VAAPI broadcast", () => {
       },
     ]);
 
-    const frames = decodedFrames(capture);
+    const { frames } = decodeCapture(capture);
     expect(new Set(frames.map(({ size }) => size))).toEqual(
       new Set(["640x480"]),
     );
     // Thirty frames a second for six seconds, give or take encoder edges.
+    expect(Math.abs(frames.length - 180)).toBeLessThan(10);
+  }, 60_000);
+
+  it("keeps airing a recording whose picture changes size and pixel format partway", async () => {
+    const recording = await makeChangingRecording();
+    const logger = new RecordingLogger();
+    const capture = await broadcast(packagerOn(logger), [
+      {
+        item: programSignalItem({
+          mediaPath: recording,
+          sourceFacts: videoFacts(1_280, 720),
+          playDurationMs: 6_000,
+        }),
+        airtimeMs: 7_500,
+      },
+    ]);
+
+    // A failed process warns, and a stand-in then covers the rest.
+    expect(logger.warns).toEqual([]);
+    const { frames } = decodeCapture(capture);
+    expect(new Set(frames.map(({ size }) => size))).toEqual(
+      new Set(["1280x720"]),
+    );
+    // Thirty frames a second for all six seconds, give or take encoder edges.
     expect(Math.abs(frames.length - 180)).toBeLessThan(10);
   }, 60_000);
 });
