@@ -6,6 +6,7 @@ import { FfmpegSignalPackager } from "./ffmpeg/packaging/ffmpeg-signal-packager.
 import type { Clock, TimerScheduler } from "./runtime/clock.js";
 import type { SignalLogger } from "./runtime/signal-logger.js";
 import type { SignalPackager } from "./signal-packager/contracts.js";
+import type { CurrentEncoder } from "./video-encoder/contracts.js";
 
 export type CreateFfmpegSignalPackagerOptions = {
   logger: SignalLogger;
@@ -18,6 +19,8 @@ export type CreateFfmpegSignalPackagerOptions = {
   itemReadinessTimeoutMs?: number;
   /** The server's resolved `FFMPEG_FONT_FILE`, for filler messages. */
   fillerFontFile?: string | undefined;
+  /** What programs encode with now, read once per plan; unset is software. */
+  currentEncoder?: () => CurrentEncoder;
 };
 
 /** Creates the production FFmpeg packager without exposing process internals. */
@@ -34,6 +37,7 @@ export function createFfmpegSignalPackager(
     terminationGraceMs: options.terminationGraceMs,
     itemReadinessTimeoutMs: options.itemReadinessTimeoutMs,
     fillerFontFile: options.fillerFontFile,
+    currentEncoder: options.currentEncoder,
   });
 }
 

@@ -5,9 +5,9 @@ import {
 
 import {
   buildFfmpegArguments,
-  buildStandInArguments,
   sessionBacklogMs,
 } from "./arguments/ffmpeg-arguments.js";
+import { standInCard } from "./arguments/stand-in-card.js";
 import { FfmpegProcess } from "../process/ffmpeg-process.js";
 import { FfmpegSignalSession } from "./session/ffmpeg-signal-session.js";
 import { itemContext } from "./session/item-log-context.js";
@@ -26,6 +26,10 @@ import type {
   SignalPlayoutItem,
   SignalSession,
 } from "../../signal-packager/contracts.js";
+import {
+  SOFTWARE_ENCODER,
+  type CurrentEncoder,
+} from "../../video-encoder/contracts.js";
 
 type FfmpegSignalPackagerDependencies = {
   spawner: ProcessSpawner;
@@ -50,6 +54,8 @@ type FfmpegSignalPackagerDependencies = {
   createReadinessInspector?: () => OutputReadinessInspector;
   /** The font filler messages are drawn in; unset uses fontconfig's default. */
   fillerFontFile?: string | undefined;
+  /** What programs encode with now, read once per plan; unset is software. */
+  currentEncoder?: (() => CurrentEncoder) | undefined;
 };
 
 const DEFAULT_ITEM_READINESS_TIMEOUT_MS = 15_000;
@@ -133,9 +139,7 @@ export class FfmpegSignalPackager implements SignalPackager {
       startStandIn: (item, plan) =>
         this.spawnFor(
           item,
-          buildStandInArguments(item, plan, {
-            fontFile: this.dependencies.fillerFontFile,
-          }),
+          this.standInArgumentsFor(item, plan, broadcastProfile),
         ),
       isMediaPresent: this.dependencies.isMediaPresent,
       timers: this.dependencies.timers,
@@ -176,6 +180,7 @@ export class FfmpegSignalPackager implements SignalPackager {
   ): PackagingPlan {
     const plan = planPackaging(item, {
       profile,
+      encoder: this.currentEncoder(),
       startsSession: previous === undefined,
       previous,
     });
@@ -184,6 +189,31 @@ export class FfmpegSignalPackager implements SignalPackager {
       ...plan,
     });
     return plan;
+  }
+
+  /** Encodes in software for a server that never looks for a graphics chip. */
+  private currentEncoder(): CurrentEncoder {
+    return this.dependencies.currentEncoder?.() ?? SOFTWARE_ENCODER;
+  }
+
+  /**
+   * Builds the offline card's argv, planned as the filler it is following the
+   * item it replaces: it keeps that picture's size and rate, but never its
+   * hardware encoder, which may be what failed.
+   */
+  private standInArgumentsFor(
+    item: SignalPlayoutItem,
+    replaced: PackagingPlan,
+    profile: BroadcastProfile,
+  ): readonly string[] {
+    const card = standInCard(item);
+    const plan = planPackaging(card, {
+      profile,
+      encoder: this.currentEncoder(),
+      startsSession: false,
+      previous: replaced,
+    });
+    return this.argumentsFor(card, plan, false);
   }
 
   /** Builds one item's argv with this packager's rendering options. */
