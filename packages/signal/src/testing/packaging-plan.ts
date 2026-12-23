@@ -10,6 +10,7 @@ export function packagingPlan(
   return {
     canvas: { width: 1920, height: 1080 },
     frameRate: { num: 30, den: 1 },
+    crop: null,
     deinterlace: false,
     video: { encoder: "libx264", preset: "medium", crf: 23 },
     reasons: [],

@@ -536,6 +536,24 @@ describe("buildFfmpegArguments: packaging plan", () => {
     );
   });
 
+  it("crops stored pixels after deinterlacing and before making them square", () => {
+    const args = buildFfmpegArguments(
+      item({
+        sourceFacts: factsWith({ sampleAspectRatio: { num: 32, den: 27 } }),
+      }),
+      packagingPlan({
+        canvas: { width: 640, height: 480 },
+        crop: { width: 540, height: 480 },
+        deinterlace: true,
+      }),
+    );
+
+    expect(valueOf(args, "-vf")).toBe(
+      "bwdif=mode=send_frame,crop=min(iw\\,540):min(ih\\,480),scale=iw*sar:ih," +
+        "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,setsar=1",
+    );
+  });
+
   it.each([{ num: 1, den: 1 }, null])(
     "scales once when the pixels are square or unstated (%o)",
     (sampleAspectRatio) => {

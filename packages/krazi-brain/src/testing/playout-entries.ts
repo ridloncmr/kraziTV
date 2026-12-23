@@ -33,6 +33,7 @@ export function playoutEntry(
       hasAudio: true,
       hasVideo: true,
       sourceFacts: null,
+      sourceHints: null,
       ...media,
     },
   };

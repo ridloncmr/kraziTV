@@ -191,6 +191,7 @@ function toPackagedProgram(
     hasAudio: item.hasAudio,
     hasVideo: item.hasVideo,
     sourceFacts: item.sourceFacts,
+    sourceHints: item.sourceHints,
     mediaOffsetMs,
     playDurationMs,
     blackTailMs: airtimeMs - playDurationMs,

@@ -81,6 +81,7 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
         hasAudio: expect.any(Boolean),
         hasVideo: true,
         sourceFacts: null,
+        sourceHints: null,
         title: expect.any(String),
         startsAt: T0 + 22 * MINUTE,
         endsAt: T0 + 45 * MINUTE,
@@ -121,15 +122,17 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
     expect(result).toMatchObject({ item: { hasVideo: false } });
   });
 
-  it("gives packaging the source facts of the current and following items", async () => {
+  it("gives packaging the source facts and hints of the current and following items", async () => {
     const { video, audio } = PROBE_RESULT;
     const second = { video, audio };
     const third = { video: null, audio };
+    const secondHints = { interlaced: true, shape: null, playSafe: false };
+    const thirdHints = { interlaced: null, shape: null, playSafe: true };
     const { channelId, adapter } = await setup({
       items: [
         EPISODES[0],
-        { ...EPISODES[1], sourceFacts: second },
-        { ...EPISODES[2], sourceFacts: third },
+        { ...EPISODES[1], sourceFacts: second, sourceHints: secondHints },
+        { ...EPISODES[2], sourceFacts: third, sourceHints: thirdHints },
       ],
     });
 
@@ -140,8 +143,12 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
       1,
     );
 
-    expect(current).toMatchObject({ item: { sourceFacts: second } });
-    expect(following).toMatchObject({ items: [{ sourceFacts: third }] });
+    expect(current).toMatchObject({
+      item: { sourceFacts: second, sourceHints: secondHints },
+    });
+    expect(following).toMatchObject({
+      items: [{ sourceFacts: third, sourceHints: thirdHints }],
+    });
   });
 
   it("passes a schedule gap through with its revision", async () => {

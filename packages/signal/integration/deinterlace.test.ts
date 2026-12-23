@@ -63,12 +63,18 @@ function countCombing(path: string): { combed: number; clean: number } {
 
 describe("real FFmpeg deinterlacing", () => {
   it("removes an interlaced item's combing, and leaves it when the owner says so", () => {
-    const fixed = countCombing(packageClip(clipPath, INTERLACED_DVD));
+    const fixed = countCombing(
+      packageClip(clipPath, { sourceFacts: INTERLACED_DVD }),
+    );
     const untouched = countCombing(
-      packageClip(clipPath, INTERLACED_DVD, {
-        ...DEFAULT_BROADCAST_PROFILE,
-        deinterlace: "never",
-      }),
+      packageClip(
+        clipPath,
+        { sourceFacts: INTERLACED_DVD },
+        {
+          ...DEFAULT_BROADCAST_PROFILE,
+          deinterlace: "never",
+        },
+      ),
     );
 
     // `idet` misjudges the clip's first frame, which has none before it to

@@ -55,6 +55,7 @@ describe("buildPlayoutTimeline", () => {
         hasAudio: true,
         hasVideo: true,
         sourceFacts: null,
+        sourceHints: null,
         title: entry.title,
         startsAt: entry.startsAt,
         endsAt: entry.endsAt,
@@ -74,17 +75,23 @@ describe("buildPlayoutTimeline", () => {
     expect(item.hasVideo).toBe(false);
   });
 
-  it("carries the media's source facts unchanged", () => {
+  it("carries the media's source facts and hints unchanged", () => {
     const sourceFacts = {
       video: null,
       audio: { channels: 2, channelLayout: "stereo" },
     };
 
+    const sourceHints = {
+      interlaced: true,
+      shape: "4:3" as const,
+      playSafe: false,
+    };
+
     const item = onlyProgram(
-      halfHourPlayoutEntry("entry_1", 0, { sourceFacts }),
+      halfHourPlayoutEntry("entry_1", 0, { sourceFacts, sourceHints }),
     );
 
-    expect(item.sourceFacts).toEqual(sourceFacts);
+    expect(item).toMatchObject({ sourceFacts, sourceHints });
   });
 
   // Video detection arrived after the first catalogs; until a rescan records

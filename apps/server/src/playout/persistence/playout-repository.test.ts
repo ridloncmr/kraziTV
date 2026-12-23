@@ -12,6 +12,7 @@ import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
+import type { SourceHints } from "../../source-hints/contracts.js";
 import {
   findPlayoutEntryById,
   listPlayoutEntriesAround,
@@ -24,18 +25,27 @@ afterEach(cleanUpTestEnvironment);
 const MINUTE = 60_000;
 const T0 = FIXTURE_TIME;
 const OTHER_CHANNEL_ID = "channel-other";
+const SOURCE_HINTS: SourceHints = {
+  interlaced: false,
+  shape: "4:3",
+  playSafe: false,
+};
 const SOURCE_FACTS = { video: PROBE_RESULT.video, audio: PROBE_RESULT.audio };
 
 // Three contiguous entries, a gap, then one entry whose sequence number jumps
 // as it would after a regeneration. Entry 1's media is missing with no audio
-// fact; entry 2's is audio-only. Only entry 0's media has source facts. A
-// second channel airs during the gap and after the last entry, so any query
-// that drops its channel filter returns the wrong rows.
+// fact; entry 2's is audio-only. Only entry 0's media has source facts and
+// hints. A second channel airs during the gap and after the last entry, so any
+// query that drops its channel filter returns the wrong rows.
 async function setup() {
   const { db } = await openTestDatabase();
   const { channelId, itemIds } = await seedScheduleScenario(db, {
     items: [
-      { durationMs: 22 * MINUTE, sourceFacts: SOURCE_FACTS },
+      {
+        durationMs: 22 * MINUTE,
+        sourceFacts: SOURCE_FACTS,
+        sourceHints: SOURCE_HINTS,
+      },
       { durationMs: 23 * MINUTE, status: "missing", hasAudio: null },
       { durationMs: 24 * MINUTE, hasVideo: false },
     ],
@@ -117,16 +127,20 @@ describe("playout queries", () => {
         hasAudio: true,
         hasVideo: true,
         sourceFacts: SOURCE_FACTS,
+        sourceHints: SOURCE_HINTS,
       },
     });
   });
 
-  it("projects null source facts for media no scan has recorded them for", async () => {
+  it("projects null source facts and hints for media with neither", async () => {
     const { db, channelId } = await setup();
 
     const entry = await findPlayoutEntryById(db, channelId, "entry-1");
 
-    expect(entry?.media.sourceFacts).toBeNull();
+    expect(entry?.media).toMatchObject({
+      sourceFacts: null,
+      sourceHints: null,
+    });
   });
 
   it("projects an audio-only item's missing video stream", async () => {

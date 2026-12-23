@@ -17,6 +17,16 @@ interface SourceFacts {
   audio: { channels: number; channelLayout: string | null } | null;
 }
 
+/**
+ * The owner's values for facts about a program's file, which win over what the
+ * scan found. Carried to the signal port as `SourceFacts` is.
+ */
+interface SourceHints {
+  interlaced: boolean | null;
+  shape: "4:3" | "16:9" | null;
+  playSafe: boolean;
+}
+
 /** The catalog facts about one entry's media that playout needs, as stored. */
 export interface PlayoutMedia {
   path: string;
@@ -27,6 +37,8 @@ export interface PlayoutMedia {
   hasVideo: boolean | null;
   /** Null until a scan records them. */
   sourceFacts: SourceFacts | null;
+  /** Null when the owner has given none. */
+  sourceHints: SourceHints | null;
 }
 
 /** One persisted schedule entry with its media, read in one snapshot. */
@@ -72,6 +84,8 @@ export interface ProgramPlayoutItem {
   hasVideo: boolean;
   /** Internal packaging input; public responses omit it. Null when unknown. */
   sourceFacts: SourceFacts | null;
+  /** Internal packaging input; public responses omit it. Null when none. */
+  sourceHints: SourceHints | null;
   title: string;
   startsAt: number;
   endsAt: number;

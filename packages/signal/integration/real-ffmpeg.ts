@@ -20,7 +20,10 @@ import { planPackaging } from "../src/krazi-morph/plan-packaging.js";
 import type { SourceFacts } from "../src/playout/contracts.js";
 import { FakePlayoutProvider } from "../src/testing/fake-playout-provider.js";
 import { InMemoryTransitionCoordinator } from "../src/testing/in-memory-transition-coordinator.js";
-import { programSignalItem } from "../src/testing/program-signal-item.js";
+import {
+  programSignalItem,
+  type ProgramSignalItem,
+} from "../src/testing/program-signal-item.js";
 import { ScriptedAuthorization } from "../src/testing/scripted-authorization.js";
 
 type SelectedProgram = Extract<SelectedPlayoutItem, { kind: "program" }>;
@@ -125,15 +128,15 @@ export function videoFacts(
 }
 
 /**
- * Packages a silent one-second clip from its facts, with no session or
+ * Packages a silent one-second clip from what is known of it, with no session or
  * schedule, and answers the file aired.
  */
 export function packageClip(
   mediaPath: string,
-  sourceFacts: SourceFacts,
+  known: Pick<ProgramSignalItem, "sourceFacts"> & Partial<ProgramSignalItem>,
   profile: BroadcastProfile = DEFAULT_BROADCAST_PROFILE,
 ): string {
-  const item = programSignalItem({ mediaPath, hasAudio: false, sourceFacts });
+  const item = programSignalItem({ mediaPath, hasAudio: false, ...known });
   const plan = planPackaging(item, {
     profile,
     startsSession: false,
@@ -182,6 +185,7 @@ export function program(
     hasAudio: true,
     hasVideo: true,
     sourceFacts: null,
+    sourceHints: null,
     title: scheduleEntryId,
     startsAt,
     endsAt: startsAt + durationMs,

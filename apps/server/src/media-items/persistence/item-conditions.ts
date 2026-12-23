@@ -188,13 +188,13 @@ function hasPictureSize(
   ]);
 }
 
-// Whether an item's display aspect is of `shape`. Cross-multiplied integers
-// keep an anamorphic 16:9 frame exactly 16:9, and the added pixel of width
-// forgives a square-pixel encode that rounded its width down, such as
-// 853x480. A file that states no sample aspect ratio has square pixels. An
-// unknown frame size compares as null, so it has neither shape.
+// Whether an item's display aspect is of `shape`. Widescreen starts at 1.6,
+// between 4:3 and 16:9, so near-16:9 encodes and 1.66:1 films count as wide.
+// Cross-multiplied integers keep the edge exact. A file that states no sample
+// aspect ratio has square pixels. An unknown frame size compares as null, so it
+// has neither shape.
 function hasShape(shape: ShapeFilter): Expression<SqlBool> {
-  const widescreen = sql<SqlBool>`(media_items.video_width * coalesce(media_items.video_sar_num, 1) + coalesce(media_items.video_sar_den, 1)) * 9 >= media_items.video_height * coalesce(media_items.video_sar_den, 1) * 16`;
+  const widescreen = sql<SqlBool>`media_items.video_width * coalesce(media_items.video_sar_num, 1) * 5 >= media_items.video_height * coalesce(media_items.video_sar_den, 1) * 8`;
   return shape === "widescreen"
     ? widescreen
     : sql<SqlBool>`not (${widescreen})`;

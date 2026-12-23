@@ -20,6 +20,8 @@ import { toSqliteBoolean } from "../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { MediaItemTable } from "../database/schema/media-item-table.js";
 import { toSourceFactColumns } from "../media-items/persistence/source-fact-columns.js";
+import type { SourceHints } from "../source-hints/contracts.js";
+import { toSourceHintColumns } from "../source-hints/source-hint-columns.js";
 
 export interface ScheduleItemSpec {
   durationMs: number | null;
@@ -30,6 +32,8 @@ export interface ScheduleItemSpec {
   hasVideo?: boolean | null;
   /** Defaults to none, as an item no scan has recorded facts for has. */
   sourceFacts?: SourceFacts;
+  /** Defaults to none, as an item its owner has not hinted has. */
+  sourceHints?: SourceHints;
   /** A real file for suites that transmit it; defaults to a placeholder path. */
   path?: string;
 }
@@ -100,6 +104,18 @@ export async function seedScheduleScenario(
         }),
       )
       .execute();
+    for (const [index, { sourceHints }] of options.items.entries()) {
+      if (sourceHints === undefined) continue;
+      await db
+        .insertInto("media_item_source_hints")
+        .values({
+          media_item_id: itemIds[index],
+          ...toSourceHintColumns(sourceHints),
+          created_at: itemFixture.created_at,
+          updated_at: itemFixture.created_at,
+        })
+        .execute();
+    }
     await db
       .insertInto("media_collection_items")
       .values(
