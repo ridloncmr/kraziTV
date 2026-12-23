@@ -85,8 +85,6 @@ describe("broadcast profile routes", () => {
   it.each([
     ["sizeMode", "native"],
     ["ceiling", 576],
-    ["ceiling", 1440],
-    ["ceiling", 2160],
     ["ceiling", "1080"],
     ["quality", "best"],
     ["effort", "slow"],
@@ -107,6 +105,23 @@ describe("broadcast profile routes", () => {
       body: savedProfileFixture,
     });
   });
+
+  it.each([1440, 2160])(
+    "saves the ceiling %i without a hardware encoder",
+    async (ceiling) => {
+      const { server } = await startProfileServer();
+      const profile = { ...DEFAULTS, ceiling };
+
+      await expect(send(server, "PUT", PROFILE_URL, profile)).resolves.toEqual({
+        status: 200,
+        body: profile,
+      });
+      await expect(send(server, "GET", PROFILE_URL)).resolves.toEqual({
+        status: 200,
+        body: profile,
+      });
+    },
+  );
 
   it("refuses an unknown field", async () => {
     const { server } = await startProfileServer();

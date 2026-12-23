@@ -118,6 +118,9 @@ const GATED_ROUTES = [
   "GET /channels/:id/playout",
   "GET /channels/:id/now",
   "GET /plex/setup",
+  "GET /settings/video-encoder",
+  "PUT /settings/video-encoder",
+  "POST /settings/video-encoder/test",
 ];
 
 interface RegisteredRoute {

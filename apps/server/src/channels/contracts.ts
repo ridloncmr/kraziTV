@@ -48,9 +48,10 @@ export type ChannelRuntime = Pick<
 
 /**
  * The slice of the channel stream manager the server owns: one viewer's tune,
- * and the shutdown that ends live streams so the server can close.
+ * whether anything is on the air, and the shutdown that ends live streams so
+ * the server can close.
  */
 export type ChannelStreams = Pick<
   ChannelStreamManagerContract,
-  "subscribe" | "shutdown"
+  "subscribe" | "hasWorkers" | "shutdown"
 >;

@@ -109,6 +109,33 @@ describe("ChannelStreamManager", () => {
     await manager.shutdown();
   });
 
+  it("has a worker from its creation until its stop is cleaned up", async () => {
+    const workerFactory = new ControlledWorkerFactory();
+    const timers = new FakeClock();
+    const manager = createManager({
+      authorization: new ScriptedAuthorization(),
+      workerFactory,
+      timers,
+      idleGraceMs: 100,
+    });
+    expect(manager.hasWorkers()).toBe(false);
+
+    const subscribing = manager.subscribe("channel-1");
+    await settlePromises();
+    expect(manager.hasWorkers()).toBe(true);
+
+    workerFactory.calls[0]?.result.resolve(new FakeManagedWorker("channel-1"));
+    const subscription = await subscribing;
+    subscription.close();
+    await settlePromises();
+    expect(manager.hasWorkers()).toBe(true);
+
+    timers.advanceBy(100);
+    await settlePromises();
+    expect(manager.hasWorkers()).toBe(false);
+    await manager.shutdown();
+  });
+
   it("shares startup failure across all remaining waiters without publishing", async () => {
     const workerFactory = new ControlledWorkerFactory();
     const manager = createManager({

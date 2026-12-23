@@ -13,11 +13,11 @@ import {
 import { idParams } from "../http/request-schemas.js";
 import type { BroadcastProfileRepository } from "./broadcast-profile-repository.js";
 
-// The ceilings above 1080 are refused until the server can say whether a
-// hardware encoder keeps up with them (broadcast profiles spec 0004).
+// A ceiling the encoder cannot keep up with now is still saved: the item airs
+// at 1080p until it can (broadcast profiles spec 0004).
 const profileBody = z.strictObject({
   sizeMode: z.enum(["auto", "fixed"]),
-  ceiling: z.literal([480, 720, 1080]),
+  ceiling: z.literal([480, 720, 1080, 1440, 2160]),
   quality: z.enum(["better", "normal", "smaller"]),
   effort: z.enum(["low", "medium", "high", "highest"]),
   deinterlace: z.enum(["when_needed", "never", "always"]),
