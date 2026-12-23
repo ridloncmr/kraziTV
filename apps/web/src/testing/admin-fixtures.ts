@@ -100,6 +100,7 @@ export const adminFixtures: {
       durationMs: 1_200_000,
       probeError: null,
       sourceFacts: null,
+      sourceHints: null,
       metadata: noMetadata,
     },
     {
@@ -110,6 +111,7 @@ export const adminFixtures: {
       durationMs: 1_300_000,
       probeError: null,
       sourceFacts: null,
+      sourceHints: null,
       metadata: noMetadata,
     },
   ],

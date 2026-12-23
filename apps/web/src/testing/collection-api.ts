@@ -17,6 +17,7 @@ export const episodes: MediaItem[] = [
     durationMs: 1_500_000,
     probeError: null,
     sourceFacts: null,
+    sourceHints: null,
     metadata: noMetadata,
   },
   {
@@ -27,6 +28,7 @@ export const episodes: MediaItem[] = [
     durationMs: 1_400_000,
     probeError: null,
     sourceFacts: null,
+    sourceHints: null,
     metadata: noMetadata,
   },
 ];

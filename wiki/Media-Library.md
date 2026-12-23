@@ -146,6 +146,34 @@ From here you can:
 Corrections apply to one file and stop it being looked up again. Choosing
 a match applies to the whole show folder.
 
+## Playback hints
+
+Sometimes a file says the wrong thing about itself, or nothing at all: a DVD
+rip that never mentions it is interlaced, or an old 4:3 show stored in a
+widescreen file with black bars baked into the picture. **Playback hints…**
+in a file's details lets you say what is really there.
+
+| Hint              | What to choose                                                                                                                                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Interlacing**   | **Interlaced** when moving edges show thin comb-like lines, **Progressive** when kraziTV treats a clean picture as interlaced. **As detected** leaves it to the scan.                                             |
+| **Picture shape** | **4:3 inside black bars** or **16:9 inside black bars** crops the bars off, leaving a centered picture of that shape. **As the file says** crops nothing.                                                         |
+| **Play it safe**  | Tick it for a file that misbehaves. It airs in the channel's full 16:9 frame at 30 fps, with no cropping or deinterlacing, and the other two hints are not used. They keep what you chose for when you untick it. |
+
+**Apply to** decides how many files get the hints: **This file**, **Every
+episode of** its series, or **Every file in** a collection it belongs to, so
+a whole batch of rips is fixed once. Applying to a series or collection
+replaces every hint those files already had, and a hint left at its default
+is cleared. After **OK**, Media details says how many files now have the
+hints.
+
+- A hint wins over what the scan found, on every channel, and survives every
+  scan until you set it back to its default.
+- The **File** section marks each one, such as **interlaced (your hint)**.
+- Hints apply the next time kraziTV starts playing the file. What is on the
+  air now does not change.
+- A file added to the series or collection later gets no hints until you
+  apply them again.
+
 ## Tags
 
 Tags are your own labels, such as `Christmas` or `Rainy day`. Add them in
@@ -161,7 +189,9 @@ episodes from twenty different shows.
 
 **Find media** searches titles and paths. **Filter…** narrows the list by
 match state, type, availability, series, franchise, genre, tag, root, or
-details such as files you corrected or files in no collection.
+details such as files you corrected or files in no collection. Tick
+**Playback hints by you** under **Details** to see every file with a
+[playback hint](#playback-hints).
 Filters combine: tick two series to see both, tick a series and **Missing**
 to see which of its files are gone.
 
