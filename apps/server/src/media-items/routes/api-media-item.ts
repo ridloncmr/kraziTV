@@ -25,6 +25,7 @@ export function toApiMediaItem(item: MediaItem) {
     lastSeenAt: toApiTimestamp(item.lastSeenAt),
     lastProbedAt: toApiTimestampOrNull(item.lastProbedAt),
     sourceFacts: item.sourceFacts,
+    sourceHints: item.sourceHints,
     metadata: {
       ...item.metadata,
       refreshedAt: toApiTimestampOrNull(item.metadata.refreshedAt),
