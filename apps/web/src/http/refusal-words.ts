@@ -208,6 +208,9 @@ function codeWords(
       const fix = stretchProblemWords(details.problemKind);
       return `${rule} follows this show's settings, and this change would break them. Change the rule first: ${fix.charAt(0).toLowerCase()}${fix.slice(1)}`;
     }
+    // True for the few seconds a channel runs on after its last viewer too.
+    case "channels_airing":
+      return "A channel is still running. Stop watching every channel, wait a few seconds, then test the encoder again.";
     // A match decision TMDB refused for the key is the owner's to fix, said
     // as Media details says a stored failure of that kind.
     case "tmdb_key_rejected":

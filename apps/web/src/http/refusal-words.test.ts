@@ -172,6 +172,9 @@ it("words the refusals one code explains in the screens' words, never the server
       }),
     ),
   ).toBe("Another show on this channel already plays that.");
+  expect(refusalWords(new ApiError("channels_airing", "for logs", 409))).toBe(
+    "A channel is still running. Stop watching every channel, wait a few seconds, then test the encoder again.",
+  );
   // A rejected TMDB key reads as Media details reads a failure of that kind.
   expect(refusalWords(new ApiError("tmdb_key_rejected", "for logs", 409))).toBe(
     "TMDB rejected the key. Check it in Account Settings.",
