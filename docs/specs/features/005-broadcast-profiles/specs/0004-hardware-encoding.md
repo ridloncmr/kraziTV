@@ -139,9 +139,10 @@ The NVENC numbers are untested starting points.
 - **VAAPI** adds `-init_hw_device vaapi=va:<device>` and
   `-filter_hw_device va` before the inputs and ends the filter chain, black
   tail included, with `format=nv12,hwupload`. `-pix_fmt` is omitted, since
-  the frames are already on the device. `-autoscale 0` stops FFmpeg adding a
+  the frames are already on the device. `-noautoscale` stops FFmpeg adding a
   scaler after the upload when a file changes size or pixel format partway,
-  which would end the program.
+  which would end the program. FFmpeg 7.1, which the Docker image has, does
+  not accept the spelling `-autoscale 0`.
 - **NVENC** takes system-memory frames and adds `-no-scenecut 1` and
   `-forced-idr 1`.
 - `-sc_threshold` and `-tune zerolatency` are x264's and are omitted for
