@@ -27,6 +27,7 @@ import {
   type ProgramSignalItem,
 } from "../src/testing/program-signal-item.js";
 import { ScriptedAuthorization } from "../src/testing/scripted-authorization.js";
+import { SOFTWARE_ENCODER } from "../src/video-encoder/contracts.js";
 
 type SelectedProgram = Extract<SelectedPlayoutItem, { kind: "program" }>;
 type VideoFacts = NonNullable<SourceFacts["video"]>;
@@ -141,6 +142,7 @@ export function packageClip(
   const item = programSignalItem({ mediaPath, hasAudio: false, ...known });
   const plan = planPackaging(item, {
     profile,
+    encoder: SOFTWARE_ENCODER,
     startsSession: false,
     previous: undefined,
   });

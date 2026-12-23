@@ -1,19 +1,18 @@
-import { sessionBacklogMs } from "../ffmpeg/packaging/arguments/ffmpeg-arguments.js";
 import type { SourceFacts, SourceHints } from "../playout/contracts.js";
 import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
+import type { CurrentEncoder } from "../video-encoder/contracts.js";
 import type {
   BroadcastProfile,
+  Decision,
   PackagingPlan,
   PlanReason,
 } from "./contracts.js";
+import { planVideo } from "./plan-video.js";
 
 type Canvas = PackagingPlan["canvas"];
 type Crop = PackagingPlan["crop"];
 type FrameRate = PackagingPlan["frameRate"];
 type VideoFacts = NonNullable<SourceFacts["video"]>;
-
-/** One rule's answer, with the reasons it adds to the plan. */
-type Decision<Value> = { value: Value; reasons: PlanReason[] };
 
 const DEFAULT_FRAME_RATE: FrameRate = { num: 30, den: 1 };
 // A slower average rate is a slideshow or a misread file, and would give
@@ -21,15 +20,9 @@ const DEFAULT_FRAME_RATE: FrameRate = { num: 30, den: 1 };
 const MIN_FRAME_RATE = 10;
 const MAX_FRAME_RATE = 60;
 
-// x264's constant-rate factor and preset for each choice on the Broadcast
-// tab. The middle ones are x264's own defaults.
-const CRF = { better: 20, normal: 23, smaller: 26 } as const;
-const PRESET = {
-  low: "veryfast",
-  medium: "medium",
-  high: "slow",
-  highest: "slower",
-} as const;
+// The largest ceiling software keeps up with, and what airs in place of a
+// larger one that is unavailable.
+const FALLBACK_CEILING = 1080;
 
 /**
  * Resolves a channel's broadcast profile and one item's source facts into how
@@ -40,32 +33,32 @@ export function planPackaging(
   item: SignalPlayoutItem,
   context: {
     profile: BroadcastProfile;
+    /** What programs encode with at the moment of planning. */
+    encoder: CurrentEncoder;
     /** Whether this is the session's first process, which a tune waits on. */
     startsSession: boolean;
     /** The plan of the item before this one; undefined for a session's first. */
     previous: PackagingPlan | undefined;
   },
 ): PackagingPlan {
-  const { startsSession, previous } = context;
+  const { encoder, startsSession, previous } = context;
   const safe = applyPlaySafe(item, context.profile);
   const { profile, hints } = safe.value;
   const crop = planCrop(item, hints);
-  const frame = planFrame(item, profile, previous, crop.value);
+  const frame = planFrame(item, profile, encoder, previous, crop.value);
   const deinterlace = planDeinterlace(item, profile, hints);
-  const crf = CRF[profile.quality];
-  const speed = planPreset(item, profile, startsSession);
+  const video = planVideo(item, profile, encoder, startsSession);
   return {
     ...frame.value,
     crop: crop.value,
     deinterlace: deinterlace.value,
-    video: { encoder: "libx264", preset: speed.value, crf },
+    video: video.value,
     reasons: [
       ...safe.reasons,
       ...crop.reasons,
       ...frame.reasons,
       ...deinterlace.reasons,
-      { rule: "quality", crf },
-      ...speed.reasons,
+      ...video.reasons,
     ],
   };
 }
@@ -125,6 +118,7 @@ function planCrop(
 function planFrame(
   item: SignalPlayoutItem,
   profile: BroadcastProfile,
+  encoder: CurrentEncoder,
   previous: PackagingPlan | undefined,
   crop: Crop,
 ): Decision<{ canvas: Canvas; frameRate: FrameRate }> {
@@ -135,12 +129,32 @@ function planFrame(
       reasons: [{ rule: "previous_item" }],
     };
   }
-  const canvas = planCanvas(item, profile, crop);
+  const ceiling = planCeiling(profile, encoder);
+  const canvas = planCanvas(item, { ...profile, ceiling: ceiling.value }, crop);
   const frameRate = planFrameRate(item, profile);
   return {
     value: { canvas: canvas.value, frameRate: frameRate.value },
-    reasons: [...canvas.reasons, ...frameRate.reasons],
+    reasons: [...ceiling.reasons, ...canvas.reasons, ...frameRate.reasons],
   };
+}
+
+/**
+ * Lowers a saved ceiling the encoder cannot keep up with now, such as one
+ * chosen for a graphics chip that is gone. The saved one is reported even when
+ * the item is small enough not to need it.
+ */
+function planCeiling(
+  { ceiling }: BroadcastProfile,
+  encoder: CurrentEncoder,
+): Decision<BroadcastProfile["ceiling"]> {
+  const largest =
+    encoder.hardware === null ? FALLBACK_CEILING : encoder.maxCeiling;
+  return ceiling > largest
+    ? {
+        value: FALLBACK_CEILING,
+        reasons: [{ rule: "ceiling_unavailable", saved: ceiling }],
+      }
+    : { value: ceiling, reasons: [] };
 }
 
 /**
@@ -290,25 +304,6 @@ function whyDeinterlace(
     rule: "deinterlace",
     because: video.fieldOrderSource === "detected" ? "detected" : "header",
   };
-}
-
-/**
- * Picks the x264 preset. A session's first process that bursts the join
- * backlog takes the fastest, because a viewer's tune waits on it (ADR 0018).
- */
-function planPreset(
-  item: SignalPlayoutItem,
-  { effort }: BroadcastProfile,
-  startsSession: boolean,
-): Decision<string> {
-  if (startsSession && sessionBacklogMs(item) > 0) {
-    return {
-      value: "veryfast",
-      reasons: [{ rule: "startup", preset: "veryfast" }],
-    };
-  }
-  const preset = PRESET[effort];
-  return { value: preset, reasons: [{ rule: "effort", preset }] };
 }
 
 /** Whether the item has a picture of its own, rather than a generated one. */
