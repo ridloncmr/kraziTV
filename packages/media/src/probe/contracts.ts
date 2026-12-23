@@ -37,7 +37,7 @@ export interface AudioFacts {
  * The technical facts about one file's picture and sound. A block is null when
  * the file has no such stream, or when ffprobe could not describe it.
  */
-interface SourceFacts {
+export interface SourceFacts {
   video: VideoFacts | null;
   audio: AudioFacts | null;
 }
@@ -53,8 +53,19 @@ export interface SubtitleTrack {
   default: boolean;
 }
 
+/**
+ * The file's state just before it was probed, so a later scan can tell whether
+ * it changed. Both are null when the file's state could not be read.
+ */
+export interface FileStamp {
+  /** Bytes. */
+  fileSize: number | null;
+  /** Epoch milliseconds, truncated to a whole one. */
+  fileModifiedAt: number | null;
+}
+
 /** The normalized facts one probe contributes before any metadata enrichment. */
-export interface MediaProbeResult extends SourceFacts {
+export interface MediaProbeResult extends SourceFacts, FileStamp {
   /** Positive whole milliseconds, rounded once from ffprobe's seconds. */
   durationMs: number;
   hasAudio: boolean;

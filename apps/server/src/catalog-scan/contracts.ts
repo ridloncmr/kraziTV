@@ -1,4 +1,4 @@
-import type { EpisodeHints, PathHints } from "@krazitv/media";
+import type { EpisodeHints, MediaProbeResult, PathHints } from "@krazitv/media";
 
 /** The facts a completed scan reports; the summary of a `completed` scan job. */
 export interface ScanSummary {
@@ -160,11 +160,6 @@ interface CandidateIdentity {
  */
 export type CatalogCandidate = CandidateIdentity &
   (
-    | {
-        status: "available";
-        durationMs: number;
-        hasAudio: boolean;
-        hasVideo: boolean;
-      }
+    | ({ status: "available" } & MediaProbeResult)
     | { status: "probe_failed"; probeError: string }
   );

@@ -13,6 +13,7 @@ const VALID_OUTPUT = JSON.stringify({
   streams: [{ codec_type: "video" }, { codec_type: "audio" }],
   format: { duration: "1320.042000" },
 });
+const FILE_STATS = { size: 734_003_200, mtimeMs: 1_704_067_200_123.75 };
 const TIMEOUT_MS = 30_000;
 const GRACE_MS = 5_000;
 const ONE_MIB = 1024 * 1024;
@@ -37,6 +38,7 @@ function createProber(overrides: Partial<FfprobeMediaProberOptions> = {}) {
     ffprobePath: "/opt/ffmpeg/ffprobe",
     timeoutMs: TIMEOUT_MS,
     spawner,
+    stat: () => Promise.resolve(FILE_STATS),
     ...overrides,
   });
 }
@@ -51,7 +53,8 @@ function track<T>(promise: Promise<T>) {
   return state;
 }
 
-// Lets stream events and promise continuations run without advancing time.
+// Lets stream events and promise continuations run without advancing time. A
+// probe reads the file's state before it spawns, so its child runs only after this.
 async function flush() {
   await vi.advanceTimersByTimeAsync(0);
 }
@@ -72,6 +75,7 @@ describe("FfprobeMediaProber", () => {
   describe("successful probes", () => {
     it("runs the configured executable with structured arguments", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       child.exit({ code: 0, signal: null });
       await probe.catch(() => undefined);
 
@@ -85,6 +89,7 @@ describe("FfprobeMediaProber", () => {
 
     it("returns normalized metadata assembled from chunked stdout", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       child.stdout.write(VALID_OUTPUT.slice(0, 10));
       child.stdout.write(VALID_OUTPUT.slice(10));
       child.exit({ code: 0, signal: null });
@@ -96,6 +101,39 @@ describe("FfprobeMediaProber", () => {
         video: null,
         audio: null,
         subtitleTracks: [],
+        fileSize: 734_003_200,
+        fileModifiedAt: 1_704_067_200_123,
+      });
+    });
+
+    it("reads the file's size and modified time before ffprobe starts", async () => {
+      const spawnsAtStat: [string, number][] = [];
+      const probe = createProber({
+        stat: (path) => {
+          spawnsAtStat.push([path, spawner.spawnCalls.length]);
+          return Promise.resolve(FILE_STATS);
+        },
+      }).probe(MEDIA_PATH);
+      await flush();
+      child.stdout.write(VALID_OUTPUT);
+      child.exit({ code: 0, signal: null });
+      await probe;
+
+      expect(spawnsAtStat).toEqual([[MEDIA_PATH, 0]]);
+    });
+
+    it("still probes a file whose size and modified time cannot be read", async () => {
+      const probe = createProber({
+        stat: () => Promise.reject(new Error("EACCES")),
+      }).probe(MEDIA_PATH);
+      await flush();
+      child.stdout.write(VALID_OUTPUT);
+      child.exit({ code: 0, signal: null });
+
+      await expect(probe).resolves.toMatchObject({
+        durationMs: 1_320_042,
+        fileSize: null,
+        fileModifiedAt: null,
       });
     });
 
@@ -104,6 +142,7 @@ describe("FfprobeMediaProber", () => {
       const probe = createProber().probe(MEDIA_PATH, {
         signal: controller.signal,
       });
+      await flush();
       child.stdout.write(VALID_OUTPUT);
       child.exit({ code: 0, signal: null });
       await probe;
@@ -131,6 +170,7 @@ describe("FfprobeMediaProber", () => {
 
     it("reports an asynchronous spawn failure such as a missing executable", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       child.fail(
         Object.assign(new Error("spawn ffprobe ENOENT"), { code: "ENOENT" }),
       );
@@ -142,6 +182,7 @@ describe("FfprobeMediaProber", () => {
 
     it("reports a non-zero exit with the last stderr line", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       child.stderr.write("[matroska] EBML header parsing failed\n");
       child.stderr.write(
         `${MEDIA_PATH}: Invalid data found when processing input\n`,
@@ -157,6 +198,7 @@ describe("FfprobeMediaProber", () => {
 
     it("reports an unrequested signal exit", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       child.exit({ code: null, signal: "SIGSEGV" });
 
       const error = await probeError(probe);
@@ -166,6 +208,7 @@ describe("FfprobeMediaProber", () => {
 
     it("keeps error messages concise however much stderr is produced", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       child.stderr.write("early diagnostic\n");
       child.stderr.write(`${"x".repeat(200 * 1024)}\n`);
       child.stderr.write("\u001b[31m\u0000control\u0007 characters\n");
@@ -179,6 +222,7 @@ describe("FfprobeMediaProber", () => {
 
     it("truncates a single oversized stderr line", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       child.stderr.write("y".repeat(100 * 1024));
       child.exit({ code: 1, signal: null });
 
@@ -189,6 +233,7 @@ describe("FfprobeMediaProber", () => {
 
     it("reports malformed JSON from a successful exit", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       child.stdout.write("Duration: 00:22:00");
       child.exit({ code: 0, signal: null });
 
@@ -197,6 +242,7 @@ describe("FfprobeMediaProber", () => {
 
     it("reports unusable metadata from a successful exit", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       child.stdout.write(JSON.stringify({ format: {} }));
       child.exit({ code: 0, signal: null });
 
@@ -207,6 +253,7 @@ describe("FfprobeMediaProber", () => {
   describe("bounded execution", () => {
     it("terminates a child whose stdout exceeds 1 MiB and waits for closure", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       const state = track(probe);
       child.stdout.write(Buffer.alloc(ONE_MIB, 0x20));
       await flush();
@@ -224,6 +271,7 @@ describe("FfprobeMediaProber", () => {
 
     it("times out at the configured deadline and waits for closure", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       const state = track(probe);
 
       await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
@@ -241,6 +289,7 @@ describe("FfprobeMediaProber", () => {
 
     it("does not force termination when the child closes within the grace period", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
       child.exit({ code: null, signal: "SIGTERM" });
       await probe.catch(() => undefined);
@@ -252,6 +301,7 @@ describe("FfprobeMediaProber", () => {
 
     it("forces termination after five seconds and still waits for closure", async () => {
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       const state = track(probe);
       await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
 
@@ -273,6 +323,7 @@ describe("FfprobeMediaProber", () => {
         throw new Error("kill EPERM");
       };
       const probe = createProber().probe(MEDIA_PATH);
+      await flush();
       await vi.advanceTimersByTimeAsync(TIMEOUT_MS + GRACE_MS);
 
       child.exit({ code: null, signal: "SIGKILL" });
@@ -292,11 +343,25 @@ describe("FfprobeMediaProber", () => {
       expect(spawner.spawnCalls).toEqual([]);
     });
 
+    it("does not spawn when cancelled while the file's state is read", async () => {
+      const controller = new AbortController();
+      const probe = createProber({
+        stat: () => {
+          controller.abort();
+          return Promise.resolve(FILE_STATS);
+        },
+      }).probe(MEDIA_PATH, { signal: controller.signal });
+
+      expect((await probeError(probe)).code).toBe("cancelled");
+      expect(spawner.spawnCalls).toEqual([]);
+    });
+
     it("terminates an active child and settles only after closure", async () => {
       const controller = new AbortController();
       const probe = createProber().probe(MEDIA_PATH, {
         signal: controller.signal,
       });
+      await flush();
       const state = track(probe);
 
       controller.abort();
@@ -313,6 +378,7 @@ describe("FfprobeMediaProber", () => {
       const probe = createProber().probe(MEDIA_PATH, {
         signal: controller.signal,
       });
+      await flush();
 
       controller.abort();
       controller.abort();

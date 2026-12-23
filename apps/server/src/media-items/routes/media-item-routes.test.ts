@@ -2,10 +2,10 @@ import type { FastifyInstance } from "fastify";
 import type { Insertable, Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import type { MediaItemTable } from "../database/schema/media-item-table.js";
-import { iso } from "../testing/api-requests.js";
+import { CatalogScanWriter } from "../../catalog-scan/writer/catalog-scan-writer.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import type { MediaItemTable } from "../../database/schema/media-item-table.js";
+import { iso } from "../../testing/api-requests.js";
 import {
   animeRootFixture,
   collectionFixture,
@@ -14,7 +14,7 @@ import {
   itemFixture,
   itemFixtureAt,
   rootFixture,
-} from "../testing/catalog-fixtures.js";
+} from "../../testing/catalog-fixtures.js";
 import {
   ALIEN,
   candidate,
@@ -26,13 +26,13 @@ import {
   NO_CONTENT_METADATA,
   METADATA_PATHS as PATHS,
   tagItem,
-} from "../testing/metadata-match-fixtures.js";
-import { sequentialIds } from "../testing/record-sources.js";
+} from "../../testing/metadata-match-fixtures.js";
+import { sequentialIds } from "../../testing/record-sources.js";
 import {
   cleanUpTestEnvironment,
   createTemporaryDirectory,
   startTestServer,
-} from "../testing/test-environment.js";
+} from "../../testing/test-environment.js";
 
 type Server = FastifyInstance;
 

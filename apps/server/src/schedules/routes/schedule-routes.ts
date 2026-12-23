@@ -9,7 +9,7 @@ import {
   sendThroughOutOfRange,
 } from "../../http/api-error.js";
 import { toApiTimestamp } from "../../http/api-timestamp.js";
-import type { MediaItemRepository } from "../../media-items/media-item-repository.js";
+import type { MediaItemRepository } from "../../media-items/persistence/media-item-repository.js";
 import { resumeTime } from "../../playout/resume-message.js";
 import {
   idParams,

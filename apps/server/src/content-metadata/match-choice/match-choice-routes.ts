@@ -6,8 +6,8 @@ import {
   sendMediaItemNotFound,
 } from "../../http/api-error.js";
 import { idParams, nameField, yearField } from "../../http/request-schemas.js";
-import { toApiMediaItem } from "../../media-items/api-media-item.js";
-import type { MediaItemRepository } from "../../media-items/media-item-repository.js";
+import { toApiMediaItem } from "../../media-items/routes/api-media-item.js";
+import type { MediaItemRepository } from "../../media-items/persistence/media-item-repository.js";
 import { sendMetadataRefusal } from "../metadata-refusal-reply.js";
 import type { MatchChoiceService } from "./match-choice-service.js";
 

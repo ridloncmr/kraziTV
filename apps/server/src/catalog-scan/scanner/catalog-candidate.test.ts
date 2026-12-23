@@ -51,11 +51,9 @@ describe("createCatalogCandidate", () => {
   it("stages a successful probe as an available candidate", () => {
     expect(createCatalogCandidate(FILE, PROBED, ROOT)).toEqual({
       ...FILE,
+      ...PROBED.result,
       probedAt: 5,
       status: "available",
-      durationMs: 1_500,
-      hasAudio: true,
-      hasVideo: false,
     });
   });
 
@@ -85,11 +83,10 @@ describe("createCatalogCandidate", () => {
 describe("validateCatalogCandidate", () => {
   const valid: CatalogCandidate = {
     ...FILE,
+    ...PROBE_RESULT,
     probedAt: 5,
     status: "available",
     durationMs: 1,
-    hasAudio: false,
-    hasVideo: true,
   };
 
   it("accepts a candidate that satisfies the catalog invariants", () => {

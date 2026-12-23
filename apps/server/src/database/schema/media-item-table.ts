@@ -20,4 +20,28 @@ export interface MediaItemTable {
   last_probed_at: number | null;
   /** When a user removed the item from the catalog; null while it is cataloged. */
   removed_at: number | null;
+  /** The probed source facts; null when unknown or the file has no such stream. */
+  video_codec: string | null;
+  video_profile: string | null;
+  video_level: number | null;
+  video_width: number | null;
+  video_height: number | null;
+  video_sar_num: number | null;
+  video_sar_den: number | null;
+  video_pixel_format: string | null;
+  video_field_order: "progressive" | "interlaced" | null;
+  video_field_order_source: "header" | "detected" | null;
+  video_frame_rate_num: number | null;
+  video_frame_rate_den: number | null;
+  audio_codec: string | null;
+  audio_channels: number | null;
+  audio_sample_rate: number | null;
+  audio_channel_layout: string | null;
+  /** A JSON array of the probe's `SubtitleTrack`s, in stream order. */
+  subtitle_tracks: string | null;
+  /** The file's size and modified time when probed, to tell a later change. */
+  probed_file_size: number | null;
+  probed_file_modified_at: number | null;
+  /** Null until a scan has recorded source facts; see `SOURCE_FACTS_VERSION`. */
+  source_facts_version: number | null;
 }

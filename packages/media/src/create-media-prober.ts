@@ -1,3 +1,5 @@
+import { stat } from "node:fs/promises";
+
 import { NodeProcessSpawner } from "@krazitv/process";
 
 import type { MediaProber } from "./probe/contracts.js";
@@ -10,10 +12,11 @@ interface MediaProberConfig {
   timeoutMs: number;
 }
 
-/** Builds the production prober without exposing the process seam. */
+/** Builds the production prober without exposing the process and file seams. */
 export function createMediaProber(config: MediaProberConfig): MediaProber {
   return new FfprobeMediaProber({
     ...config,
     spawner: new NodeProcessSpawner(),
+    stat,
   });
 }

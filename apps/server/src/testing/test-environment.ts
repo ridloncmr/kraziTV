@@ -34,7 +34,7 @@ import { SchedulePreview } from "../schedules/preview/schedule-preview.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { CollectionMaintenance } from "../media-collections/maintenance/collection-maintenance.js";
 import { MediaCollectionRepository } from "../media-collections/persistence/media-collection-repository.js";
-import { MediaItemRepository } from "../media-items/media-item-repository.js";
+import { MediaItemRepository } from "../media-items/persistence/media-item-repository.js";
 import { MediaRootRepository } from "../media-roots/media-root-repository.js";
 import type { PlexSettings } from "../plex/plex-routes.js";
 import { ControlledChannelStreams } from "./controlled-channel-streams.js";

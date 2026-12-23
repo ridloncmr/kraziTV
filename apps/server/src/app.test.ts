@@ -14,7 +14,7 @@ import type { TmdbKeyService } from "./content-metadata/tmdb-key/tmdb-key-servic
 import type { MediaRootRepository } from "./media-roots/media-root-repository.js";
 import type { CatalogScanner } from "./catalog-scan/scanner/catalog-scanner.js";
 import type { ScanStatus } from "./catalog-scan/contracts.js";
-import type { MediaItemRepository } from "./media-items/media-item-repository.js";
+import type { MediaItemRepository } from "./media-items/persistence/media-item-repository.js";
 import type { MediaCollectionRepository } from "./media-collections/persistence/media-collection-repository.js";
 import type { CatalogRemovalService } from "./catalog-removal/catalog-removal-service.js";
 import type { ChannelRepository } from "./channels/repository/channel-repository.js";

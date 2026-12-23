@@ -156,7 +156,7 @@ defines that condition.
 
 ### Effective rating
 
-`effectiveMetadata` (`apps/server/src/media-items/effective-metadata.ts`)
+`effectiveMetadata` (`apps/server/src/media-items/persistence/effective-metadata.ts`)
 returns `contentRating`: the correction, else the stored fact, else null.
 `CorrectableField` gains `contentRating`. The correction route accepts a scale
 value, or null to clear. `CatalogFilter` gains `ratings`, read like `genres`.

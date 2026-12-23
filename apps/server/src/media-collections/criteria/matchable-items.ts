@@ -5,8 +5,8 @@ import {
   effectiveContentIdentity,
   effectiveMetadata,
   METADATA_COLUMNS,
-} from "../../media-items/effective-metadata.js";
-import { selectWithMetadata } from "../../media-items/media-item-repository.js";
+} from "../../media-items/persistence/effective-metadata.js";
+import { selectWithMetadata } from "../../media-items/persistence/media-item-repository.js";
 import type { MatchableItem } from "../contracts.js";
 
 /**

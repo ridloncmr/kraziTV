@@ -29,8 +29,8 @@ import { registerCatalogScanRoutes } from "./catalog-scan/routes/catalog-scan-ro
 import { toApiScanStatus } from "./catalog-scan/routes/api-scan-status.js";
 import type { CatalogRemovalService } from "./catalog-removal/catalog-removal-service.js";
 import { registerCatalogRemovalRoutes } from "./catalog-removal/routes/catalog-removal-routes.js";
-import type { MediaItemRepository } from "./media-items/media-item-repository.js";
-import { registerMediaItemRoutes } from "./media-items/media-item-routes.js";
+import type { MediaItemRepository } from "./media-items/persistence/media-item-repository.js";
+import { registerMediaItemRoutes } from "./media-items/routes/media-item-routes.js";
 import type { CollectionMaintenance } from "./media-collections/maintenance/collection-maintenance.js";
 import type { MediaCollectionRepository } from "./media-collections/persistence/media-collection-repository.js";
 import { registerMediaCollectionRoutes } from "./media-collections/routes/media-collection-routes.js";

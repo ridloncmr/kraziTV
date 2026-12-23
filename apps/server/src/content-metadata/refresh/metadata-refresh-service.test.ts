@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MediaItemRepository } from "../../media-items/media-item-repository.js";
+import { MediaItemRepository } from "../../media-items/persistence/media-item-repository.js";
 import { rootFixture } from "../../testing/catalog-fixtures.js";
 import { correctionRow } from "../../testing/metadata-match-fixtures.js";
 import {

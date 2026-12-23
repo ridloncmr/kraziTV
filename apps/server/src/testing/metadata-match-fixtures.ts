@@ -16,6 +16,7 @@ import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { MetadataCorrectionTable } from "../database/schema/metadata-correction-table.js";
 import type { ContentMetadata } from "../media-items/contracts.js";
 import { FIXTURE_TIME, itemFixture, rootFixture } from "./catalog-fixtures.js";
+import { PROBE_RESULT } from "./discovery-fixtures.js";
 import { openTestDatabase } from "./test-environment.js";
 
 /** Lookup time shared by staged records and their expected persistence. */
@@ -110,10 +111,9 @@ export function candidate(pathKey: string): CatalogCandidate {
     pathKey,
     title: "title",
     probedAt: FIXTURE_TIME,
+    ...PROBE_RESULT,
     status: "available",
     durationMs: 6_000_000,
-    hasAudio: true,
-    hasVideo: true,
   };
 }
 

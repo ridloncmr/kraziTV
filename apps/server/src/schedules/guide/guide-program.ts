@@ -1,5 +1,5 @@
 import type { ContentMetadata } from "../../media-items/contracts.js";
-import type { MediaItemRepository } from "../../media-items/media-item-repository.js";
+import type { MediaItemRepository } from "../../media-items/persistence/media-item-repository.js";
 import type { GuideProgram, ScheduleEntry } from "../contracts.js";
 
 // TMDB serves posters by width from this base; kraziTV stores only the path.

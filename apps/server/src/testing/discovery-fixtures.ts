@@ -38,6 +38,8 @@ export const PROBE_RESULT: MediaProbeResult = {
     channelLayout: "stereo",
   },
   subtitleTracks: [],
+  fileSize: 700_000_000,
+  fileModifiedAt: 1_600_000_000_000,
 };
 
 /** Builds discovery output for files directly under the fixture root, in the order given. */

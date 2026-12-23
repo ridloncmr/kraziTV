@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import type { Insertable, Kysely, Transaction } from "kysely";
+import type { Insertable, Kysely, Selectable, Transaction } from "kysely";
 
 import {
   fromSqliteBoolean,
@@ -21,6 +21,10 @@ import type {
   RetryEntry,
 } from "../../content-metadata/contracts.js";
 import { replaceMatchRows } from "../../content-metadata/persistence/match-rows.js";
+import {
+  SOURCE_FACT_COLUMNS,
+  toSourceFactColumns,
+} from "../../media-items/persistence/source-fact-columns.js";
 import type { CatalogCandidate, RootRejection } from "../contracts.js";
 import { admitRoot } from "../root-admission.js";
 import { writeMetadataMatches } from "./write-metadata-matches.js";
@@ -225,25 +229,57 @@ function isRetryWritable(
   return !failed || now === null || now.state === "unmatched";
 }
 
-// A first-time probe failure has no metadata to keep, so it is stored as null.
+/** What a successful probe replaces and a failed one leaves as last known. */
+const PROBE_COLUMNS = [
+  "duration_ms",
+  "has_audio",
+  "has_video",
+  ...SOURCE_FACT_COLUMNS,
+  "subtitle_tracks",
+  "probed_file_size",
+  "probed_file_modified_at",
+] as const satisfies readonly (keyof MediaItemTable)[];
+
+/** The probe columns of one row; all absent when its probe failed. */
+type ProbeColumns = {
+  [
+    Column in (typeof PROBE_COLUMNS)[number]
+  ]?: Selectable<MediaItemTable>[Column];
+};
+
+/**
+ * Encodes a candidate's probe result. A first-time probe failure has nothing
+ * to keep, so it leaves every column out and SQLite stores null.
+ */
+function toProbeColumns(candidate: CatalogCandidate): ProbeColumns {
+  if (candidate.status !== "available") return {};
+  return {
+    duration_ms: candidate.durationMs,
+    has_audio: toSqliteBoolean(candidate.hasAudio),
+    has_video: toSqliteBoolean(candidate.hasVideo),
+    ...toSourceFactColumns(candidate),
+    subtitle_tracks: JSON.stringify(candidate.subtitleTracks),
+    probed_file_size: candidate.fileSize,
+    probed_file_modified_at: candidate.fileModifiedAt,
+  };
+}
+
+/** Builds the row a candidate is inserted as, or upserted from when its file is already cataloged. */
 function toItemRow(
   id: string,
   rootId: string,
   scannedAt: number,
   candidate: CatalogCandidate,
 ): Insertable<MediaItemTable> {
-  const probed = candidate.status === "available";
   return {
     id,
     media_root_id: rootId,
     path: candidate.path,
     path_key: candidate.pathKey,
     title: candidate.title,
-    duration_ms: probed ? candidate.durationMs : null,
-    has_audio: probed ? toSqliteBoolean(candidate.hasAudio) : null,
-    has_video: probed ? toSqliteBoolean(candidate.hasVideo) : null,
+    ...toProbeColumns(candidate),
     status: candidate.status,
-    probe_error: probed ? null : candidate.probeError,
+    probe_error: candidate.status === "available" ? null : candidate.probeError,
     created_at: scannedAt,
     updated_at: scannedAt,
     last_seen_at: scannedAt,
@@ -267,34 +303,26 @@ async function upsertItems(
     .values(rows)
     .onConflict((conflict) =>
       conflict.columns(["media_root_id", "path_key"]).doUpdateSet((eb) => {
-        const probed = eb("excluded.status", "=", "available");
         return {
           path: eb.ref("excluded.path"),
           title: eb.ref("excluded.title"),
-          duration_ms: eb
-            .case()
-            .when(probed)
-            .then(eb.ref("excluded.duration_ms"))
-            .else(eb.ref("media_items.duration_ms"))
-            .end(),
-          has_audio: eb
-            .case()
-            .when(probed)
-            .then(eb.ref("excluded.has_audio"))
-            .else(eb.ref("media_items.has_audio"))
-            .end(),
-          has_video: eb
-            .case()
-            .when(probed)
-            .then(eb.ref("excluded.has_video"))
-            .else(eb.ref("media_items.has_video"))
-            .end(),
           status: eb.ref("excluded.status"),
           probe_error: eb.ref("excluded.probe_error"),
           updated_at: eb.ref("excluded.updated_at"),
           last_seen_at: eb.ref("excluded.last_seen_at"),
           last_probed_at: eb.ref("excluded.last_probed_at"),
           removed_at: null,
+          ...Object.fromEntries(
+            PROBE_COLUMNS.map((column) => [
+              column,
+              eb
+                .case()
+                .when(eb("excluded.status", "=", "available"))
+                .then(eb.ref(`excluded.${column}`))
+                .else(eb.ref(`media_items.${column}`))
+                .end(),
+            ]),
+          ),
         };
       }),
     )

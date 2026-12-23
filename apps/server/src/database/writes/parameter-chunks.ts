@@ -1,7 +1,8 @@
 import { sql, type RawBuilder } from "kysely";
 
-// Keeps every statement well under SQLite's 32,766 bound-parameter limit.
-const CHUNK_SIZE = 1_000;
+// Keeps every statement well under SQLite's 32,766 bound-parameter limit; the
+// widest rows, media items, bind about 35 parameters each.
+const CHUNK_SIZE = 500;
 
 /** Splits a list so each statement stays within SQLite's parameter limit. */
 export function parameterChunks<T>(values: readonly T[]): T[][] {

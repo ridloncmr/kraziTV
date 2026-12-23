@@ -11,8 +11,8 @@ import {
   nameField,
   yearField,
 } from "../../http/request-schemas.js";
-import { toApiMediaItem } from "../../media-items/api-media-item.js";
-import type { MediaItemRepository } from "../../media-items/media-item-repository.js";
+import { toApiMediaItem } from "../../media-items/routes/api-media-item.js";
+import type { MediaItemRepository } from "../../media-items/persistence/media-item-repository.js";
 import type { CorrectionService } from "./correction-service.js";
 
 // Each field is optional, and null clears its correction. Tags are trimmed

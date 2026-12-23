@@ -5,7 +5,7 @@ import { sql, type Kysely } from "kysely";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
 import type { RecordSources } from "../../database/writes/record-sources.js";
-import { findUnknownMediaItemIds } from "../../media-items/media-item-repository.js";
+import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
 import {
   listCatalogGenres,
   listCatalogGroups,

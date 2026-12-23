@@ -5,6 +5,7 @@ import {
 
 import type {
   AudioFacts,
+  FileStamp,
   MediaProbeResult,
   Ratio,
   SubtitleTrack,
@@ -18,7 +19,9 @@ import { MediaProbeError } from "./media-probe-error.js";
  * Unusable stream facts never fail the probe, because a file with a readable
  * duration is still playable.
  */
-export function parseFfprobeOutput(stdout: string): MediaProbeResult {
+export function parseFfprobeOutput(
+  stdout: string,
+): Omit<MediaProbeResult, keyof FileStamp> {
   let document: unknown;
   try {
     document = JSON.parse(stdout);
