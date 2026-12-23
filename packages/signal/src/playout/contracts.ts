@@ -12,6 +12,29 @@ export type PlayoutCursor =
   | { kind: "program"; scheduleEntryId: ScheduleEntryId }
   | { kind: "filler"; endsAt: TimestampMs };
 
+/** Two positive integers kept apart, so 24000/1001 stays exact. */
+type Ratio = { num: number; den: number };
+
+/**
+ * The facts about a program's file that packaging can plan from or report,
+ * recorded by the catalog scan because packaging must not probe provider
+ * media. A block is null when the file has no such stream or it was unreadable.
+ */
+export type SourceFacts = {
+  video: {
+    codec: string;
+    /** Stored frame size, before the sample aspect ratio is applied. */
+    width: number;
+    height: number;
+    sampleAspectRatio: Ratio | null;
+    fieldOrder: "progressive" | "interlaced" | null;
+    /** Whether the file's header or the scan's look at the picture said so. */
+    fieldOrderSource: "header" | "detected" | null;
+    frameRate: Ratio | null;
+  } | null;
+  audio: { channels: number; channelLayout: string | null } | null;
+};
+
 /** A program to transmit from its media. */
 type SelectedProgram = {
   kind: "program";
@@ -23,6 +46,8 @@ type SelectedProgram = {
   /** Provider-neutral media inspection results used by downstream packaging. */
   hasAudio: boolean;
   hasVideo: boolean;
+  /** Null until a scan records them. */
+  sourceFacts: SourceFacts | null;
   title: string;
   startsAt: TimestampMs;
   endsAt: TimestampMs;

@@ -54,6 +54,7 @@ describe("buildPlayoutTimeline", () => {
         mediaPath: entry.media.path,
         hasAudio: true,
         hasVideo: true,
+        sourceFacts: null,
         title: entry.title,
         startsAt: entry.startsAt,
         endsAt: entry.endsAt,
@@ -71,6 +72,19 @@ describe("buildPlayoutTimeline", () => {
     );
 
     expect(item.hasVideo).toBe(false);
+  });
+
+  it("carries the media's source facts unchanged", () => {
+    const sourceFacts = {
+      video: null,
+      audio: { channels: 2, channelLayout: "stereo" },
+    };
+
+    const item = onlyProgram(
+      halfHourPlayoutEntry("entry_1", 0, { sourceFacts }),
+    );
+
+    expect(item.sourceFacts).toEqual(sourceFacts);
   });
 
   // Video detection arrived after the first catalogs; until a rescan records

@@ -46,6 +46,7 @@ const entry = (
   mediaPath: `C:/media/${scheduleEntryId}.mkv`,
   hasAudio: true,
   hasVideo: true,
+  sourceFacts: null,
   title: scheduleEntryId,
   startsAt,
   endsAt: startsAt + 10_000,

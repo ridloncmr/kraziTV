@@ -1,5 +1,6 @@
 // Seeds schedulable channels for tests only; production code must never import this module.
 import type { PlaybackMode } from "@krazitv/krazi-brain";
+import type { SourceFacts } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import {
@@ -18,6 +19,7 @@ import {
 import { toSqliteBoolean } from "../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { MediaItemTable } from "../database/schema/media-item-table.js";
+import { toSourceFactColumns } from "../media-items/persistence/source-fact-columns.js";
 
 export interface ScheduleItemSpec {
   durationMs: number | null;
@@ -26,6 +28,8 @@ export interface ScheduleItemSpec {
   hasAudio?: boolean | null;
   /** Defaults to the item fixture's video fact; null records none, as an item cataloged before video detection has. */
   hasVideo?: boolean | null;
+  /** Defaults to none, as an item no scan has recorded facts for has. */
+  sourceFacts?: SourceFacts;
   /** A real file for suites that transmit it; defaults to a placeholder path. */
   path?: string;
 }
@@ -91,6 +95,7 @@ export async function seedScheduleScenario(
                   ? null
                   : toSqliteBoolean(item.hasVideo),
             status: item.status ?? "available",
+            ...(item.sourceFacts && toSourceFactColumns(item.sourceFacts)),
           };
         }),
       )

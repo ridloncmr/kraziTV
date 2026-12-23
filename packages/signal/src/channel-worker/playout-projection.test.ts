@@ -27,6 +27,7 @@ const item = (
   mediaPath: "C:/media/movie.mkv",
   hasAudio: true,
   hasVideo: true,
+  sourceFacts: null,
   title: "Movie",
   startsAt: 0,
   endsAt: 10_000,
@@ -49,8 +50,23 @@ const current = (
 });
 
 describe("playout projection stream layout", () => {
-  it("carries the media's audio and video facts to packaging", () => {
-    const layout = { hasAudio: false, hasVideo: false };
+  it("carries the media's layout and source facts to packaging", () => {
+    const layout: Partial<SelectedProgram> = {
+      hasAudio: false,
+      hasVideo: false,
+      sourceFacts: {
+        video: {
+          codec: "mpeg2video",
+          width: 720,
+          height: 480,
+          sampleAspectRatio: { num: 32, den: 27 },
+          fieldOrder: "interlaced",
+          fieldOrderSource: "detected",
+          frameRate: { num: 30_000, den: 1_001 },
+        },
+        audio: { channels: 6, channelLayout: "5.1" },
+      },
+    };
 
     expect(
       toSignalItem(current(4_000, 4_000, layout), "channel-1"),

@@ -59,6 +59,7 @@ describe("selectFollowingPlayout", () => {
           mediaPath: first.media.path,
           hasAudio: true,
           hasVideo: true,
+          sourceFacts: null,
           title: first.title,
           startsAt: first.startsAt,
           endsAt: first.endsAt,
