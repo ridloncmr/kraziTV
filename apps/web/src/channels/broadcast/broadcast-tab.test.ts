@@ -79,6 +79,14 @@ const stopFailure = {
   },
 };
 
+// Asks for a restart whose stop does not finish, leaving the dialog open on it.
+async function failRestart(api: BrowserApi) {
+  api.reply(RESTART, stopFailure, "POST", 503);
+  fireEvent.click(button("Restart channel now…"));
+  fireEvent.click(button("Restart"));
+  await screen.findByText(/^The channel could not be stopped.*Choose Restart/);
+}
+
 it("shows a channel's defaults in the owner's words", async () => {
   await openBroadcast();
 
@@ -209,6 +217,23 @@ it("disables 4:3 shows under Always, and keeps its choice for Match each show", 
   expect(chosenOption(select("4:3 shows"))).toBe("Fit a widescreen picture");
 });
 
+it("describes both picture size fields by the help text they share", async () => {
+  await openBroadcast();
+  const described = (label: string) =>
+    document.getElementById(
+      select(label).getAttribute("aria-describedby") ?? "",
+    )?.textContent;
+
+  for (const [mode, words] of [
+    ["Match each show, up to", /^Each show airs at its own size/],
+    ["Always", /^Every show is fitted to one widescreen picture/],
+  ] as const) {
+    chooseOption(select("Picture size"), mode);
+    expect(described("Picture size")).toMatch(words);
+    expect(described("Size")).toMatch(words);
+  }
+});
+
 it("asks before Cancel discards an edit, and saves nothing", async () => {
   const { saves } = await openBroadcast();
   chooseOption(select("Size"), "720p");
@@ -265,11 +290,8 @@ it("offers no restart for a disabled channel, which is not on the air", async ()
 
 it("settles a failed restart by trying again in the dialog", async () => {
   const { api } = await openBroadcast();
-  api.reply(RESTART, stopFailure, "POST", 503);
-  fireEvent.click(button("Restart channel now…"));
-  fireEvent.click(button("Restart"));
+  await failRestart(api);
 
-  await screen.findByText(/^The channel could not be stopped.*Choose Restart/);
   // The server's message is for logs.
   expect(screen.queryByText(/did not finish stopping/)).toBeNull();
   screen.getByText("Channel not restarted. Its broadcast settings are saved.");
@@ -283,10 +305,7 @@ it("settles a failed restart by trying again in the dialog", async () => {
 
 it("keeps a failed restart on My Channels after the window closes, without blocking Disable", async () => {
   const { api, view } = await openBroadcast();
-  api.reply(RESTART, stopFailure, "POST", 503);
-  fireEvent.click(button("Restart channel now…"));
-  fireEvent.click(button("Restart"));
-  await screen.findByText(/^The channel could not be stopped.*Choose Restart/);
+  await failRestart(api);
   view.unmount();
 
   render(createElement(ChannelWindows));
@@ -308,10 +327,7 @@ it("keeps a failed restart on My Channels after the window closes, without block
 
 it("clears a failed restart once disabling the channel stops it", async () => {
   const { api } = await openBroadcast();
-  api.reply(RESTART, stopFailure, "POST", 503);
-  fireEvent.click(button("Restart channel now…"));
-  fireEvent.click(button("Restart"));
-  await screen.findByText(/^Channel not restarted/);
+  await failRestart(api);
   fireEvent.click(button("Close Restart channel"));
   api.reply(
     "/channels/one",
@@ -324,4 +340,25 @@ it("clears a failed restart once disabling the channel stops it", async () => {
   await waitFor(() =>
     expect(screen.queryByText(/^Channel not restarted/)).toBeNull(),
   );
+});
+
+it("lets a channel with a failed restart be deleted, which clears the failure", async () => {
+  const { api } = await openBroadcast();
+  await failRestart(api);
+  fireEvent.click(button("Close Restart channel"));
+  expect(button("Delete…").disabled).toBe(false);
+  fireEvent.click(button("Delete…"));
+  // Opening the confirmation deletes nothing, so the failure still stands.
+  screen.getByText(/^Channel not restarted/);
+  api.reply("/channels", []);
+  api.reply("/channels/one", undefined, "DELETE", 204);
+
+  fireEvent.click(button("Delete channel permanently"));
+
+  await waitFor(() =>
+    expect(screen.queryByText(/^Channel not restarted/)).toBeNull(),
+  );
+  expect(
+    api.requestsTo("/channels/one").filter(({ method }) => method === "DELETE"),
+  ).toHaveLength(1);
 });
