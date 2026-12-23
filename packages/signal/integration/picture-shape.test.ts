@@ -119,6 +119,17 @@ describe("real FFmpeg picture shape", () => {
       picture: "540x480",
       aired: "640x480",
     },
+    {
+      // 16:9 letterboxed in a 4:3 PAL DVD's frame, also not square.
+      hint: "16:9",
+      frame: {
+        width: 720,
+        height: 576,
+        sampleAspectRatio: { num: 16, den: 15 },
+      },
+      picture: "720x432",
+      aired: "768x432",
+    },
   ] as const)(
     "crops a $picture picture out of its baked-in bars when hinted $hint",
     ({ hint, frame, picture, aired }) => {

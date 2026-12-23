@@ -1,6 +1,6 @@
 # Source Hints
 
-Status: Accepted
+Status: Implemented
 
 ## Problem
 
@@ -152,6 +152,18 @@ None.
 Decided on 2026-12-23: an episode added later does not inherit a series' hints
 in 1.1, and **Play it safe** includes the 30 fps frame rate, because safe means
 1.0's packaging for that file.
+
+Recorded on 2026-12-23, three cases the text above did not cover, as they
+behave:
+
+- A shape hint also crops when the channel airs one fixed picture size. The
+  cropped picture is then fitted to that size.
+- A picture the scan could not read still shows its hint, as
+  `Could not be read, interlaced (your hint)`.
+- **User-Facing Behavior** says OK reports how many files it changed. After a
+  group save the message counts every file that now has the hints, such as
+  **4 files now have these playback hints.**, because the server's count
+  includes files that already had them.
 
 ## Acceptance Criteria
 
