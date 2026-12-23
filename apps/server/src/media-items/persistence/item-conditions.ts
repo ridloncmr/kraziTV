@@ -150,6 +150,17 @@ function hasDetail(
       return eb("metadata_provider_refs.refresh_error", "is not", null);
     case "needs_rescan":
       return eb("media_items.source_facts_version", "is", null);
+    case "hinted":
+      return eb.exists(
+        eb
+          .selectFrom("media_item_source_hints")
+          .select("media_item_source_hints.media_item_id")
+          .whereRef(
+            "media_item_source_hints.media_item_id",
+            "=",
+            "media_items.id",
+          ),
+      );
   }
 }
 

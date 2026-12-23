@@ -324,6 +324,7 @@ describe("GET /media-items/:id", () => {
       lastSeenAt: "2024-01-01T00:00:00.000Z",
       lastProbedAt: "2024-01-01T00:00:00.000Z",
       sourceFacts: null,
+      sourceHints: null,
       metadata: NO_CONTENT_METADATA,
     });
   });

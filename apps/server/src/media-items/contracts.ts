@@ -5,6 +5,7 @@ import type {
   MediaItemTable,
 } from "../database/schema/media-item-table.js";
 import type { LookupErrorKind } from "../database/schema/metadata-match-table.js";
+import type { SourceHints } from "../source-hints/contracts.js";
 
 export interface MediaItem {
   id: string;
@@ -23,6 +24,8 @@ export interface MediaItem {
   lastProbedAt: number | null;
   /** Null until a scan has recorded the file's picture and sound facts. */
   sourceFacts: SourceFacts | null;
+  /** Null when the owner has hinted nothing about the file. */
+  sourceHints: SourceHints | null;
   metadata: ContentMetadata;
 }
 
@@ -135,11 +138,11 @@ export type ContentTypeFilter = "movie" | "episode" | "extra" | "unidentified";
 
 /**
  * A fact about an item worth finding across the catalog: the owner corrected
- * its metadata, its TMDB data expired, its last refresh failed, or no scan
- * has recorded its source facts yet.
+ * its metadata, its TMDB data expired, its last refresh failed, no scan has
+ * recorded its source facts yet, or the owner gave its file source hints.
  */
 export type MediaDetailFilter =
-  "corrected" | "tmdb_expired" | "refresh_failed" | "needs_rescan";
+  "corrected" | "tmdb_expired" | "refresh_failed" | "needs_rescan" | "hinted";
 
 /** A named range of frame heights; `sd` is everything below 720. */
 export type PictureSizeFilter = "4k" | "1080p" | "720p" | "sd";

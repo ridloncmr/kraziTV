@@ -16,6 +16,11 @@ import type {
 } from "../contracts.js";
 import { wouldSearch } from "../../catalog-scan/enrichment/group-lookups.js";
 import {
+  SOURCE_HINT_COLUMNS,
+  toSourceHints,
+  type JoinedSourceHints,
+} from "../../source-hints/source-hint-columns.js";
+import {
   effectiveMetadata,
   effectiveReleaseDecade,
   METADATA_COLUMNS,
@@ -68,6 +73,7 @@ export class MediaItemRepository {
     const rows = await matching
       .selectAll("media_items")
       .select(METADATA_COLUMNS)
+      .select(SOURCE_HINT_COLUMNS)
       .orderBy("media_roots.path_key")
       .orderBy("media_items.path_key")
       .orderBy("media_items.id")
@@ -183,6 +189,7 @@ export class MediaItemRepository {
     const rows = await selectWithMetadata(this.#db)
       .selectAll("media_items")
       .select(METADATA_COLUMNS)
+      .select(SOURCE_HINT_COLUMNS)
       .where("media_items.id", "in", jsonIdList([...new Set(ids)]))
       .where("media_items.removed_at", "is", null)
       .execute();
@@ -194,6 +201,7 @@ export class MediaItemRepository {
     const row = await selectWithMetadata(this.#db)
       .selectAll("media_items")
       .select(METADATA_COLUMNS)
+      .select(SOURCE_HINT_COLUMNS)
       .where("media_items.id", "=", id)
       .where("media_items.removed_at", "is", null)
       .executeTakeFirst();
@@ -222,10 +230,11 @@ export function itemTags(executor: Kysely<DatabaseSchema>) {
 }
 
 /**
- * Starts an item read with its metadata rows beside it, for selecting
- * `METADATA_COLUMNS`. Each table, tags included, holds at most one row per
- * item, so the joins never repeat an item. Takes any executor, so a read
- * inside a transaction sees the facts that transaction writes against.
+ * Starts an item read with its metadata and hint rows beside it, for selecting
+ * `METADATA_COLUMNS` and `SOURCE_HINT_COLUMNS`. Each table, tags included,
+ * holds at most one row per item, so the joins never repeat an item. Takes any
+ * executor, so a read inside a transaction sees the facts that transaction
+ * writes against.
  */
 export function selectWithMetadata(executor: Kysely<DatabaseSchema>) {
   return executor
@@ -244,6 +253,11 @@ export function selectWithMetadata(executor: Kysely<DatabaseSchema>) {
     .leftJoin(
       "metadata_corrections",
       "metadata_corrections.media_item_id",
+      "media_items.id",
+    )
+    .leftJoin(
+      "media_item_source_hints",
+      "media_item_source_hints.media_item_id",
       "media_items.id",
     )
     .leftJoin(itemTags(executor).as("item_tags"), (join) =>
@@ -284,7 +298,7 @@ function matchesSearch(search: string) {
 
 // Keeps SQLite's integer booleans and internal identity key out of callers.
 function toMediaItem(
-  row: Selectable<MediaItemTable> & MetadataColumns,
+  row: Selectable<MediaItemTable> & MetadataColumns & JoinedSourceHints,
 ): MediaItem {
   return {
     id: row.id,
@@ -301,6 +315,7 @@ function toMediaItem(
     lastSeenAt: row.last_seen_at,
     lastProbedAt: row.last_probed_at,
     sourceFacts: toSourceFacts(row),
+    sourceHints: toSourceHints(row),
     metadata: effectiveMetadata(row),
   };
 }

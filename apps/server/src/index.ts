@@ -19,6 +19,7 @@ import { MediaItemRepository } from "./media-items/persistence/media-item-reposi
 import { CollectionMaintenance } from "./media-collections/maintenance/collection-maintenance.js";
 import { MediaCollectionRepository } from "./media-collections/persistence/media-collection-repository.js";
 import { ChannelRepository } from "./channels/repository/channel-repository.js";
+import { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { composeChannelStreamManager } from "./channels/runtime/channel-stream-composition.js";
 import { toSignalLogger } from "./channels/runtime/signal-log.js";
@@ -79,6 +80,7 @@ const tmdb = new TmdbClient({ timeoutMs: 10_000 });
 const tmdbKeys = new TmdbKeyService(database.db, tmdb);
 const mediaRoots = new MediaRootRepository(database.db);
 const mediaItems = new MediaItemRepository(database.db);
+const sourceHints = new SourceHintRepository(database.db);
 const mediaCollections = new MediaCollectionRepository(database.db);
 const channels = new ChannelRepository(database.db);
 const broadcastProfiles = new BroadcastProfileRepository(database.db);
@@ -198,6 +200,7 @@ const server = buildServer(
     channelRuntime: channelStreams,
     channelStreams,
     broadcastProfiles,
+    sourceHints,
     assignments,
     rules,
     reservations,

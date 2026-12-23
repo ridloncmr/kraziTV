@@ -98,4 +98,30 @@ describe("removeFromCatalog", () => {
       { id: "other", updated_at: FIXTURE_TIME },
     ]);
   });
+
+  it("drops the removed items' source hints before any purge, keeping the rest", async () => {
+    const db = await setup();
+    await db
+      .insertInto("media_item_source_hints")
+      .values(
+        ["a", "c"].map((id) => ({
+          media_item_id: id,
+          play_safe: 1,
+          created_at: FIXTURE_TIME,
+          updated_at: FIXTURE_TIME,
+        })),
+      )
+      .execute();
+
+    await runImmediateTransaction(db, (trx) =>
+      removeFromCatalog(trx, { mediaItemIds: ["a"] }, LATER),
+    );
+
+    await expect(
+      db
+        .selectFrom("media_item_source_hints")
+        .select("media_item_id")
+        .execute(),
+    ).resolves.toEqual([{ media_item_id: "c" }]);
+  });
 });
