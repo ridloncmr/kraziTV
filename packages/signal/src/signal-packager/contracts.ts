@@ -1,5 +1,6 @@
 import type { Readable } from "node:stream";
 
+import type { BroadcastProfile } from "../krazi-morph/contracts.js";
 import type {
   ChannelId,
   MediaItemId,
@@ -53,7 +54,11 @@ type FillerSignalItem = {
 export type SignalPlayoutItem = ProgramSignalItem | FillerSignalItem;
 
 export interface SignalPackager {
-  start(initialItem: SignalPlayoutItem): SignalSession;
+  /** The session keeps `broadcastProfile` for every item until it stops. */
+  start(
+    initialItem: SignalPlayoutItem,
+    broadcastProfile: BroadcastProfile,
+  ): SignalSession;
 }
 
 export interface SignalPreparation {

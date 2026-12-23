@@ -14,6 +14,11 @@ import { itemContext } from "./session/item-log-context.js";
 import type { OutputReadinessInspector } from "../contracts.js";
 import { MpegTsBacklogInspector } from "../mpeg-ts/mpeg-ts-backlog-inspector.js";
 import { MpegTsReadinessInspector } from "../mpeg-ts/mpeg-ts-readiness-inspector.js";
+import type {
+  BroadcastProfile,
+  PackagingPlan,
+} from "../../krazi-morph/contracts.js";
+import { planPackaging } from "../../krazi-morph/plan-packaging.js";
 import type { Clock, TimerScheduler } from "../../runtime/clock.js";
 import type { SignalLogger } from "../../runtime/signal-logger.js";
 import type {
@@ -99,28 +104,36 @@ export class FfmpegSignalPackager implements SignalPackager {
    * Validates and starts one item synchronously so output can be drained at
    * once. Only this first process starts the session's way, with low latency
    * and the join backlog, because a tune request and its viewer wait on it;
-   * the session starts prepared items normally.
+   * the session starts prepared items normally. Every item is planned from
+   * the one `broadcastProfile`, so a profile saved meanwhile never changes a
+   * running broadcast.
    */
-  start(initialItem: SignalPlayoutItem): SignalSession {
+  start(
+    initialItem: SignalPlayoutItem,
+    broadcastProfile: BroadcastProfile,
+  ): SignalSession {
+    const initialPlan = this.planItem(initialItem, broadcastProfile, undefined);
     const process = this.spawnFor(
       initialItem,
-      this.argumentsFor(initialItem, true),
+      this.argumentsFor(initialItem, initialPlan, true),
     );
     const createReadinessInspector =
       this.dependencies.createReadinessInspector ??
       (() => new MpegTsReadinessInspector());
 
-    return new FfmpegSignalSession(process, initialItem, {
+    return new FfmpegSignalSession(process, initialItem, initialPlan, {
       initialReadinessInspector:
         this.dependencies.createReadinessInspector?.() ??
         this.initialReadinessInspector(initialItem),
       createReadinessInspector,
-      startProcess: (item) =>
-        this.spawnFor(item, this.argumentsFor(item, false)),
-      startStandIn: (item) =>
+      planItem: (item, previous) =>
+        this.planItem(item, broadcastProfile, previous),
+      startProcess: (item, plan) =>
+        this.spawnFor(item, this.argumentsFor(item, plan, false)),
+      startStandIn: (item, plan) =>
         this.spawnFor(
           item,
-          buildStandInArguments(item, {
+          buildStandInArguments(item, plan, {
             fontFile: this.dependencies.fillerFontFile,
           }),
         ),
@@ -151,12 +164,35 @@ export class FfmpegSignalPackager implements SignalPackager {
     );
   }
 
+  /**
+   * Plans one item and logs the plan with its reasons, once per item and
+   * before its FFmpeg process, so a log explains every picture aired. An item
+   * with none before it is its session's first.
+   */
+  private planItem(
+    item: SignalPlayoutItem,
+    profile: BroadcastProfile,
+    previous: PackagingPlan | undefined,
+  ): PackagingPlan {
+    const plan = planPackaging(item, {
+      profile,
+      startsSession: previous === undefined,
+      previous,
+    });
+    this.dependencies.logger.info("signal_item_planned", {
+      ...itemContext(item),
+      ...plan,
+    });
+    return plan;
+  }
+
   /** Builds one item's argv with this packager's rendering options. */
   private argumentsFor(
     item: SignalPlayoutItem,
+    plan: PackagingPlan,
     startsSession: boolean,
   ): readonly string[] {
-    return buildFfmpegArguments(item, {
+    return buildFfmpegArguments(item, plan, {
       fontFile: this.dependencies.fillerFontFile,
       startsSession,
     });

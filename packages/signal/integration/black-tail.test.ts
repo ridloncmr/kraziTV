@@ -4,7 +4,11 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createFfmpegSignalPackager, SystemRuntime } from "../src/index.js";
+import {
+  createFfmpegSignalPackager,
+  DEFAULT_BROADCAST_PROFILE,
+  SystemRuntime,
+} from "../src/index.js";
 import { ffmpegPath, runFfmpeg, silentLogger, wait } from "./real-ffmpeg.js";
 
 const MEDIA_MS = 2_000;
@@ -83,19 +87,22 @@ describe("real FFmpeg black tail", () => {
         itemReadinessTimeoutMs: 15_000,
       });
       const startedAt = performance.now();
-      const session = packager.start({
-        kind: "program",
-        channelId: "69",
-        scheduleEntryId: "entry-short",
-        mediaItemId: "media-short",
-        mediaPath: clipPaths.get(hasAudio) ?? "",
-        hasAudio,
-        hasVideo: true,
-        sourceFacts: null,
-        mediaOffsetMs: 0,
-        playDurationMs: MEDIA_MS,
-        blackTailMs: BLACK_TAIL_MS,
-      });
+      const session = packager.start(
+        {
+          kind: "program",
+          channelId: "69",
+          scheduleEntryId: "entry-short",
+          mediaItemId: "media-short",
+          mediaPath: clipPaths.get(hasAudio) ?? "",
+          hasAudio,
+          hasVideo: true,
+          sourceFacts: null,
+          mediaOffsetMs: 0,
+          playDurationMs: MEDIA_MS,
+          blackTailMs: BLACK_TAIL_MS,
+        },
+        DEFAULT_BROADCAST_PROFILE,
+      );
       const chunks: Buffer[] = [];
       let lastArrival = startedAt;
       session.output.on("data", (chunk: Buffer) => {
@@ -147,19 +154,22 @@ describe("real FFmpeg black video", () => {
       itemReadinessTimeoutMs: 15_000,
     });
     const startedAt = performance.now();
-    const session = packager.start({
-      kind: "program",
-      channelId: "69",
-      scheduleEntryId: "entry-audio-only",
-      mediaItemId: "media-audio-only",
-      mediaPath: coverArtPath,
-      hasAudio: true,
-      hasVideo: false,
-      sourceFacts: null,
-      mediaOffsetMs: 0,
-      playDurationMs: AUDIO_ONLY_MS,
-      blackTailMs: 0,
-    });
+    const session = packager.start(
+      {
+        kind: "program",
+        channelId: "69",
+        scheduleEntryId: "entry-audio-only",
+        mediaItemId: "media-audio-only",
+        mediaPath: coverArtPath,
+        hasAudio: true,
+        hasVideo: false,
+        sourceFacts: null,
+        mediaOffsetMs: 0,
+        playDurationMs: AUDIO_ONLY_MS,
+        blackTailMs: 0,
+      },
+      DEFAULT_BROADCAST_PROFILE,
+    );
     const chunks: Buffer[] = [];
     let lastArrival = startedAt;
     session.output.on("data", (chunk: Buffer) => {

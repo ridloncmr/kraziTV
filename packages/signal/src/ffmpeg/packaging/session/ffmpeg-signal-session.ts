@@ -6,7 +6,8 @@ import type {
   SignalPreparation,
   SignalSession,
 } from "../../../signal-packager/contracts.js";
-import type { ScheduledTask, TimerScheduler } from "../../../runtime/clock.js";
+import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
+import type { TimerScheduler } from "../../../runtime/clock.js";
 import { RetryableAttempt } from "../../../runtime/retryable-attempt.js";
 import type { SignalLogger } from "../../../runtime/signal-logger.js";
 import { MpegTsContinuity } from "../../mpeg-ts/mpeg-ts-continuity.js";
@@ -17,18 +18,12 @@ import type { FfmpegProcess } from "../../process/ffmpeg-process.js";
 import { FfmpegSignalPreparation } from "./ffmpeg-signal-preparation.js";
 import { HeldOutput } from "./held-output.js";
 import { failureSummary, itemContext } from "./item-log-context.js";
+import { isItemMediaPresent } from "./media-check.js";
 import { outputStalled, preparedOutputOverflow } from "./packaging-errors.js";
 import {
   ProcessBinding,
   type ProcessBindingEvents,
 } from "./process-binding.js";
-
-/**
- * How long a prepared program's media check may take before its FFmpeg
- * process starts anyway. A stalled network mount must not hold the
- * preparation, so an unanswered check means FFmpeg itself finds out.
- */
-const MEDIA_CHECK_TIMEOUT_MS = 2_000;
 
 /** The next item, held from its prepare until its commit or discard. */
 type PreparedItem = {
@@ -42,10 +37,12 @@ type FfmpegSignalSessionOptions = {
   initialReadinessInspector: OutputReadinessInspector;
   /** Decides when each prepared process is ready for its commit. */
   createReadinessInspector: () => OutputReadinessInspector;
+  /** Decides how an item is encoded, given the plan of the one it follows. */
+  planItem: (item: SignalPlayoutItem, previous: PackagingPlan) => PackagingPlan;
   /** Validates an item by building its argv, then starts its FFmpeg process. */
-  startProcess: (item: SignalPlayoutItem) => FfmpegProcess;
-  /** Starts the offline card for an item that cannot air. */
-  startStandIn: (item: SignalPlayoutItem) => FfmpegProcess;
+  startProcess: (item: SignalPlayoutItem, plan: PackagingPlan) => FfmpegProcess;
+  /** Starts the offline card for an item that cannot air, on that item's plan. */
+  startStandIn: (item: SignalPlayoutItem, plan: PackagingPlan) => FfmpegProcess;
   /** Whether a program's media can be read before its process starts. */
   isMediaPresent: (mediaPath: string) => Promise<boolean>;
   timers: TimerScheduler;
@@ -100,6 +97,7 @@ export class FfmpegSignalSession implements SignalSession {
   constructor(
     process: FfmpegProcess,
     initialItem: SignalPlayoutItem,
+    initialPlan: PackagingPlan,
     private readonly options: FfmpegSignalSessionOptions,
   ) {
     this.output = this.sessionOutput;
@@ -116,6 +114,7 @@ export class FfmpegSignalSession implements SignalSession {
     this.active = this.attach(
       process,
       initialItem,
+      initialPlan,
       options.initialReadinessInspector,
       undefined,
     );
@@ -138,7 +137,7 @@ export class FfmpegSignalSession implements SignalSession {
     this.checkingMedia = true;
     let present: boolean;
     try {
-      present = await this.mediaPresent(item);
+      present = await isItemMediaPresent(item, this.options);
     } finally {
       this.checkingMedia = false;
     }
@@ -146,9 +145,10 @@ export class FfmpegSignalSession implements SignalSession {
     if (!present) {
       this.options.logger.warn("signal_media_missing", itemContext(item));
     }
+    const plan = this.options.planItem(item, this.active.plan);
     const process = present
-      ? this.options.startProcess(item)
-      : this.options.startStandIn(item);
+      ? this.options.startProcess(item, plan)
+      : this.options.startStandIn(item, plan);
     const held = new HeldOutput(this.options.preparedOutputLimitBytes, () =>
       this.fail(preparedOutputOverflow()),
     );
@@ -157,6 +157,7 @@ export class FfmpegSignalSession implements SignalSession {
       binding: this.attach(
         process,
         item,
+        plan,
         this.options.createReadinessInspector(),
         held,
         !present,
@@ -247,6 +248,7 @@ export class FfmpegSignalSession implements SignalSession {
   private attach(
     process: FfmpegProcess,
     item: SignalPlayoutItem,
+    plan: PackagingPlan,
     inspector: OutputReadinessInspector,
     held: HeldOutput | undefined,
     standIn = false,
@@ -254,6 +256,7 @@ export class FfmpegSignalSession implements SignalSession {
     const binding = new ProcessBinding({
       process,
       item,
+      plan,
       standIn,
       held,
       output: this.packetOutput,
@@ -357,7 +360,7 @@ export class FfmpegSignalSession implements SignalSession {
     });
     let process: FfmpegProcess;
     try {
-      process = this.options.startStandIn(failed.item);
+      process = this.options.startStandIn(failed.item, failed.plan);
     } catch (cause) {
       this.fail(cause);
       return;
@@ -366,6 +369,7 @@ export class FfmpegSignalSession implements SignalSession {
     this.active = this.attach(
       process,
       failed.item,
+      failed.plan,
       this.options.createReadinessInspector(),
       undefined,
       true,
@@ -398,30 +402,6 @@ export class FfmpegSignalSession implements SignalSession {
    */
   private retire(binding: ProcessBinding): void {
     void binding.release((error) => this.fail(error));
-  }
-
-  /**
-   * Answers whether a program's media can be read, within the check's
-   * timeout; filler reads nothing. A check that errors or stays unanswered
-   * counts as present, so only a clear "missing" skips FFmpeg.
-   */
-  private async mediaPresent(item: SignalPlayoutItem): Promise<boolean> {
-    if (item.kind === "filler") return true;
-    let timer: ScheduledTask | undefined;
-    const unanswered = new Promise<boolean>((resolve) => {
-      timer = this.options.timers.setTimeout(
-        () => resolve(true),
-        MEDIA_CHECK_TIMEOUT_MS,
-      );
-    });
-    try {
-      return await Promise.race([
-        this.options.isMediaPresent(item.mediaPath).catch(() => true),
-        unanswered,
-      ]);
-    } finally {
-      timer?.cancel();
-    }
   }
 
   /** Resolves initial readiness once without affecting later item inspection. */

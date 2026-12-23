@@ -276,16 +276,21 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     ]);
     // The next commit replaced the stand-in, so it no longer runs.
     expect(childrenMatching(STAND_IN_MARKER)).toEqual([]);
-    expect(
-      longestGapMs(channel.arrivals, killedAt - 1_000, killedAt + 3_000),
-    ).toBeLessThan(RECOVERY_GAP_CEILING_MS);
+    const recoveryGapMs = longestGapMs(
+      channel.arrivals,
+      killedAt - 1_000,
+      killedAt + 3_000,
+    );
+    expect(recoveryGapMs).toBeLessThan(RECOVERY_GAP_CEILING_MS);
     await channel.finish();
 
     // Tone, then the stand-in's silence across the episode's second half,
     // then tone from the next program, all in one decodable stream.
     const [silence, ...others] = silences(channel.chunks);
     expect(others).toEqual([]);
-    expect(silence).toBeGreaterThan(2.5);
+    // The card airs for the half that is left, less the pause its FFmpeg's cold
+    // start took, which grows with load and has its own ceiling above.
+    expect(silence).toBeGreaterThan((ITEM_MS / 2 - recoveryGapMs) / 1_000);
     expect(silence).toBeLessThan(5.5);
   }, 45_000);
 

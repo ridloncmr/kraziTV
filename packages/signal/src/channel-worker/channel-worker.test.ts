@@ -6,6 +6,7 @@ import type {
   PlayoutProvider,
 } from "../playout/contracts.js";
 import { SignalError } from "../errors.js";
+import { DEFAULT_BROADCAST_PROFILE } from "../krazi-morph/contracts.js";
 import { FakeClock } from "../testing/fake-clock.js";
 import { FakePlayoutProvider } from "../testing/fake-playout-provider.js";
 import { Deferred } from "../testing/deferred.js";
@@ -123,6 +124,7 @@ describe("ChannelWorker startup", () => {
         blackTailMs: 0,
       },
     ]);
+    expect(packager.startProfiles).toEqual([DEFAULT_BROADCAST_PROFILE]);
 
     const session = packager.sessions[0];
     expect(session).toBeDefined();
