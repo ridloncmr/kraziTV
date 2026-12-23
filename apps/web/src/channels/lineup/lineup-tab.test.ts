@@ -2317,6 +2317,11 @@ it("opens Media Library from the picker when nothing exists to pick, and not whe
     within(dialog).queryByRole("button", { name: "Open Media Library" }),
   ).toBeNull();
 
+  // The search text carries over to single items, where it would soon settle
+  // into a miss too, so an empty catalog shows as one only without it.
+  fireEvent.change(within(dialog).getByLabelText("Find collections"), {
+    target: { value: "" },
+  });
   searchFor(dialog, "Single items");
   await within(dialog).findByText("The catalog has no media yet.");
   fireEvent.click(openLibrary());
