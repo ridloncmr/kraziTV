@@ -259,6 +259,7 @@ function registerRoutes(
     server,
     dependencies.broadcastProfiles,
     dependencies.channels,
+    stopInterrupted,
   );
   registerAssignmentRoutes(
     server,

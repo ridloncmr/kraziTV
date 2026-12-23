@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { CurrentPlayoutResult, FollowingPlayoutResult } from "../index.js";
+import { DEFAULT_BROADCAST_PROFILE } from "../krazi-morph/contracts.js";
 import { FakePlayoutProvider } from "./fake-playout-provider.js";
 
 const currentResult: CurrentPlayoutResult = {
   status: "current",
+  broadcastProfile: DEFAULT_BROADCAST_PROFILE,
   channelId: "comedy",
   scheduleRevision: 4,
   evaluatedAt: 1_000,

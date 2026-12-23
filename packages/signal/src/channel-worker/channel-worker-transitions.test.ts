@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { SignalError } from "../errors.js";
+import { DEFAULT_BROADCAST_PROFILE } from "../krazi-morph/contracts.js";
 import type {
   CurrentPlayoutResult,
   FollowingPlayoutResult,
@@ -55,6 +56,7 @@ const current = (
   evaluatedAt: number,
 ): CurrentPlayoutResult => ({
   status: "current",
+  broadcastProfile: DEFAULT_BROADCAST_PROFILE,
   channelId: CHANNEL,
   scheduleRevision: item.scheduleRevision,
   evaluatedAt,
@@ -901,6 +903,7 @@ describe("ChannelWorker planned filler", () => {
     ]);
     const tunedDuringFiller: CurrentPlayoutResult = {
       status: "current",
+      broadcastProfile: DEFAULT_BROADCAST_PROFILE,
       channelId: CHANNEL,
       scheduleRevision: 7,
       evaluatedAt: 12_000,
@@ -947,6 +950,7 @@ describe("ChannelWorker planned filler", () => {
     ]);
     setup.provider.enqueueCurrent({
       status: "current",
+      broadcastProfile: DEFAULT_BROADCAST_PROFILE,
       channelId: CHANNEL,
       scheduleRevision: 8,
       evaluatedAt: 10_000,
@@ -1120,6 +1124,7 @@ describe("ChannelWorker schedule-change notices", () => {
     });
     const atFiller = (item: ReturnType<typeof filler>) => ({
       status: "current" as const,
+      broadcastProfile: DEFAULT_BROADCAST_PROFILE,
       channelId: CHANNEL,
       scheduleRevision: item.scheduleRevision,
       evaluatedAt: 12_000,

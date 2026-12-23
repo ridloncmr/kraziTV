@@ -122,7 +122,10 @@ The **File** section describes the file itself, as the last scan read it:
   rate.
 - **Length**: how long it runs.
 
-A detail the file does not give is left out. **Rescan to read file details**
+A detail the file does not give is left out, and so is the **Video** or
+**Audio** line of a file with no picture or no sound. **Could not be read** on
+one of those lines means the file has that track but the scan could not make
+out its details. **Rescan to read file details**
 means no scan has read these yet; choose **Scan** on the file's root.
 
 ![Media details](images/media-details.png)
@@ -200,7 +203,7 @@ Four sections go by the picture and the age of what you have:
 | Section          | What to tick                                                                                                                      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | **Picture size** | **4K**, **1080p**, **720p**, or **SD**, by the height of the picture. **SD** is anything under 720 lines, so DVD rips land there. |
-| **Shape**        | **Widescreen** for 16:9 or wider, **4:3** for the rest. It goes by the picture as shown, so a widescreen DVD rip counts as wide.  |
+| **Shape**        | **Widescreen** if the picture shows at least 1.6 times as wide as it is tall, as a widescreen DVD rip does. **4:3** if not.       |
 | **Interlacing**  | **Interlaced** or **Progressive**, whether the file said so or the scan worked it out from the picture.                           |
 | **Decade**       | The decades in your library, such as **1990s**, with how many files each has. A release year you corrected decides over TMDB's.   |
 

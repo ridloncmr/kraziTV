@@ -30,21 +30,23 @@ const CODEC_NAMES: Record<string, string> = {
 
 /**
  * Describes a file's picture on one line, leaving out each fact the scan could
- * not learn. The owner's hints come last, an interlacing hint in place of what
- * the scan found, since it wins. Nothing known and nothing hinted has no line.
+ * not learn. `hasVideo` decides what a null block means, and is null before a
+ * scan. The owner's hints come last, an interlacing hint in place of what the
+ * scan found, since it wins. Nothing known and nothing hinted has no line.
  */
 export function videoLine(
   video: VideoFacts | null,
+  hasVideo: boolean | null,
   hints: SourceHints | null,
 ): string | null {
   const interlacingHinted = hints !== null && hints.interlaced !== null;
   const scanned =
     video && interlacingHinted ? { ...video, fieldOrder: null } : video;
   const known = [
-    ...(scanned ? pictureFacts(scanned) : []),
+    ...(scanned ? pictureFacts(scanned) : [undescribedLine(hasVideo)]),
     ...(hints ? hintFacts(hints) : []),
   ];
-  return known.length === 0 ? null : joinKnown(known);
+  return joinKnown(known) || null;
 }
 
 /** What the scan learned about the picture, with null for each unknown. */
@@ -73,14 +75,25 @@ function hintFacts({ interlaced, shape, playSafe }: SourceHints): string[] {
     .map((hint) => `${hint} (your hint)`);
 }
 
-/** Describes a file's sound on one line. A null block has no line. */
-export function audioLine(audio: AudioFacts | null): string | null {
-  if (audio === null) return null;
+/** Describes a file's sound on one line. `hasAudio` decides what a null block means. */
+export function audioLine(
+  audio: AudioFacts | null,
+  hasAudio: boolean | null,
+): string | null {
+  if (audio === null) return undescribedLine(hasAudio);
   return joinKnown([
     codecName(audio.codec),
     channelWords(audio),
     `${audio.sampleRate / 1000} kHz`,
   ]);
+}
+
+/**
+ * Words a track with no facts: one the file has must not look absent, so it
+ * says it could not be read, while one the file lacks has no line.
+ */
+function undescribedLine(hasTrack: boolean | null): string | null {
+  return hasTrack ? "Could not be read" : null;
 }
 
 /** Joins the facts that are known, so an unknown one leaves no gap. */

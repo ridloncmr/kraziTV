@@ -108,7 +108,11 @@ it("describes the file itself in a File section", async () => {
 
 it("leaves out the picture of an audio-only file", async () => {
   await showCatalog([
-    { ...ALIEN, sourceFacts: { ...SOURCE_FACTS, video: null } },
+    {
+      ...ALIEN,
+      hasVideo: false,
+      sourceFacts: { ...SOURCE_FACTS, video: null },
+    },
   ]);
 
   const dialog = within(openDetails("Alien (1979)"));
@@ -116,6 +120,23 @@ it("leaves out the picture of an audio-only file", async () => {
   expect(dialog.queryByText("Video")).toBeNull();
   expect(dialog.getByText("AAC, stereo, 48 kHz")).toBeTruthy();
 });
+
+it.each([
+  ["Video", { hasVideo: true, hasAudio: false }],
+  ["Audio", { hasVideo: false, hasAudio: true }],
+])(
+  "says on the %s line alone that a track the file has could not be read",
+  async (label, tracks) => {
+    await showCatalog([
+      { ...ALIEN, ...tracks, sourceFacts: { video: null, audio: null } },
+    ]);
+
+    const dialog = within(openDetails("Alien (1979)"));
+
+    const line = dialog.getByText("Could not be read");
+    expect(line.previousElementSibling?.textContent).toBe(label);
+  },
+);
 
 it("asks for a rescan in place of the File section until a scan has read the file", async () => {
   await showCatalog([ALIEN]);

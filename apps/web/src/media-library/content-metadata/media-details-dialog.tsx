@@ -33,8 +33,10 @@ import { audioLine, videoLine } from "./source-fact-lines.js";
  * mapping its folder's tracks to episodes when the server can: it refuses
  * without a TMDB key, and for any file that is no disc track. The file's own
  * picture, sound, and length come after TMDB's notice, which does not cover
- * them, or a prompt to rescan when no scan has recorded them. The owner's
- * playback hints show there even before a scan, and are set from any state.
+ * them, or a prompt to rescan when no scan has recorded them. A track the
+ * scan found but could not describe says so; one the file lacks has no line.
+ * The owner's playback hints show there even before a scan, and are set from
+ * any state.
  */
 export function MediaDetailsDialog({
   item,
@@ -189,9 +191,19 @@ export function MediaDetailsDialog({
             facts={[
               {
                 label: "Video",
-                value: videoLine(sourceFacts?.video ?? null, sourceHints),
+                value: videoLine(
+                  sourceFacts?.video ?? null,
+                  sourceFacts && item.hasVideo,
+                  sourceHints,
+                ),
               },
-              { label: "Audio", value: audioLine(sourceFacts?.audio ?? null) },
+              {
+                label: "Audio",
+                value: audioLine(
+                  sourceFacts?.audio ?? null,
+                  sourceFacts && item.hasAudio,
+                ),
+              },
               {
                 label: "Length",
                 value: sourceFacts && displayDuration(item.durationMs),

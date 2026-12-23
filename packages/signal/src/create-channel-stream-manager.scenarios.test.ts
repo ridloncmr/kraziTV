@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ChannelSubscription } from "./channel-stream-manager/contracts.js";
+import { DEFAULT_BROADCAST_PROFILE } from "./krazi-morph/contracts.js";
 import { createChannelStreamManager } from "./create-channel-stream-manager.js";
 import { SignalError } from "./errors.js";
 import type {
@@ -61,6 +62,7 @@ const current = (
   evaluatedAt: number,
 ): CurrentPlayoutResult => ({
   status: "current",
+  broadcastProfile: DEFAULT_BROADCAST_PROFILE,
   channelId: item.channelId,
   scheduleRevision: item.scheduleRevision,
   evaluatedAt,

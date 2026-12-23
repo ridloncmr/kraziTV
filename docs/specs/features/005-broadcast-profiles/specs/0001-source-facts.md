@@ -1,6 +1,6 @@
 # Source Facts
 
-Status: Accepted
+Status: Implemented
 
 ## Problem
 
@@ -78,6 +78,11 @@ File
   only when neither the header nor the picture gave an answer.
 - A display size that differs from the stored frame size shows both:
   `720x480 (shown as 854x480)`.
+- A sound layout the file does not name in a way owners know reads as a
+  count, such as `AAC, 6 channels, 48 kHz`.
+- A picture or sound track the probe found but could not describe shows
+  **Could not be read** on its **Video** or **Audio** line. A file with no
+  such track has no such line.
 - An item probed before this spec shows **Rescan to read file details** in
   place of the section.
 - Media Library's existing columns are unchanged.
@@ -91,7 +96,7 @@ across sections, as the existing sections do.
 | Section          | Ticks                                                                         | From                                                                                                     |
 | ---------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | **Picture size** | **4K**, **1080p**, **720p**, **SD**                                           | Frame height: 2160 and above; 1080 to 2159; 720 to 1079; 719 and below, so PAL and NTSC land together.   |
-| **Shape**        | **Widescreen**, **4:3**                                                       | Display aspect, so an anamorphic DVD rip is widescreen: 16:9 or wider, else 4:3.                         |
+| **Shape**        | **Widescreen**, **4:3**                                                       | Display aspect, so an anamorphic DVD rip is widescreen: 1.6 (width over height) or wider, else 4:3.      |
 | **Interlacing**  | **Interlaced**, **Progressive**                                               | The stored field order, from the header or the scan's detection alike.                                   |
 | **Decade**       | One tick per decade present in the library, such as **1990s**, with its count | The first four digits of the item's release date: the owner's correction when there is one, else TMDB's. |
 
@@ -158,8 +163,12 @@ starting a tenth of the way into the file, past most intros, through the
 `idet` filter and nothing else:
 
 ```text
-ffmpeg -nostdin -v info -ss <10% of duration> -t 30 -i <file> -an -vf idet -f null -
+ffmpeg -nostdin -v info -ss <10% of duration> -t 30 -i <file> -map 0:V:0 -vf idet -f null -
 ```
+
+`0:V:0` is the first video stream that is not an attached picture, the one
+the parser describes. Left to choose, FFmpeg decodes the largest picture,
+which in a file with two may not be the one whose facts are stored.
 
 `idet` reports, per sample, how many frames looked top-field-first,
 bottom-field-first, progressive, or undetermined under its multi-frame
@@ -279,8 +288,28 @@ Decided on 2026-11-07: the filter dialog gains Picture size, Shape,
 Interlacing, Needs rescan, and Decade. Codec and audio layout stay out
 until a spec needs them.
 
+Decided on 2026-12-23: the Shape filter's Widescreen starts at a display
+aspect of 1.6, not 16:9, so encodes just short of 16:9 (848x480, 624x352,
+slightly cropped files) and 1.66:1 films are not listed as 4:3. This is the
+filter only; how a channel shapes a picture is
+[spec 0002](0002-broadcast-profile.md)'s and stays at 16:9.
+
 Decided on 2026-11-07: the scan detects interlacing with `idet` for files
 whose header does not say, so Auto deinterlacing works without owner hints.
+
+Decided on 2026-12-23: the detection decode maps the video stream whose facts
+are stored, so a file with two pictures never gets one's facts and the
+other's field order.
+
+Decided on 2026-12-23: a picture or sound track that exists (`hasVideo` or
+`hasAudio`) but has a null block shows **Could not be read** on its line. The
+line stays left out when there is no such track.
+
+Decided on 2026-12-23: a file whose facts were never read keeps the wording
+**Rescan to read file details**.
+
+Decided on 2026-12-23: a sound layout with no familiar name keeps its count,
+such as **6 channels**.
 
 ## Acceptance Criteria
 
@@ -291,7 +320,8 @@ whose header does not say, so Auto deinterlacing works without owner hints.
 - The real-ffprobe integration suite asserts the facts of a generated
   anamorphic fixture, including its sample aspect ratio, and detection
   reads `interlaced (detected)` for a generated interlaced fixture with its
-  header stripped and `progressive (detected)` for a progressive one.
+  header stripped and `progressive (detected)` for a progressive one. In a
+  file with two pictures, detection judges the one whose facts are stored.
 - A scan writes every column, a probe failure keeps the stored values, and an item from
   before the migration reads null facts with `source_facts_version` null.
 - A second scan of an unchanged file with a blank header runs no detection
@@ -301,12 +331,13 @@ whose header does not say, so Auto deinterlacing works without owner hints.
 - Playout reads carry `sourceFacts` onto program items, and the signal port
   type-checks with the new field.
 - Media Library details show the **File** section as worded above and the
-  rescan notice for unprobed items.
-- The filter dialog shows the five new sections with the words above; the
-  catalog filter answers each from SQL, with unit tests for every bucket
+  rescan notice for unprobed items, and **Could not be read** for a track
+  that exists without facts.
+- The filter dialog shows the four new sections and the **Needs rescan** tick
+  with the words above; the catalog filter answers each from SQL, with unit tests for every bucket
   edge: 719 against 720, 1079 against 1080, 2159 against 2160, a 16:9
-  anamorphic 720x480 as widescreen, a 1.78 and a 1.33 aspect, and a decade
-  from a corrected year that differs from TMDB's.
+  anamorphic 720x480 as widescreen, aspects just below, at, and above 1.6,
+  and a decade from a corrected year that differs from TMDB's.
 - `GET /media-items/decades` lists only decades with at least one item.
 - The wiki's Media Library page documents the **File** section and the new
   filter sections.

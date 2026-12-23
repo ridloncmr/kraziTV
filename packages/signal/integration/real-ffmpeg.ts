@@ -6,6 +6,7 @@ import { expect } from "vitest";
 import {
   createChannelStreamManager,
   createFfmpegSignalPackager,
+  DEFAULT_BROADCAST_PROFILE,
   type ChannelStreamManagerContract,
   type CurrentPlayoutResult,
   type SelectedPlayoutItem,
@@ -114,6 +115,7 @@ export function current(
 ): CurrentPlayoutResult {
   return {
     status: "current",
+    broadcastProfile: DEFAULT_BROADCAST_PROFILE,
     channelId: CHANNEL,
     scheduleRevision: item.scheduleRevision,
     evaluatedAt,
