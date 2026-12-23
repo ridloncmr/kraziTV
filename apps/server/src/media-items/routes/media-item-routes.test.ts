@@ -27,7 +27,9 @@ import {
   METADATA_PATHS as PATHS,
   tagItem,
 } from "../../testing/metadata-match-fixtures.js";
+import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import { sequentialIds } from "../../testing/record-sources.js";
+import { toSourceFactColumns } from "../persistence/source-fact-columns.js";
 import {
   cleanUpTestEnvironment,
   createTemporaryDirectory,
@@ -321,8 +323,22 @@ describe("GET /media-items/:id", () => {
       updatedAt: "2024-01-01T00:00:00.000Z",
       lastSeenAt: "2024-01-01T00:00:00.000Z",
       lastProbedAt: "2024-01-01T00:00:00.000Z",
+      sourceFacts: null,
       metadata: NO_CONTENT_METADATA,
     });
+  });
+
+  it("answers with a scanned item's source facts in the list and on its own", async () => {
+    const { video, audio } = PROBE_RESULT;
+    const server = await startServer([
+      { ...itemFixture, ...toSourceFactColumns({ video, audio }) },
+    ]);
+
+    const listed = (await list(server)).json().items[0];
+    const single = (await detail(server, "item-fixture-001")).json();
+
+    expect(listed.sourceFacts).toEqual({ video, audio });
+    expect(single).toEqual(listed);
   });
 
   it("keeps history for a missing item while status stays authoritative", async () => {

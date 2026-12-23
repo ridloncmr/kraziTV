@@ -58,7 +58,45 @@ export interface MediaItem {
   status: "available" | "missing" | "probe_failed";
   durationMs: number | null;
   probeError: string | null;
+  /** Null until a scan has recorded the file's picture and sound facts. */
+  sourceFacts: SourceFacts | null;
   metadata: ContentMetadata;
+}
+/**
+ * What the last readable scan learned about a file's picture and sound. A
+ * block is null when the file has no such stream or it could not be described.
+ */
+export interface SourceFacts {
+  video: VideoFacts | null;
+  audio: AudioFacts | null;
+}
+export interface VideoFacts {
+  /** ffprobe's codec name, such as `h264`; never shown as it is. */
+  codec: string;
+  /** Stored frame size, before the sample aspect ratio is applied. */
+  width: number;
+  height: number;
+  sampleAspectRatio: Ratio | null;
+  /** ffprobe's pixel format, such as `yuv420p10le`. */
+  pixelFormat: string;
+  fieldOrder: "progressive" | "interlaced" | null;
+  /** `detected` when the scan looked at the picture because the file did not say. */
+  fieldOrderSource: "header" | "detected" | null;
+  frameRate: Ratio | null;
+}
+export interface AudioFacts {
+  /** ffprobe's codec name, such as `ac3`; never shown as it is. */
+  codec: string;
+  channels: number;
+  /** Hertz. */
+  sampleRate: number;
+  /** ffprobe's layout name, such as `5.1(side)`. */
+  channelLayout: string | null;
+}
+/** Two positive integers, kept apart so 24000/1001 stays exact. */
+interface Ratio {
+  num: number;
+  den: number;
 }
 /** An item's effective content metadata, as the server decided it; unknown facts are null. */
 export interface ContentMetadata {

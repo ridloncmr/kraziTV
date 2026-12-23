@@ -16,6 +16,7 @@ export const episodes: MediaItem[] = [
     status: "available",
     durationMs: 1_500_000,
     probeError: null,
+    sourceFacts: null,
     metadata: noMetadata,
   },
   {
@@ -25,6 +26,7 @@ export const episodes: MediaItem[] = [
     status: "available",
     durationMs: 1_400_000,
     probeError: null,
+    sourceFacts: null,
     metadata: noMetadata,
   },
 ];

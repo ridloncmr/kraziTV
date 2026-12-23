@@ -12,6 +12,7 @@ import {
   CHANGED,
   FIREFLY,
   OUTAGE,
+  SOURCE_FACTS,
   itemWith,
 } from "../../testing/admin-fixtures.js";
 import {
@@ -79,6 +80,51 @@ it("shows a matched movie's facts, its TMDB poster, and TMDB's notice", async ()
   ).toBe("https://image.tmdb.org/t/p/w342/alien.jpg");
   expect(dialog.getByRole("img", { name: "TMDB" })).toBeTruthy();
   expect(dialog.getByText(NOTICE)).toBeTruthy();
+});
+
+it("describes the file itself in a File section", async () => {
+  await showCatalog([
+    { ...ALIEN, durationMs: 2_537_000, sourceFacts: SOURCE_FACTS },
+  ]);
+
+  const dialog = within(openDetails("Alien (1979)"));
+
+  const section = dialog.getByRole("heading", { name: "File" });
+  expect(
+    Array.from(
+      section.nextElementSibling!.children,
+      (cell) => cell.textContent,
+    ),
+  ).toEqual([
+    "Video",
+    "1920x1080, 23.98 fps, H.264 (8-bit), progressive",
+    "Audio",
+    "AAC, stereo, 48 kHz",
+    "Length",
+    "42:17",
+  ]);
+  expect(dialog.queryByText("Rescan to read file details")).toBeNull();
+});
+
+it("leaves out the picture of an audio-only file", async () => {
+  await showCatalog([
+    { ...ALIEN, sourceFacts: { ...SOURCE_FACTS, video: null } },
+  ]);
+
+  const dialog = within(openDetails("Alien (1979)"));
+
+  expect(dialog.queryByText("Video")).toBeNull();
+  expect(dialog.getByText("AAC, stereo, 48 kHz")).toBeTruthy();
+});
+
+it("asks for a rescan in place of the File section until a scan has read the file", async () => {
+  await showCatalog([ALIEN]);
+
+  const dialog = within(openDetails("Alien (1979)"));
+
+  expect(dialog.getByText("Rescan to read file details")).toBeTruthy();
+  expect(dialog.queryByRole("heading", { name: "File" })).toBeNull();
+  expect(dialog.queryByText("Length")).toBeNull();
 });
 
 it("names both episodes of a multi-episode file and its series poster", async () => {

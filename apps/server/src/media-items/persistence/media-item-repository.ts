@@ -32,6 +32,7 @@ import {
   METADATA_COLUMNS,
   type MetadataColumns,
 } from "./effective-metadata.js";
+import { toSourceFacts } from "./source-fact-columns.js";
 
 /**
  * Reads cataloged items. Items a user removed are invisible to every read
@@ -506,6 +507,7 @@ function toMediaItem(
     updatedAt: row.updated_at,
     lastSeenAt: row.last_seen_at,
     lastProbedAt: row.last_probed_at,
+    sourceFacts: toSourceFacts(row),
     metadata: effectiveMetadata(row),
   };
 }
