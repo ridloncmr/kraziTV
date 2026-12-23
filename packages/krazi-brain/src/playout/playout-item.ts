@@ -55,6 +55,7 @@ export function toPlayoutItem(
     // cataloged before video detection keeps its video until a rescan.
     hasVideo: media.hasVideo ?? true,
     sourceFacts: media.sourceFacts,
+    sourceHints: media.sourceHints,
     title: entry.title,
     startsAt: entry.startsAt,
     endsAt: entry.endsAt,

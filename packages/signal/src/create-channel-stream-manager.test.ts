@@ -29,6 +29,7 @@ const currentItem = (evaluatedAt: number): CurrentPlayoutResult => ({
     hasAudio: true,
     hasVideo: true,
     sourceFacts: null,
+    sourceHints: null,
     title: "Movie",
     startsAt: 0,
     endsAt: 60_000,

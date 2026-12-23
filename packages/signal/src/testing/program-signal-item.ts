@@ -20,6 +20,7 @@ export function programSignalItem(
     hasAudio: true,
     hasVideo: true,
     sourceFacts: null,
+    sourceHints: null,
     mediaOffsetMs: 0,
     playDurationMs: 1_000,
     blackTailMs: 0,

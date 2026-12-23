@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { SourceFacts } from "../playout/contracts.js";
+import type { SourceFacts, SourceHints } from "../playout/contracts.js";
 import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
 import { programSignalItem } from "../testing/program-signal-item.js";
 import {
@@ -249,6 +249,7 @@ describe("planPackaging over sources and policies", () => {
       ).toEqual({
         canvas: { width: 1920, height: 1080 },
         frameRate: { num: 30, den: 1 },
+        crop: null,
         deinterlace: deinterlacing.length > 0,
         video: { encoder: "libx264", preset: "medium", crf: 23 },
         reasons: [
@@ -335,6 +336,7 @@ describe("planPackaging canvas", () => {
     expect(plan(song, { ceiling: 720, deinterlace: "always" })).toEqual({
       canvas: { width: 1280, height: 720 },
       frameRate: { num: 30, den: 1 },
+      crop: null,
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       reasons: [
@@ -456,6 +458,7 @@ describe("planPackaging filler", () => {
     expect(plan(filler, { deinterlace: "always" }, joined)).toEqual({
       canvas: { width: 640, height: 480 },
       frameRate: { num: 15, den: 1 },
+      crop: null,
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       reasons: [{ rule: "previous_item" }, ...NORMAL_MEDIUM],
@@ -475,6 +478,7 @@ describe("planPackaging filler", () => {
     expect(planFirst(filler, { ceiling: 720 })).toEqual({
       canvas: { width: 1280, height: 720 },
       frameRate: { num: 30, den: 1 },
+      crop: null,
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       reasons: [
@@ -482,6 +486,207 @@ describe("planPackaging filler", () => {
         { rule: "default_frame_rate", because: "unknown" },
         ...NORMAL_MEDIUM,
       ],
+    });
+  });
+});
+
+describe("planPackaging source hints", () => {
+  const NO_HINTS: SourceHints = {
+    interlaced: null,
+    shape: null,
+    playSafe: false,
+  };
+  const SHAPE: PlanReason = { rule: "hint", hint: "shape" };
+  const PLAY_SAFE: PlanReason = { rule: "hint", hint: "play_safe" };
+
+  /** A program whose owner gave these hints; null facts are unknown. */
+  const hinted = (
+    facts: VideoFacts | null,
+    hints: Partial<SourceHints>,
+  ): SignalPlayoutItem =>
+    programSignalItem({
+      sourceFacts: facts && { video: facts, audio: null },
+      sourceHints: { ...NO_HINTS, ...hints },
+    });
+
+  it.each([
+    {
+      source: "a 1080p file",
+      facts: video(1920, 1080),
+      shape: "4:3",
+      crop: { width: 1440, height: 1080 },
+      canvasReasons: [SHAPE, native("1920x1080", "1440x1080")],
+    },
+    {
+      // 640 of 853 columns on screen are 540 of the 720 stored.
+      source: "an anamorphic 16:9 DVD",
+      facts: video(720, 480, { sampleAspectRatio: { num: 32, den: 27 } }),
+      shape: "4:3",
+      crop: { width: 540, height: 480 },
+      canvasReasons: [SHAPE, native("720x480", "640x480")],
+    },
+    {
+      source: "a letterboxed 640x480 file",
+      facts: video(640, 480),
+      shape: "16:9",
+      crop: { width: 640, height: 360 },
+      canvasReasons: [SHAPE, native("640x480", "640x360")],
+    },
+    {
+      source: "a letterboxed anamorphic PAL DVD",
+      facts: video(720, 576, { sampleAspectRatio: { num: 16, den: 15 } }),
+      shape: "16:9",
+      crop: { width: 720, height: 432 },
+      canvasReasons: [SHAPE, native("720x576", "768x432")],
+    },
+    {
+      source: "a frame with odd sides",
+      facts: video(1921, 1081),
+      shape: "4:3",
+      crop: { width: 1442, height: 1080 },
+      canvasReasons: [SHAPE, native("1921x1081", "1442x1080")],
+    },
+    {
+      source: "a 4K file, limited after the crop",
+      facts: video(3840, 2160),
+      shape: "4:3",
+      crop: { width: 2880, height: 2160 },
+      canvasReasons: [
+        SHAPE,
+        native("3840x2160", "2880x2160"),
+        { rule: "ceiling", ceiling: 1080 },
+      ],
+    },
+  ] as const)(
+    "crops $source to $shape and sizes the canvas to what is left",
+    ({ facts, shape, crop, canvasReasons }) => {
+      const planned = plan(hinted(facts, { shape }));
+
+      expect(planned.crop).toEqual(crop);
+      expect(planned.reasons).toEqual([
+        ...canvasReasons,
+        NATIVE_FILM,
+        ...NORMAL_MEDIUM,
+      ]);
+    },
+  );
+
+  it.each([
+    ["4:3 at 640x480", video(640, 480), "4:3"],
+    [
+      "4:3 on an anamorphic DVD",
+      video(720, 480, { sampleAspectRatio: { num: 8, den: 9 } }),
+      "4:3",
+    ],
+    ["4:3 on a portrait video", video(1080, 1920), "4:3"],
+    ["16:9 at 1920x1080", video(1920, 1080), "16:9"],
+    ["16:9 at 854x480, a rounding away", video(854, 480), "16:9"],
+    ["16:9 on a wide film", video(1920, 802), "16:9"],
+    ["4:3 with unknown facts", null, "4:3"],
+    ["16:9 with unknown facts", null, "16:9"],
+  ] as const)("does not crop %s", (_label, facts, shape) => {
+    expect(plan(hinted(facts, { shape }))).toEqual(plan(hinted(facts, {})));
+  });
+
+  it("crops on a fixed canvas too, which the picture then fills", () => {
+    expect(
+      plan(hinted(video(640, 480), { shape: "16:9" }), { sizeMode: "fixed" }),
+    ).toMatchObject({
+      canvas: { width: 1920, height: 1080 },
+      crop: { width: 640, height: 360 },
+      reasons: [
+        SHAPE,
+        { rule: "fixed_canvas" },
+        { rule: "default_frame_rate", because: "fixed" },
+        ...NORMAL_MEDIUM,
+      ],
+    });
+  });
+
+  const BY_HINT: PlanReason = { rule: "deinterlace", because: "hint" };
+  const BY_POLICY: PlanReason = { rule: "deinterlace", because: "always" };
+  const PROGRESSIVE: PlanReason = { rule: "hint", hint: "progressive" };
+  const PROGRESSIVE_FILE = video(1920, 1080);
+  const INTERLACED_FILE = video(1920, 1080, { fieldOrder: "interlaced" });
+
+  it.each([
+    [true, "when_needed", "progressive", PROGRESSIVE_FILE, true, [BY_HINT]],
+    [true, "when_needed", "interlaced", INTERLACED_FILE, true, [BY_HINT]],
+    [true, "when_needed", "unknown", null, true, [BY_HINT]],
+    [true, "never", "interlaced", INTERLACED_FILE, false, []],
+    [true, "always", "progressive", PROGRESSIVE_FILE, true, [BY_POLICY]],
+    [false, "when_needed", "interlaced", INTERLACED_FILE, false, [PROGRESSIVE]],
+    [false, "when_needed", "progressive", PROGRESSIVE_FILE, false, []],
+    [false, "when_needed", "unknown", null, false, []],
+    [false, "never", "interlaced", INTERLACED_FILE, false, []],
+    [false, "always", "progressive", PROGRESSIVE_FILE, false, [PROGRESSIVE]],
+    [false, "always", "unknown", null, false, [PROGRESSIVE]],
+  ] as const)(
+    "with interlaced hinted %s under %s, plans a file of %s field order",
+    (interlaced, deinterlace, _label, facts, deinterlaced, reasons) => {
+      const planned = plan(hinted(facts, { interlaced }), { deinterlace });
+
+      expect(planned.deinterlace).toBe(deinterlaced);
+      expect(
+        planned.reasons.filter(
+          ({ rule }) => rule === "hint" || rule === "deinterlace",
+        ),
+      ).toEqual(reasons);
+    },
+  );
+
+  it.each(
+    DEINTERLACE_POLICIES.flatMap((deinterlace) =>
+      [INTERLACED_FILE, null].map((facts) => ({ deinterlace, facts })),
+    ),
+  )(
+    "plays it safe on the fixed canvas under $deinterlace, over every other hint",
+    ({ deinterlace, facts }) => {
+      const item = hinted(facts, {
+        playSafe: true,
+        shape: "4:3",
+        interlaced: true,
+      });
+
+      expect(plan(item, { deinterlace, ceiling: 720 })).toEqual({
+        canvas: { width: 1280, height: 720 },
+        frameRate: { num: 30, den: 1 },
+        crop: null,
+        deinterlace: false,
+        video: { encoder: "libx264", preset: "medium", crf: 23 },
+        reasons: [
+          PLAY_SAFE,
+          { rule: "fixed_canvas" },
+          { rule: "default_frame_rate", because: "fixed" },
+          ...NORMAL_MEDIUM,
+        ],
+      });
+    },
+  );
+
+  it("applies a shape and an interlacing hint together", () => {
+    const item = hinted(video(1920, 1080), { shape: "4:3", interlaced: true });
+
+    expect(plan(item)).toMatchObject({
+      canvas: { width: 1440, height: 1080 },
+      crop: { width: 1440, height: 1080 },
+      deinterlace: true,
+      reasons: [
+        SHAPE,
+        native("1920x1080", "1440x1080"),
+        NATIVE_FILM,
+        BY_HINT,
+        ...NORMAL_MEDIUM,
+      ],
+    });
+  });
+
+  it("gives filler the cropped canvas of the item before it, with no crop", () => {
+    const before = plan(hinted(video(1920, 1080), { shape: "4:3" }));
+
+    expect(plan(filler, {}, before)).toMatchObject({
+      canvas: { width: 1440, height: 1080 },
+      crop: null,
     });
   });
 });

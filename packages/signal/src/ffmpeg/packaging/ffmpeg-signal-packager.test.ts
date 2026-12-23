@@ -996,6 +996,7 @@ describe("FfmpegSignalPackager", () => {
       mediaItemId: "media-1",
       canvas: { width: 640, height: 480 },
       frameRate: { num: 24_000, den: 1_001 },
+      crop: null,
       deinterlace: false,
       video: { encoder: "libx264", preset: "slow", crf: 20 },
       reasons: [

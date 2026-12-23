@@ -97,6 +97,7 @@ export function program(
     hasAudio: true,
     hasVideo: true,
     sourceFacts: null,
+    sourceHints: null,
     title: scheduleEntryId,
     startsAt,
     endsAt: startsAt + durationMs,

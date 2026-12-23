@@ -19,6 +19,7 @@ const currentResult: CurrentPlayoutResult = {
     hasAudio: true,
     hasVideo: true,
     sourceFacts: null,
+    sourceHints: null,
     title: "Pilot",
     startsAt: 750,
     endsAt: 30_750,

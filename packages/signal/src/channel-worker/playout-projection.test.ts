@@ -28,6 +28,7 @@ const item = (
   hasAudio: true,
   hasVideo: true,
   sourceFacts: null,
+  sourceHints: null,
   title: "Movie",
   startsAt: 0,
   endsAt: 10_000,
@@ -50,7 +51,7 @@ const current = (
 });
 
 describe("playout projection stream layout", () => {
-  it("carries the media's layout and source facts to packaging", () => {
+  it("carries the media's layout, source facts, and source hints to packaging", () => {
     const layout: Partial<SelectedProgram> = {
       hasAudio: false,
       hasVideo: false,
@@ -66,6 +67,7 @@ describe("playout projection stream layout", () => {
         },
         audio: { channels: 6, channelLayout: "5.1" },
       },
+      sourceHints: { interlaced: false, shape: "4:3", playSafe: false },
     };
 
     expect(

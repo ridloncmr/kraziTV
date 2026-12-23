@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_BROADCAST_PROFILE } from "../src/index.js";
 import { buildFfmpegArguments } from "../src/ffmpeg/packaging/arguments/ffmpeg-arguments.js";
 import { planPackaging } from "../src/krazi-morph/plan-packaging.js";
-import type { SourceFacts } from "../src/playout/contracts.js";
+import type { SourceFacts, SourceHints } from "../src/playout/contracts.js";
 import { programSignalItem } from "../src/testing/program-signal-item.js";
 import { runFfmpeg } from "./real-ffmpeg.js";
 
@@ -51,6 +51,7 @@ function makeGrayClip(
 function airedPicture(
   mediaPath: string,
   facts: Partial<VideoFacts>,
+  shape: SourceHints["shape"] = null,
 ): { canvas: string | undefined; picture: string | undefined } {
   const item = programSignalItem({
     mediaPath,
@@ -68,6 +69,7 @@ function airedPicture(
       },
       audio: null,
     },
+    sourceHints: { interlaced: null, shape, playSafe: false },
   });
   const args = buildFfmpegArguments(
     item,
@@ -121,5 +123,69 @@ describe("real FFmpeg picture shape", () => {
     expect(canvas).toBe("640x360");
     // 360x640 turned upright, scaled to 360 lines: 202.5 columns.
     expect(picture).toMatch(/^20[024]:360:2(18|20):0$/);
+  }, 45_000);
+
+  it.each([
+    {
+      hint: "4:3",
+      frame: {
+        width: 1280,
+        height: 720,
+        sampleAspectRatio: { num: 1, den: 1 },
+      },
+      picture: "960x720",
+      aired: "960x720",
+    },
+    {
+      hint: "16:9",
+      frame: { width: 640, height: 480, sampleAspectRatio: { num: 1, den: 1 } },
+      picture: "640x360",
+      aired: "640x360",
+    },
+    {
+      // 4:3 inside a widescreen DVD's frame, whose pixels are not square.
+      hint: "4:3",
+      frame: {
+        width: 720,
+        height: 480,
+        sampleAspectRatio: { num: 32, den: 27 },
+      },
+      picture: "540x480",
+      aired: "640x480",
+    },
+  ] as const)(
+    "crops a $picture picture out of its baked-in bars when hinted $hint",
+    ({ hint, frame, picture, aired }) => {
+      const { num, den } = frame.sampleAspectRatio;
+      const clip = makeGrayClip(
+        `bars-${picture}.mkv`,
+        picture,
+        "-vf",
+        `pad=${frame.width}:${frame.height}:(ow-iw)/2:(oh-ih)/2,setsar=${num}/${den}`,
+      );
+      const whole = `${aired.replace("x", ":")}:0:0`;
+
+      expect(airedPicture(clip, frame).picture).not.toBe(whole);
+      expect(airedPicture(clip, frame, hint)).toEqual({
+        canvas: aired,
+        picture: whole,
+      });
+    },
+    45_000,
+  );
+
+  it("still airs a hinted video that FFmpeg turns upright, narrower than its crop", () => {
+    const stored = makeGrayClip("hinted-stored.mp4", "640x360");
+    const clip = join(directory, "hinted-phone.mp4");
+    runFfmpeg(
+      ["-y", "-display_rotation", "90", "-i", stored, "-c", "copy", clip],
+      "FFmpeg could not flag the picture-shape fixture as rotated",
+    );
+
+    // The 480x360 crop takes the 360x360 there is, unstretched.
+    expect(airedPicture(clip, { width: 640, height: 360 }, "4:3")).toEqual({
+      canvas: "480x360",
+      picture: "360:360:60:0",
+    });
   }, 45_000);
 });
