@@ -702,3 +702,54 @@ describe("buildFfmpegArguments: hardware encoders", () => {
     },
   );
 });
+
+describe("buildFfmpegArguments: surround", () => {
+  const SILENCE = "anullsrc=channel_layout=5.1:sample_rate=48000";
+  const LAYOUT = "aformat=channel_layouts=5.1";
+
+  it.each([
+    { kind: "a program", planned: item(), sources: [], filter: LAYOUT },
+    {
+      kind: "a program with no sound",
+      planned: item({ hasAudio: false }),
+      sources: [SILENCE],
+      filter: LAYOUT,
+    },
+    {
+      kind: "a black tail",
+      planned: item({ blackTailMs: 5_000 }),
+      sources: [],
+      filter: `${LAYOUT},apad,arealtime`,
+    },
+    {
+      kind: "a black tail after no sound",
+      planned: item({ hasAudio: false, blackTailMs: 5_000 }),
+      sources: [SILENCE],
+      filter: `${LAYOUT},arealtime`,
+    },
+    {
+      kind: "filler",
+      planned: fillerSignalItem(),
+      sources: ["color=c=black:s=1920x1080:r=30", SILENCE],
+      filter: `${LAYOUT},arealtime`,
+    },
+  ])("airs $kind in 5.1 on every encoder", ({ planned, sources, filter }) => {
+    for (const video of [packagingPlan().video, ...HARDWARE_VIDEOS]) {
+      const args = buildFfmpegArguments(
+        planned,
+        packagingPlan({
+          video,
+          audio: { codec: "aac", channels: 6, bitrate: "384k" },
+        }),
+      );
+
+      expect(lavfiSources(args)).toEqual(sources);
+      expect(
+        args.slice(args.indexOf("-af"), args.indexOf("-streamid")),
+      ).toEqual([
+        ...["-af", filter, "-c:a", "aac", "-ar", "48000"],
+        ...["-ac", "6", "-b:a", "384k"],
+      ]);
+    }
+  });
+});

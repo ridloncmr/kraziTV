@@ -80,16 +80,18 @@ const vaapiUpTo = (maxCeiling: 1080 | 1440 | 2160): CurrentEncoder => ({
 const sizeOf = ({ canvas }: PackagingPlan): string =>
   `${canvas.width}x${canvas.height}`;
 
-/** What a card says about its encoding, which is always software. */
-const CARD_NORMAL_MEDIUM: PlanReason[] = [
+/** What a card says about the default encoding, which is always software. */
+const CARD_DEFAULTS: PlanReason[] = [
   { rule: "quality", crf: 23 },
   { rule: "effort", preset: "medium" },
+  { rule: "sound", layout: "stereo" },
 ];
-const NORMAL_MEDIUM: PlanReason[] = [
+const PROGRAM_DEFAULTS: PlanReason[] = [
   { rule: "encoder", name: "libx264", because: "none_found" },
-  ...CARD_NORMAL_MEDIUM,
+  ...CARD_DEFAULTS,
 ];
 const NATIVE_FILM: PlanReason = { rule: "native_frame_rate", fps: "23.976" };
+const STEREO = { codec: "aac", channels: 2, bitrate: "128k" };
 const PILLARBOX: PlanReason = { rule: "pillarbox" };
 
 /** The reasons for a canvas at the item's own size. */
@@ -249,7 +251,7 @@ describe("planPackaging over sources and policies", () => {
         ...(widened === undefined ? [] : [PILLARBOX]),
         source.rateReason,
         ...deinterlacing,
-        ...NORMAL_MEDIUM,
+        ...PROGRAM_DEFAULTS,
       ]);
     },
   );
@@ -267,11 +269,12 @@ describe("planPackaging over sources and policies", () => {
         crop: null,
         deinterlace: deinterlacing.length > 0,
         video: { encoder: "libx264", preset: "medium", crf: 23 },
+        audio: STEREO,
         reasons: [
           { rule: "fixed_canvas" },
           { rule: "default_frame_rate", because: "fixed" },
           ...deinterlacing,
-          ...NORMAL_MEDIUM,
+          ...PROGRAM_DEFAULTS,
         ],
       });
     },
@@ -342,7 +345,7 @@ describe("planPackaging canvas", () => {
 
     expect(plan(film, { narrowAspect: "pillarbox" })).toMatchObject({
       canvas: { width: 1920, height: 802 },
-      reasons: [native("1920x802"), NATIVE_FILM, ...NORMAL_MEDIUM],
+      reasons: [native("1920x802"), NATIVE_FILM, ...PROGRAM_DEFAULTS],
     });
   });
 
@@ -362,7 +365,7 @@ describe("planPackaging canvas", () => {
         native("1080x1920"),
         { rule: "ceiling", ceiling: 1080 },
         NATIVE_FILM,
-        ...NORMAL_MEDIUM,
+        ...PROGRAM_DEFAULTS,
       ],
     });
     expect(sizeOf(plan(portrait, { narrowAspect: "pillarbox" }))).toBe(
@@ -378,7 +381,7 @@ describe("planPackaging canvas", () => {
     expect(plan(dvd, { ceiling: 480 }).reasons).toEqual([
       native("720x480", "854x480"),
       NATIVE_FILM,
-      ...NORMAL_MEDIUM,
+      ...PROGRAM_DEFAULTS,
     ]);
   });
 
@@ -400,10 +403,11 @@ describe("planPackaging canvas", () => {
       crop: null,
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
+      audio: STEREO,
       reasons: [
         { rule: "no_video" },
         { rule: "default_frame_rate", because: "unknown" },
-        ...NORMAL_MEDIUM,
+        ...PROGRAM_DEFAULTS,
       ],
     });
   });
@@ -467,7 +471,8 @@ describe("planPackaging filler", () => {
       crop: null,
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
-      reasons: [{ rule: "previous_item" }, ...CARD_NORMAL_MEDIUM],
+      audio: STEREO,
+      reasons: [{ rule: "previous_item" }, ...CARD_DEFAULTS],
     });
   });
 
@@ -490,7 +495,7 @@ describe("planPackaging filler", () => {
 
     expect(plan(filler, { ceiling: 1440 }, before)).toMatchObject({
       canvas: { width: 2560, height: 1440 },
-      reasons: [{ rule: "previous_item" }, ...CARD_NORMAL_MEDIUM],
+      reasons: [{ rule: "previous_item" }, ...CARD_DEFAULTS],
     });
   });
 
@@ -501,10 +506,11 @@ describe("planPackaging filler", () => {
       crop: null,
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
+      audio: STEREO,
       reasons: [
         { rule: "no_video" },
         { rule: "default_frame_rate", because: "unknown" },
-        ...CARD_NORMAL_MEDIUM,
+        ...CARD_DEFAULTS,
       ],
     });
   });
@@ -586,7 +592,7 @@ describe("planPackaging source hints", () => {
       expect(planned.reasons).toEqual([
         ...canvasReasons,
         NATIVE_FILM,
-        ...NORMAL_MEDIUM,
+        ...PROGRAM_DEFAULTS,
       ]);
     },
   );
@@ -618,7 +624,7 @@ describe("planPackaging source hints", () => {
         SHAPE,
         { rule: "fixed_canvas" },
         { rule: "default_frame_rate", because: "fixed" },
-        ...NORMAL_MEDIUM,
+        ...PROGRAM_DEFAULTS,
       ],
     });
   });
@@ -674,11 +680,12 @@ describe("planPackaging source hints", () => {
         crop: null,
         deinterlace: false,
         video: { encoder: "libx264", preset: "medium", crf: 23 },
+        audio: STEREO,
         reasons: [
           PLAY_SAFE,
           { rule: "fixed_canvas" },
           { rule: "default_frame_rate", because: "fixed" },
-          ...NORMAL_MEDIUM,
+          ...PROGRAM_DEFAULTS,
         ],
       });
     },
@@ -696,7 +703,7 @@ describe("planPackaging source hints", () => {
         native("1920x1080", "1440x1080"),
         NATIVE_FILM,
         BY_HINT,
-        ...NORMAL_MEDIUM,
+        ...PROGRAM_DEFAULTS,
       ],
     });
   });
@@ -707,6 +714,46 @@ describe("planPackaging source hints", () => {
     expect(plan(filler, {}, before)).toMatchObject({
       canvas: { width: 1440, height: 1080 },
       crop: null,
+    });
+  });
+});
+
+describe("planPackaging sound", () => {
+  const withAudio = (channels: number, channelLayout: string) =>
+    programSignalItem({
+      sourceFacts: {
+        video: video(1920, 1080),
+        audio: { channels, channelLayout },
+      },
+    });
+
+  it.each([
+    ["a mono program", withAudio(1, "mono")],
+    ["a stereo program", withAudio(2, "stereo")],
+    ["a 5.1 program", withAudio(6, "5.1(side)")],
+    ["a 7.1 program", withAudio(8, "7.1")],
+    ["a program with unknown facts", programSignalItem()],
+    ["a program with no sound", programSignalItem({ hasAudio: false })],
+    [
+      "a program that plays it safe",
+      programSignalItem({
+        sourceHints: { interlaced: null, shape: null, playSafe: true },
+      }),
+    ],
+    ["filler", filler],
+  ])("gives %s the channel's layout, never its own", (_label, item) => {
+    const stereo = plan(item);
+    const surround = plan(item, { sound: "surround" });
+
+    expect(stereo.audio).toEqual(STEREO);
+    expect(stereo.reasons.at(-1)).toEqual({ rule: "sound", layout: "stereo" });
+    expect(surround).toEqual({
+      ...stereo,
+      audio: { codec: "aac", channels: 6, bitrate: "384k" },
+      reasons: [
+        ...stereo.reasons.slice(0, -1),
+        { rule: "sound", layout: "5.1" },
+      ],
     });
   });
 });
