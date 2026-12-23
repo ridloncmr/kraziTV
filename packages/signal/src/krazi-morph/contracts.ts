@@ -30,3 +30,39 @@ export const DEFAULT_BROADCAST_PROFILE: Readonly<BroadcastProfile> =
     deinterlace: "when_needed",
     narrowAspect: "native",
   });
+
+/**
+ * How one playout item is encoded. The argument builder expresses a plan and
+ * decides nothing itself.
+ */
+export type PackagingPlan = {
+  /** The frame aired, in square pixels; both sides are even. */
+  canvas: { width: number; height: number };
+  /**
+   * Frames per second as a ratio, so 24000/1001 stays exact. The GOP is one
+   * second at this rate, which the join backlog counts on (ADR 0018).
+   */
+  frameRate: { num: number; den: number };
+  deinterlace: boolean;
+  video: { encoder: "libx264"; preset: string; crf: number };
+  /** Every rule that shaped the plan, in the order applied. */
+  reasons: PlanReason[];
+};
+
+/** One rule kraziMorph applied to an item, and what it applied it to. */
+export type PlanReason =
+  /** `from` is the stored frame; `to` is its display size before any limit. */
+  | { rule: "native_canvas"; from: string; to: string }
+  /** `fps` is the rate aired, after any halving. */
+  | { rule: "native_frame_rate"; fps: string }
+  | { rule: "default_frame_rate"; because: "fixed" | "unknown" | "too_low" }
+  | { rule: "ceiling"; ceiling: number }
+  | { rule: "fixed_canvas" }
+  | { rule: "pillarbox" }
+  | { rule: "unknown_facts"; fallback: "default_canvas" }
+  | { rule: "no_video" }
+  | { rule: "previous_item" }
+  | { rule: "deinterlace"; because: "header" | "detected" | "hint" | "always" }
+  | { rule: "quality"; crf: number }
+  | { rule: "effort"; preset: string }
+  | { rule: "startup"; preset: "veryfast" };
