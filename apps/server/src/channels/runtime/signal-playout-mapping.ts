@@ -1,8 +1,4 @@
-import type {
-  ChannelState,
-  FollowingPlayout,
-  PlayoutItem,
-} from "@krazitv/krazi-brain";
+import type { FollowingPlayout, PlayoutItem } from "@krazitv/krazi-brain";
 import {
   SignalError,
   type CurrentPlayoutResult,
@@ -10,15 +6,19 @@ import {
   type SelectedPlayoutItem,
 } from "@krazitv/signal";
 
-import type { PlayoutFailure } from "../../playout/contracts.js";
+import type {
+  CurrentBroadcast,
+  PlayoutFailure,
+} from "../../playout/contracts.js";
 import { resumeMessage } from "../../playout/resume-message.js";
 
 /**
  * Carries kraziBrain's channel state onto the signal port unchanged in
- * meaning, wording filler's resume time in `timeZone`.
+ * meaning, wording filler's resume time in `timeZone`. Only a current item
+ * carries the broadcast profile, because only one can start a session.
  */
 export function toCurrentPlayoutResult(
-  state: ChannelState,
+  { state, broadcastProfile }: CurrentBroadcast,
   timeZone: string,
 ): CurrentPlayoutResult {
   const base = {
@@ -32,6 +32,7 @@ export function toCurrentPlayoutResult(
       status: "current",
       mediaOffsetMs: state.currentItem.offsetMs,
       item: toSelectedPlayoutItem(state.currentItem, timeZone),
+      broadcastProfile,
     };
   }
   return state.reason === "media_unavailable"

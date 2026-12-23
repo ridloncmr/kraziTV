@@ -1,6 +1,9 @@
 import { SCHEDULE_HORIZON_MS } from "@krazitv/krazi-brain";
+import { DEFAULT_BROADCAST_PROFILE } from "@krazitv/signal";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { BroadcastProfileRepository } from "../../broadcast-profiles/broadcast-profile-repository.js";
+import { savedProfileFixture } from "../../testing/broadcast-profile-fixtures.js";
 import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
 import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import { manualClock } from "../../testing/manual-clock.js";
@@ -84,7 +87,28 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
         durationMs: 23 * MINUTE,
         startOffsetMs: 0,
       },
+      broadcastProfile: DEFAULT_BROADCAST_PROFILE,
     });
+  });
+
+  it("carries the saved profile with the current item and never with following ones", async () => {
+    const { db, channelId, adapter } = await setup();
+    await new BroadcastProfileRepository(db).save(
+      channelId,
+      savedProfileFixture,
+    );
+
+    const current = await adapter.getCurrent(channelId, MID_SECOND);
+    const following = await adapter.getFollowing(
+      channelId,
+      { kind: "program", scheduleEntryId: "entry-002" },
+      1,
+    );
+
+    expect(current).toMatchObject({ broadcastProfile: savedProfileFixture });
+    expect(following).toMatchObject({ status: "selected" });
+    expect(following).not.toHaveProperty("broadcastProfile");
+    expect(following.items[0]).not.toHaveProperty("broadcastProfile");
   });
 
   it("tells packaging when the current item has no video stream", async () => {

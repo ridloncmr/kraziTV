@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChannelStreamManagerContract } from "./channel-stream-manager/contracts.js";
+import { DEFAULT_BROADCAST_PROFILE } from "./krazi-morph/contracts.js";
 import { createChannelStreamManager } from "./create-channel-stream-manager.js";
 import { FfmpegSignalPackager } from "./ffmpeg/packaging/ffmpeg-signal-packager.js";
 import type { CurrentPlayoutResult } from "./playout/contracts.js";
@@ -15,6 +16,7 @@ import { settlePromises } from "./testing/settle-promises.js";
 
 const currentItem = (evaluatedAt: number): CurrentPlayoutResult => ({
   status: "current",
+  broadcastProfile: DEFAULT_BROADCAST_PROFILE,
   channelId: "channel-1",
   scheduleRevision: 1,
   evaluatedAt,

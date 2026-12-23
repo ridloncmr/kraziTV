@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { send } from "../testing/api-requests.js";
+import { savedProfileFixture } from "../testing/broadcast-profile-fixtures.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { manualClock } from "../testing/manual-clock.js";
+import { RecordingChannelRuntime } from "../testing/recording-channel-runtime.js";
 import { startScheduleScenarioServer } from "../testing/schedule-server.js";
 import {
   cleanUpTestEnvironment,
@@ -14,6 +16,7 @@ import { BroadcastProfileRepository } from "./broadcast-profile-repository.js";
 afterEach(cleanUpTestEnvironment);
 
 const PROFILE_URL = `/channels/${channelFixture.id}/broadcast-profile`;
+const RESTART_URL = `/channels/${channelFixture.id}/broadcast-restart`;
 const DEFAULTS = {
   sizeMode: "auto",
   ceiling: 1080,
@@ -22,16 +25,6 @@ const DEFAULTS = {
   deinterlace: "when_needed",
   narrowAspect: "native",
 };
-// Differs from the defaults in every field, so a dropped column shows.
-const SAVED = {
-  sizeMode: "fixed",
-  ceiling: 480,
-  quality: "better",
-  effort: "highest",
-  deinterlace: "never",
-  narrowAspect: "pillarbox",
-};
-
 /** Boots a server holding the fixture channel, with profiles saved on a manual clock. */
 async function startProfileServer() {
   const clock = manualClock(FIXTURE_TIME);
@@ -64,7 +57,10 @@ describe("broadcast profile routes", () => {
   it("saves a profile, then replaces it", async () => {
     const { server, db, clock } = await startProfileServer();
 
-    for (const profile of [SAVED, { ...DEFAULTS, ceiling: 720 }]) {
+    for (const profile of [
+      savedProfileFixture,
+      { ...DEFAULTS, ceiling: 720 },
+    ]) {
       await expect(send(server, "PUT", PROFILE_URL, profile)).resolves.toEqual({
         status: 200,
         body: profile,
@@ -99,7 +95,7 @@ describe("broadcast profile routes", () => {
     ["narrowAspect", undefined],
   ])("refuses %s %s and keeps the saved profile", async (field, value) => {
     const { server } = await startProfileServer();
-    await send(server, "PUT", PROFILE_URL, SAVED);
+    await send(server, "PUT", PROFILE_URL, savedProfileFixture);
 
     await expect(
       send(server, "PUT", PROFILE_URL, { ...DEFAULTS, [field]: value }),
@@ -108,7 +104,7 @@ describe("broadcast profile routes", () => {
       body: { error: { code: "invalid_request", fields: [{ path: field }] } },
     });
     await expect(send(server, "GET", PROFILE_URL)).resolves.toMatchObject({
-      body: SAVED,
+      body: savedProfileFixture,
     });
   });
 
@@ -144,7 +140,7 @@ describe("broadcast profile routes", () => {
 
   it("deletes the profile with its channel", async () => {
     const { server, db } = await startProfileServer();
-    await send(server, "PUT", PROFILE_URL, SAVED);
+    await send(server, "PUT", PROFILE_URL, savedProfileFixture);
 
     await expect(
       send(server, "DELETE", `/channels/${channelFixture.id}`),
@@ -186,9 +182,106 @@ describe("broadcast profile routes", () => {
     clock.advance(60_000);
 
     await expect(
-      send(server, "PUT", PROFILE_URL, SAVED),
+      send(server, "PUT", PROFILE_URL, savedProfileFixture),
     ).resolves.toMatchObject({ status: 200 });
 
     await expect(readProgramming()).resolves.toEqual(before);
+  });
+});
+
+describe("POST /channels/:id/broadcast-restart", () => {
+  /** Boots a server holding the fixture channel over a recording runtime. */
+  async function startRestartServer(
+    options: { enabled?: boolean; channelStopTimeoutMs?: number } = {},
+  ) {
+    const { enabled = true, channelStopTimeoutMs } = options;
+    const runtime = new RecordingChannelRuntime();
+    const { server, dependencies } = await startTestServer({
+      channelStopTimeoutMs,
+      seed: async (db) => {
+        await db
+          .insertInto("channels")
+          .values({ ...channelFixture, enabled: enabled ? 1 : 0 })
+          .execute();
+      },
+      overrides: () => ({ channelRuntime: runtime }),
+    });
+    return { server, runtime, channels: dependencies.channels };
+  }
+
+  const cleanupFailed = {
+    status: 503,
+    body: {
+      error: {
+        code: "channel_runtime_cleanup_failed",
+        // The channel is named in details only.
+        message: expect.not.stringContaining(channelFixture.id),
+        channelId: channelFixture.id,
+        operation: "restart",
+        retryable: true,
+      },
+    },
+  };
+
+  it("interrupts the channel's broadcast and leaves it enabled", async () => {
+    const { server, runtime, channels } = await startRestartServer();
+
+    await expect(send(server, "POST", RESTART_URL)).resolves.toMatchObject({
+      status: 204,
+    });
+
+    expect(runtime.stops).toEqual([
+      { channelId: channelFixture.id, reason: "interrupted" },
+    ]);
+    await expect(channels.findById(channelFixture.id)).resolves.toMatchObject({
+      enabled: true,
+    });
+  });
+
+  it("reports a failed stop as retryable, then succeeds on retry", async () => {
+    const { server, runtime } = await startRestartServer();
+    runtime.failure = new Error("ffmpeg would not exit");
+
+    await expect(send(server, "POST", RESTART_URL)).resolves.toEqual(
+      cleanupFailed,
+    );
+
+    runtime.failure = undefined;
+    await expect(send(server, "POST", RESTART_URL)).resolves.toMatchObject({
+      status: 204,
+    });
+  });
+
+  it("reports a stop that never settles at the deadline", async () => {
+    const { server, runtime } = await startRestartServer({
+      channelStopTimeoutMs: 50,
+    });
+    runtime.onStop = () => new Promise<void>(() => {});
+
+    await expect(send(server, "POST", RESTART_URL)).resolves.toEqual(
+      cleanupFailed,
+    );
+  });
+
+  it("refuses a disabled channel without stopping anything", async () => {
+    const { server, runtime } = await startRestartServer({ enabled: false });
+
+    await expect(send(server, "POST", RESTART_URL)).resolves.toMatchObject({
+      status: 409,
+      body: { error: { code: "channel_disabled" } },
+    });
+    expect(runtime.stops).toEqual([]);
+  });
+
+  it("refuses an unknown channel without stopping anything", async () => {
+    const { server, runtime } = await startRestartServer();
+
+    await expect(
+      send(server, "POST", "/channels/missing/broadcast-restart"),
+    ).resolves.toMatchObject({
+      status: 404,
+      body: { error: { code: "channel_not_found" } },
+    });
+    expect(runtime.stops).toEqual([]);
   });
 });

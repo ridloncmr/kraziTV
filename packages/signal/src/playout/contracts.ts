@@ -1,3 +1,4 @@
+import type { BroadcastProfile } from "../krazi-morph/contracts.js";
 import type { DurationMs, TimestampMs } from "../runtime/clock.js";
 
 export type ChannelId = string;
@@ -81,6 +82,12 @@ export type CurrentPlayoutResult =
       /** Where in the program's media to join; for filler, the join offset into it. */
       mediaOffsetMs: DurationMs;
       item: SelectedPlayoutItem;
+      /**
+       * The channel's saved output settings, read with the item. Only a
+       * starting session uses it; following items carry none, so a save never
+       * changes a running broadcast.
+       */
+      broadcastProfile: BroadcastProfile;
     }
   | {
       status: "no_current";

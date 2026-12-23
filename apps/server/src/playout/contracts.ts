@@ -1,4 +1,5 @@
-import type { PlayoutItem } from "@krazitv/krazi-brain";
+import type { ChannelState, PlayoutItem } from "@krazitv/krazi-brain";
+import type { BroadcastProfile } from "@krazitv/signal";
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
@@ -12,6 +13,18 @@ export interface PlayoutTimeline {
   channelId: string;
   scheduleRevision: number;
   items: PlayoutItem[];
+}
+
+/**
+ * What a channel transmits at one instant, with the output settings a session
+ * starting then airs it with, both from one snapshot. The profile stays
+ * beside the channel state because kraziBrain never sees one. `kind` tells it
+ * apart from a playout failure.
+ */
+export interface CurrentBroadcast {
+  kind: "broadcast";
+  state: ChannelState;
+  broadcastProfile: BroadcastProfile;
 }
 
 /** How far a snapshot requires the channel's schedule coverage to reach. */
