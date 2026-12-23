@@ -48,17 +48,20 @@ export function planPackaging(
   const frame = planFrame(item, profile, encoder, previous, crop.value);
   const deinterlace = planDeinterlace(item, profile, hints);
   const video = planVideo(item, profile, encoder, startsSession);
+  const audio = planAudio(profile);
   return {
     ...frame.value,
     crop: crop.value,
     deinterlace: deinterlace.value,
     video: video.value,
+    audio: audio.value,
     reasons: [
       ...safe.reasons,
       ...crop.reasons,
       ...frame.reasons,
       ...deinterlace.reasons,
       ...video.reasons,
+      ...audio.reasons,
     ],
   };
 }
@@ -304,6 +307,24 @@ function whyDeinterlace(
     rule: "deinterlace",
     because: video.fieldOrderSource === "detected" ? "detected" : "header",
   };
+}
+
+/**
+ * Picks the session's one audio layout from the channel alone, never the item,
+ * because a viewer's decoder may not follow a layout that changes at a splice.
+ */
+function planAudio({
+  sound,
+}: BroadcastProfile): Decision<PackagingPlan["audio"]> {
+  return sound === "surround"
+    ? {
+        value: { codec: "aac", channels: 6, bitrate: "384k" },
+        reasons: [{ rule: "sound", layout: "5.1" }],
+      }
+    : {
+        value: { codec: "aac", channels: 2, bitrate: "128k" },
+        reasons: [{ rule: "sound", layout: "stereo" }],
+      };
 }
 
 /** Whether the item has a picture of its own, rather than a generated one. */

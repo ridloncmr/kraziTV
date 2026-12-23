@@ -9,4 +9,5 @@ export const savedProfileFixture = {
   effort: "highest",
   deinterlace: "never",
   narrowAspect: "pillarbox",
+  sound: "surround",
 } as const satisfies BroadcastProfile;

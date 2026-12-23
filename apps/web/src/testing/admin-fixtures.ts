@@ -75,6 +75,7 @@ export const defaultBroadcastProfile: BroadcastProfile = {
   effort: "medium",
   deinterlace: "when_needed",
   narrowAspect: "native",
+  sound: "stereo",
 };
 
 /** A guide program the server could word nothing about. */

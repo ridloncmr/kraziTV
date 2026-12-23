@@ -22,6 +22,7 @@ const profileBody = z.strictObject({
   effort: z.enum(["low", "medium", "high", "highest"]),
   deinterlace: z.enum(["when_needed", "never", "always"]),
   narrowAspect: z.enum(["native", "pillarbox"]),
+  sound: z.enum(["stereo", "surround"]),
 }) satisfies z.ZodType<BroadcastProfile>;
 
 /**

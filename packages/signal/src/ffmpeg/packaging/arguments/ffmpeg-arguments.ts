@@ -16,8 +16,6 @@ import {
 
 const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 
-const SILENT_AUDIO_SOURCE = "anullsrc=channel_layout=stereo:sample_rate=48000";
-
 // A card's text is this fraction of the canvas width, so the whole message
 // fits at every size: 64 pixels at 1920.
 const CARD_TEXT_FRACTION = 1 / 30;
@@ -83,16 +81,17 @@ function programArguments(
   // A stream the media lacks is generated, so every item reaches the same
   // two output streams: silence for audio, black for video. Generated inputs
   // follow the media at input 0 in this order.
+  const silentAudio = silentAudioSource(plan);
   const blackVideo = blackVideoSource(plan);
   const generatedSources = [
-    ...(item.hasAudio ? [] : [SILENT_AUDIO_SOURCE]),
+    ...(item.hasAudio ? [] : [silentAudio]),
     ...(item.hasVideo ? [] : [blackVideo]),
   ];
   const inputIndex = (source: string): number =>
     generatedSources.indexOf(source) + 1;
   const audioStream = item.hasAudio
     ? "0:a:0"
-    : `${inputIndex(SILENT_AUDIO_SOURCE)}:a:0`;
+    : `${inputIndex(silentAudio)}:a:0`;
   const videoStream = item.hasVideo ? "0:v:0" : `${inputIndex(blackVideo)}:v:0`;
   const hasBlackTail = item.blackTailMs > 0;
   const backlogMs = startsSession ? sessionBacklogMs(item) : 0;
@@ -183,7 +182,7 @@ function fillerArguments(
     "-f",
     "lavfi",
     "-i",
-    SILENT_AUDIO_SOURCE,
+    silentAudioSource(plan),
     "-t",
     millisecondsToDecimalSeconds(item.airtimeMs),
     "-map",
@@ -234,6 +233,12 @@ function blackVideoSource({ canvas, frameRate }: PackagingPlan): string {
   return `color=c=black:s=${canvas.width}x${canvas.height}:r=${ratioText(frameRate)}`;
 }
 
+/** The generated sound for an item with none, already in the session's layout. */
+function silentAudioSource({ audio }: PackagingPlan): string {
+  const layout = audio.channels === 6 ? "5.1" : "stereo";
+  return `anullsrc=channel_layout=${layout}:sample_rate=48000`;
+}
+
 /**
  * The encoder settings an item's plan chose, and the muxer settings every item
  * shares, so programs and filler reach one stable MPEG-TS stream layout: the
@@ -241,7 +246,7 @@ function blackVideoSource({ canvas, frameRate }: PackagingPlan): string {
  * session.
  */
 function encodedOutput(
-  { frameRate, video }: PackagingPlan,
+  { frameRate, video, audio }: PackagingPlan,
   {
     zeroLatency,
     videoFilter,
@@ -253,19 +258,27 @@ function encodedOutput(
     audioFilter: string | undefined;
   },
 ): string[] {
+  const surround = audio.channels === 6;
+  // The layout comes first, so a black tail pads sound already in it.
+  const audioFilters = [
+    ...(surround ? ["aformat=channel_layouts=5.1"] : []),
+    ...(audioFilter === undefined ? [] : [audioFilter]),
+  ];
   return [
     ...videoEncoderArguments(video, {
       frameRate,
       filter: videoFilter,
       zeroLatency,
     }),
-    ...(audioFilter === undefined ? [] : ["-af", audioFilter]),
+    ...(audioFilters.length === 0 ? [] : ["-af", audioFilters.join(",")]),
     "-c:a",
-    "aac",
+    audio.codec,
     "-ar",
     "48000",
     "-ac",
-    "2",
+    `${audio.channels}`,
+    // Stereo's planned bitrate is the encoder's own default, so it goes unsaid.
+    ...(surround ? ["-b:a", audio.bitrate] : []),
     "-streamid",
     `0:${VIDEO_PID}`,
     "-streamid",

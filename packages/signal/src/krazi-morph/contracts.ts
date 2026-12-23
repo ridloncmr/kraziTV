@@ -20,6 +20,8 @@ export type BroadcastProfile = {
   deinterlace: "when_needed" | "never" | "always";
   /** Whether a 4:3 item keeps its shape under `auto` or gets bars drawn in. */
   narrowAspect: "native" | "pillarbox";
+  /** `surround` airs every item in 5.1, one with stereo sound included. */
+  sound: "stereo" | "surround";
 };
 
 /** The profile of a channel whose owner has saved none. */
@@ -31,6 +33,7 @@ export const DEFAULT_BROADCAST_PROFILE: Readonly<BroadcastProfile> =
     effort: "medium",
     deinterlace: "when_needed",
     narrowAspect: "native",
+    sound: "stereo",
   });
 
 /**
@@ -61,6 +64,8 @@ export type PackagingPlan = {
   crop: { width: number; height: number } | null;
   deinterlace: boolean;
   video: VideoEncoding;
+  /** The same for every item of a session, so the splice never changes it. */
+  audio: { codec: "aac"; channels: 2 | 6; bitrate: "128k" | "384k" };
   /** Every rule that shaped the plan, in the order applied. */
   reasons: PlanReason[];
 };
@@ -95,7 +100,8 @@ export type PlanReason =
   /** The setting is named as its encoder names it. */
   | ({ rule: "quality" } & ({ crf: number } | { qp: number } | { cq: number }))
   | { rule: "effort"; preset: string }
-  | { rule: "startup"; preset: "veryfast" };
+  | { rule: "startup"; preset: "veryfast" }
+  | { rule: "sound"; layout: "stereo" | "5.1" };
 
 /** One rule's answer, with the reasons it adds to the plan. */
 export type Decision<Value> = { value: Value; reasons: PlanReason[] };
