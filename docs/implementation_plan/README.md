@@ -132,7 +132,7 @@ does not say what blocks it.
 - [Broadcast Profiles Spec 0001 Implementation Plan: Source Facts](005-broadcast-profiles/0001-source-facts.md) - 7 of 7 tickets complete
 - [Broadcast Profiles Spec 0002 Implementation Plan: Broadcast Profile And kraziMorph](005-broadcast-profiles/0002-broadcast-profile.md) - 6 of 7 tickets complete
 - [Broadcast Profiles Spec 0003 Implementation Plan: Source Hints](005-broadcast-profiles/0003-source-hints.md) - 4 of 4 tickets complete
-- [Broadcast Profiles Spec 0004 Implementation Plan: Hardware Encoding](005-broadcast-profiles/0004-hardware-encoding.md) - 3 of 8 tickets complete
+- [Broadcast Profiles Spec 0004 Implementation Plan: Hardware Encoding](005-broadcast-profiles/0004-hardware-encoding.md) - 4 of 8 tickets complete
 - [Broadcast Profiles Spec 0005 Implementation Plan: Broadcast Diagnostics](005-broadcast-profiles/0005-broadcast-diagnostics.md) - 0 of 3 tickets complete
 - [Broadcast Profiles Spec 0006 Implementation Plan: Surround Sound](005-broadcast-profiles/0006-surround-sound.md) - 0 of 3 tickets complete
 

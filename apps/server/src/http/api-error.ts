@@ -12,6 +12,7 @@ type ApiErrorCode =
   | "channel_number_duplicate"
   | "channel_runtime_cleanup_failed"
   | "channel_unschedulable"
+  | "channels_airing"
   | "channels_left_unschedulable"
   | "episode_not_in_series"
   | "folder_not_found"

@@ -65,6 +65,8 @@ import type { PlayoutService } from "./playout/playout-service.js";
 import { registerScheduleRoutes } from "./schedules/routes/schedule-routes.js";
 import type { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "./schedules/schedule-service.js";
+import type { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
+import { registerVideoEncoderRoutes } from "./video-encoder/video-encoder-routes.js";
 import { registerWebAppRoutes } from "./web-app/web-app-routes.js";
 
 const DEFAULT_CORS_ORIGINS = ["http://127.0.0.1:5173"];
@@ -112,6 +114,8 @@ export type ServerDependencies = {
   channelRuntime: ChannelRuntime;
   channelStreams: ChannelStreams;
   broadcastProfiles: BroadcastProfileRepository;
+  /** Checks for a hardware encoder once the server listens; stopped at shutdown. */
+  videoEncoder: VideoEncoderService;
   assignments: AssignmentRepository;
   rules: RuleRepository;
   reservations: ReservationRepository;
@@ -261,6 +265,11 @@ function registerRoutes(
     dependencies.channels,
     stopInterrupted,
   );
+  registerVideoEncoderRoutes(
+    server,
+    dependencies.videoEncoder,
+    dependencies.channelStreams,
+  );
   registerAssignmentRoutes(
     server,
     dependencies.assignments,
@@ -330,7 +339,8 @@ export function buildServer(
   // Scan jobs are cancelled first so every ffprobe child closes, and a
   // committing job finishes, before onClose releases the database. The TMDB
   // refresh stops the same way, finishing a commit already under way, and
-  // so does collection maintenance.
+  // so does collection maintenance. A running encoder check ends with its
+  // FFmpeg process.
   // Channel streams shut down here too: a live stream response never ends on
   // its own, so the server could not finish closing while one is open. Both
   // steps settle before the database closes, even when one fails; a failure
@@ -341,6 +351,7 @@ export function buildServer(
       dependencies.metadataRefresh.shutdown(),
       dependencies.collectionMaintenance.shutdown(),
       dependencies.channelStreams.shutdown(),
+      dependencies.videoEncoder.stop(),
     ]);
     for (const result of results) {
       if (result.status === "rejected") {
@@ -352,8 +363,11 @@ export function buildServer(
   // Deletes sessions that expired while the server was down, purges removed
   // media whose airing ended meanwhile, then repairs schedules that lapsed,
   // before it serves traffic, and starts the TMDB refresh and a collection
-  // maintenance pass. Each logs failures instead of blocking startup.
+  // maintenance pass. Each logs failures instead of blocking startup. Only an
+  // unreadable encoder choice stops it, since ignoring one could put a chip the
+  // owner turned off back on the air.
   server.addHook("onReady", async () => {
+    await dependencies.videoEncoder.load();
     await dependencies.auth.deleteExpiredSessions(server.log);
     await dependencies.catalogRemovals.purge(server.log);
     await applyProgrammingTimezone(dependencies.schedules, server.log);
@@ -363,6 +377,14 @@ export function buildServer(
     // Converges automatic collections with facts committed while the server
     // was down, or by a pass that failed before it stopped.
     void dependencies.collectionMaintenance.request();
+  });
+
+  // Not awaited, so a slow check never delays startup; programs encode in
+  // software until it completes.
+  server.addHook("onListen", async () => {
+    dependencies.videoEncoder.check().catch((err: unknown) => {
+      server.log.error({ err }, "Checking the video encoder failed");
+    });
   });
 
   server.addHook("onClose", async () => {
