@@ -133,9 +133,12 @@ describe("buildFfmpegArguments", () => {
     });
     const libx264 = first.indexOf("libx264");
 
-    expect(first.slice(libx264 + 1, libx264 + 3)).toEqual([
+    // Sliced threads fall behind real time on a busy machine (ADR 0018).
+    expect(first.slice(libx264 + 1, libx264 + 5)).toEqual([
       "-tune",
       "zerolatency",
+      "-x264-params",
+      "sliced-threads=0",
     ]);
     expect(buildFfmpegArguments(item(), { startsSession: false })).toEqual(
       buildFfmpegArguments(item()),
@@ -210,7 +213,13 @@ describe("buildFfmpegArguments", () => {
       "C:/media/My Movie.mkv",
     ]);
     expect(args).toEqual(expect.arrayContaining(["-t", "10.500"]));
-    expect(args).toEqual(expect.arrayContaining(["-tune", "zerolatency"]));
+    const libx264 = args.indexOf("libx264");
+    expect(args.slice(libx264 + 1, libx264 + 5)).toEqual([
+      "-tune",
+      "zerolatency",
+      "-x264-params",
+      "sliced-threads=0",
+    ]);
     expect(args[args.indexOf("-vf") + 1]).toBe(
       "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1," +
         "tpad=stop_mode=add:stop=-1:color=black",
@@ -336,6 +345,8 @@ describe("buildFfmpegArguments: filler", () => {
       "libx264",
       "-tune",
       "zerolatency",
+      "-x264-params",
+      "sliced-threads=0",
       "-pix_fmt",
       "yuv420p",
       "-r",

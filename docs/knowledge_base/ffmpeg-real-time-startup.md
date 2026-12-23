@@ -59,10 +59,13 @@ FFmpeg 6.1.1:
 Through the stream route, a cold tune answered in 1.84 s against the 2,000 ms
 startup timeout, so Plex tunes failed with a 503 whenever a start ran slightly
 slow (Plex: "Could not tune channel. Please check your tuner or antenna.").
-`zerolatency` raised bitrate about 44% on the same clip. The packager now uses
-it for a session's first process only. A prepared process keeps lookahead,
-because its prepare lead already hides startup, and a faster start would hold
-more output ahead of the clock ([ADR 0016](../adrs/0016-prepared-ffmpeg-process.md)).
+`zerolatency` raised bitrate about 44% on the same clip. The packager uses it
+for a session's first process with nothing to burst, and for black tails,
+filler, and stand-ins, always with its sliced threads turned off (see
+[Sliced Threads](#sliced-threads-2026-12-23)). A prepared program with no black
+tail keeps lookahead, because its prepare lead already hides startup, and a
+faster start would hold more output ahead of the clock
+([ADR 0016](../adrs/0016-prepared-ffmpeg-process.md)).
 
 ## Join Backlog (2026-10-23)
 
@@ -98,6 +101,21 @@ tune succeeding. Holding a cold tune until the burst existed answered after
 
 kraziTV now gives every viewer about ten seconds of backlog, and holds a
 cold tune until it exists ([ADR 0018](../adrs/0018-join-backlog.md)).
+
+## Sliced Threads (2026-12-23)
+
+`-tune zerolatency` sets `sliced-threads=1`. When every core was busy, that
+encoder fell behind real time: a 5 s item ended after as much as 9.7 s. The
+packager therefore adds `-x264-params sliced-threads=0`, which kept the same
+item within 5.3 s. x264 then uses frame threads, which hold one frame per
+thread, so the 0.21 s first output in the table above no longer describes the
+shipped arguments: it is 0.5 to 1.0 s idle, and grows with the machine's
+processor count up to x264's cap of 34 threads at 1080p. The measurements and
+the limits they fit are in
+[ADR 0018](../adrs/0018-join-backlog.md#amendment-2026-12-23-zero-latency-without-sliced-threads).
+
+x264's source: [the tune's settings](https://github.com/mirror/x264/blob/master/common/base.c)
+and [the automatic thread count](https://github.com/mirror/x264/blob/master/encoder/encoder.c).
 
 ## Open Questions
 
