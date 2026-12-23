@@ -10,6 +10,10 @@ input pacing with no startup burst. Keeps
 per channel and [ADR 0016](0016-prepared-ffmpeg-process.md)'s prepared
 processes unchanged.
 
+Amended on 2026-12-23: `zerolatency` now runs with its sliced threads turned
+off, so a process that uses it keeps real time on a busy machine. See
+[the amendment](#amendment-2026-12-23-zero-latency-without-sliced-threads).
+
 ## Context
 
 Every Plex tune froze on its first frame for about ten seconds, then played
@@ -73,3 +77,41 @@ decoded.
 - Seeking within Plex restarts Plex's own transcoder, so it can still
   buffer; the backlog only covers the tune.
 - Retained memory per active channel rises from 4 MiB to at most 16 MiB.
+
+## Amendment 2026-12-23: Zero Latency Without Sliced Threads
+
+**Every process that uses `-tune zerolatency` also passes
+`-x264-params sliced-threads=0`.** Those are a session's first process with
+nothing to burst, black tails, filler, and stand-ins. The tune turns on
+sliced threads, which split each frame across every core and wait for the
+slowest one, so when other work holds the cores the encoder falls behind the
+clock. The rest of the tune, no lookahead and no B-frames, stays.
+
+Measured on the reference machine (12 threads, FFmpeg 6.1.1) with 5 s items
+at 1080p, three runs each, idle and beside 12 busy loops:
+
+| Process              | Sliced threads | First output, idle | First output, busy | Ends, idle | Ends, busy |
+| -------------------- | -------------- | ------------------ | ------------------ | ---------- | ---------- |
+| First, with no burst | On             | 0.16-0.37 s        | 0.35-0.40 s        | 5.0-5.1 s  | 9.2-9.7 s  |
+| First, with no burst | Off            | 0.53-0.54 s        | 0.70-0.72 s        | 5.0 s      | 5.1-5.2 s  |
+| Black tail           | On             | 0.52-0.53 s        | 0.61-0.67 s        | 5.2 s      | 6.7-8.1 s  |
+| Black tail           | Off            | 1.02-1.03 s        | 1.14-1.18 s        | 5.2 s      | 5.2-5.3 s  |
+| Filler and stand-ins | On             | 0.14-0.15 s        | 0.34-0.37 s        | 5.1 s      | 5.3-6.4 s  |
+| Filler and stand-ins | Off            | 0.64 s             | 0.77-0.85 s        | 5.1 s      | 5.2-5.3 s  |
+
+The owner accepted the cost: first output comes about 0.4 to 0.5 s later.
+Frame threads hold one frame per thread, and x264 starts 1.5 threads per
+processor, at most 34 at 1080p, so a larger machine waits longer. Forcing 34
+threads here gave 1.1 to 1.7 s. Even that fits every limit:
+
+- A first process has the 12 s startup timeout, and stays inside spec 0006's
+  2,000 ms initial tune drift.
+- A prepared black tail, filler, or stand-in starts 3 s before its boundary
+  ([ADR 0016](0016-prepared-ffmpeg-process.md)).
+- A stand-in for a stalled item ([ADR 0020](0020-failed-item-stand-in.md))
+  reached the viewer 6.5 s after the item's last packet, rather than 6.0 s,
+  within the roughly ten seconds of backlog.
+
+It does not make an overloaded machine keep up. Each 1080p process here needs
+one to two cores, so several channels beside 12 busy loops can still fall
+behind; a single channel does not.

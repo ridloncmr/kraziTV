@@ -70,8 +70,10 @@ need is missing:
 | `npm run test:vaapi`   | hardware encoder detection or arguments                           | `ffmpeg` and the reference machine's AMD RX 480 |
 
 `test:vaapi` measures encoding speed and expects that graphics card's results,
-so run it with nothing else loading the machine. It cannot run in CI. The
-reference machine is described in the
+so run it with nothing else loading the machine. It cannot run in CI.
+`test:ffmpeg` checks real broadcasts against the wall clock, so run it on an
+idle machine too: work that holds every core can delay FFmpeg past its limits.
+The reference machine is described in the
 [measurements note](docs/knowledge_base/broadcast-profile-measurements.md).
 
 ### Running One Test

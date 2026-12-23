@@ -21,11 +21,17 @@ const BLACK_VIDEO_SOURCE = "color=c=black:s=1920x1080:r=30";
 // no time: the session cannot know when programming resumes.
 const STAND_IN_MESSAGE = "Programming offline";
 
-// Drops frame lookahead, so output starts as soon as input is read at
-// wall-clock speed.
-const ZERO_LATENCY_TUNING = ["-tune", "zerolatency"] as const;
-// Encodes a burst fastest: input arrives at once, so lookahead costs nothing,
-// and zerolatency's sliced threading would halve the speed.
+// Drops frame lookahead, which would hold first output back while input is
+// read at wall-clock speed. The tune's sliced threads are turned back off:
+// they fall behind real time when every core is busy (ADR 0018).
+const ZERO_LATENCY_TUNING = [
+  "-tune",
+  "zerolatency",
+  "-x264-params",
+  "sliced-threads=0",
+] as const;
+// Encodes a burst fastest: input arrives at once, so lookahead costs nothing
+// and only encoding speed holds up the tune.
 const BURST_TUNING = ["-preset", "veryfast"] as const;
 
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
