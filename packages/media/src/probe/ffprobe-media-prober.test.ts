@@ -463,7 +463,8 @@ describe("FfprobeMediaProber", () => {
         command: "/opt/ffmpeg/ffmpeg",
         args: [
           ...["-nostdin", "-v", "info", "-ss", "132.004", "-t", "30"],
-          ...["-i", MEDIA_PATH, "-an", "-vf", "idet", "-f", "null", "-"],
+          ...["-i", MEDIA_PATH, "-map", "0:V:0", "-vf", "idet"],
+          ...["-f", "null", "-"],
         ],
       });
     });

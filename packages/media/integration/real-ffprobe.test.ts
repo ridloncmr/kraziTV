@@ -17,6 +17,7 @@ let coverArtMediaPath: string;
 let anamorphicMediaPath: string;
 let interlacedMediaPath: string;
 let progressiveMediaPath: string;
+let twoPictureMediaPath: string;
 
 beforeAll(async () => {
   requireExecutable("ffmpeg", ffmpegPath, "FFMPEG_PATH");
@@ -94,6 +95,17 @@ beforeAll(async () => {
       ...["-vf", filter, "-pix_fmt", "yuv420p", "-c:v", "ffv1", path],
     ]);
   }
+
+  // The interlaced picture first, then a larger progressive one, which FFmpeg
+  // would pick by itself because it prefers the largest frame.
+  twoPictureMediaPath = join(fixtureDirectory, "two-pictures.avi");
+  generateMediaFile([
+    ...["-i", interlacedMediaPath],
+    ...["-f", "lavfi", "-i", "testsrc2=s=640x480:r=25,gblur=4,setfield=prog"],
+    ...["-t", "4", "-map", "0:v:0", "-map", "1:v:0"],
+    ...["-pix_fmt", "yuv420p", "-c:v", "ffv1", "-c:v:0", "copy"],
+    twoPictureMediaPath,
+  ]);
   // Several cold process launches can be slow while Windows Defender scans them.
 }, 30_000);
 
@@ -156,6 +168,17 @@ describe(
           fileSize: expect.any(Number),
         },
       );
+    });
+
+    it("judges the picture whose facts it stores when a file has two", async () => {
+      await expect(prober().probe(twoPictureMediaPath)).resolves.toMatchObject({
+        video: {
+          width: 320,
+          height: 240,
+          fieldOrder: "interlaced",
+          fieldOrderSource: "detected",
+        },
+      });
     });
 
     it("reads an anamorphic file's source facts and subtitle tracks", async () => {
