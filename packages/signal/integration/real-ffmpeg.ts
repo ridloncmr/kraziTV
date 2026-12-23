@@ -1,4 +1,6 @@
 // Real-FFmpeg helpers shared by this package's opt-in integration suites; nothing under src/ imports them.
+// `test:ffmpeg` runs two suites at a time: they check wall-clock delivery, and
+// a few 1080p channels encoding at once fall behind on a busy machine (ADR 0018).
 import { spawnSync } from "node:child_process";
 
 import { expect } from "vitest";

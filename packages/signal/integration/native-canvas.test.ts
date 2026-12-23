@@ -4,7 +4,10 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { DEFAULT_BROADCAST_PROFILE } from "../src/index.js";
+import {
+  DEFAULT_BROADCAST_PROFILE,
+  type BroadcastProfile,
+} from "../src/index.js";
 import {
   decodeCapture,
   expectSteadyRate,
@@ -25,6 +28,12 @@ const ITEM_MS = 4_000;
 const PREPARE_LEAD_MS = 3_000;
 /** Longer than any capture, so nothing is looked up after the last item. */
 const LAST_ITEM_MS = 10_000;
+
+/** Encoder effort never shapes a canvas, and Low keeps pace on a busy machine. */
+const PROFILE: BroadcastProfile = {
+  ...DEFAULT_BROADCAST_PROFILE,
+  effort: "low",
+};
 
 const NTSC = 30_000 / 1_001;
 const FILM = 24_000 / 1_001;
@@ -82,7 +91,11 @@ describe("real FFmpeg native canvas", () => {
           sourceFacts: DVD,
         }),
       ],
-      { captureMs: 2 * ITEM_MS + 3_500, prepareLeadMs: PREPARE_LEAD_MS },
+      {
+        profile: PROFILE,
+        captureMs: 2 * ITEM_MS + 3_500,
+        prepareLeadMs: PREPARE_LEAD_MS,
+      },
     );
     expect(commits.map((commit) => commit.cursor)).toEqual([
       { kind: "program", scheduleEntryId: "sitcom" },
@@ -122,7 +135,11 @@ describe("real FFmpeg native canvas", () => {
           message,
         },
       ],
-      { captureMs: ITEM_MS + 3_500, prepareLeadMs: PREPARE_LEAD_MS },
+      {
+        profile: PROFILE,
+        captureMs: ITEM_MS + 3_500,
+        prepareLeadMs: PREPARE_LEAD_MS,
+      },
     );
     expect(commits.map((commit) => commit.cursor)).toEqual([
       { kind: "filler", endsAt: startsAt + ITEM_MS + LAST_ITEM_MS },
@@ -172,7 +189,7 @@ describe("real FFmpeg native canvas", () => {
         prepareLeadMs: PREPARE_LEAD_MS,
         // Between the two, so one item is scaled up and the other down.
         profile: {
-          ...DEFAULT_BROADCAST_PROFILE,
+          ...PROFILE,
           sizeMode: "fixed",
           ceiling: 720,
         },
