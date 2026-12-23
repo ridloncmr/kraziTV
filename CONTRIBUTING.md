@@ -65,7 +65,7 @@ need is missing:
 
 | Command                | Run it when you change                                            | Needs                                           |
 | ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------- |
-| `npm run test:ffprobe` | media probing                                                     | `ffprobe`                                       |
+| `npm run test:ffprobe` | media probing                                                     | `ffmpeg` and `ffprobe`                          |
 | `npm run test:ffmpeg`  | FFmpeg arguments, stream packaging, or the channel stream runtime | `ffmpeg`                                        |
 | `npm run test:vaapi`   | hardware encoder detection or arguments                           | `ffmpeg` and the reference machine's AMD RX 480 |
 

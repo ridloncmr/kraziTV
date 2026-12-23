@@ -44,6 +44,7 @@ import { RecordingChannelRuntime } from "./recording-channel-runtime.js";
 import { IdleMetadataRefresh } from "./idle-metadata-refresh.js";
 import { withScriptedTmdb } from "./scan-metadata.js";
 import { ScriptedTmdbFetch } from "./scripted-tmdb-fetch.js";
+import { findStoredDetections } from "../media-items/persistence/stored-detections.js";
 import { SignedInAuthenticator } from "./signed-in-authenticator.js";
 
 /** Every server dependency except the database, which the helper always opens. */
@@ -151,6 +152,8 @@ export async function startTestServer(
     new CatalogScanner({
       roots,
       prober: new ControlledProber(),
+      findStoredDetections: (rootId) =>
+        findStoredDetections(database.db, rootId),
       writer: new CatalogScanWriter(database.db),
       schedules: scheduleService,
       removals,

@@ -29,6 +29,7 @@ import {
   scriptedTmdb,
   withScriptedTmdb,
 } from "./scan-metadata.js";
+import { findStoredDetections } from "../media-items/persistence/stored-detections.js";
 import { openTestDatabase, startTestServer } from "./test-environment.js";
 
 // A native root path, since path hints read folders with this platform's rules.
@@ -208,6 +209,7 @@ function enrichmentScanner(
   return new CatalogScanner({
     roots: new MediaRootRepository(db),
     prober,
+    findStoredDetections: (rootId) => findStoredDetections(db, rootId),
     writer: new CatalogScanWriter(db),
     schedules: { ensureAllEnabled: async () => {} },
     removals: { purge: async () => {} },

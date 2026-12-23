@@ -7,6 +7,7 @@ describe("createMediaProber", () => {
   it("reports a missing ffprobe executable as a spawn failure", async () => {
     const prober = createMediaProber({
       ffprobePath: `missing-krazitv-ffprobe-${process.pid}`,
+      ffmpegPath: "ffmpeg",
       timeoutMs: 30_000,
     });
 
@@ -19,7 +20,11 @@ describe("createMediaProber", () => {
 
   it("validates configuration at construction", () => {
     expect(() =>
-      createMediaProber({ ffprobePath: "ffprobe", timeoutMs: 0 }),
+      createMediaProber({
+        ffprobePath: "ffprobe",
+        ffmpegPath: "ffmpeg",
+        timeoutMs: 0,
+      }),
     ).toThrow(RangeError);
   });
 });

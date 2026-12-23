@@ -7,7 +7,10 @@ export interface Ratio {
   den: number;
 }
 
-/** What ffprobe reports about the first video stream that is not cover art. */
+/**
+ * What ffprobe reports about the first video stream that is not cover art. Only
+ * `fieldOrder` may instead come from the picture itself.
+ */
 export interface VideoFacts {
   /** ffprobe's `codec_name`, such as `h264`. */
   codec: string;
@@ -55,7 +58,8 @@ export interface SubtitleTrack {
 
 /**
  * The file's state just before it was probed, so a later scan can tell whether
- * it changed. Both are null when the file's state could not be read.
+ * it changed. Both are null when the file's state could not be read, or when
+ * detecting interlacing failed and the next scan should try again.
  */
 export interface FileStamp {
   /** Bytes. */
@@ -75,8 +79,21 @@ export interface MediaProbeResult extends SourceFacts, FileStamp {
   subtitleTracks: SubtitleTrack[];
 }
 
+/**
+ * What an earlier probe detected for a file whose header does not say whether
+ * it is interlaced, with the file's state at that time.
+ */
+export interface StoredDetection {
+  fileSize: number;
+  fileModifiedAt: number;
+  /** Null when the picture gave no clear answer, which is kept as well. */
+  fieldOrder: VideoFacts["fieldOrder"];
+}
+
 export interface MediaProbeOptions {
   signal?: AbortSignal;
+  /** Reused instead of decoding a sample again while the file is unchanged. */
+  storedDetection?: StoredDetection;
 }
 
 /** Probes one media file at a time; concurrency is the caller's policy. */

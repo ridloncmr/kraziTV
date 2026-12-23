@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MediaProbeError } from "./media-probe-error.js";
+import { MediaProbeError } from "../media-probe-error.js";
 import { parseFfprobeOutput } from "./parse-ffprobe-output.js";
 
 // Builds ffprobe JSON whose streams carry nothing but their type.

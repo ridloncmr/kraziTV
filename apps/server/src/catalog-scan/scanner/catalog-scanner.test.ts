@@ -31,6 +31,7 @@ import { sequentialIds } from "../../testing/record-sources.js";
 import { flushMicrotasks } from "../../testing/flush-microtasks.js";
 import { recordingLog } from "../../testing/recording-log.js";
 import { createBarrier } from "../../testing/test-barrier.js";
+import { findStoredDetections } from "../../media-items/persistence/stored-detections.js";
 import { withoutTmdbKey } from "../../testing/scan-metadata.js";
 
 const OTHER_ROOT_ID = "root-fixture-002";
@@ -101,6 +102,7 @@ async function setup(options: SetupOptions = {}) {
     metadata: withoutTmdbKey(),
     roots: new MediaRootRepository(database.db),
     prober: new ConcurrencyLimitedProber(prober, options.concurrency ?? 4),
+    findStoredDetections: (rootId) => findStoredDetections(database.db, rootId),
     writer: new CatalogScanWriter(database.db, {
       createId: sequentialIds("item"),
     }),
@@ -271,6 +273,45 @@ describe("CatalogScanner", () => {
         last_probed_at: itemFixture.last_probed_at,
       },
     ]);
+  });
+
+  it("hands each probe of a rescan what the last scan detected for that file", async () => {
+    const { scanner, prober } = await setup();
+    const { video, fileSize, fileModifiedAt } = PROBE_RESULT;
+    const detected = (fieldOrder: "interlaced" | null) => ({
+      ...PROBE_RESULT,
+      video: video && {
+        ...video,
+        fieldOrder,
+        fieldOrderSource: fieldOrder && ("detected" as const),
+      },
+    });
+
+    await start(scanner);
+    await prober.waitForStarted(3);
+    expect(prober.started.map((probe) => probe.storedDetection)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    prober.get(path("a")).resolve(detected("interlaced"));
+    prober.get(path("b")).resolve(detected(null));
+    // A failed decode reports no file state.
+    prober
+      .get(path("c"))
+      .resolve({ ...detected(null), fileSize: null, fileModifiedAt: null });
+    await finished(scanner);
+
+    await start(scanner);
+    await prober.waitForStarted(6);
+    const rescan = prober.started.slice(3);
+    expect(rescan.map((probe) => probe.storedDetection)).toEqual([
+      { fileSize, fileModifiedAt, fieldOrder: "interlaced" },
+      { fileSize, fileModifiedAt, fieldOrder: null },
+      undefined,
+    ]);
+    prober.resolveAll(PROBE_RESULT);
+    await finished(scanner);
   });
 
   it("writes nothing to the catalog until every probe has finished", async () => {

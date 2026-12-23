@@ -28,6 +28,7 @@ import {
   cleanUpTestEnvironment,
   startTestServer,
 } from "../testing/test-environment.js";
+import { findStoredDetections } from "../media-items/persistence/stored-detections.js";
 import { withoutTmdbKey } from "../testing/scan-metadata.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -105,6 +106,7 @@ describe("catalog removal of a media root", () => {
           metadata: withoutTmdbKey(),
           roots: mediaRoots,
           prober,
+          findStoredDetections: (rootId) => findStoredDetections(db, rootId),
           writer: new CatalogScanWriter(db),
           discover: async () => discoveredFiles("a"),
           schedules,
