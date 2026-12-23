@@ -11,11 +11,7 @@ import type {
   SourceHintTargets,
 } from "../../http/contracts/media.js";
 import { useMutation, useResource } from "../../http/resources/use-resource.js";
-import {
-  hasHints,
-  savedHintsMessage,
-  shapeHintLabel,
-} from "./source-hint-words.js";
+import { savedHintsMessage, shapeHintLabel } from "./source-hint-words.js";
 
 /** What an item with no stored hints starts from. */
 const NO_HINTS: SourceHints = {
@@ -46,8 +42,12 @@ export function PlaybackHintsDialog({
   onClose,
 }: {
   item: MediaItem;
-  /** The server committed the hints; `updated` is the item as now shown. */
-  onSaved: (updated: MediaItem, message: string) => void;
+  /**
+   * The server committed the hints. `updated` is the item as it answered, or
+   * undefined after a group save, which answers only a count: the file can
+   * have left the group before OK, so its hints must be read, not assumed.
+   */
+  onSaved: (message: string, updated?: MediaItem) => void;
   onClose: () => void;
 }) {
   const path = resourcePath("media-items", item.id);
@@ -70,7 +70,7 @@ export function PlaybackHintsDialog({
         `${path}/source-hints`,
         "PUT",
         hints,
-        (updated) => onSaved(updated, savedHintsMessage(1, hints)),
+        (updated) => onSaved(savedHintsMessage(1, hints), updated),
       );
       return;
     }
@@ -78,13 +78,7 @@ export function PlaybackHintsDialog({
       "/media-items/source-hints/batch",
       "POST",
       { hints, target: chosen.group.target },
-      // The batch answers only a count. Every group offered holds this file,
-      // so it now has what was sent, and nothing when that is all defaults.
-      ({ itemCount }) =>
-        onSaved(
-          { ...item, sourceHints: hasHints(hints) ? hints : null },
-          savedHintsMessage(itemCount, hints),
-        ),
+      ({ itemCount }) => onSaved(savedHintsMessage(itemCount, hints)),
     );
   }
   return (
