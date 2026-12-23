@@ -48,6 +48,12 @@ layout changes at a splice, and frame-rate changes beyond what `-r 30` hides.
 A PMT stream-type change needs a version bump FFmpeg's muxer gives through
 `-tables_version`; nothing here needed it.
 
+Correction, 2026-12-23: the canvas was the right size, but the picture inside
+it was not. FFmpeg's `force_original_aspect_ratio` fit ignores the sample
+aspect ratio, so the anamorphic DVD aired as a 720x480 picture between side
+bars. The argument builder now makes such pixels square first, and
+`picture-shape.test.ts` checks it.
+
 ## Round two: native frame rate
 
 The same question for frame rate, asked on 2026-11-07 once the canvas

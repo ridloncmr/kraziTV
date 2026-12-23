@@ -8,8 +8,8 @@ Node.js and FFmpeg.
 
 ## What you need
 
-Each channel being watched is a full 1080p video conversion, so a computer
-with a recent multi-core processor handles a few channels at once. A
+Each channel being watched is a full video conversion, at up to 1080p, so a
+computer with a recent multi-core processor handles a few channels at once. A
 low-power device such as a Raspberry Pi will struggle with even one. A
 channel nobody is watching costs nothing.
 

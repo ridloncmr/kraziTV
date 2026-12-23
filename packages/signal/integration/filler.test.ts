@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createFfmpegSignalPackager,
+  DEFAULT_BROADCAST_PROFILE,
   defaultFillerFontFile,
   SystemRuntime,
 } from "../src/index.js";
@@ -26,13 +27,16 @@ describe("real FFmpeg filler", () => {
       fillerFontFile: fontFile,
     });
     const startedAt = performance.now();
-    const session = packager.start({
-      kind: "filler",
-      channelId: "69",
-      // Characters the filter syntax would otherwise read as its own.
-      message: "Programming resumes at 8:00 PM, [it's 100%]; ok",
-      airtimeMs: AIRTIME_MS,
-    });
+    const session = packager.start(
+      {
+        kind: "filler",
+        channelId: "69",
+        // Characters the filter syntax would otherwise read as its own.
+        message: "Programming resumes at 8:00 PM, [it's 100%]; ok",
+        airtimeMs: AIRTIME_MS,
+      },
+      DEFAULT_BROADCAST_PROFILE,
+    );
     const chunks: Buffer[] = [];
     let lastArrival = startedAt;
     session.output.on("data", (chunk: Buffer) => {

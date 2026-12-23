@@ -1,5 +1,6 @@
 import { PassThrough } from "node:stream";
 
+import type { BroadcastProfile } from "../krazi-morph/contracts.js";
 import type {
   SignalPackager,
   SignalPlayoutItem,
@@ -265,11 +266,17 @@ export class FakeSignalSession implements SignalSession {
 /** Starts fake sessions and keeps each one so tests can drive it afterwards. */
 export class FakeSignalPackager implements SignalPackager {
   readonly startCalls: SignalPlayoutItem[] = [];
+  /** The profile each session was started with, in the order of `startCalls`. */
+  readonly startProfiles: BroadcastProfile[] = [];
   readonly sessions: FakeSignalSession[] = [];
 
-  /** Starts synchronously, as the real packager does, and records the item. */
-  start(initialItem: SignalPlayoutItem): FakeSignalSession {
+  /** Starts synchronously, as the real packager does, and records what it was given. */
+  start(
+    initialItem: SignalPlayoutItem,
+    broadcastProfile: BroadcastProfile,
+  ): FakeSignalSession {
     this.startCalls.push(initialItem);
+    this.startProfiles.push(broadcastProfile);
     const session = new FakeSignalSession(initialItem);
     this.sessions.push(session);
     return session;

@@ -1,5 +1,6 @@
 import type { ScheduledTask, TimerScheduler } from "../../../runtime/clock.js";
 import type { LogContext } from "../../../runtime/signal-logger.js";
+import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import type { OutputReadinessInspector, PacketSink } from "../../contracts.js";
 import { MpegTsPacketForwarder } from "../../mpeg-ts/mpeg-ts-packet-forwarder.js";
@@ -28,6 +29,8 @@ type ProcessBindingOptions = {
   process: FfmpegProcess;
   /** The item it serves, which a stand-in replacing it serves too. */
   item: SignalPlayoutItem;
+  /** How the item is encoded; a stand-in carries the plan it replaces. */
+  plan: PackagingPlan;
   /** Whether it is a stand-in, which nothing replaces in turn. */
   standIn: boolean;
   /** Where a prepared process's output waits for its commit; none for a live one. */
@@ -53,6 +56,7 @@ type ProcessBindingOptions = {
 export class ProcessBinding {
   readonly process: FfmpegProcess;
   readonly item: SignalPlayoutItem;
+  readonly plan: PackagingPlan;
   readonly standIn: boolean;
   readonly forwarder: MpegTsPacketForwarder;
   readonly context: LogContext;
@@ -91,6 +95,7 @@ export class ProcessBinding {
   constructor(options: ProcessBindingOptions) {
     this.process = options.process;
     this.item = options.item;
+    this.plan = options.plan;
     this.standIn = options.standIn;
     this.held = options.held;
     this.prepared = options.held !== undefined;

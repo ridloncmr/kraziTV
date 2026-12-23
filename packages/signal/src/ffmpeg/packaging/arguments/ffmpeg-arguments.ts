@@ -6,16 +6,16 @@ import {
 import { SignalError } from "../../../errors.js";
 import { JOIN_BACKLOG_MS } from "../../join-backlog.js";
 import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
+import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
-
-const VIDEO_FILTER =
-  "scale=1920:1080:force_original_aspect_ratio=decrease," +
-  "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1";
 
 const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 
 const SILENT_AUDIO_SOURCE = "anullsrc=channel_layout=stereo:sample_rate=48000";
-const BLACK_VIDEO_SOURCE = "color=c=black:s=1920x1080:r=30";
+
+// A card's text is this fraction of the canvas width, so the whole message
+// fits at every size: 64 pixels at 1920.
+const CARD_TEXT_FRACTION = 1 / 30;
 
 // The owner's wording for an item that cannot air. Unlike filler's, it names
 // no time: the session cannot know when programming resumes.
@@ -23,16 +23,14 @@ const STAND_IN_MESSAGE = "Programming offline";
 
 // Drops frame lookahead, which would hold first output back while input is
 // read at wall-clock speed. The tune's sliced threads are turned back off:
-// they fall behind real time when every core is busy (ADR 0018).
+// they fall behind real time when every core is busy (ADR 0018). One unit,
+// because the second setting only corrects the first.
 const ZERO_LATENCY_TUNING = [
   "-tune",
   "zerolatency",
   "-x264-params",
   "sliced-threads=0",
 ] as const;
-// Encodes a burst fastest: input arrives at once, so lookahead costs nothing
-// and only encoding speed holds up the tune.
-const BURST_TUNING = ["-preset", "veryfast"] as const;
 
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type FillerItem = Extract<SignalPlayoutItem, { kind: "filler" }>;
@@ -46,25 +44,28 @@ interface FfmpegArgumentOptions {
    * first viewer joins. A program without a black tail starts up to the join
    * backlog earlier in its media and bursts that span, so the first viewer
    * gets the backlog later joiners replay (ADR 0018) while the live edge
-   * stays on schedule. The tune waits until the burst is encoded, so a
-   * bursting process uses x264's `veryfast` preset, which encoded it in
-   * 2.6 s rather than 4.5 s on the reference machine. A first process with
-   * nothing to burst drops x264's frame lookahead instead: under `-re`
-   * pacing, lookahead held first output for about 1.8 s. A prepared process
-   * keeps the defaults and no burst, because its lead hides the startup and
+   * stays on schedule. A burst reads its input at once, so x264's frame
+   * lookahead costs it nothing and its plan's preset sets how long the tune
+   * waits. A first process with nothing to burst drops the lookahead: under
+   * `-re` pacing, it held first output for about 1.8 s. A prepared process
+   * keeps the lookahead and no burst, because its lead hides the startup and
    * the retained signal already holds the backlog (ADR 0016).
    */
   startsSession?: boolean;
 }
 
-/** Validates one selected item and expresses the MVP packaging policy as argv. */
+/**
+ * Validates one selected item and expresses its packaging plan as argv. Every
+ * choice of size, rate, and encoder setting is kraziMorph's.
+ */
 export function buildFfmpegArguments(
   item: SignalPlayoutItem,
+  plan: PackagingPlan,
   options: FfmpegArgumentOptions = {},
 ): readonly string[] {
   return item.kind === "filler"
-    ? fillerArguments(item, options)
-    : programArguments(item, options);
+    ? fillerArguments(item, plan, options)
+    : programArguments(item, plan, options);
 }
 
 /**
@@ -82,6 +83,7 @@ export function sessionBacklogMs(item: SignalPlayoutItem): number {
 /** Packages a program from its media, generating any stream it lacks. */
 function programArguments(
   item: ProgramItem,
+  plan: PackagingPlan,
   { startsSession = false }: FfmpegArgumentOptions,
 ): readonly string[] {
   const invalidField = findInvalidField(item);
@@ -91,20 +93,20 @@ function programArguments(
   // A stream the media lacks is generated, so every item reaches the same
   // two output streams: silence for audio, black for video. Generated inputs
   // follow the media at input 0 in this order.
+  const blackVideo = blackVideoSource(plan);
   const generatedSources = [
     ...(item.hasAudio ? [] : [SILENT_AUDIO_SOURCE]),
-    ...(item.hasVideo ? [] : [BLACK_VIDEO_SOURCE]),
+    ...(item.hasVideo ? [] : [blackVideo]),
   ];
   const inputIndex = (source: string): number =>
     generatedSources.indexOf(source) + 1;
   const audioStream = item.hasAudio
     ? "0:a:0"
     : `${inputIndex(SILENT_AUDIO_SOURCE)}:a:0`;
-  const videoStream = item.hasVideo
-    ? "0:v:0"
-    : `${inputIndex(BLACK_VIDEO_SOURCE)}:v:0`;
+  const videoStream = item.hasVideo ? "0:v:0" : `${inputIndex(blackVideo)}:v:0`;
   const hasBlackTail = item.blackTailMs > 0;
   const backlogMs = startsSession ? sessionBacklogMs(item) : 0;
+  const pictureFilter = programVideoFilter(item, plan);
 
   return [
     "-hide_banner",
@@ -132,16 +134,11 @@ function programArguments(
     videoStream,
     "-map",
     audioStream,
-    ...encodedOutput({
-      encoderTuning:
-        backlogMs > 0
-          ? BURST_TUNING
-          : startsSession || hasBlackTail
-            ? ZERO_LATENCY_TUNING
-            : [],
+    ...encodedOutput(plan, {
+      zeroLatency: (startsSession && backlogMs === 0) || hasBlackTail,
       videoFilter: hasBlackTail
-        ? `${VIDEO_FILTER},${BLACK_TAIL_VIDEO_FILTER}`
-        : VIDEO_FILTER,
+        ? `${pictureFilter},${BLACK_TAIL_VIDEO_FILTER}`
+        : pictureFilter,
       // `-re` paces input reads only, so the generated tail needs its own
       // wall-clock pacing. Pacing audio alone holds the interleaved video
       // too; a video `realtime` stage stacks with encoder buffering and can
@@ -164,6 +161,7 @@ function programArguments(
  */
 function fillerArguments(
   item: FillerItem,
+  plan: PackagingPlan,
   { fontFile }: FfmpegArgumentOptions,
 ): readonly string[] {
   if (!isPositiveSafeInteger(item.airtimeMs)) {
@@ -178,7 +176,7 @@ function fillerArguments(
       ? []
       : [`fontfile=${escapeFilterValue(fontFile)}`]),
     "fontcolor=white",
-    "fontsize=64",
+    `fontsize=${Math.round(plan.canvas.width * CARD_TEXT_FRACTION)}`,
     "x=(w-text_w)/2",
     "y=(h-text_h)/2",
   ].join(":");
@@ -190,7 +188,7 @@ function fillerArguments(
     "-f",
     "lavfi",
     "-i",
-    BLACK_VIDEO_SOURCE,
+    blackVideoSource(plan),
     "-f",
     "lavfi",
     "-i",
@@ -201,8 +199,8 @@ function fillerArguments(
     "0:v:0",
     "-map",
     "1:a:0",
-    ...encodedOutput({
-      encoderTuning: ZERO_LATENCY_TUNING,
+    ...encodedOutput(plan, {
+      zeroLatency: true,
       videoFilter: `drawtext=${drawtext}`,
       audioFilter: "arealtime",
     }),
@@ -213,10 +211,12 @@ function fillerArguments(
  * Packages the stand-in for an item that cannot air (ADR 0020): filler's
  * card reading `STAND_IN_MESSAGE`, read from nothing, for at most the
  * item's whole airtime. The next commit truncates it, so it never needs the
- * time actually left.
+ * time actually left. `plan` is the replaced item's, so the picture keeps its
+ * size and rate when the card cuts in.
  */
 export function buildStandInArguments(
   item: SignalPlayoutItem,
+  plan: PackagingPlan,
   options: FfmpegArgumentOptions = {},
 ): readonly string[] {
   return fillerArguments(
@@ -229,37 +229,84 @@ export function buildStandInArguments(
           ? item.airtimeMs
           : item.playDurationMs + item.blackTailMs,
     },
+    plan,
     options,
   );
 }
 
 /**
- * The encoder and muxer settings every item shares, so programs and filler
- * reach one stable MPEG-TS stream layout: the same codecs, frame rate, GOP,
- * and PIDs across every FFmpeg process of a session.
+ * Fits a program's picture inside its canvas without changing its shape, with
+ * black bars where the two differ. FFmpeg turns a rotate-flagged video
+ * upright before these filters, so it arrives in a shape its source facts do
+ * not mention and only gains bars.
  */
-function encodedOutput({
-  encoderTuning,
-  videoFilter,
-  audioFilter,
-}: {
-  /** x264 speed settings, which never change the stream layout. */
-  encoderTuning: readonly string[];
-  videoFilter: string;
-  audioFilter: string | undefined;
-}): string[] {
+function programVideoFilter(
+  { sourceFacts }: ProgramItem,
+  { canvas: { width, height }, deinterlace }: PackagingPlan,
+): string {
+  const pixels = sourceFacts?.video?.sampleAspectRatio ?? null;
+  return [
+    // Before any scale, which would blend the two fields together.
+    ...(deinterlace ? ["bwdif=mode=send_frame"] : []),
+    // The fit below keeps the shape of the stored frame and ignores its
+    // sample aspect ratio, so non-square pixels are made square first.
+    ...(pixels !== null && pixels.num !== pixels.den
+      ? ["scale=iw*sar:ih"]
+      : []),
+    `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
+    `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+    "setsar=1",
+  ].join(",");
+}
+
+/** The generated picture for an item with none, already at its canvas and rate. */
+function blackVideoSource({ canvas, frameRate }: PackagingPlan): string {
+  return `color=c=black:s=${canvas.width}x${canvas.height}:r=${ratioText(frameRate)}`;
+}
+
+/** Writes a frame rate as FFmpeg reads it, exact for rates such as 24000/1001. */
+function ratioText({ num, den }: PackagingPlan["frameRate"]): string {
+  return den === 1 ? `${num}` : `${num}/${den}`;
+}
+
+/**
+ * The encoder settings an item's plan chose, and the muxer settings every item
+ * shares, so programs and filler reach one stable MPEG-TS stream layout: the
+ * same codecs, one-second GOP, and PIDs across every FFmpeg process of a
+ * session.
+ */
+function encodedOutput(
+  { frameRate, video }: PackagingPlan,
+  {
+    zeroLatency,
+    videoFilter,
+    audioFilter,
+  }: {
+    /** Whether first output cannot wait for the encoder to look ahead. */
+    zeroLatency: boolean;
+    videoFilter: string;
+    audioFilter: string | undefined;
+  },
+): string[] {
+  // One keyframe a second at every rate, which the join backlog counts on
+  // (ADR 0018).
+  const gopFrames = `${Math.round(frameRate.num / frameRate.den)}`;
   return [
     "-c:v",
-    "libx264",
-    ...encoderTuning,
+    video.encoder,
+    "-preset",
+    video.preset,
+    "-crf",
+    `${video.crf}`,
+    ...(zeroLatency ? ZERO_LATENCY_TUNING : []),
     "-pix_fmt",
     "yuv420p",
     "-r",
-    "30",
+    ratioText(frameRate),
     "-g",
-    "30",
+    gopFrames,
     "-keyint_min",
-    "30",
+    gopFrames,
     "-sc_threshold",
     "0",
     "-vf",

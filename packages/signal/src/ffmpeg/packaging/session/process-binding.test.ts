@@ -7,6 +7,7 @@ import {
   FakeProcessSpawner,
 } from "../../../testing/fake-process.js";
 import { MarkerReadinessInspector } from "../../../testing/marker-readiness-inspector.js";
+import { packagingPlan } from "../../../testing/packaging-plan.js";
 import { RecordingLogger } from "../../../testing/recording-logger.js";
 import { settlePromises } from "../../../testing/settle-promises.js";
 import { FfmpegProcess } from "../../process/ffmpeg-process.js";
@@ -39,6 +40,7 @@ const createHarness = () => {
       message: "Programming resumes at 8:00 PM",
       airtimeMs: 60_000,
     },
+    plan: packagingPlan(),
     standIn: false,
     held: undefined,
     output: { write: () => undefined },
