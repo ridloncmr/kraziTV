@@ -1,9 +1,22 @@
-import type { MediaProbeResult } from "./contracts.js";
+import {
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+} from "@krazitv/process";
+
+import type {
+  AudioFacts,
+  MediaProbeResult,
+  Ratio,
+  SubtitleTrack,
+  VideoFacts,
+} from "./contracts.js";
 import { MediaProbeError } from "./media-probe-error.js";
 
 /**
- * Normalizes ffprobe JSON output. Only duration and audio and video presence
- * cross this boundary; anything else ffprobe reports stays private to the adapter.
+ * Normalizes ffprobe JSON output. Only the facts in `MediaProbeResult` cross
+ * this boundary; anything else ffprobe reports stays private to the adapter.
+ * Unusable stream facts never fail the probe, because a file with a readable
+ * duration is still playable.
  */
 export function parseFfprobeOutput(stdout: string): MediaProbeResult {
   let document: unknown;
@@ -24,17 +37,142 @@ export function parseFfprobeOutput(stdout: string): MediaProbeResult {
   }
 
   const streams = parseStreams(document.streams);
+  const video = streams.find(isPicture);
+  const audio = streams.find((stream) => stream.codec_type === "audio");
   return {
     durationMs: parseDurationMs(document.format.duration),
-    hasAudio: streams.some((stream) => stream.codec_type === "audio"),
-    hasVideo: streams.some(
-      (stream) =>
-        stream.codec_type === "video" &&
-        !(
-          isRecord(stream.disposition) && stream.disposition.attached_pic === 1
-        ),
-    ),
+    hasAudio: audio !== undefined,
+    hasVideo: video !== undefined,
+    video: video ? parseVideoFacts(video) : null,
+    audio: audio ? parseAudioFacts(audio) : null,
+    subtitleTracks: streams
+      .filter((stream) => stream.codec_type === "subtitle")
+      .map(parseSubtitleTrack),
   };
+}
+
+/** Whether a stream is real video, not the cover art an audio file carries. */
+function isPicture(stream: Record<string, unknown>): boolean {
+  return (
+    stream.codec_type === "video" && !hasDisposition(stream, "attached_pic")
+  );
+}
+
+/** Reads the video block, or null when a fact every picture has is unusable. */
+function parseVideoFacts(stream: Record<string, unknown>): VideoFacts | null {
+  const codec = textOrNull(stream.codec_name);
+  const pixelFormat = textOrNull(stream.pix_fmt);
+  const { width, height, level } = stream;
+  if (
+    codec === null ||
+    pixelFormat === null ||
+    !isPositiveInteger(width) ||
+    !isPositiveInteger(height)
+  ) {
+    return null;
+  }
+
+  const fieldOrder = parseFieldOrder(stream.field_order);
+  return {
+    codec,
+    profile: textOrNull(stream.profile),
+    // ffprobe prints -99 for a codec that has no level.
+    level:
+      typeof level === "number" && isNonNegativeSafeInteger(level)
+        ? level
+        : null,
+    width,
+    height,
+    sampleAspectRatio: parseRatio(stream.sample_aspect_ratio, ":"),
+    pixelFormat,
+    fieldOrder,
+    fieldOrderSource: fieldOrder === null ? null : "header",
+    frameRate: parseRatio(stream.avg_frame_rate, "/"),
+  };
+}
+
+/** Reads the audio block, or null when a fact all audio has is unusable. */
+function parseAudioFacts(stream: Record<string, unknown>): AudioFacts | null {
+  const codec = textOrNull(stream.codec_name);
+  const { channels } = stream;
+  // Unlike the channel count, ffprobe prints the sample rate as a string.
+  const sampleRate = Number(textOrNull(stream.sample_rate));
+  if (
+    codec === null ||
+    !isPositiveInteger(channels) ||
+    !isPositiveInteger(sampleRate)
+  ) {
+    return null;
+  }
+  return {
+    codec,
+    channels,
+    sampleRate,
+    channelLayout: textOrNull(stream.channel_layout),
+  };
+}
+
+/**
+ * Reads one subtitle track. Unreadable facts become null instead of dropping
+ * the track, so later tracks keep the index FFmpeg knows them by.
+ */
+function parseSubtitleTrack(
+  stream: Record<string, unknown>,
+  index: number,
+): SubtitleTrack {
+  return {
+    index,
+    codec: textOrNull(stream.codec_name),
+    language: isRecord(stream.tags) ? textOrNull(stream.tags.language) : null,
+    forced: hasDisposition(stream, "forced"),
+    default: hasDisposition(stream, "default"),
+  };
+}
+
+/**
+ * Collapses ffprobe's four interlaced orders into one, because deinterlacing
+ * does not depend on which field leads. Any other value is unknown.
+ */
+function parseFieldOrder(value: unknown): VideoFacts["fieldOrder"] {
+  switch (value) {
+    case "progressive":
+      return "progressive";
+    case "tt":
+    case "bb":
+    case "tb":
+    case "bt":
+      return "interlaced";
+    default:
+      return null;
+  }
+}
+
+/** Reads a ratio, treating ffprobe's zero placeholders `0/0` and `0:1` as unknown. */
+function parseRatio(value: unknown, separator: ":" | "/"): Ratio | null {
+  if (typeof value !== "string") return null;
+  const parts = value.split(separator);
+  const [num, den] = parts.map(Number);
+  return parts.length === 2 && isPositiveInteger(num) && isPositiveInteger(den)
+    ? { num, den }
+    : null;
+}
+
+/** Whether ffprobe set a disposition flag, which it prints as 0 or 1. */
+function hasDisposition(
+  stream: Record<string, unknown>,
+  flag: "attached_pic" | "forced" | "default",
+): boolean {
+  return isRecord(stream.disposition) && stream.disposition[flag] === 1;
+}
+
+/** Reads a text fact, treating an absent, empty, or non-text one as unknown. */
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+/** Narrows parsed JSON to a count or size a stream can really have. */
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === "number" && isPositiveSafeInteger(value);
 }
 
 // ffprobe's JSON writer prints durations as plain decimal seconds, e.g. "1320.042000".
