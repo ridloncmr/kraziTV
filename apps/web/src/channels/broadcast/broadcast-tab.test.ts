@@ -210,6 +210,17 @@ it.each<[string, string, Partial<BroadcastProfile>]>([
   expect(chosenOption(select(label))).toBe(choice);
 });
 
+it("keeps a surround channel's sound when another setting is saved", async () => {
+  const surround = { ...defaultBroadcastProfile, sound: "surround" } as const;
+  const { saves } = await openBroadcast(surround);
+
+  chooseOption(select("Size"), "720p");
+  fireEvent.click(button("Apply"));
+
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()).toEqual([{ ...surround, ceiling: 720 }]);
+});
+
 it("saves with OK and closes the window", async () => {
   const { saves } = await openBroadcast();
   chooseOption(select("Size"), "480p");

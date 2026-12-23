@@ -29,6 +29,7 @@ export async function readBroadcastProfile(
     effort: row.effort,
     deinterlace: row.deinterlace,
     narrowAspect: row.narrow_aspect,
+    sound: row.sound,
   };
 }
 
@@ -75,6 +76,7 @@ export class BroadcastProfileRepository {
         effort: profile.effort,
         deinterlace: profile.deinterlace,
         narrow_aspect: profile.narrowAspect,
+        sound: profile.sound,
         updated_at: now,
       };
       await trx
