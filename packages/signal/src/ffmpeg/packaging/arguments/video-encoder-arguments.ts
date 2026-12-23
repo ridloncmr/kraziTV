@@ -64,11 +64,13 @@ export function videoEncoderArguments(
       // comes last, because every other filter works in system memory. When a
       // file changes size or pixel format partway, FFmpeg would add a scaler of
       // its own after the upload, which cannot read those frames and ends the
-      // program; the filters already fit every frame to the canvas.
+      // program; the filters already fit every frame to the canvas. Spelled
+      // `-noautoscale` because FFmpeg 7.1, unlike 6.1, reads the `0` of
+      // `-autoscale 0` as an output file.
       return [
         ...["-c:v", video.encoder],
         ...["-rc_mode", "CQP", "-qp", `${video.qp}`],
-        ...["-autoscale", "0"],
+        "-noautoscale",
         ...timing,
         ...videoFilterArguments([...filters, VAAPI_UPLOAD_FILTER]),
       ];
