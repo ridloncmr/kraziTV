@@ -122,9 +122,19 @@ describe("media catalog acceptance", () => {
     const rootId: string = created.json().id;
 
     const firstScan = await scan(first, rootId, {
-      "Alpha.mkv": { durationMs: 1_000, hasAudio: true, hasVideo: true },
-      "Bravo.mp4": { durationMs: 2_000, hasAudio: false, hasVideo: true },
-      "Charlie.mkv": { durationMs: 3_000, hasAudio: true, hasVideo: false },
+      "Alpha.mkv": { ...PROBE_RESULT, durationMs: 1_000 },
+      "Bravo.mp4": {
+        ...PROBE_RESULT,
+        durationMs: 2_000,
+        hasAudio: false,
+        audio: null,
+      },
+      "Charlie.mkv": {
+        ...PROBE_RESULT,
+        durationMs: 3_000,
+        hasVideo: false,
+        video: null,
+      },
     });
     expect(firstScan.body).toMatchObject({ phase: "completed" });
     expect(firstScan.body.summary).toMatchObject({
@@ -169,7 +179,7 @@ describe("media catalog acceptance", () => {
     // both keep their last known metadata; the healthy file picks up new metadata.
     await rm(join(mediaDirectory, "Charlie.mkv"));
     const rescan = await scan(second, rootId, {
-      "Alpha.mkv": { durationMs: 1_500, hasAudio: true, hasVideo: true },
+      "Alpha.mkv": { ...PROBE_RESULT, durationMs: 1_500 },
       "Bravo.mp4": new MediaProbeError("timed_out", "ffprobe timed out"),
     });
     expect(rescan.body.summary).toMatchObject({

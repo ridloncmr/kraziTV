@@ -186,9 +186,10 @@ describe("CatalogScanner", () => {
         new MediaProbeError("invalid_json", "ffprobe returned malformed JSON"),
       );
     prober.get(path("b")).resolve({
+      ...PROBE_RESULT,
       durationMs: 3_000,
       hasAudio: false,
-      hasVideo: true,
+      audio: null,
     });
 
     expect(await finished(scanner)).toEqual({

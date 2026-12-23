@@ -93,6 +93,9 @@ describe("FfprobeMediaProber", () => {
         durationMs: 1_320_042,
         hasAudio: true,
         hasVideo: true,
+        video: null,
+        audio: null,
+        subtitleTracks: [],
       });
     });
 

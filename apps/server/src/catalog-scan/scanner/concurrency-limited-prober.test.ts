@@ -3,9 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { ConcurrencyLimitedProber } from "./concurrency-limited-prober.js";
 import { ControlledProber } from "../../testing/controlled-prober.js";
+import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import { flushMicrotasks } from "../../testing/flush-microtasks.js";
-
-const RESULT = { durationMs: 1_000, hasAudio: true, hasVideo: true };
 
 // Lets queued promise continuations run so assertions see settled scheduling.
 describe("ConcurrencyLimitedProber", () => {
@@ -17,14 +16,14 @@ describe("ConcurrencyLimitedProber", () => {
     await flushMicrotasks(5);
     expect(inner.started.map((probe) => probe.path)).toEqual(["a", "b"]);
 
-    inner.get("b").resolve(RESULT);
+    inner.get("b").resolve(PROBE_RESULT);
     await flushMicrotasks(5);
     expect(inner.started.map((probe) => probe.path)).toEqual(["a", "b", "c"]);
 
-    inner.get("a").resolve(RESULT);
-    inner.get("c").resolve(RESULT);
+    inner.get("a").resolve(PROBE_RESULT);
+    inner.get("c").resolve(PROBE_RESULT);
     await flushMicrotasks(5);
-    inner.get("d").resolve(RESULT);
+    inner.get("d").resolve(PROBE_RESULT);
 
     await expect(Promise.all(results)).resolves.toHaveLength(4);
     expect(inner.maxActive).toBe(2);
@@ -41,8 +40,8 @@ describe("ConcurrencyLimitedProber", () => {
 
     await expect(first).rejects.toMatchObject({ code: "timed_out" });
     await flushMicrotasks(5);
-    inner.get("b").resolve(RESULT);
-    await expect(second).resolves.toEqual(RESULT);
+    inner.get("b").resolve(PROBE_RESULT);
+    await expect(second).resolves.toEqual(PROBE_RESULT);
   });
 
   it("keeps a cancelled probe's slot until the underlying probe settles", async () => {
@@ -64,8 +63,8 @@ describe("ConcurrencyLimitedProber", () => {
     await expect(cancelled).rejects.toMatchObject({ code: "cancelled" });
     await flushMicrotasks(5);
     expect(inner.started.map((probe) => probe.path)).toEqual(["a", "b"]);
-    inner.get("b").resolve(RESULT);
-    await expect(queued).resolves.toEqual(RESULT);
+    inner.get("b").resolve(PROBE_RESULT);
+    await expect(queued).resolves.toEqual(PROBE_RESULT);
   });
 
   it("rejects a queued probe as cancelled without ever starting it", async () => {
@@ -82,11 +81,11 @@ describe("ConcurrencyLimitedProber", () => {
     await expect(queued).rejects.toBeInstanceOf(MediaProbeError);
     await expect(queued).rejects.toMatchObject({ code: "cancelled" });
 
-    inner.get("a").resolve(RESULT);
+    inner.get("a").resolve(PROBE_RESULT);
     await running;
     await flushMicrotasks(5);
     expect(inner.started.map((probe) => probe.path)).toEqual(["a", "c"]);
-    inner.get("c").resolve(RESULT);
+    inner.get("c").resolve(PROBE_RESULT);
     await later;
   });
 
@@ -110,7 +109,7 @@ describe("ConcurrencyLimitedProber", () => {
     expect(inner.active).toBe(3);
 
     while (inner.active > 0) {
-      inner.resolveAll(RESULT);
+      inner.resolveAll(PROBE_RESULT);
       await flushMicrotasks(5);
     }
 

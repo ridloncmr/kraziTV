@@ -10,7 +10,7 @@ describe("buildFfprobeArguments", () => {
       "-print_format",
       "json",
       "-show_entries",
-      "format=duration:stream=codec_type:stream_disposition=attached_pic",
+      "format=duration:stream=codec_type,codec_name,profile,level,width,height,sample_aspect_ratio,pix_fmt,field_order,avg_frame_rate,channels,sample_rate,channel_layout:stream_tags=language:stream_disposition=attached_pic,forced,default",
       "-i",
       "/media/show.mkv",
     ]);
