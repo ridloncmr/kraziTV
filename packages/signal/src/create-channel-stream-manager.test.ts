@@ -28,6 +28,7 @@ const currentItem = (evaluatedAt: number): CurrentPlayoutResult => ({
     mediaPath: "C:/media/movie.mkv",
     hasAudio: true,
     hasVideo: true,
+    sourceFacts: null,
     title: "Movie",
     startsAt: 0,
     endsAt: 60_000,

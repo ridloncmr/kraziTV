@@ -190,6 +190,7 @@ function toPackagedProgram(
     mediaPath: item.mediaPath,
     hasAudio: item.hasAudio,
     hasVideo: item.hasVideo,
+    sourceFacts: item.sourceFacts,
     mediaOffsetMs,
     playDurationMs,
     blackTailMs: airtimeMs - playDurationMs,
