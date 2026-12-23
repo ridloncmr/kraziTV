@@ -66,9 +66,11 @@ function frameSize({ width, height, sampleAspectRatio }: VideoFacts): string {
   const stored = `${width}x${height}`;
   if (sampleAspectRatio === null) return stored;
   const shown = (width * sampleAspectRatio.num) / sampleAspectRatio.den;
-  // A ratio a hair off square changes nothing an owner could see.
-  if (Math.round(shown) === width) return stored;
-  return `${stored} (shown as ${2 * Math.round(shown / 2)}x${height})`;
+  const evenShown = 2 * Math.round(shown / 2);
+  // A ratio a hair off square changes nothing an owner could see. The whole
+  // pixel check keeps an odd square-pixel width from reading as its even one.
+  if (Math.round(shown) === width || evenShown === width) return stored;
+  return `${stored} (shown as ${evenShown}x${height})`;
 }
 
 /**

@@ -48,6 +48,11 @@ it.each([
     "1920x1080, 23.98 fps, H.264 (8-bit), progressive",
   ],
   [
+    "a shown width that rounds back to the stored one once",
+    { width: 854, height: 480, sampleAspectRatio: { num: 1280, den: 1281 } },
+    "854x480, 23.98 fps, H.264 (8-bit), progressive",
+  ],
+  [
     "interlacing the scan saw in the picture",
     { fieldOrder: "interlaced", fieldOrderSource: "detected" },
     "1920x1080, 23.98 fps, H.264 (8-bit), interlaced (detected)",
