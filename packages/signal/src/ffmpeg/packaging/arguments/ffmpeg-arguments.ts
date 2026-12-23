@@ -242,12 +242,18 @@ export function buildStandInArguments(
  */
 function programVideoFilter(
   { sourceFacts }: ProgramItem,
-  { canvas: { width, height }, deinterlace }: PackagingPlan,
+  { canvas: { width, height }, crop, deinterlace }: PackagingPlan,
 ): string {
   const pixels = sourceFacts?.video?.sampleAspectRatio ?? null;
   return [
     // Before any scale, which would blend the two fields together.
     ...(deinterlace ? ["bwdif=mode=send_frame"] : []),
+    // In stored pixels, so before they are made square. FFmpeg centers it on
+    // the color grid. A frame smaller than the facts say, such as one turned
+    // upright, is cut where it can be, because a crop past its edge fails.
+    ...(crop === null
+      ? []
+      : [`crop=min(iw\\,${crop.width}):min(ih\\,${crop.height})`]),
     // The fit below keeps the shape of the stored frame and ignores its
     // sample aspect ratio, so non-square pixels are made square first.
     ...(pixels !== null && pixels.num !== pixels.den

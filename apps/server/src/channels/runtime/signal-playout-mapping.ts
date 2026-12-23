@@ -132,6 +132,7 @@ function toSelectedPlayoutItem(
     hasAudio: item.hasAudio,
     hasVideo: item.hasVideo,
     sourceFacts: item.sourceFacts,
+    sourceHints: item.sourceHints,
     title: item.title,
     startsAt: item.startsAt,
     endsAt: item.endsAt,
