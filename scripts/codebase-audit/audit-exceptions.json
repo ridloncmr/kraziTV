@@ -32,6 +32,24 @@
     {
       "rule": "cross-package-copy",
       "files": [
+        "apps/web/src/http/contracts/media.ts",
+        "packages/media/src/probe/contracts.ts"
+      ],
+      "reason": "SourceFacts is part of the media item's wire shape. packages/media is Node code the browser cannot import and no shared API-contract package exists, so the web app declares the facts it words; the overlap is the field list itself.",
+      "source": "apps/web/src/http/contracts/ (browser-side wire types, one file per API area)"
+    },
+    {
+      "rule": "cross-package-copy",
+      "files": [
+        "apps/server/src/testing/discovery-fixtures.ts",
+        "apps/web/src/testing/admin-fixtures.ts"
+      ],
+      "reason": "Each package's tests need one scanned file's source facts, and src/testing/ is not part of any package's build, so each consumer keeps its own.",
+      "source": "docs/adrs/0011-shared-process-package.md"
+    },
+    {
+      "rule": "cross-package-copy",
+      "files": [
         "apps/server/src/schedules/contracts.ts",
         "apps/web/src/http/contracts/channels.ts"
       ],

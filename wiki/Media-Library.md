@@ -111,6 +111,20 @@ or background refresh that failed says whether TMDB could not be reached,
 which kraziTV retries on its own, or rejected your key, which you check in
 Account Settings; the row itself only names the state.
 
+The **File** section describes the file itself, as the last scan read it:
+
+- **Video**: its frame size, frame rate, format, and whether it is
+  progressive or interlaced. **(shown as 854x480)** after the size means the
+  file stretches its picture to that size when it plays, as most widescreen
+  DVDs do. **(detected)** means the file did not say whether it is
+  interlaced, so kraziTV looked at the picture.
+- **Audio**: its format, its speakers, such as stereo or 5.1, and its sample
+  rate.
+- **Length**: how long it runs.
+
+A detail the file does not give is left out. **Rescan to read file details**
+means no scan has read these yet; choose **Scan** on the file's root.
+
 ![Media details](images/media-details.png)
 
 From here you can:

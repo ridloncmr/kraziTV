@@ -1,3 +1,5 @@
+import type { SourceFacts } from "@krazitv/media";
+
 import type { MediaItemStatus } from "../database/schema/media-item-table.js";
 import type { LookupErrorKind } from "../database/schema/metadata-match-table.js";
 
@@ -16,6 +18,8 @@ export interface MediaItem {
   updatedAt: number;
   lastSeenAt: number;
   lastProbedAt: number | null;
+  /** Null until a scan has recorded the file's picture and sound facts. */
+  sourceFacts: SourceFacts | null;
   metadata: ContentMetadata;
 }
 

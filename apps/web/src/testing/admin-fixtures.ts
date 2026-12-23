@@ -4,7 +4,11 @@ import type {
   GuideProgram,
 } from "../http/contracts/channels.js";
 import type { MediaCollectionSummary } from "../http/contracts/collections.js";
-import type { ContentMetadata, MediaItem } from "../http/contracts/media.js";
+import type {
+  ContentMetadata,
+  MediaItem,
+  SourceFacts,
+} from "../http/contracts/media.js";
 import type {
   MatchCandidates,
   CandidateSearch,
@@ -42,6 +46,26 @@ export const noMetadata: ContentMetadata = {
   correctedFields: [],
 };
 
+/** A scanned film's picture and sound, every fact known from its header. */
+export const SOURCE_FACTS = {
+  video: {
+    codec: "h264",
+    width: 1920,
+    height: 1080,
+    sampleAspectRatio: { num: 1, den: 1 },
+    pixelFormat: "yuv420p",
+    fieldOrder: "progressive",
+    fieldOrderSource: "header",
+    frameRate: { num: 24_000, den: 1_001 },
+  },
+  audio: {
+    codec: "aac",
+    channels: 2,
+    sampleRate: 48_000,
+    channelLayout: "stereo",
+  },
+} satisfies SourceFacts;
+
 /** A guide program the server could word nothing about. */
 export const bareProgram: GuideProgram = {
   title: "",
@@ -75,6 +99,7 @@ export const adminFixtures: {
       status: "available",
       durationMs: 1_200_000,
       probeError: null,
+      sourceFacts: null,
       metadata: noMetadata,
     },
     {
@@ -84,6 +109,7 @@ export const adminFixtures: {
       status: "missing",
       durationMs: 1_300_000,
       probeError: null,
+      sourceFacts: null,
       metadata: noMetadata,
     },
   ],
