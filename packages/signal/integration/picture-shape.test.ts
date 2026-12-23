@@ -9,6 +9,7 @@ import { buildFfmpegArguments } from "../src/ffmpeg/packaging/arguments/ffmpeg-a
 import { planPackaging } from "../src/krazi-morph/plan-packaging.js";
 import type { SourceFacts, SourceHints } from "../src/playout/contracts.js";
 import { programSignalItem } from "../src/testing/program-signal-item.js";
+import { SOFTWARE_ENCODER } from "../src/video-encoder/contracts.js";
 import { runFfmpeg } from "./real-ffmpeg.js";
 
 type VideoFacts = NonNullable<SourceFacts["video"]>;
@@ -75,6 +76,7 @@ function airedPicture(
     item,
     planPackaging(item, {
       profile: DEFAULT_BROADCAST_PROFILE,
+      encoder: SOFTWARE_ENCODER,
       startsSession: false,
       previous: undefined,
     }),

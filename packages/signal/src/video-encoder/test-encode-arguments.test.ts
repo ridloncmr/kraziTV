@@ -13,8 +13,8 @@ describe("buildTestEncodeArguments", () => {
       "-hide_banner -nostdin -loglevel error -nostats -progress pipe:1 " +
         "-init_hw_device vaapi=va:/dev/dri/renderD129 -filter_hw_device va " +
         "-f lavfi -i testsrc2=size=2560x1440:rate=30:duration=4 " +
-        "-vf format=nv12,hwupload -c:v h264_vaapi -rc_mode CQP -qp 22 " +
-        "-g 30 -f null -",
+        "-c:v h264_vaapi -rc_mode CQP -qp 22 -r 30 -g 30 " +
+        "-vf format=nv12,hwupload -f null -",
     );
   });
 
@@ -24,8 +24,8 @@ describe("buildTestEncodeArguments", () => {
     ).toBe(
       "-hide_banner -nostdin -loglevel error -nostats -progress pipe:1 " +
         "-f lavfi -i testsrc2=size=1920x1080:rate=30:duration=4 " +
-        "-vf format=yuv420p -c:v h264_nvenc -preset p4 -rc vbr -b:v 0 -cq 23 " +
-        "-g 30 -f null -",
+        "-c:v h264_nvenc -preset p4 -rc vbr -b:v 0 -cq 23 " +
+        "-no-scenecut 1 -forced-idr 1 -pix_fmt yuv420p -r 30 -g 30 -f null -",
     );
   });
 });

@@ -8,6 +8,11 @@ import { JOIN_BACKLOG_MS } from "../../join-backlog.js";
 import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
+import {
+  ratioText,
+  videoDeviceArguments,
+  videoEncoderArguments,
+} from "./video-encoder-arguments.js";
 
 const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 
@@ -16,21 +21,6 @@ const SILENT_AUDIO_SOURCE = "anullsrc=channel_layout=stereo:sample_rate=48000";
 // A card's text is this fraction of the canvas width, so the whole message
 // fits at every size: 64 pixels at 1920.
 const CARD_TEXT_FRACTION = 1 / 30;
-
-// The owner's wording for an item that cannot air. Unlike filler's, it names
-// no time: the session cannot know when programming resumes.
-const STAND_IN_MESSAGE = "Programming offline";
-
-// Drops frame lookahead, which would hold first output back while input is
-// read at wall-clock speed. The tune's sliced threads are turned back off:
-// they fall behind real time when every core is busy (ADR 0018). One unit,
-// because the second setting only corrects the first.
-const ZERO_LATENCY_TUNING = [
-  "-tune",
-  "zerolatency",
-  "-x264-params",
-  "sliced-threads=0",
-] as const;
 
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type FillerItem = Extract<SignalPlayoutItem, { kind: "filler" }>;
@@ -46,7 +36,7 @@ interface FfmpegArgumentOptions {
    * gets the backlog later joiners replay (ADR 0018) while the live edge
    * stays on schedule. A burst reads its input at once, so x264's frame
    * lookahead costs it nothing and its plan's preset sets how long the tune
-   * waits. A first process with nothing to burst drops the lookahead: under
+   * waits. A first process with nothing to burst drops x264's lookahead: under
    * `-re` pacing, it held first output for about 1.8 s. A prepared process
    * keeps the lookahead and no burst, because its lead hides the startup and
    * the retained signal already holds the backlog (ADR 0016).
@@ -113,6 +103,7 @@ function programArguments(
     "-nostdin",
     "-loglevel",
     "warning",
+    ...videoDeviceArguments(plan.video),
     "-re",
     ...(backlogMs > 0
       ? ["-readrate_initial_burst", millisecondsToDecimalSeconds(backlogMs)]
@@ -208,37 +199,10 @@ function fillerArguments(
 }
 
 /**
- * Packages the stand-in for an item that cannot air (ADR 0020): filler's
- * card reading `STAND_IN_MESSAGE`, read from nothing, for at most the
- * item's whole airtime. The next commit truncates it, so it never needs the
- * time actually left. `plan` is the replaced item's, so the picture keeps its
- * size and rate when the card cuts in.
- */
-export function buildStandInArguments(
-  item: SignalPlayoutItem,
-  plan: PackagingPlan,
-  options: FfmpegArgumentOptions = {},
-): readonly string[] {
-  return fillerArguments(
-    {
-      kind: "filler",
-      channelId: item.channelId,
-      message: STAND_IN_MESSAGE,
-      airtimeMs:
-        item.kind === "filler"
-          ? item.airtimeMs
-          : item.playDurationMs + item.blackTailMs,
-    },
-    plan,
-    options,
-  );
-}
-
-/**
  * Fits a program's picture inside its canvas without changing its shape, with
  * black bars where the two differ. FFmpeg turns a rotate-flagged video
  * upright before these filters, so it arrives in a shape its source facts do
- * not mention and only gains bars.
+ * not mention: it gains bars, and a shape hint may cut the upright picture.
  */
 function programVideoFilter(
   { sourceFacts }: ProgramItem,
@@ -270,11 +234,6 @@ function blackVideoSource({ canvas, frameRate }: PackagingPlan): string {
   return `color=c=black:s=${canvas.width}x${canvas.height}:r=${ratioText(frameRate)}`;
 }
 
-/** Writes a frame rate as FFmpeg reads it, exact for rates such as 24000/1001. */
-function ratioText({ num, den }: PackagingPlan["frameRate"]): string {
-  return den === 1 ? `${num}` : `${num}/${den}`;
-}
-
 /**
  * The encoder settings an item's plan chose, and the muxer settings every item
  * shares, so programs and filler reach one stable MPEG-TS stream layout: the
@@ -294,29 +253,12 @@ function encodedOutput(
     audioFilter: string | undefined;
   },
 ): string[] {
-  // One keyframe a second at every rate, which the join backlog counts on
-  // (ADR 0018).
-  const gopFrames = `${Math.round(frameRate.num / frameRate.den)}`;
   return [
-    "-c:v",
-    video.encoder,
-    "-preset",
-    video.preset,
-    "-crf",
-    `${video.crf}`,
-    ...(zeroLatency ? ZERO_LATENCY_TUNING : []),
-    "-pix_fmt",
-    "yuv420p",
-    "-r",
-    ratioText(frameRate),
-    "-g",
-    gopFrames,
-    "-keyint_min",
-    gopFrames,
-    "-sc_threshold",
-    "0",
-    "-vf",
-    videoFilter,
+    ...videoEncoderArguments(video, {
+      frameRate,
+      filter: videoFilter,
+      zeroLatency,
+    }),
     ...(audioFilter === undefined ? [] : ["-af", audioFilter]),
     "-c:a",
     "aac",

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { SourceFacts, SourceHints } from "../playout/contracts.js";
 import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
+import { fillerSignalItem } from "../testing/filler-signal-item.js";
 import { programSignalItem } from "../testing/program-signal-item.js";
+import {
+  SOFTWARE_ENCODER,
+  type CurrentEncoder,
+} from "../video-encoder/contracts.js";
 import {
   DEFAULT_BROADCAST_PROFILE,
   type BroadcastProfile,
@@ -37,21 +42,18 @@ const programOf = (facts: VideoFacts, mediaOffsetMs = 0): SignalPlayoutItem =>
     mediaOffsetMs,
   });
 
-const filler: SignalPlayoutItem = {
-  kind: "filler",
-  channelId: "channel-1",
-  message: "Programming resumes at 8:00 PM",
-  airtimeMs: 60_000,
-};
+const filler = fillerSignalItem();
 
 /** Plans an item prepared during a session, where no startup rule applies. */
 const plan = (
   item: SignalPlayoutItem,
   profile: Partial<BroadcastProfile> = {},
   previous?: PackagingPlan,
+  encoder: CurrentEncoder = SOFTWARE_ENCODER,
 ): PackagingPlan =>
   planPackaging(item, {
     profile: { ...DEFAULT_BROADCAST_PROFILE, ...profile },
+    encoder,
     startsSession: false,
     previous,
   });
@@ -60,19 +62,32 @@ const plan = (
 const planFirst = (
   item: SignalPlayoutItem,
   profile: Partial<BroadcastProfile> = {},
+  encoder: CurrentEncoder = SOFTWARE_ENCODER,
 ): PackagingPlan =>
   planPackaging(item, {
     profile: { ...DEFAULT_BROADCAST_PROFILE, ...profile },
+    encoder,
     startsSession: true,
     previous: undefined,
   });
 
+/** A graphics chip that keeps up with frames of this height. */
+const vaapiUpTo = (maxCeiling: 1080 | 1440 | 2160): CurrentEncoder => ({
+  hardware: { name: "h264_vaapi", device: "/dev/dri/renderD128" },
+  maxCeiling,
+});
+
 const sizeOf = ({ canvas }: PackagingPlan): string =>
   `${canvas.width}x${canvas.height}`;
 
-const NORMAL_MEDIUM: PlanReason[] = [
+/** What a card says about its encoding, which is always software. */
+const CARD_NORMAL_MEDIUM: PlanReason[] = [
   { rule: "quality", crf: 23 },
   { rule: "effort", preset: "medium" },
+];
+const NORMAL_MEDIUM: PlanReason[] = [
+  { rule: "encoder", name: "libx264", because: "none_found" },
+  ...CARD_NORMAL_MEDIUM,
 ];
 const NATIVE_FILM: PlanReason = { rule: "native_frame_rate", fps: "23.976" };
 const PILLARBOX: PlanReason = { rule: "pillarbox" };
@@ -272,8 +287,54 @@ describe("planPackaging canvas", () => {
     [2160, "3840x2160"],
   ] as const)("fixes a %i ceiling to a %s frame", (ceiling, size) => {
     expect(
-      sizeOf(plan(programSignalItem(), { sizeMode: "fixed", ceiling })),
+      sizeOf(
+        plan(
+          programSignalItem(),
+          { sizeMode: "fixed", ceiling },
+          undefined,
+          vaapiUpTo(2160),
+        ),
+      ),
     ).toBe(size);
+  });
+
+  it.each([
+    ["1440 in software", 1440, SOFTWARE_ENCODER],
+    ["2160 in software", 2160, SOFTWARE_ENCODER],
+    ["1440 on a chip that manages 1080", 1440, vaapiUpTo(1080)],
+    ["2160 on a chip that manages 1440", 2160, vaapiUpTo(1440)],
+  ] as const)(
+    "airs at 1080p when the ceiling is an unavailable %s",
+    (_label, ceiling, encoder) => {
+      const film = plan(
+        programOf(video(3840, 2160)),
+        { ceiling },
+        undefined,
+        encoder,
+      );
+
+      expect(sizeOf(film)).toBe("1920x1080");
+      expect(film.reasons.slice(0, 3)).toEqual([
+        { rule: "ceiling_unavailable", saved: ceiling },
+        native("3840x2160"),
+        { rule: "ceiling", ceiling: 1080 },
+      ]);
+    },
+  );
+
+  it("uses a ceiling the graphics chip keeps up with", () => {
+    const film = plan(
+      programOf(video(3840, 2160)),
+      { ceiling: 1440 },
+      undefined,
+      vaapiUpTo(1440),
+    );
+
+    expect(sizeOf(film)).toBe("2560x1440");
+    expect(film.reasons.slice(0, 2)).toEqual([
+      native("3840x2160"),
+      { rule: "ceiling", ceiling: 1440 },
+    ]);
   });
 
   it("keeps a wide film's shape, with no bars drawn in", () => {
@@ -387,61 +448,6 @@ describe("planPackaging frame rate", () => {
   });
 });
 
-describe("planPackaging encoder", () => {
-  it.each([
-    ["better", 20],
-    ["normal", 23],
-    ["smaller", 26],
-  ] as const)("encodes %s quality at CRF %i", (quality, crf) => {
-    const planned = plan(programSignalItem(), { quality });
-
-    expect(planned.video.crf).toBe(crf);
-    expect(planned.reasons).toContainEqual({ rule: "quality", crf });
-  });
-
-  it.each([
-    ["low", "veryfast"],
-    ["medium", "medium"],
-    ["high", "slow"],
-    ["highest", "slower"],
-  ] as const)("encodes %s effort with %s", (effort, preset) => {
-    const planned = plan(programSignalItem(), { effort });
-
-    expect(planned.video.preset).toBe(preset);
-    expect(planned.reasons).toContainEqual({ rule: "effort", preset });
-  });
-
-  it("starts a session joined in progress on veryfast, at the saved quality", () => {
-    const joined = programSignalItem({ mediaOffsetMs: 90_000 });
-    const profile = { quality: "better", effort: "highest" } as const;
-
-    const planned = planFirst(joined, profile);
-
-    expect(planned.video).toEqual({
-      encoder: "libx264",
-      preset: "veryfast",
-      crf: 20,
-    });
-    expect(planned.reasons.slice(-2)).toEqual([
-      { rule: "quality", crf: 20 },
-      { rule: "startup", preset: "veryfast" },
-    ]);
-    // The same item prepared later has its lead to hide the startup.
-    expect(plan(joined, profile).video.preset).toBe("slower");
-  });
-
-  it.each([
-    ["at its media's start", programSignalItem()],
-    [
-      "with a black tail",
-      programSignalItem({ mediaOffsetMs: 90_000, blackTailMs: 5_000 }),
-    ],
-    ["on filler", filler],
-  ])("keeps the effort for a session starting %s", (_label, item) => {
-    expect(planFirst(item).reasons.slice(-2)).toEqual(NORMAL_MEDIUM);
-  });
-});
-
 describe("planPackaging filler", () => {
   const cartoon = video(640, 480, {
     fieldOrder: "interlaced",
@@ -461,7 +467,7 @@ describe("planPackaging filler", () => {
       crop: null,
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
-      reasons: [{ rule: "previous_item" }, ...NORMAL_MEDIUM],
+      reasons: [{ rule: "previous_item" }, ...CARD_NORMAL_MEDIUM],
     });
   });
 
@@ -474,6 +480,20 @@ describe("planPackaging filler", () => {
     );
   });
 
+  it("keeps the canvas of an item aired before its ceiling became unavailable", () => {
+    const before = plan(
+      programOf(video(3840, 2160)),
+      { ceiling: 1440 },
+      undefined,
+      vaapiUpTo(1440),
+    );
+
+    expect(plan(filler, { ceiling: 1440 }, before)).toMatchObject({
+      canvas: { width: 2560, height: 1440 },
+      reasons: [{ rule: "previous_item" }, ...CARD_NORMAL_MEDIUM],
+    });
+  });
+
   it("gets the ceiling's frame at 30 fps when it starts a session", () => {
     expect(planFirst(filler, { ceiling: 720 })).toEqual({
       canvas: { width: 1280, height: 720 },
@@ -484,7 +504,7 @@ describe("planPackaging filler", () => {
       reasons: [
         { rule: "no_video" },
         { rule: "default_frame_rate", because: "unknown" },
-        ...NORMAL_MEDIUM,
+        ...CARD_NORMAL_MEDIUM,
       ],
     });
   });

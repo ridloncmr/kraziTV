@@ -9,16 +9,16 @@ import { planPackaging } from "../../../krazi-morph/plan-packaging.js";
 import type { SourceFacts } from "../../../playout/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import {
+  fillerSignalItem,
+  type FillerSignalItem,
+} from "../../../testing/filler-signal-item.js";
+import {
   programSignalItem,
   type ProgramSignalItem,
 } from "../../../testing/program-signal-item.js";
 import { packagingPlan } from "../../../testing/packaging-plan.js";
-import {
-  buildFfmpegArguments,
-  buildStandInArguments,
-} from "./ffmpeg-arguments.js";
-
-type FillerItem = Extract<SignalPlayoutItem, { kind: "filler" }>;
+import { SOFTWARE_ENCODER } from "../../../video-encoder/contracts.js";
+import { buildFfmpegArguments } from "./ffmpeg-arguments.js";
 
 const item = (overrides: Partial<ProgramSignalItem> = {}): ProgramSignalItem =>
   programSignalItem({
@@ -49,6 +49,7 @@ const defaultArguments = (
     planned,
     planPackaging(planned, {
       profile: DEFAULT_BROADCAST_PROFILE,
+      encoder: SOFTWARE_ENCODER,
       startsSession: options.startsSession ?? false,
       previous: undefined,
     }),
@@ -382,13 +383,9 @@ describe("buildFfmpegArguments", () => {
 });
 
 describe("buildFfmpegArguments: filler", () => {
-  const filler = (overrides: Partial<FillerItem> = {}): FillerItem => ({
-    kind: "filler",
-    channelId: "channel-1",
-    message: "Programming resumes at 8:00 PM",
-    airtimeMs: 900_000,
-    ...overrides,
-  });
+  const filler = (
+    overrides: Partial<FillerSignalItem> = {},
+  ): FillerSignalItem => fillerSignalItem({ airtimeMs: 900_000, ...overrides });
 
   it("renders black video with the message over silence for exactly its airtime, with no media input", () => {
     expect(defaultArguments(filler())).toEqual([
@@ -589,15 +586,7 @@ describe("buildFfmpegArguments: packaging plan", () => {
   });
 
   it("draws a card on the plan's canvas with text sized to its width", () => {
-    const args = buildFfmpegArguments(
-      {
-        kind: "filler",
-        channelId: "channel-1",
-        message: "Programming resumes at 8:00 PM",
-        airtimeMs: 60_000,
-      },
-      smallFilmPlan(),
-    );
+    const args = buildFfmpegArguments(fillerSignalItem(), smallFilmPlan());
 
     expect(lavfiSources(args)[0]).toBe("color=c=black:s=640x480:r=24000/1001");
     expect(valueOf(args, "-vf")).toContain(":fontsize=21:");
@@ -605,47 +594,111 @@ describe("buildFfmpegArguments: packaging plan", () => {
   });
 });
 
-describe("buildStandInArguments", () => {
-  it("airs filler's offline card for the failed item's whole airtime", () => {
-    const options = { fontFile: "/fonts/DejaVuSans.ttf" };
+const VAAPI_VIDEO = {
+  encoder: "h264_vaapi",
+  device: "/dev/dri/renderD129",
+  qp: 22,
+} as const;
+const NVENC_VIDEO = { encoder: "h264_nvenc", preset: "p4", cq: 23 } as const;
+const HARDWARE_VIDEOS = [VAAPI_VIDEO, NVENC_VIDEO];
 
-    // Media and black tail together: the next commit truncates the rest.
-    expect(
-      buildStandInArguments(
-        item({ mediaOffsetMs: 5_000, playDurationMs: 1_500, blackTailMs: 250 }),
-        smallFilmPlan(),
-        options,
-      ),
-    ).toEqual(
-      buildFfmpegArguments(
-        {
-          kind: "filler",
-          channelId: "channel-1",
-          message: "Programming offline",
-          airtimeMs: 1_750,
-        },
-        smallFilmPlan(),
-        options,
-      ),
+/** The start of `smallFilmPlan`'s filter chain, which every encoder shares. */
+const SMALL_FILM_FIT =
+  "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,setsar=1";
+
+describe("buildFfmpegArguments: hardware encoders", () => {
+  it("opens the graphics chip before the input and uploads each frame last for VAAPI", () => {
+    const args = buildFfmpegArguments(
+      item(),
+      smallFilmPlan({ video: VAAPI_VIDEO }),
     );
-    const filler: FillerItem = {
-      kind: "filler",
-      channelId: "channel-1",
-      message: "Programming resumes at 8:00 PM",
-      airtimeMs: 4_000,
-    };
-    expect(buildStandInArguments(filler, smallFilmPlan(), options)).toEqual(
-      buildFfmpegArguments(
-        { ...filler, message: "Programming offline" },
-        smallFilmPlan(),
-        options,
-      ),
-    );
+
+    expect(args.slice(0, args.indexOf("-ss"))).toEqual([
+      ...["-hide_banner", "-nostdin", "-loglevel", "warning"],
+      ...["-init_hw_device", "vaapi=va:/dev/dri/renderD129"],
+      ...["-filter_hw_device", "va", "-re"],
+    ]);
+    expect(args.slice(args.indexOf("-c:v"), args.indexOf("-c:a"))).toEqual([
+      ...["-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "22"],
+      ...["-r", "24000/1001", "-g", "24"],
+      ...["-vf", `${SMALL_FILM_FIT},format=nv12,hwupload`],
+    ]);
   });
 
-  it("never reads the failed item's media", () => {
-    expect(
-      buildStandInArguments(item(), packagingPlan()).join(" "),
-    ).not.toContain("My Movie");
+  it("gives NVENC frames in system memory and keyframes only where the GOP puts them", () => {
+    const args = buildFfmpegArguments(
+      item(),
+      smallFilmPlan({ video: NVENC_VIDEO }),
+    );
+
+    expect(args.slice(0, 6)).toEqual([
+      ...["-hide_banner", "-nostdin", "-loglevel", "warning", "-re", "-ss"],
+    ]);
+    expect(args.slice(args.indexOf("-c:v"), args.indexOf("-c:a"))).toEqual([
+      ...["-c:v", "h264_nvenc", "-preset", "p4"],
+      ...["-rc", "vbr", "-b:v", "0", "-cq", "23"],
+      ...["-no-scenecut", "1", "-forced-idr", "1", "-pix_fmt", "yuv420p"],
+      ...["-r", "24000/1001", "-g", "24", "-vf", SMALL_FILM_FIT],
+    ]);
   });
+
+  it("generates a black tail before the VAAPI upload", () => {
+    const tail = item({ playDurationMs: 4_000, blackTailMs: 6_500 });
+
+    expect(
+      HARDWARE_VIDEOS.map((video) =>
+        valueOf(buildFfmpegArguments(tail, smallFilmPlan({ video })), "-vf"),
+      ),
+    ).toEqual([
+      `${SMALL_FILM_FIT},tpad=stop_mode=add:stop=-1:color=black,format=nv12,hwupload`,
+      `${SMALL_FILM_FIT},tpad=stop_mode=add:stop=-1:color=black`,
+    ]);
+  });
+
+  it("uploads the generated picture of audio-only media like any other", () => {
+    const args = buildFfmpegArguments(
+      item({ hasVideo: false }),
+      smallFilmPlan({ video: VAAPI_VIDEO }),
+    );
+
+    expect(lavfiSources(args)).toEqual([
+      "color=c=black:s=640x480:r=24000/1001",
+    ]);
+    expect(valueOf(args, "-vf")).toBe(`${SMALL_FILM_FIT},format=nv12,hwupload`);
+  });
+
+  it.each(HARDWARE_VIDEOS)(
+    "gives $encoder nothing only x264 understands, even where x264 drops its lookahead",
+    (video) => {
+      const plan = packagingPlan({ video });
+      const commands = [
+        buildFfmpegArguments(item({ mediaOffsetMs: 0 }), plan, {
+          startsSession: true,
+        }),
+        buildFfmpegArguments(item({ blackTailMs: 5_000 }), plan),
+      ];
+
+      for (const args of commands) {
+        for (const option of [
+          ...["-crf", "-tune", "-x264-params", "-sc_threshold"],
+        ]) {
+          expect(args).not.toContain(option);
+        }
+      }
+    },
+  );
+
+  it.each(HARDWARE_VIDEOS)(
+    "keeps the join backlog burst of a session's first program on $encoder",
+    (video) => {
+      const args = buildFfmpegArguments(
+        item({ mediaOffsetMs: 62_345 }),
+        packagingPlan({ video }),
+        { startsSession: true },
+      );
+
+      expect(valueOf(args, "-readrate_initial_burst")).toBe("10.000");
+      expect(valueOf(args, "-ss")).toBe("52.345");
+    },
+  );
 });
