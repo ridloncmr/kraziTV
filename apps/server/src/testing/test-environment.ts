@@ -28,6 +28,7 @@ import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { ChannelRepository } from "../channels/repository/channel-repository.js";
 import { SourceHintRepository } from "../source-hints/source-hint-repository.js";
 import { BroadcastProfileRepository } from "../broadcast-profiles/broadcast-profile-repository.js";
+import { VideoEncoderService } from "../video-encoder/video-encoder-service.js";
 import { AssignmentRepository } from "../programming-assignments/persistence/assignment-repository.js";
 import { RuleRepository } from "../programming-rules/rule-repository.js";
 import { ReservationRepository } from "../reservations/persistence/reservation-repository.js";
@@ -40,6 +41,7 @@ import { MediaItemRepository } from "../media-items/persistence/media-item-repos
 import { MediaRootRepository } from "../media-roots/media-root-repository.js";
 import type { PlexSettings } from "../plex/plex-routes.js";
 import { ControlledChannelStreams } from "./controlled-channel-streams.js";
+import { encoderStateOver } from "./encoder-states.js";
 import { ControlledProber } from "./controlled-prober.js";
 import { plexSettingsFixture } from "./plex-fixtures.js";
 import { RecordingChannelRuntime } from "./recording-channel-runtime.js";
@@ -215,6 +217,8 @@ export async function startTestServer(
     channelRuntime: new RecordingChannelRuntime(),
     channelStreams: new ControlledChannelStreams(),
     broadcastProfiles: new BroadcastProfileRepository(database.db),
+    // Finds nothing, so no suite runs a real encoder check.
+    videoEncoder: new VideoEncoderService(database.db, encoderStateOver()),
     assignments: new AssignmentRepository(database.db),
     rules: new RuleRepository(database.db),
     reservations: new ReservationRepository(database.db),

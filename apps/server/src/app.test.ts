@@ -26,6 +26,7 @@ import type { ReservationRepository } from "./reservations/persistence/reservati
 import type { PlayoutService } from "./playout/playout-service.js";
 import type { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "./schedules/schedule-service.js";
+import type { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
 import type { ChannelStreams } from "./channels/contracts.js";
 import { captureLogLines } from "./testing/captured-log-lines.js";
 import { ControlledChannelStreams } from "./testing/controlled-channel-streams.js";
@@ -69,6 +70,10 @@ function createDependencies(
     channelRuntime: new RecordingChannelRuntime(),
     channelStreams,
     broadcastProfiles: {} as BroadcastProfileRepository,
+    videoEncoder: {
+      load: async () => undefined,
+      stop: async () => undefined,
+    } as Partial<VideoEncoderService> as VideoEncoderService,
     assignments: {} as AssignmentRepository,
     rules: {} as RuleRepository,
     reservations: {} as ReservationRepository,
@@ -329,6 +334,7 @@ describe("buildServer", () => {
         },
         {
           subscribe: () => Promise.reject(new Error("unused")),
+          hasWorkers: () => false,
           shutdown: () => Promise.reject(new Error("FFmpeg did not exit")),
         },
       ),
