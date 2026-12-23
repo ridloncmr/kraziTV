@@ -129,7 +129,7 @@ does not say what blocks it.
 
 ### 005-broadcast-profiles
 
-- [Broadcast Profiles Spec 0001 Implementation Plan: Source Facts](005-broadcast-profiles/0001-source-facts.md) - 6 of 7 tickets complete
+- [Broadcast Profiles Spec 0001 Implementation Plan: Source Facts](005-broadcast-profiles/0001-source-facts.md) - 7 of 7 tickets complete
 - [Broadcast Profiles Spec 0002 Implementation Plan: Broadcast Profile And kraziMorph](005-broadcast-profiles/0002-broadcast-profile.md) - 3 of 7 tickets complete
 - [Broadcast Profiles Spec 0003 Implementation Plan: Source Hints](005-broadcast-profiles/0003-source-hints.md) - 2 of 4 tickets complete
 - [Broadcast Profiles Spec 0004 Implementation Plan: Hardware Encoding](005-broadcast-profiles/0004-hardware-encoding.md) - 2 of 8 tickets complete
