@@ -158,6 +158,8 @@ rip that never mentions it is interlaced, or an old 4:3 show stored in a
 widescreen file with black bars baked into the picture. **Playback hints…**
 in a file's details lets you say what is really there.
 
+![Playback hints](images/playback-hints.png)
+
 | Hint              | What to choose                                                                                                                                                                                                    |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Interlacing**   | **Interlaced** when moving edges show thin comb-like lines, **Progressive** when kraziTV treats a clean picture as interlaced. **As detected** leaves it to the scan.                                             |
