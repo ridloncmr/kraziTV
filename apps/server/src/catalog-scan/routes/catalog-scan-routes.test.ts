@@ -38,6 +38,7 @@ import type { ScheduleService } from "../../schedules/schedule-service.js";
 import { CatalogScanWriter } from "../writer/catalog-scan-writer.js";
 import { CatalogScanner } from "../scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "../scanner/concurrency-limited-prober.js";
+import { findStoredDetections } from "../../media-items/persistence/stored-detections.js";
 import { withoutTmdbKey } from "../../testing/scan-metadata.js";
 
 type Server = FastifyInstance;
@@ -85,6 +86,7 @@ async function startServer(options: ServerOptions = {}) {
           metadata: withoutTmdbKey(),
           roots: mediaRoots,
           prober: new ConcurrencyLimitedProber(prober, 4),
+          findStoredDetections: (rootId) => findStoredDetections(db, rootId),
           writer: {
             commit: (generation) => scanWriter.commit(generation),
             commitRetry: (rootId, entries) => real.commitRetry(rootId, entries),
@@ -685,6 +687,7 @@ describe("scan schedule maintenance", () => {
           metadata: withoutTmdbKey(),
           roots: mediaRoots,
           prober,
+          findStoredDetections: (rootId) => findStoredDetections(db, rootId),
           writer: new CatalogScanWriter(db),
           discover,
           schedules,

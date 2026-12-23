@@ -2,13 +2,9 @@ import type { Stats } from "node:fs";
 
 import {
   assertPositiveSafeInteger,
-  OutputTail,
-  STDERR_TAIL_LIMIT_BYTES,
   summarizeStderr,
-  terminateProcess,
   type ProcessExit,
   type ProcessSpawner,
-  type SpawnedProcess,
 } from "@krazitv/process";
 
 import type {
@@ -16,20 +12,23 @@ import type {
   MediaProbeOptions,
   MediaProbeResult,
   MediaProber,
+  VideoFacts,
 } from "./contracts.js";
-import { buildFfprobeArguments } from "./ffprobe-arguments.js";
+import { buildFfprobeArguments } from "./ffprobe/ffprobe-arguments.js";
+import { parseFfprobeOutput } from "./ffprobe/parse-ffprobe-output.js";
+import { detectFieldOrder } from "./interlacing/detect-field-order.js";
 import { MediaProbeError } from "./media-probe-error.js";
-import { parseFfprobeOutput } from "./parse-ffprobe-output.js";
-
-const STDOUT_LIMIT_BYTES = 1024 * 1024;
-const TERMINATION_GRACE_MS = 5_000;
-
-type StopReason = "timed_out" | "cancelled" | "output_limit_exceeded";
+import { runProbeProcess, type StopReason } from "./run-probe-process.js";
 
 export interface FfprobeMediaProberOptions {
   /** Executable to spawn; the server resolves `FFPROBE_PATH` before this point. */
   ffprobePath: string;
-  /** Positive whole-millisecond budget for one probe, from spawn to closure request. */
+  /** Decodes a sample when a header is silent; resolved from `FFMPEG_PATH`. */
+  ffmpegPath: string;
+  /**
+   * Positive whole-millisecond budget for one whole probe: reading the file's
+   * state, ffprobe, and any interlace detection.
+   */
   timeoutMs: number;
   spawner: ProcessSpawner;
   /** Reads the file's size and modified time; Node's `stat` in production. */
@@ -37,12 +36,14 @@ export interface FfprobeMediaProberOptions {
 }
 
 /**
- * Inspects one media file with ffprobe. Every probe is bounded in time and
- * output, and never settles while its child is still running, so a caller's
+ * Inspects one media file with ffprobe, then with FFmpeg when its header does
+ * not say whether it is interlaced. Every probe is bounded in time and output,
+ * and never settles while its child is still running, so a caller's
  * concurrency slot always reflects a real process.
  */
 export class FfprobeMediaProber implements MediaProber {
   private readonly ffprobePath: string;
+  private readonly ffmpegPath: string;
   private readonly timeoutMs: number;
   private readonly spawner: ProcessSpawner;
   private readonly stat: FfprobeMediaProberOptions["stat"];
@@ -52,9 +53,13 @@ export class FfprobeMediaProber implements MediaProber {
     if (options.ffprobePath === "") {
       throw new RangeError("ffprobePath must not be empty");
     }
+    if (options.ffmpegPath === "") {
+      throw new RangeError("ffmpegPath must not be empty");
+    }
     assertPositiveSafeInteger(options.timeoutMs, "timeoutMs");
 
     this.ffprobePath = options.ffprobePath;
+    this.ffmpegPath = options.ffmpegPath;
     this.timeoutMs = options.timeoutMs;
     this.spawner = options.spawner;
     this.stat = options.stat;
@@ -62,96 +67,144 @@ export class FfprobeMediaProber implements MediaProber {
 
   /**
    * Probes one file. Rejects with a MediaProbeError whose message is safe to
-   * store as the catalog item's probe error.
+   * store as the catalog item's probe error. One stop covers every step, so
+   * the timeout bounds the whole probe and a cancel reaches whichever step is
+   * running.
    */
   async probe(
     path: string,
     options: MediaProbeOptions = {},
   ): Promise<MediaProbeResult> {
     const { signal } = options;
-    // Read first, so a file that changes while ffprobe runs looks changed to
-    // the next scan rather than already probed.
-    const fileStamp = await this.readFileStamp(path);
-    // Checked after the read, because an abort during it fires no listener below.
     if (signal?.aborted) throw stopError("cancelled", this.timeoutMs);
 
-    let child: SpawnedProcess;
-    try {
-      child = this.spawner.spawn({
-        command: this.ffprobePath,
-        args: buildFfprobeArguments(path),
-      });
-    } catch (cause) {
-      throw spawnError(cause);
-    }
-
-    const stdoutChunks: Buffer[] = [];
-    let stdoutBytes = 0;
-    const stderrTail = new OutputTail(STDERR_TAIL_LIMIT_BYTES);
-    let stopReason: StopReason | undefined;
-
-    // The first reason wins; later triggers cannot restart or re-signal the stop.
-    // Closure is still awaited below, so the termination result is not needed.
-    const stop = (reason: StopReason): void => {
-      if (stopReason !== undefined) return;
-      stopReason = reason;
-      void terminateProcess(child, { graceMs: TERMINATION_GRACE_MS });
-    };
-
-    child.stdout.on("data", (chunk: Buffer) => {
-      // Once stopping, keep draining the pipe but retain nothing.
-      if (stopReason !== undefined) return;
-      stdoutBytes += chunk.byteLength;
-      if (stdoutBytes > STDOUT_LIMIT_BYTES) {
-        stdoutChunks.length = 0;
-        stop("output_limit_exceeded");
-        return;
-      }
-      stdoutChunks.push(chunk);
-    });
-    child.stderr.on("data", (chunk: Buffer) => stderrTail.append(chunk));
-
-    const onAbort = (): void => stop("cancelled");
+    const stop = new AbortController();
+    const onAbort = (): void => stop.abort("cancelled" satisfies StopReason);
     signal?.addEventListener("abort", onAbort, { once: true });
-    const timeoutTimer = setTimeout(() => stop("timed_out"), this.timeoutMs);
-
-    let exit: ProcessExit;
+    const timeoutTimer = setTimeout(
+      () => stop.abort("timed_out" satisfies StopReason),
+      this.timeoutMs,
+    );
     try {
-      exit = await child.exited;
-    } catch (cause) {
-      throw spawnError(cause);
+      // Read first, so a file that changes while ffprobe runs looks changed to
+      // the next scan rather than already probed.
+      const fileStamp = await this.readFileStamp(path, stop.signal);
+      const facts = await this.runFfprobe(path, stop);
+      const result = await this.resolveFieldOrder(
+        path,
+        { ...facts, ...fileStamp },
+        options.storedDetection,
+        stop,
+      );
+      // Detection swallows its own failures, but a cancelled probe must reject.
+      if (signal?.aborted) throw stopError("cancelled", this.timeoutMs);
+      return result;
     } finally {
       clearTimeout(timeoutTimer);
       signal?.removeEventListener("abort", onAbort);
     }
-
-    const failure = exitFailure(
-      stopReason,
-      exit,
-      stderrTail.bytes(),
-      this.timeoutMs,
-    );
-    if (failure !== undefined) throw failure;
-
-    return {
-      ...parseFfprobeOutput(Buffer.concat(stdoutChunks).toString("utf8")),
-      ...fileStamp,
-    };
   }
 
   /**
    * Reads the file's size and modified time. A failure leaves them unknown
    * instead of failing the probe, because ffprobe itself reports an unreadable
-   * file with a better reason.
+   * file with a better reason. A stop ends the wait too, since a dead network
+   * share can hold `stat` forever.
    */
-  private async readFileStamp(path: string): Promise<FileStamp> {
+  private async readFileStamp(
+    path: string,
+    signal: AbortSignal,
+  ): Promise<FileStamp> {
     try {
-      const { size, mtimeMs } = await this.stat(path);
+      const { size, mtimeMs } = await Promise.race([
+        this.stat(path),
+        rejectOnAbort(signal),
+      ]);
       return { fileSize: size, fileModifiedAt: Math.trunc(mtimeMs) };
     } catch {
       return { fileSize: null, fileModifiedAt: null };
     }
   }
+
+  /** Runs ffprobe and parses its facts, rejecting unless it exited cleanly. */
+  private async runFfprobe(
+    path: string,
+    stop: AbortController,
+  ): Promise<ReturnType<typeof parseFfprobeOutput>> {
+    // An earlier step may have used up the budget or been cancelled.
+    if (stop.signal.aborted) {
+      throw stopError(stop.signal.reason as StopReason, this.timeoutMs);
+    }
+    const { exit, stdout, stderrTail } = await runProbeProcess(
+      this.spawner,
+      { command: this.ffprobePath, args: buildFfprobeArguments(path) },
+      stop,
+    ).catch((cause: unknown) => {
+      throw spawnError(cause);
+    });
+
+    const failure = exitFailure(stop.signal, exit, stderrTail, this.timeoutMs);
+    if (failure !== undefined) throw failure;
+    return parseFfprobeOutput(stdout.toString("utf8"));
+  }
+
+  /**
+   * Fills in a field order the header left out, from the stored detection when
+   * the file has not changed since, else from a decode. Without a readable
+   * video block there is nowhere to record an answer, so nothing is decoded. A
+   * failed decode forgets the file's state, so the next scan tries again.
+   */
+  private async resolveFieldOrder(
+    path: string,
+    result: MediaProbeResult,
+    stored: MediaProbeOptions["storedDetection"],
+    stop: AbortController,
+  ): Promise<MediaProbeResult> {
+    const { video, fileSize, fileModifiedAt } = result;
+    if (video === null || video.fieldOrder !== null) return result;
+    if (
+      stored !== undefined &&
+      stored.fileSize === fileSize &&
+      stored.fileModifiedAt === fileModifiedAt
+    ) {
+      return { ...result, video: withDetection(video, stored.fieldOrder) };
+    }
+
+    const detected = await detectFieldOrder(
+      path,
+      result,
+      { ffmpegPath: this.ffmpegPath, spawner: this.spawner },
+      stop,
+    );
+    return detected === undefined
+      ? { ...result, fileSize: null, fileModifiedAt: null }
+      : { ...result, video: withDetection(video, detected) };
+  }
+}
+
+/** Records what the picture showed; an unclear picture has no source either. */
+function withDetection(
+  video: VideoFacts,
+  fieldOrder: VideoFacts["fieldOrder"],
+): VideoFacts {
+  return {
+    ...video,
+    fieldOrder,
+    fieldOrderSource: fieldOrder === null ? null : "detected",
+  };
+}
+
+/** Rejects once the signal aborts, so a step that cannot be cancelled can be abandoned. */
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    signal.addEventListener(
+      "abort",
+      () => reject(new Error("The probe was stopped")),
+      {
+        once: true,
+      },
+    );
+  });
 }
 
 /**
@@ -160,12 +213,12 @@ export class FfprobeMediaProber implements MediaProber {
  * exit it caused, so a timeout is never reported as a signal.
  */
 function exitFailure(
-  stopReason: StopReason | undefined,
+  stop: AbortSignal,
   exit: ProcessExit,
   stderrTail: Buffer,
   timeoutMs: number,
 ): MediaProbeError | undefined {
-  if (stopReason !== undefined) return stopError(stopReason, timeoutMs);
+  if (stop.aborted) return stopError(stop.reason as StopReason, timeoutMs);
   if (exit.signal !== null) {
     return new MediaProbeError(
       "terminated_by_signal",

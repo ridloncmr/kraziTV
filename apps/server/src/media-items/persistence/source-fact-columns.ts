@@ -7,7 +7,7 @@ import type { MediaItemTable } from "../../database/schema/media-item-table.js";
  * Written with every successful probe. A change that records another fact
  * raises it, so items probed before that change can be told apart.
  */
-const SOURCE_FACTS_VERSION = 1;
+export const SOURCE_FACTS_VERSION = 1;
 
 /** The columns one item's source facts are read from. */
 export const SOURCE_FACT_COLUMNS = [

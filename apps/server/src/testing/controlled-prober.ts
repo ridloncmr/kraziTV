@@ -9,6 +9,7 @@ import {
 export interface PendingProbe {
   path: string;
   signal: AbortSignal | undefined;
+  storedDetection: MediaProbeOptions["storedDetection"];
   settled: boolean;
   resolve(result: MediaProbeResult): void;
   reject(error: unknown): void;
@@ -35,6 +36,7 @@ export class ControlledProber implements MediaProber {
       const pending: PendingProbe = {
         path,
         signal: options.signal,
+        storedDetection: options.storedDetection,
         settled: false,
         resolve: (result) => {
           if (this.#settle(pending)) resolve(result);

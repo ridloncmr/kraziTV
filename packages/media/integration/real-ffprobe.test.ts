@@ -15,6 +15,8 @@ let toneMediaPath: string;
 let silentMediaPath: string;
 let coverArtMediaPath: string;
 let anamorphicMediaPath: string;
+let interlacedMediaPath: string;
+let progressiveMediaPath: string;
 
 beforeAll(async () => {
   requireExecutable("ffmpeg", ffmpegPath, "FFMPEG_PATH");
@@ -70,6 +72,28 @@ beforeAll(async () => {
     ...["-metadata:s:s:1", "language=jpn", "-disposition:s:1", "forced"],
     anamorphicMediaPath,
   ]);
+
+  // AVI has nowhere to say whether FFV1 frames are interlaced, so both files
+  // have a silent header. The first weaves two moments into each frame. The
+  // pattern is blurred because idet mistakes its hard edges for interlacing.
+  interlacedMediaPath = join(fixtureDirectory, "interlaced.avi");
+  progressiveMediaPath = join(fixtureDirectory, "progressive.avi");
+  for (const [path, rate, filter] of [
+    [interlacedMediaPath, "50", "tinterlace=interleave_top,setfield=prog"],
+    [progressiveMediaPath, "25", "setfield=prog"],
+  ]) {
+    generateMediaFile([
+      ...[
+        "-f",
+        "lavfi",
+        "-i",
+        `testsrc2=s=320x240:r=${rate},gblur=4`,
+        "-t",
+        "4",
+      ],
+      ...["-vf", filter, "-pix_fmt", "yuv420p", "-c:v", "ffv1", path],
+    ]);
+  }
   // Several cold process launches can be slow while Windows Defender scans them.
 }, 30_000);
 
@@ -86,7 +110,8 @@ describe(
   "createMediaProber against real ffprobe",
   { timeout: TEST_TIMEOUT_MS },
   () => {
-    const prober = () => createMediaProber({ ffprobePath, timeoutMs: 10_000 });
+    const prober = () =>
+      createMediaProber({ ffprobePath, ffmpegPath, timeoutMs: 10_000 });
 
     it("rounds a half-millisecond duration up and detects audio", async () => {
       const { size, mtimeMs } = await stat(toneMediaPath);
@@ -118,6 +143,19 @@ describe(
       });
       // AAC framing can shift the container duration by a few milliseconds.
       expect(Math.abs(result.durationMs - 2_000)).toBeLessThan(50);
+    });
+
+    it("detects whether a picture is interlaced when its header is silent", async () => {
+      await expect(prober().probe(interlacedMediaPath)).resolves.toMatchObject({
+        video: { fieldOrder: "interlaced", fieldOrderSource: "detected" },
+        fileSize: expect.any(Number),
+      });
+      await expect(prober().probe(progressiveMediaPath)).resolves.toMatchObject(
+        {
+          video: { fieldOrder: "progressive", fieldOrderSource: "detected" },
+          fileSize: expect.any(Number),
+        },
+      );
     });
 
     it("reads an anamorphic file's source facts and subtitle tracks", async () => {

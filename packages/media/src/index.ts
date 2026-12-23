@@ -35,6 +35,7 @@ export type {
   MediaProbeResult,
   MediaProber,
   SourceFacts,
+  StoredDetection,
 } from "./probe/contracts.js";
 export { MediaProbeError } from "./probe/media-probe-error.js";
 export {

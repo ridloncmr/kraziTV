@@ -23,6 +23,7 @@ import {
 import { CatalogScanWriter } from "./writer/catalog-scan-writer.js";
 import { CatalogScanner } from "./scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "./scanner/concurrency-limited-prober.js";
+import { findStoredDetections } from "../media-items/persistence/stored-detections.js";
 import { withoutTmdbKey } from "../testing/scan-metadata.js";
 
 interface RunningServer {
@@ -53,6 +54,7 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
       scanner: new CatalogScanner({
         roots: mediaRoots,
         prober: new ConcurrencyLimitedProber(prober, 4),
+        findStoredDetections: (rootId) => findStoredDetections(db, rootId),
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,
