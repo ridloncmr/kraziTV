@@ -9,7 +9,7 @@ import {
   isFailedLookup,
   isNotLookedUp,
   isRetryable,
-} from "../../media-items/persistence/media-item-repository.js";
+} from "../../media-items/persistence/item-conditions.js";
 import { isSettledMatch } from "./settled-match.js";
 
 /** Reads metadata match decisions for catalog scans and lookup retries. */

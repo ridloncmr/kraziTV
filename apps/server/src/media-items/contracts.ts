@@ -1,6 +1,9 @@
 import type { SourceFacts } from "@krazitv/media";
 
-import type { MediaItemStatus } from "../database/schema/media-item-table.js";
+import type {
+  MediaItemStatus,
+  MediaItemTable,
+} from "../database/schema/media-item-table.js";
 import type { LookupErrorKind } from "../database/schema/metadata-match-table.js";
 
 export interface MediaItem {
@@ -131,20 +134,29 @@ export type MatchStateFilter =
 export type ContentTypeFilter = "movie" | "episode" | "extra" | "unidentified";
 
 /**
- * A fact about an item's metadata worth finding across the catalog: the
- * owner corrected it, its TMDB data expired, or its last refresh failed.
+ * A fact about an item worth finding across the catalog: the owner corrected
+ * its metadata, its TMDB data expired, its last refresh failed, or no scan
+ * has recorded its source facts yet.
  */
-export type MetadataDetailFilter =
-  "corrected" | "tmdb_expired" | "refresh_failed";
+export type MediaDetailFilter =
+  "corrected" | "tmdb_expired" | "refresh_failed" | "needs_rescan";
+
+/** A named range of frame heights; `sd` is everything below 720. */
+export type PictureSizeFilter = "4k" | "1080p" | "720p" | "sd";
+
+/** A display aspect: `widescreen` is 16:9 or wider, and `4:3` the rest. */
+export type ShapeFilter = "widescreen" | "4:3";
 
 /**
  * What a list keeps: an item matching any value of each non-empty field,
- * and every field at once. An absent or empty field keeps every item.
+ * and every field at once. An absent or empty field keeps every item. An item
+ * whose source facts or release date are unknown matches no value of the
+ * fields that read them.
  */
 export interface CatalogFilter {
   matchStates?: readonly MatchStateFilter[];
   contentTypes?: readonly ContentTypeFilter[];
-  details?: readonly MetadataDetailFilter[];
+  details?: readonly MediaDetailFilter[];
   /** `none` keeps items that belong to no media collection. */
   collections?: readonly "none"[];
   statuses?: readonly MediaItemStatus[];
@@ -153,6 +165,17 @@ export interface CatalogFilter {
   franchiseTmdbIds?: readonly number[];
   genres?: readonly string[];
   tagIds?: readonly string[];
+  pictureSizes?: readonly PictureSizeFilter[];
+  shapes?: readonly ShapeFilter[];
+  fieldOrders?: readonly NonNullable<MediaItemTable["video_field_order"]>[];
+  /** Each decade by its first year, such as 1990. */
+  decades?: readonly number[];
+}
+
+/** One decade the catalog holds items from, by its first year. */
+export interface CatalogDecade {
+  decade: number;
+  itemCount: number;
 }
 
 /**
