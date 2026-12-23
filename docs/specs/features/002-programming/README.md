@@ -26,17 +26,25 @@ questions, architecture impact, and acceptance criteria. Spec status appears onl
 in its own `Status:` line. Implementation tickets live in
 `docs/implementation_plan/`.
 
-| Spec                                                                                           | Capability                                                                       |
-| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| [0001 — Content Metadata Enrichment](specs/0001-metadata-enrichment.md)                        | Optional provider-neutral facts, match provenance, and durable corrections       |
-| [0002 — Recommended And Automatic Collections](specs/0002-automatic-collections.md)            | Consent-based recommendations and optional automatic membership maintenance      |
-| [0003 — Collection Playback Ordering](specs/0003-playback-ordering.md)                         | Saved order, metadata order, and deterministic random with explicit continuation |
-| [0004 — Continuous Multi-Source Programming With kraziPlan](specs/0004-kraziplan.md)           | Enduring source assignments and repeating whole-program stretches                |
-| [0005 — Recurring Programming Rules](specs/0005-recurring-programming-rules.md)                | Calendar applicability, priority, default programming, and explained selection   |
-| [0006 — Clock-Anchored Programming And Boundary Coverage](specs/0006-clock-anchored-blocks.md) | Exact reservations and non-guide transmission coverage                           |
-| [0007 — Manual Programming Overrides And Publishing](specs/0007-manual-programming.md)         | Preview and publish, interruption, cancellation, and generated resumption        |
-| [0008 — Channel Programming Setup In My Channels](specs/0008-channel-setup-ux.md)              | Lineup list, show properties, per-sitting presets, and one marathon control      |
-| [0009 — Combined Programming Rules](specs/0009-combined-programming-rules.md)                  | Same-priority rules play together; a 1–5 priority scale                          |
+| Spec                                                                                           | Capability                                                                                           |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [0001 — Content Metadata Enrichment](specs/0001-metadata-enrichment.md)                        | Optional provider-neutral facts, match provenance, and durable corrections                           |
+| [0002 — Recommended And Automatic Collections](specs/0002-automatic-collections.md)            | Consent-based recommendations and optional automatic membership maintenance                          |
+| [0003 — Collection Playback Ordering](specs/0003-playback-ordering.md)                         | Saved order, metadata order, and deterministic random with explicit continuation                     |
+| [0004 — Continuous Multi-Source Programming With kraziPlan](specs/0004-kraziplan.md)           | Enduring source assignments and repeating whole-program stretches                                    |
+| [0005 — Recurring Programming Rules](specs/0005-recurring-programming-rules.md)                | Calendar applicability, priority, default programming, and explained selection                       |
+| [0006 — Clock-Anchored Programming And Boundary Coverage](specs/0006-clock-anchored-blocks.md) | Exact reservations and non-guide transmission coverage                                               |
+| [0007 — Manual Programming Overrides And Publishing](specs/0007-manual-programming.md)         | Preview and publish, interruption, cancellation, and generated resumption                            |
+| [0008 — Channel Programming Setup In My Channels](specs/0008-channel-setup-ux.md)              | Lineup list, show properties, per-sitting presets, and one marathon control                          |
+| [0009 — Combined Programming Rules](specs/0009-combined-programming-rules.md)                  | Same-priority rules play together; a 1–5 priority scale                                              |
+| [0010 — Shuffled Random Playback](specs/0010-shuffled-random-playback.md)                      | Random plays every member once per shuffle cycle, never twice in a row                               |
+| [0011 — Floating Holidays](specs/0011-floating-holidays.md)                                    | Yearly rules on the nth or last weekday of a month, such as Thanksgiving, with days before and after |
+| [0012 — Play Order Per Rule: One Collection In Two Shows](specs/0012-play-order-per-rule.md)   | One collection in several shows on a channel, each with its own play order                           |
+| [0013 — Marathon Chance Per Rule](specs/0013-marathon-chance-per-rule.md)                      | A rule's own marathon chance and gap; one channel-wide cooldown count                                |
+| [0014 — Content Ratings](specs/0014-content-ratings.md)                                        | US content ratings from TMDB, shown, filtered, corrected, and refreshed                              |
+| [0015 — Combined Collection Criteria](specs/0015-combined-collection-criteria.md)              | Automatic collections that match every one of several conditions                                     |
+| [0016 — Week View Of Programming Rules](specs/0016-week-view-of-rules.md)                      | A week grid of which rules or the regular lineup program each hour, overlaps and gaps shown          |
+| [0017 — Channel Templates And Duplicate Rules](specs/0017-channel-templates.md)                | Start a channel from a network-style week of empty rules, fill rules with shows, duplicate a rule    |
 
 ## Dependency Shape
 
@@ -80,8 +88,9 @@ Commercials, bumpers, station identification, promos, and seasonal presentation
 belong in a separate future feature. kraziBrain owns their selection and timing
 through playout policy; SignalPackager owns transmission mechanics. Do not make
 them ordinary guide programs. Also defer scripting, strict quotas, alternative
-episode-order schemes, no-repeat shuffle, comprehensive artwork, full guide-grid
-editing, scheduled rescans, and media acquisition.
+episode-order schemes, comprehensive artwork, full guide-grid editing,
+scheduled rescans, and media acquisition. No-repeat shuffle, once deferred, is
+proposed in [spec 0010](specs/0010-shuffled-random-playback.md).
 
 ## Open Questions
 
