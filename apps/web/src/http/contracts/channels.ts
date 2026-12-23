@@ -76,4 +76,6 @@ export interface BroadcastProfile {
   deinterlace: "when_needed" | "never" | "always";
   /** Whether a 4:3 item keeps its shape under `auto` or gets bars drawn in. */
   narrowAspect: "native" | "pillarbox";
+  /** `surround` airs every item in 5.1. The server refuses a save without it. */
+  sound: "stereo" | "surround";
 }

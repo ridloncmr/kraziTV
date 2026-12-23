@@ -46,6 +46,7 @@ import { sourceFactsMigration } from "./038-source-facts.js";
 import { broadcastProfilesMigration } from "./039-broadcast-profiles.js";
 import { sourceHintsMigration } from "./040-source-hints.js";
 import { videoEncoderMigration } from "./041-video-encoder.js";
+import { broadcastSoundMigration } from "./042-broadcast-sound.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 
 const migrations: Readonly<Record<string, Migration>> = Object.freeze({
@@ -90,6 +91,7 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "039_broadcast_profiles": broadcastProfilesMigration,
   "040_source_hints": sourceHintsMigration,
   "041_video_encoder": videoEncoderMigration,
+  "042_broadcast_sound": broadcastSoundMigration,
 });
 
 class CommittedMigrationProvider implements MigrationProvider {

@@ -1003,12 +1003,14 @@ describe("FfmpegSignalPackager", () => {
       crop: null,
       deinterlace: false,
       video: { encoder: "libx264", preset: "slow", crf: 20 },
+      audio: { codec: "aac", channels: 2, bitrate: "128k" },
       reasons: [
         { rule: "native_canvas", from: "640x480", to: "640x480" },
         { rule: "native_frame_rate", fps: "23.976" },
         { rule: "encoder", name: "libx264", because: "none_found" },
         { rule: "quality", crf: 20 },
         { rule: "effort", preset: "slow" },
+        { rule: "sound", layout: "stereo" },
       ],
     });
     await stopSession(session, child, next);
@@ -1056,6 +1058,28 @@ describe("FfmpegSignalPackager", () => {
       logger.infos.filter(({ message }) => message === "signal_item_planned"),
     ).toHaveLength(2);
     await stopSession(session, standIn, fillerProcess);
+  });
+
+  it("keeps a surround session in 5.1 through its stand-in", async () => {
+    const standIn = new FakeProcess();
+    const { child, packager, spawner } = createHarness([standIn]);
+    const session = packager.start(initialItem(), {
+      ...DEFAULT_BROADCAST_PROFILE,
+      sound: "surround",
+    });
+
+    child.exit({ code: 1, signal: null });
+    await child.exited;
+    await flushMicrotasks(2);
+
+    const args = spawner.spawnCalls[1]?.args ?? [];
+    expect(args.join(" ")).toContain("text=Programming offline");
+    expect(args).toContain("anullsrc=channel_layout=5.1:sample_rate=48000");
+    expect(args.slice(args.indexOf("-af"), args.indexOf("-streamid"))).toEqual([
+      ...["-af", "aformat=channel_layouts=5.1,arealtime"],
+      ...["-c:a", "aac", "-ar", "48000", "-ac", "6", "-b:a", "384k"],
+    ]);
+    await stopSession(session, standIn);
   });
 
   it("prepares the stand-in for a missing file on that file's own picture", async () => {

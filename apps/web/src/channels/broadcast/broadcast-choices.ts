@@ -4,14 +4,15 @@ import type { BroadcastProfile } from "../../http/contracts/channels.js";
 export type BroadcastChoice<Value> = { value: Value; label: string };
 
 /**
- * Every choice of each broadcast setting, default first (broadcast profiles
- * spec 0002), except the sizes, which run from largest to smallest and are
- * not all offered: see `offeredSizes`.
+ * Every choice of each broadcast setting the tab shows, default first
+ * (broadcast profiles spec 0002), except the sizes, which run from largest to
+ * smallest and are not all offered: see `offeredSizes`. The tab does not offer
+ * `sound`, which a save sends back as it was read.
  */
 export const BROADCAST_CHOICES: {
-  [Setting in keyof BroadcastProfile]: readonly BroadcastChoice<
-    BroadcastProfile[Setting]
-  >[];
+  [
+    Setting in Exclude<keyof BroadcastProfile, "sound">
+  ]: readonly BroadcastChoice<BroadcastProfile[Setting]>[];
 } = {
   sizeMode: [
     { value: "auto", label: "Match each show, up to" },

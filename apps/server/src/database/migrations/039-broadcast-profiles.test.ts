@@ -20,6 +20,7 @@ const PROFILE: Insertable<ChannelBroadcastProfileTable> = {
   effort: "low",
   deinterlace: "always",
   narrow_aspect: "pillarbox",
+  sound: "stereo",
   created_at: FIXTURE_TIME,
   updated_at: FIXTURE_TIME,
 };

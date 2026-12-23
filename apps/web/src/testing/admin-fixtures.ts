@@ -76,6 +76,7 @@ export const defaultBroadcastProfile: BroadcastProfile = {
   effort: "medium",
   deinterlace: "when_needed",
   narrowAspect: "native",
+  sound: "stereo",
 };
 
 /** What the server answers before its first encoder check ends, and with nothing saved. */
