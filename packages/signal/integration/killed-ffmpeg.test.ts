@@ -412,7 +412,9 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
       () => childrenMatching(STAND_IN_MARKER).length === 1,
       STALL_RECOVERY_CEILING_MS + 1_000,
     );
-    await channel.until(10_000);
+    // The card's first packets arrive about 1.5 s after it starts at 8 s, so
+    // resuming here leaves it airing well over the second `silences` detects.
+    await channel.until(11_000);
     const resumedAt = channel.runtime.now();
     process.kill(frozen, "SIGCONT");
 
