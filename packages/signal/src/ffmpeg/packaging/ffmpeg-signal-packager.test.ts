@@ -13,13 +13,17 @@ import {
   readTimestamp,
 } from "../mpeg-ts/mpeg-ts-packet-run.js";
 import { MpegTsReadinessInspector } from "../mpeg-ts/mpeg-ts-readiness-inspector.js";
-import { expectSignalError } from "../../testing/expect-signal-error.js";
-import type { SignalSession } from "../../signal-packager/contracts.js";
-import { fillerSignalItem } from "../../testing/filler-signal-item.js";
 import {
-  programSignalItem,
-  type ProgramSignalItem,
-} from "../../testing/program-signal-item.js";
+  createPackagerHarness,
+  initialItem,
+  presentMedia,
+  stopSession,
+  VAAPI,
+  videoEncoderOf,
+} from "../../testing/packager-harness.js";
+import { expectSignalError } from "../../testing/expect-signal-error.js";
+import { fillerSignalItem } from "../../testing/filler-signal-item.js";
+import type { ProgramSignalItem } from "../../testing/program-signal-item.js";
 import { RecordingLogger } from "../../testing/recording-logger.js";
 import { transportPacket } from "../../testing/transport-packet.js";
 import {
@@ -27,42 +31,6 @@ import {
   settlePromises,
 } from "../../testing/settle-promises.js";
 import { trackSettlement } from "../../testing/settlement-flag.js";
-
-const initialItem = (
-  overrides: Partial<ProgramSignalItem> = {},
-): ProgramSignalItem =>
-  programSignalItem({
-    mediaPath: "C:/private/media/movie.mkv",
-    mediaOffsetMs: 250,
-    playDurationMs: 30_000,
-    ...overrides,
-  });
-
-/** A packager over scripted children: the first process is `child`, then `later` in order. */
-const createHarness = (
-  later: readonly FakeProcess[] = [],
-  isMediaPresent = presentMedia,
-  currentEncoder?: () => CurrentEncoder,
-) => {
-  const child = new FakeProcess();
-  const spawner = new FakeProcessSpawner();
-  const timers = new FakeClock();
-  const logger = new RecordingLogger();
-  for (const process of [child, ...later]) spawner.enqueue(process);
-
-  const packager = new FfmpegSignalPackager({
-    isMediaPresent,
-    ffmpegPath: "ffmpeg",
-    spawner,
-    timers,
-    clock: timers,
-    logger,
-    createReadinessInspector: () => new MarkerReadinessInspector(),
-    currentEncoder,
-  });
-
-  return { child, spawner, timers, logger, packager };
-};
 
 /** A program whose picture differs from the default canvas and rate. */
 const cartoon = (
@@ -88,26 +56,6 @@ const filler = fillerSignalItem();
 
 /** The generated picture of a card or stand-in on `cartoon`'s canvas and rate. */
 const CARTOON_BLACK = "color=c=black:s=640x480:r=24000/1001";
-
-const VAAPI: CurrentEncoder = {
-  hardware: { name: "h264_vaapi", device: "/dev/dri/renderD128" },
-  maxCeiling: 1440,
-};
-
-const videoEncoderOf = (args: readonly string[]): string | undefined =>
-  args[args.indexOf("-c:v") + 1];
-
-/** Stops a session whose processes end only when the test says so. */
-const stopSession = async (
-  session: SignalSession,
-  ...processes: FakeProcess[]
-): Promise<void> => {
-  const stopped = session.stop();
-  for (const process of processes) {
-    process.exit({ code: null, signal: "SIGTERM" });
-  }
-  await stopped;
-};
 
 const packet = (fill: number): Buffer => transportPacket({ fill });
 
@@ -136,9 +84,6 @@ const withoutCounters = (packets: Buffer): Buffer => {
   }
   return cleared;
 };
-
-/** Every media path exists, so only tests about missing media see a stand-in prepared. */
-const presentMedia = async (): Promise<boolean> => true;
 
 /** Asserts the offline card over silence that reads no media, as a stand-in airs. */
 const expectStandInArguments = (args: readonly string[] | undefined): void => {
@@ -185,7 +130,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("returns a session synchronously with session-owned output available", () => {
-    const { child, packager, spawner } = createHarness();
+    const { child, packager, spawner } = createPackagerHarness();
 
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
 
@@ -216,7 +161,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("rejects invalid timing before creating a process", () => {
-    const { packager, spawner } = createHarness();
+    const { packager, spawner } = createPackagerHarness();
 
     expect(() =>
       packager.start(
@@ -228,7 +173,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("waits for inspected usable output instead of spawn or an arbitrary byte", async () => {
-    const { child, packager } = createHarness();
+    const { child, packager } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     let settled = false;
     void session.ready.finally(() => {
@@ -244,7 +189,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("airs a stand-in when the first process fails before readiness", async () => {
-    const { child, packager, spawner, logger } = createHarness();
+    const { child, packager, spawner, logger } = createPackagerHarness();
     const standIn = new FakeProcess();
     spawner.enqueue(standIn);
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
@@ -276,7 +221,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("logs why FFmpeg failed with the item's media path redacted", async () => {
-    const { child, logger, packager, spawner } = createHarness();
+    const { child, logger, packager, spawner } = createPackagerHarness();
     spawner.enqueue(new FakeProcess());
     packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     child.writeStderr("C:/private/media/movie.mkv: Invalid data found\n");
@@ -297,7 +242,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("airs a stand-in for a clean exit before readiness, reported as premature", async () => {
-    const { child, packager, spawner, logger } = createHarness();
+    const { child, packager, spawner, logger } = createPackagerHarness();
     spawner.enqueue(new FakeProcess());
     packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
 
@@ -315,7 +260,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("fails the session when its stand-in fails too", async () => {
-    const { child, packager, spawner } = createHarness();
+    const { child, packager, spawner } = createPackagerHarness();
     const standIn = new FakeProcess();
     spawner.enqueue(standIn);
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
@@ -333,7 +278,7 @@ describe("FfmpegSignalPackager", () => {
 
   it("fails the session when its stand-in cannot start", async () => {
     // Nothing is arranged for the stand-in, so its spawn throws.
-    const { child, packager } = createHarness();
+    const { child, packager } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
 
     child.exit({ code: 1, signal: null });
@@ -342,7 +287,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("keeps the session alive when one item exits cleanly", async () => {
-    const { child, packager } = createHarness();
+    const { child, packager } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
 
     child.writeStdout("usable-output");
@@ -357,7 +302,8 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("replaces an airing process that hangs silent with a stand-in", async () => {
-    const { child, packager, spawner, timers, logger } = createHarness();
+    const { child, packager, spawner, timers, logger } =
+      createPackagerHarness();
     const standIn = new FakeProcess();
     spawner.enqueue(standIn);
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
@@ -386,7 +332,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("arms no stall timer for output FFmpeg writes while stopping", async () => {
-    const { child, packager, timers } = createHarness();
+    const { child, packager, timers } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     child.writeStdout(markerPacket());
     await session.ready;
@@ -401,7 +347,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("keeps an airing process whose output keeps arriving", async () => {
-    const { child, packager, spawner, timers } = createHarness();
+    const { child, packager, spawner, timers } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     child.writeStdout("usable-output");
     await session.ready;
@@ -418,7 +364,8 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("replaces a program whose media ends before its airtime with a stand-in", async () => {
-    const { child, packager, spawner, timers, logger } = createHarness();
+    const { child, packager, spawner, timers, logger } =
+      createPackagerHarness();
     spawner.enqueue(new FakeProcess());
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     child.writeStdout("usable-output");
@@ -439,7 +386,8 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("watches the committed process, not the one that ended at its boundary", async () => {
-    const { child, packager, spawner, timers, logger } = createHarness();
+    const { child, packager, spawner, timers, logger } =
+      createPackagerHarness();
     const second = new FakeProcess();
     const standIn = new FakeProcess();
     spawner.enqueue(second);
@@ -473,7 +421,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("fails the session when its stand-in falls silent", async () => {
-    const { child, packager, spawner, timers } = createHarness();
+    const { child, packager, spawner, timers } = createPackagerHarness();
     const standIn = new FakeProcess();
     spawner.enqueue(standIn);
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
@@ -490,7 +438,8 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("returns to a stalled process once it writes again, from its next keyframe", async () => {
-    const { child, packager, spawner, timers, logger } = createHarness();
+    const { child, packager, spawner, timers, logger } =
+      createPackagerHarness();
     const standIn = new FakeProcess();
     const secondStandIn = new FakeProcess();
     spawner.enqueue(standIn);
@@ -537,7 +486,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("stops a stalled process that never writes again at the next commit", async () => {
-    const { child, packager, spawner, timers } = createHarness();
+    const { child, packager, spawner, timers } = createPackagerHarness();
     const standIn = new FakeProcess();
     const second = new FakeProcess();
     spawner.enqueue(standIn);
@@ -568,7 +517,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("keeps the stand-in when a stalled process exits instead of writing again", async () => {
-    const { child, packager, spawner, timers } = createHarness();
+    const { child, packager, spawner, timers } = createPackagerHarness();
     const standIn = new FakeProcess();
     spawner.enqueue(standIn);
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
@@ -589,7 +538,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("fails the session when its stand-in never produces output", async () => {
-    const { child, packager, spawner, timers } = createHarness();
+    const { child, packager, spawner, timers } = createPackagerHarness();
     spawner.enqueue(new FakeProcess());
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     const failed = expectSignalError(session.completion, "packaging_failed");
@@ -720,7 +669,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("continues the airing item's timestamps when the committed process starts its own over", async () => {
-    const { child: first, spawner, packager } = createHarness();
+    const { child: first, spawner, packager } = createPackagerHarness();
     const second = new FakeProcess();
     spawner.enqueue(second);
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
@@ -892,7 +841,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("rejects a preparation whose FFmpeg process cannot start and keeps the session airing", async () => {
-    const { packager, child, spawner } = createHarness();
+    const { packager, child, spawner } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     child.writeStdout("usable-output");
     await session.ready;
@@ -972,7 +921,7 @@ describe("FfmpegSignalPackager", () => {
 
   it("plans each item from the session's profile and logs the plan before its process starts", async () => {
     const next = new FakeProcess();
-    const { child, packager, spawner, logger } = createHarness([next]);
+    const { child, packager, spawner, logger } = createPackagerHarness([next]);
     const session = packager.start(cartoon({ mediaOffsetMs: 0 }), {
       ...DEFAULT_BROADCAST_PROFILE,
       quality: "better",
@@ -1017,7 +966,10 @@ describe("FfmpegSignalPackager", () => {
   it("airs filler on the picture of the program before it, and the next program on its own", async () => {
     const fillerProcess = new FakeProcess();
     const next = new FakeProcess();
-    const { child, packager, spawner } = createHarness([fillerProcess, next]);
+    const { child, packager, spawner } = createPackagerHarness([
+      fillerProcess,
+      next,
+    ]);
     const session = packager.start(cartoon(), DEFAULT_BROADCAST_PROFILE);
 
     const toFiller = await session.prepare(filler);
@@ -1035,7 +987,7 @@ describe("FfmpegSignalPackager", () => {
   it("airs a stand-in on the picture of the item it replaces, and filler after it too", async () => {
     const standIn = new FakeProcess();
     const fillerProcess = new FakeProcess();
-    const { child, packager, spawner, logger } = createHarness([
+    const { child, packager, spawner, logger } = createPackagerHarness([
       standIn,
       fillerProcess,
     ]);
@@ -1060,10 +1012,9 @@ describe("FfmpegSignalPackager", () => {
 
   it("prepares the stand-in for a missing file on that file's own picture", async () => {
     const standIn = new FakeProcess();
-    const { child, packager, spawner } = createHarness(
-      [standIn],
-      async () => false,
-    );
+    const { child, packager, spawner } = createPackagerHarness([standIn], {
+      isMediaPresent: async () => false,
+    });
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
 
     await session.prepare(cartoon({ scheduleEntryId: "entry-2" }));
@@ -1080,10 +1031,9 @@ describe("FfmpegSignalPackager", () => {
       { hardware: null, because: "software_only" },
     ];
     const currentEncoder = vi.fn(() => encoders.shift() ?? VAAPI);
-    const { child, packager, spawner } = createHarness(
+    const { child, packager, spawner } = createPackagerHarness(
       [fillerProcess, next],
-      presentMedia,
-      currentEncoder,
+      { currentEncoder },
     );
     const session = packager.start(cartoon(), DEFAULT_BROADCAST_PROFILE);
 
@@ -1102,11 +1052,9 @@ describe("FfmpegSignalPackager", () => {
 
   it("covers a hardware item that fails with a card encoded in software, on that item's picture", async () => {
     const standIn = new FakeProcess();
-    const { child, packager, spawner } = createHarness(
-      [standIn],
-      presentMedia,
-      () => VAAPI,
-    );
+    const { child, packager, spawner } = createPackagerHarness([standIn], {
+      currentEncoder: () => VAAPI,
+    });
     const session = packager.start(cartoon(), DEFAULT_BROADCAST_PROFILE);
 
     child.writeStdout("usable-output");
@@ -1201,7 +1149,7 @@ describe("FfmpegSignalPackager", () => {
     try {
       // Nothing is arranged for a stand-in, so the airing process's failure
       // ends the session while the next item's output is still held.
-      const { child, spawner, packager } = createHarness();
+      const { child, spawner, packager } = createPackagerHarness();
       const prepared = new FakeProcess();
       spawner.enqueue(prepared);
       const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
@@ -1458,7 +1406,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("rejects a preparation that stop overtook during its media check", async () => {
-    const { child, packager, spawner } = createHarness();
+    const { child, packager, spawner } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     child.writeStdout("usable-output");
     await session.ready;
@@ -1773,7 +1721,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("stops before readiness, settles ready, and verifies child closure", async () => {
-    const { child, packager, spawner } = createHarness();
+    const { child, packager, spawner } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     const ready = expectSignalError(session.ready, "packaging_stopped");
 
@@ -1788,7 +1736,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("shares cleanup across repeated stop calls", async () => {
-    const { child, packager } = createHarness();
+    const { child, packager } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     void session.ready.catch(() => undefined);
 
@@ -1801,7 +1749,7 @@ describe("FfmpegSignalPackager", () => {
   });
 
   it("retries process cleanup after a shared stop attempt fails", async () => {
-    const { child, packager, timers } = createHarness();
+    const { child, packager, timers } = createPackagerHarness();
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
     void session.ready.catch(() => undefined);
 

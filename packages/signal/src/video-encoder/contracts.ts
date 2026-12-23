@@ -30,6 +30,17 @@ export const SOFTWARE_ENCODER: CurrentEncoder = {
   because: "none_found",
 };
 
+/**
+ * Where signal sessions report what tells a failing encoder from bad files:
+ * FFmpeg's messages differ by driver, so only outcomes count (ADR 0023).
+ */
+export type EncoderEvidence = {
+  /** A hardware process produced usable output. */
+  recordHardwareReady(): void;
+  /** A hardware process failed on a file its software retry could encode. */
+  recordSoftwareRetryReady(): void;
+};
+
 /** What the last check learned about one candidate, worded for an owner or a log. */
 export type EncoderCandidate = {
   name: HardwareEncoder["name"];

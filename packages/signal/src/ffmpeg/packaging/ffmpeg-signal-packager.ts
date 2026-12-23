@@ -19,7 +19,11 @@ import type {
   PackagingPlan,
 } from "../../krazi-morph/contracts.js";
 import { planPackaging } from "../../krazi-morph/plan-packaging.js";
-import type { Clock, TimerScheduler } from "../../runtime/clock.js";
+import type {
+  Clock,
+  TimerScheduler,
+  TimestampMs,
+} from "../../runtime/clock.js";
 import type { SignalLogger } from "../../runtime/signal-logger.js";
 import type {
   SignalPackager,
@@ -29,6 +33,7 @@ import type {
 import {
   SOFTWARE_ENCODER,
   type CurrentEncoder,
+  type EncoderEvidence,
 } from "../../video-encoder/contracts.js";
 
 type FfmpegSignalPackagerDependencies = {
@@ -56,6 +61,8 @@ type FfmpegSignalPackagerDependencies = {
   fillerFontFile?: string | undefined;
   /** What programs encode with now, read once per plan; unset is software. */
   currentEncoder?: (() => CurrentEncoder) | undefined;
+  /** Told how hardware items fare, so an encoder that keeps failing is turned off. */
+  encoderEvidence?: EncoderEvidence | undefined;
 };
 
 const DEFAULT_ITEM_READINESS_TIMEOUT_MS = 15_000;
@@ -64,6 +71,10 @@ const DEFAULT_ITEM_READINESS_TIMEOUT_MS = 15_000;
 // five seconds of silence reaches them before their picture freezes. A slow
 // read that recovers is not lost: its item returns (ADR 0020).
 const DEFAULT_OUTPUT_STALL_TIMEOUT_MS = 5_000;
+// How long a session's first hardware process may stay silent before its item is
+// retried in software. The retry's burst took about 3 s on the reference
+// machine, so it still fits the server's 12 s startup timeout (ADR 0023).
+const INITIAL_HARDWARE_SILENCE_LIMIT_MS = 5_000;
 // How long a first viewer's tune may wait for the burst backlog. Plex waited
 // out 15 s tunes in testing; the server's startup timeout must exceed this.
 const INITIAL_HOLD_LIMIT_MS = 10_000;
@@ -123,19 +134,28 @@ export class FfmpegSignalPackager implements SignalPackager {
       initialItem,
       this.argumentsFor(initialItem, initialPlan, true),
     );
+    const startedAt = this.dependencies.clock.now();
     const createReadinessInspector =
       this.dependencies.createReadinessInspector ??
       (() => new MpegTsReadinessInspector());
 
     return new FfmpegSignalSession(process, initialItem, initialPlan, {
-      initialReadinessInspector:
+      createInitialReadinessInspector: () =>
         this.dependencies.createReadinessInspector?.() ??
-        this.initialReadinessInspector(initialItem),
+        this.initialReadinessInspector(initialItem, startedAt),
       createReadinessInspector,
       planItem: (item, previous) =>
         this.planItem(item, broadcastProfile, previous),
       startProcess: (item, plan) =>
         this.spawnFor(item, this.argumentsFor(item, plan, false)),
+      startRetry: (item, previous) => {
+        const plan = this.planItem(item, broadcastProfile, previous, {
+          hardware: null,
+          because: "retry",
+        });
+        const args = this.argumentsFor(item, plan, previous === undefined);
+        return { plan, process: this.spawnFor(item, args) };
+      },
       startStandIn: (item, plan) =>
         this.spawnFor(
           item,
@@ -143,9 +163,11 @@ export class FfmpegSignalPackager implements SignalPackager {
         ),
       isMediaPresent: this.dependencies.isMediaPresent,
       timers: this.dependencies.timers,
+      initialHardwareSilenceLimitMs: INITIAL_HARDWARE_SILENCE_LIMIT_MS,
       itemReadinessTimeoutMs: this.itemReadinessTimeoutMs,
       outputStallTimeoutMs: this.outputStallTimeoutMs,
       preparedOutputLimitBytes: this.preparedOutputLimitBytes,
+      encoderEvidence: this.dependencies.encoderEvidence,
       logger: this.dependencies.logger,
     });
   }
@@ -154,33 +176,36 @@ export class FfmpegSignalPackager implements SignalPackager {
    * Holds the first process unready until its burst backlog is written, one
    * keyframe per second of it plus the one it starts on, so the first
    * viewer's tune answers with all of it (ADR 0018). Without a burst, the
-   * first complete packets are enough.
+   * first complete packets are enough. The hold limit counts from the
+   * session's start, so a software retry never adds a second one.
    */
   private initialReadinessInspector(
     item: SignalPlayoutItem,
+    startedAt: TimestampMs,
   ): OutputReadinessInspector {
     const backlogMs = sessionBacklogMs(item);
     if (backlogMs === 0) return new MpegTsReadinessInspector();
     return new MpegTsBacklogInspector(
       Math.floor(backlogMs / 1_000) + 1,
       this.dependencies.clock,
-      INITIAL_HOLD_LIMIT_MS,
+      startedAt + INITIAL_HOLD_LIMIT_MS - this.dependencies.clock.now(),
     );
   }
 
   /**
-   * Plans one item and logs the plan with its reasons, once per item and
-   * before its FFmpeg process, so a log explains every picture aired. An item
-   * with none before it is its session's first.
+   * Plans one item and logs the plan with its reasons before its FFmpeg
+   * process, so a log explains every picture aired; a software retry logs a
+   * second one. An item with none before it is its session's first.
    */
   private planItem(
     item: SignalPlayoutItem,
     profile: BroadcastProfile,
     previous: PackagingPlan | undefined,
+    encoder = this.currentEncoder(),
   ): PackagingPlan {
     const plan = planPackaging(item, {
       profile,
-      encoder: this.currentEncoder(),
+      encoder,
       startsSession: previous === undefined,
       previous,
     });

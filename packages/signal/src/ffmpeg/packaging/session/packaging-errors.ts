@@ -13,9 +13,9 @@ export function prematureExit(): SignalError {
 }
 
 /**
- * Reports a prepared item or a stand-in whose FFmpeg process stayed silent
- * past its readiness timeout, so a stalled startup fails instead of leaving
- * the channel quiet (ADR 0016, ADR 0020).
+ * Reports a prepared item, a stand-in, or a session's first hardware process
+ * that stayed silent past its readiness timeout, so a stalled startup fails
+ * instead of leaving the channel quiet (ADR 0016, ADR 0020, ADR 0023).
  */
 export function itemReadinessTimeout(): SignalError {
   return new SignalError(
