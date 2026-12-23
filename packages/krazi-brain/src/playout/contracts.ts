@@ -1,5 +1,22 @@
 import type { ScheduleMediaStatus } from "../schedule/contracts.js";
 
+/**
+ * What packaging needs to know about a program's file. kraziBrain carries it
+ * from the catalog to the signal port and never decides anything from it.
+ */
+interface SourceFacts {
+  video: {
+    codec: string;
+    width: number;
+    height: number;
+    sampleAspectRatio: { num: number; den: number } | null;
+    fieldOrder: "progressive" | "interlaced" | null;
+    fieldOrderSource: "header" | "detected" | null;
+    frameRate: { num: number; den: number } | null;
+  } | null;
+  audio: { channels: number; channelLayout: string | null } | null;
+}
+
 /** The catalog facts about one entry's media that playout needs, as stored. */
 export interface PlayoutMedia {
   path: string;
@@ -8,6 +25,8 @@ export interface PlayoutMedia {
   hasAudio: boolean | null;
   /** Null for media cataloged before video detection; treated as video. */
   hasVideo: boolean | null;
+  /** Null until a scan records them. */
+  sourceFacts: SourceFacts | null;
 }
 
 /** One persisted schedule entry with its media, read in one snapshot. */
@@ -51,6 +70,8 @@ export interface ProgramPlayoutItem {
   hasAudio: boolean;
   /** Internal packaging input: false means packaging renders black video. */
   hasVideo: boolean;
+  /** Internal packaging input; public responses omit it. Null when unknown. */
+  sourceFacts: SourceFacts | null;
   title: string;
   startsAt: number;
   endsAt: number;
