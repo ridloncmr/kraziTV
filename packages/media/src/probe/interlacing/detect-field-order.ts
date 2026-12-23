@@ -36,7 +36,9 @@ export async function detectFieldOrder(
 
 /**
  * Builds the decode, which starts a tenth of the way in to pass most intros
- * and needs `info` logging because `idet` reports its counts there.
+ * and needs `info` logging because `idet` reports its counts there. `0:V:0` is
+ * the first picture that is not cover art, the one `parseFfprobeOutput`
+ * describes; left to choose, FFmpeg takes the largest instead.
  */
 function buildIdetArguments(path: string, durationMs: number): string[] {
   const startSeconds = (durationMs / 10 / 1_000).toFixed(3);
@@ -44,7 +46,7 @@ function buildIdetArguments(path: string, durationMs: number): string[] {
     "-nostdin",
     ...["-v", "info"],
     ...["-ss", startSeconds, "-t", String(SAMPLE_SECONDS)],
-    ...["-i", path, "-an", "-vf", "idet"],
+    ...["-i", path, "-map", "0:V:0", "-vf", "idet"],
     ...["-f", "null", "-"],
   ];
 }
