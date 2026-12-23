@@ -1,3 +1,5 @@
+import type { SoftwareReason } from "../video-encoder/contracts.js";
+
 /**
  * How one channel's broadcast looks, chosen by its owner. A signal session
  * keeps the profile it started with until it stops.
@@ -32,6 +34,15 @@ export const DEFAULT_BROADCAST_PROFILE: Readonly<BroadcastProfile> =
   });
 
 /**
+ * One encoder and the settings that are its own. `crf`, `qp`, and `cq` all
+ * say how much quality to keep, each on its encoder's scale.
+ */
+export type VideoEncoding =
+  | { encoder: "libx264"; preset: string; crf: number }
+  | { encoder: "h264_vaapi"; device: string; qp: number }
+  | { encoder: "h264_nvenc"; preset: string; cq: number };
+
+/**
  * How one playout item is encoded. The argument builder expresses a plan and
  * decides nothing itself.
  */
@@ -49,7 +60,7 @@ export type PackagingPlan = {
    */
   crop: { width: number; height: number } | null;
   deinterlace: boolean;
-  video: { encoder: "libx264"; preset: string; crf: number };
+  video: VideoEncoding;
   /** Every rule that shaped the plan, in the order applied. */
   reasons: PlanReason[];
 };
@@ -67,12 +78,24 @@ export type PlanReason =
   | { rule: "native_frame_rate"; fps: string }
   | { rule: "default_frame_rate"; because: "fixed" | "unknown" | "too_low" }
   | { rule: "ceiling"; ceiling: number }
+  /** The owner's ceiling is above what the encoder can keep up with now. */
+  | { rule: "ceiling_unavailable"; saved: number }
   | { rule: "fixed_canvas" }
   | { rule: "pillarbox" }
   | { rule: "unknown_facts"; fallback: "default_canvas" }
   | { rule: "no_video" }
   | { rule: "previous_item" }
   | { rule: "deinterlace"; because: "header" | "detected" | "hint" | "always" }
-  | { rule: "quality"; crf: number }
+  /** Why a program got its encoder. A card has none: it is always software. */
+  | {
+      rule: "encoder";
+      name: VideoEncoding["encoder"];
+      because: "hardware" | SoftwareReason;
+    }
+  /** The setting is named as its encoder names it. */
+  | ({ rule: "quality" } & ({ crf: number } | { qp: number } | { cq: number }))
   | { rule: "effort"; preset: string }
   | { rule: "startup"; preset: "veryfast" };
+
+/** One rule's answer, with the reasons it adds to the plan. */
+export type Decision<Value> = { value: Value; reasons: PlanReason[] };

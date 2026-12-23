@@ -6,6 +6,7 @@ import {
   FakeProcess,
   FakeProcessSpawner,
 } from "../../../testing/fake-process.js";
+import { fillerSignalItem } from "../../../testing/filler-signal-item.js";
 import { MarkerReadinessInspector } from "../../../testing/marker-readiness-inspector.js";
 import { packagingPlan } from "../../../testing/packaging-plan.js";
 import { RecordingLogger } from "../../../testing/recording-logger.js";
@@ -34,12 +35,7 @@ const createHarness = () => {
   const events: string[] = [];
   const binding = new ProcessBinding({
     process,
-    item: {
-      kind: "filler",
-      channelId: "channel-1",
-      message: "Programming resumes at 8:00 PM",
-      airtimeMs: 60_000,
-    },
+    item: fillerSignalItem(),
     plan: packagingPlan(),
     standIn: false,
     held: undefined,

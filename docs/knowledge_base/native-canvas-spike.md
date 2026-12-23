@@ -2,7 +2,8 @@
 
 Evidence gathered on 2026-11-06 and 2026-11-07, in two rounds, for the 1.1 broadcast-profile
 feature (working name kraziMorph) on branch `spike/krazimorph`. The spike
-code stays on that branch and never ships; this note keeps its results.
+code stays on that branch and never ships; this note keeps its results. The
+permanent tests are in `packages/signal/integration/native-canvas.test.ts`.
 
 ## Question
 

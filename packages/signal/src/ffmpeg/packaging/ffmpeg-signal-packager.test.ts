@@ -4,6 +4,7 @@ import { DEFAULT_BROADCAST_PROFILE } from "../../krazi-morph/contracts.js";
 import { FakeClock } from "../../testing/fake-clock.js";
 import { MarkerReadinessInspector } from "../../testing/marker-readiness-inspector.js";
 import { FakeProcess, FakeProcessSpawner } from "../../testing/fake-process.js";
+import type { CurrentEncoder } from "../../video-encoder/contracts.js";
 import { FfmpegSignalPackager } from "./ffmpeg-signal-packager.js";
 import { HeldOutput } from "./session/held-output.js";
 import {
@@ -13,10 +14,8 @@ import {
 } from "../mpeg-ts/mpeg-ts-packet-run.js";
 import { MpegTsReadinessInspector } from "../mpeg-ts/mpeg-ts-readiness-inspector.js";
 import { expectSignalError } from "../../testing/expect-signal-error.js";
-import type {
-  SignalPlayoutItem,
-  SignalSession,
-} from "../../signal-packager/contracts.js";
+import type { SignalSession } from "../../signal-packager/contracts.js";
+import { fillerSignalItem } from "../../testing/filler-signal-item.js";
 import {
   programSignalItem,
   type ProgramSignalItem,
@@ -43,6 +42,7 @@ const initialItem = (
 const createHarness = (
   later: readonly FakeProcess[] = [],
   isMediaPresent = presentMedia,
+  currentEncoder?: () => CurrentEncoder,
 ) => {
   const child = new FakeProcess();
   const spawner = new FakeProcessSpawner();
@@ -58,6 +58,7 @@ const createHarness = (
     clock: timers,
     logger,
     createReadinessInspector: () => new MarkerReadinessInspector(),
+    currentEncoder,
   });
 
   return { child, spawner, timers, logger, packager };
@@ -83,15 +84,18 @@ const cartoon = (
     ...overrides,
   });
 
-const filler: SignalPlayoutItem = {
-  kind: "filler",
-  channelId: "channel-1",
-  message: "Programming resumes at 8:00 PM",
-  airtimeMs: 60_000,
-};
+const filler = fillerSignalItem();
 
 /** The generated picture of a card or stand-in on `cartoon`'s canvas and rate. */
 const CARTOON_BLACK = "color=c=black:s=640x480:r=24000/1001";
+
+const VAAPI: CurrentEncoder = {
+  hardware: { name: "h264_vaapi", device: "/dev/dri/renderD128" },
+  maxCeiling: 1440,
+};
+
+const videoEncoderOf = (args: readonly string[]): string | undefined =>
+  args[args.indexOf("-c:v") + 1];
 
 /** Stops a session whose processes end only when the test says so. */
 const stopSession = async (
@@ -1002,6 +1006,7 @@ describe("FfmpegSignalPackager", () => {
       reasons: [
         { rule: "native_canvas", from: "640x480", to: "640x480" },
         { rule: "native_frame_rate", fps: "23.976" },
+        { rule: "encoder", name: "libx264", because: "none_found" },
         { rule: "quality", crf: 20 },
         { rule: "effort", preset: "slow" },
       ],
@@ -1065,6 +1070,56 @@ describe("FfmpegSignalPackager", () => {
 
     expect(spawner.spawnCalls[1]?.args).toContain(CARTOON_BLACK);
     await stopSession(session, child, standIn);
+  });
+
+  it("reads the encoder once for each program and airs filler between them in software", async () => {
+    const [fillerProcess, next] = [new FakeProcess(), new FakeProcess()];
+    const encoders: CurrentEncoder[] = [
+      VAAPI,
+      VAAPI,
+      { hardware: null, because: "software_only" },
+    ];
+    const currentEncoder = vi.fn(() => encoders.shift() ?? VAAPI);
+    const { child, packager, spawner } = createHarness(
+      [fillerProcess, next],
+      presentMedia,
+      currentEncoder,
+    );
+    const session = packager.start(cartoon(), DEFAULT_BROADCAST_PROFILE);
+
+    (await session.prepare(filler)).commit();
+    await session.prepare(cartoon({ scheduleEntryId: "entry-3" }));
+
+    // A changed choice applies from the next program on.
+    expect(spawner.spawnCalls.map(({ args }) => videoEncoderOf(args))).toEqual([
+      "h264_vaapi",
+      "libx264",
+      "libx264",
+    ]);
+    expect(currentEncoder).toHaveBeenCalledTimes(3);
+    await stopSession(session, child, fillerProcess, next);
+  });
+
+  it("covers a hardware item that fails with a card encoded in software, on that item's picture", async () => {
+    const standIn = new FakeProcess();
+    const { child, packager, spawner } = createHarness(
+      [standIn],
+      presentMedia,
+      () => VAAPI,
+    );
+    const session = packager.start(cartoon(), DEFAULT_BROADCAST_PROFILE);
+
+    child.writeStdout("usable-output");
+    child.exit({ code: 1, signal: null });
+    await child.exited;
+    await flushMicrotasks(2);
+
+    const args = spawner.spawnCalls[1]?.args ?? [];
+    expect(args.join(" ")).toContain("text=Programming offline");
+    expect(args).toContain(CARTOON_BLACK);
+    expect(videoEncoderOf(args)).toBe("libx264");
+    expect(args).not.toContain("-init_hw_device");
+    await stopSession(session, standIn);
   });
 
   it("releases everything a short prepared item finished emitting before its commit", async () => {
