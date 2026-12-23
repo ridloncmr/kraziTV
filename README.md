@@ -84,7 +84,7 @@ kraziTV is young and actively developed. Today:
 
 - It works with **Plex**. Jellyfin support is planned.
 - Watch in Plex, or in the browser with the TV program.
-- Every channel is re-encoded to 1080p H.264, so watching uses some CPU.
+- Every channel is re-encoded to H.264 at up to 1080p, so watching uses some CPU.
 - It is meant for a **home network**. Anyone who can reach it can watch its
   channels, so don't expose it to the internet.
 

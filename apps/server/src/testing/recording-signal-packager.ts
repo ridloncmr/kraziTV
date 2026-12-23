@@ -1,5 +1,6 @@
 // Test-only SignalPackager wrapper that records what a real packager was asked to air.
 import type {
+  BroadcastProfile,
   SignalPackager,
   SignalPlayoutItem,
   SignalPreparation,
@@ -32,7 +33,10 @@ export class RecordingSignalPackager implements SignalPackager {
   constructor(private readonly packager: SignalPackager) {}
 
   /** Starts the real session and records its initial item. */
-  start(initialItem: SignalPlayoutItem): SignalSession {
+  start(
+    initialItem: SignalPlayoutItem,
+    broadcastProfile: BroadcastProfile,
+  ): SignalSession {
     const record: RecordedSession = {
       initialItem,
       prepared: [],
@@ -40,7 +44,7 @@ export class RecordingSignalPackager implements SignalPackager {
       stopped: false,
     };
     this.sessions.push(record);
-    const session = this.packager.start(initialItem);
+    const session = this.packager.start(initialItem, broadcastProfile);
     return {
       ready: session.ready,
       completion: session.completion,

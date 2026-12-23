@@ -5,6 +5,7 @@ import { assertPositiveSafeInteger } from "@krazitv/process";
 import type { ChannelBroadcastSubscription } from "../channel-broadcast/channel-broadcast-subscription.js";
 import { ChannelBroadcaster } from "../channel-broadcast/channel-broadcaster.js";
 import type { SignalError } from "../errors.js";
+import { DEFAULT_BROADCAST_PROFILE } from "../krazi-morph/contracts.js";
 import type { ChannelId, PlayoutProvider } from "../playout/contracts.js";
 import type { Clock, ScheduledTask, TimerScheduler } from "../runtime/clock.js";
 import { RetryableAttempt } from "../runtime/retryable-attempt.js";
@@ -99,7 +100,7 @@ export class ChannelWorker {
 
         let session: SignalSession;
         try {
-          session = options.packager.start(item);
+          session = options.packager.start(item, DEFAULT_BROADCAST_PROFILE);
         } catch (cause) {
           throw normalizePackagingStartError(cause, channelId);
         }

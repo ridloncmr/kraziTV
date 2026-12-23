@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SignalPlayoutItem } from "../index.js";
+import { DEFAULT_BROADCAST_PROFILE } from "../krazi-morph/contracts.js";
 import { FakeSignalPackager } from "./fake-signal-packager.js";
 
 const item = (scheduleEntryId: string): SignalPlayoutItem => ({
@@ -21,7 +22,7 @@ describe("FakeSignalPackager", () => {
   it("starts a synchronously returned session and records the item", () => {
     const packager = new FakeSignalPackager();
 
-    const session = packager.start(item("entry-1"));
+    const session = packager.start(item("entry-1"), DEFAULT_BROADCAST_PROFILE);
 
     expect(packager.startCalls).toEqual([item("entry-1")]);
     expect(packager.sessions).toEqual([session]);
@@ -29,7 +30,7 @@ describe("FakeSignalPackager", () => {
 
   it("keeps preparation output-neutral until commit", async () => {
     const packager = new FakeSignalPackager();
-    const session = packager.start(item("entry-1"));
+    const session = packager.start(item("entry-1"), DEFAULT_BROADCAST_PROFILE);
     const preparation = await session.prepare(item("entry-2"));
 
     expect(session.committedItems).toEqual([item("entry-1")]);
@@ -42,7 +43,7 @@ describe("FakeSignalPackager", () => {
 
   it("discards an unused preparation idempotently and permits another", async () => {
     const packager = new FakeSignalPackager();
-    const session = packager.start(item("entry-1"));
+    const session = packager.start(item("entry-1"), DEFAULT_BROADCAST_PROFILE);
     const preparation = await session.prepare(item("entry-2"));
 
     await preparation.discard();
@@ -55,8 +56,14 @@ describe("FakeSignalPackager", () => {
 
   it("allows only its own current preparation to change the session", async () => {
     const packager = new FakeSignalPackager();
-    const firstSession = packager.start(item("entry-1"));
-    const secondSession = packager.start(item("entry-10"));
+    const firstSession = packager.start(
+      item("entry-1"),
+      DEFAULT_BROADCAST_PROFILE,
+    );
+    const secondSession = packager.start(
+      item("entry-10"),
+      DEFAULT_BROADCAST_PROFILE,
+    );
     const firstPreparation = await firstSession.prepare(item("entry-2"));
     await secondSession.prepare(item("entry-11"));
 
@@ -74,7 +81,7 @@ describe("FakeSignalPackager", () => {
 
   it("allows at most one outstanding preparation", async () => {
     const packager = new FakeSignalPackager();
-    const session = packager.start(item("entry-1"));
+    const session = packager.start(item("entry-1"), DEFAULT_BROADCAST_PROFILE);
     await session.prepare(item("entry-2"));
 
     await expect(session.prepare(item("entry-3"))).rejects.toThrow(
@@ -84,7 +91,7 @@ describe("FakeSignalPackager", () => {
 
   it("stops idempotently and discards an outstanding preparation", async () => {
     const packager = new FakeSignalPackager();
-    const session = packager.start(item("entry-1"));
+    const session = packager.start(item("entry-1"), DEFAULT_BROADCAST_PROFILE);
     await session.prepare(item("entry-2"));
 
     await session.stop();
@@ -95,7 +102,10 @@ describe("FakeSignalPackager", () => {
   });
 
   it("rejects an in-flight preparation before stop settles", async () => {
-    const session = new FakeSignalPackager().start(item("entry-1"));
+    const session = new FakeSignalPackager().start(
+      item("entry-1"),
+      DEFAULT_BROADCAST_PROFILE,
+    );
     session.pauseNextPrepare();
     const preparing = session.prepare(item("entry-2"));
     let prepareSettled = false;
@@ -111,7 +121,10 @@ describe("FakeSignalPackager", () => {
   });
 
   it("settles an in-flight discard before stop settles", async () => {
-    const session = new FakeSignalPackager().start(item("entry-1"));
+    const session = new FakeSignalPackager().start(
+      item("entry-1"),
+      DEFAULT_BROADCAST_PROFILE,
+    );
     const preparation = await session.prepare(item("entry-2"));
     session.pauseNextDiscard();
     const discarding = preparation.discard();
@@ -125,7 +138,10 @@ describe("FakeSignalPackager", () => {
   });
 
   it("leaves a commit the stopping session refuses committed, so a later discard changes nothing", async () => {
-    const session = new FakeSignalPackager().start(item("entry-1"));
+    const session = new FakeSignalPackager().start(
+      item("entry-1"),
+      DEFAULT_BROADCAST_PROFILE,
+    );
     const preparation = await session.prepare(item("entry-2"));
 
     const stopping = session.stop();
@@ -141,7 +157,10 @@ describe("FakeSignalPackager", () => {
   });
 
   it("rejects preparation once stopped and makes stale preparations inert", async () => {
-    const session = new FakeSignalPackager().start(item("entry-1"));
+    const session = new FakeSignalPackager().start(
+      item("entry-1"),
+      DEFAULT_BROADCAST_PROFILE,
+    );
     const preparation = await session.prepare(item("entry-2"));
     await session.stop();
 
@@ -154,7 +173,10 @@ describe("FakeSignalPackager", () => {
   });
 
   it("reports stopped only after cleanup succeeds and permits a retry", async () => {
-    const session = new FakeSignalPackager().start(item("entry-1"));
+    const session = new FakeSignalPackager().start(
+      item("entry-1"),
+      DEFAULT_BROADCAST_PROFILE,
+    );
     await session.prepare(item("entry-2"));
     const failure = new Error("FFmpeg process refused discard");
     session.failDiscards(failure);

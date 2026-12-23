@@ -65,8 +65,8 @@ export function planPackaging(
 
 /**
  * Picks the canvas and frame rate. Filler has no picture of its own, so it
- * keeps the item before it's, and the player sees no change until the next
- * program.
+ * takes both from the plan before it, and the player sees no change until the
+ * next program.
  */
 function planFrame(
   item: SignalPlayoutItem,
