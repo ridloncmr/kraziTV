@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { SignalPlayoutItem } from "../../signal-packager/contracts.js";
 import { FakeClock } from "../../testing/fake-clock.js";
 import { MarkerReadinessInspector } from "../../testing/marker-readiness-inspector.js";
 import { FakeProcess, FakeProcessSpawner } from "../../testing/fake-process.js";
@@ -13,6 +12,10 @@ import {
 } from "../mpeg-ts/mpeg-ts-packet-run.js";
 import { MpegTsReadinessInspector } from "../mpeg-ts/mpeg-ts-readiness-inspector.js";
 import { expectSignalError } from "../../testing/expect-signal-error.js";
+import {
+  programSignalItem,
+  type ProgramSignalItem,
+} from "../../testing/program-signal-item.js";
 import { RecordingLogger } from "../../testing/recording-logger.js";
 import { transportPacket } from "../../testing/transport-packet.js";
 import {
@@ -21,22 +24,15 @@ import {
 } from "../../testing/settle-promises.js";
 import { trackSettlement } from "../../testing/settlement-flag.js";
 
-type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
-
-const initialItem = (overrides: Partial<ProgramItem> = {}): ProgramItem => ({
-  kind: "program",
-  channelId: "channel-1",
-  scheduleEntryId: "entry-1",
-  mediaItemId: "media-1",
-  mediaPath: "C:/private/media/movie.mkv",
-  hasAudio: true,
-  hasVideo: true,
-  sourceFacts: null,
-  mediaOffsetMs: 250,
-  playDurationMs: 30_000,
-  blackTailMs: 0,
-  ...overrides,
-});
+const initialItem = (
+  overrides: Partial<ProgramSignalItem> = {},
+): ProgramSignalItem =>
+  programSignalItem({
+    mediaPath: "C:/private/media/movie.mkv",
+    mediaOffsetMs: 250,
+    playDurationMs: 30_000,
+    ...overrides,
+  });
 
 const createHarness = () => {
   const child = new FakeProcess();

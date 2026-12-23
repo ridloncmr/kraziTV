@@ -1,0 +1,487 @@
+import { describe, expect, it } from "vitest";
+
+import type { SourceFacts } from "../playout/contracts.js";
+import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
+import { programSignalItem } from "../testing/program-signal-item.js";
+import {
+  DEFAULT_BROADCAST_PROFILE,
+  type BroadcastProfile,
+  type PackagingPlan,
+  type PlanReason,
+} from "./contracts.js";
+import { planPackaging } from "./plan-packaging.js";
+
+type VideoFacts = NonNullable<SourceFacts["video"]>;
+
+const NTSC = { num: 30_000, den: 1_001 };
+const FILM = { num: 24_000, den: 1_001 };
+
+const video = (
+  width: number,
+  height: number,
+  overrides: Partial<VideoFacts> = {},
+): VideoFacts => ({
+  codec: "h264",
+  width,
+  height,
+  sampleAspectRatio: { num: 1, den: 1 },
+  fieldOrder: "progressive",
+  fieldOrderSource: "header",
+  frameRate: FILM,
+  ...overrides,
+});
+
+const programOf = (facts: VideoFacts, mediaOffsetMs = 0): SignalPlayoutItem =>
+  programSignalItem({
+    sourceFacts: { video: facts, audio: null },
+    mediaOffsetMs,
+  });
+
+const filler: SignalPlayoutItem = {
+  kind: "filler",
+  channelId: "channel-1",
+  message: "Programming resumes at 8:00 PM",
+  airtimeMs: 60_000,
+};
+
+/** Plans an item prepared during a session, where no startup rule applies. */
+const plan = (
+  item: SignalPlayoutItem,
+  profile: Partial<BroadcastProfile> = {},
+  previous?: PackagingPlan,
+): PackagingPlan =>
+  planPackaging(item, {
+    profile: { ...DEFAULT_BROADCAST_PROFILE, ...profile },
+    startsSession: false,
+    previous,
+  });
+
+/** Plans a session's first item. */
+const planFirst = (
+  item: SignalPlayoutItem,
+  profile: Partial<BroadcastProfile> = {},
+): PackagingPlan =>
+  planPackaging(item, {
+    profile: { ...DEFAULT_BROADCAST_PROFILE, ...profile },
+    startsSession: true,
+    previous: undefined,
+  });
+
+const sizeOf = ({ canvas }: PackagingPlan): string =>
+  `${canvas.width}x${canvas.height}`;
+
+const NORMAL_MEDIUM: PlanReason[] = [
+  { rule: "quality", crf: 23 },
+  { rule: "effort", preset: "medium" },
+];
+const NATIVE_FILM: PlanReason = { rule: "native_frame_rate", fps: "23.976" };
+const PILLARBOX: PlanReason = { rule: "pillarbox" };
+
+/** The reasons for a canvas at the item's own size. */
+const native = (from: string, to = from): PlanReason => ({
+  rule: "native_canvas",
+  from,
+  to,
+});
+
+type SourceCase = {
+  source: string;
+  item: SignalPlayoutItem;
+  /** The canvas and its reasons under `auto`, keeping the item's shape. */
+  canvas: string;
+  canvasReasons: PlanReason[];
+  /** The canvas under `auto` with `pillarbox`, when it differs. */
+  pillarboxed?: string;
+  frameRate: PackagingPlan["frameRate"];
+  rateReason: PlanReason;
+  /** What says the item is interlaced, when something does. */
+  interlacedBy?: "header" | "detected";
+};
+
+const SOURCES: SourceCase[] = [
+  {
+    source: "640x480 progressive",
+    item: programOf(video(640, 480)),
+    canvas: "640x480",
+    canvasReasons: [native("640x480")],
+    pillarboxed: "854x480",
+    frameRate: FILM,
+    rateReason: NATIVE_FILM,
+  },
+  {
+    source: "720x480 anamorphic 16:9",
+    item: programOf(
+      video(720, 480, { sampleAspectRatio: { num: 32, den: 27 } }),
+    ),
+    canvas: "854x480",
+    canvasReasons: [native("720x480", "854x480")],
+    frameRate: FILM,
+    rateReason: NATIVE_FILM,
+  },
+  {
+    source: "720x480 anamorphic 4:3",
+    item: programOf(video(720, 480, { sampleAspectRatio: { num: 8, den: 9 } })),
+    canvas: "640x480",
+    canvasReasons: [native("720x480", "640x480")],
+    pillarboxed: "854x480",
+    frameRate: FILM,
+    rateReason: NATIVE_FILM,
+  },
+  {
+    source: "1280x720",
+    item: programOf(video(1280, 720)),
+    canvas: "1280x720",
+    canvasReasons: [native("1280x720")],
+    frameRate: FILM,
+    rateReason: NATIVE_FILM,
+  },
+  {
+    source: "1920x1080",
+    item: programOf(video(1920, 1080)),
+    canvas: "1920x1080",
+    canvasReasons: [native("1920x1080")],
+    frameRate: FILM,
+    rateReason: NATIVE_FILM,
+  },
+  {
+    source: "3840x2160 above the ceiling",
+    item: programOf(video(3840, 2160)),
+    canvas: "1920x1080",
+    canvasReasons: [native("3840x2160"), { rule: "ceiling", ceiling: 1080 }],
+    frameRate: FILM,
+    rateReason: NATIVE_FILM,
+  },
+  {
+    source: "1080i by its header",
+    item: programOf(
+      video(1920, 1080, { fieldOrder: "interlaced", frameRate: NTSC }),
+    ),
+    canvas: "1920x1080",
+    canvasReasons: [native("1920x1080")],
+    frameRate: NTSC,
+    rateReason: { rule: "native_frame_rate", fps: "29.97" },
+    interlacedBy: "header",
+  },
+  {
+    source: "1080i by the scan's detection",
+    item: programOf(
+      video(1920, 1080, {
+        fieldOrder: "interlaced",
+        fieldOrderSource: "detected",
+        frameRate: NTSC,
+      }),
+    ),
+    canvas: "1920x1080",
+    canvasReasons: [native("1920x1080")],
+    frameRate: NTSC,
+    rateReason: { rule: "native_frame_rate", fps: "29.97" },
+    interlacedBy: "detected",
+  },
+  {
+    source: "unknown facts",
+    item: programSignalItem(),
+    canvas: "1920x1080",
+    canvasReasons: [{ rule: "unknown_facts", fallback: "default_canvas" }],
+    frameRate: { num: 30, den: 1 },
+    rateReason: { rule: "default_frame_rate", because: "unknown" },
+  },
+];
+
+const DEINTERLACE_POLICIES = ["when_needed", "never", "always"] as const;
+
+/** The deinterlace reason a policy gives a source, or none. */
+const deinterlaceReasons = (
+  policy: BroadcastProfile["deinterlace"],
+  interlacedBy: SourceCase["interlacedBy"],
+): PlanReason[] => {
+  if (policy === "always") return [{ rule: "deinterlace", because: "always" }];
+  return policy === "when_needed" && interlacedBy !== undefined
+    ? [{ rule: "deinterlace", because: interlacedBy }]
+    : [];
+};
+
+const MATRIX = SOURCES.flatMap((source) =>
+  DEINTERLACE_POLICIES.flatMap((deinterlace) =>
+    (["native", "pillarbox"] as const).map((narrowAspect) => ({
+      ...source,
+      deinterlace,
+      narrowAspect,
+    })),
+  ),
+);
+
+describe("planPackaging over sources and policies", () => {
+  it.each(MATRIX)(
+    "airs $source at its own size with $deinterlace and $narrowAspect",
+    ({ deinterlace, narrowAspect, ...source }) => {
+      const widened =
+        narrowAspect === "pillarbox" ? source.pillarboxed : undefined;
+      const deinterlacing = deinterlaceReasons(
+        deinterlace,
+        source.interlacedBy,
+      );
+
+      const planned = plan(source.item, { deinterlace, narrowAspect });
+
+      expect(sizeOf(planned)).toBe(widened ?? source.canvas);
+      expect(planned).toMatchObject({
+        frameRate: source.frameRate,
+        deinterlace: deinterlacing.length > 0,
+        video: { encoder: "libx264", preset: "medium", crf: 23 },
+      });
+      expect(planned.reasons).toEqual([
+        ...source.canvasReasons,
+        ...(widened === undefined ? [] : [PILLARBOX]),
+        source.rateReason,
+        ...deinterlacing,
+        ...NORMAL_MEDIUM,
+      ]);
+    },
+  );
+
+  it.each(MATRIX)(
+    "airs $source on the fixed canvas with $deinterlace and $narrowAspect",
+    ({ item, interlacedBy, deinterlace, narrowAspect }) => {
+      const deinterlacing = deinterlaceReasons(deinterlace, interlacedBy);
+
+      expect(
+        plan(item, { sizeMode: "fixed", deinterlace, narrowAspect }),
+      ).toEqual({
+        canvas: { width: 1920, height: 1080 },
+        frameRate: { num: 30, den: 1 },
+        deinterlace: deinterlacing.length > 0,
+        video: { encoder: "libx264", preset: "medium", crf: 23 },
+        reasons: [
+          { rule: "fixed_canvas" },
+          { rule: "default_frame_rate", because: "fixed" },
+          ...deinterlacing,
+          ...NORMAL_MEDIUM,
+        ],
+      });
+    },
+  );
+});
+
+describe("planPackaging canvas", () => {
+  it.each([
+    [480, "854x480"],
+    [720, "1280x720"],
+    [1080, "1920x1080"],
+    [1440, "2560x1440"],
+    [2160, "3840x2160"],
+  ] as const)("fixes a %i ceiling to a %s frame", (ceiling, size) => {
+    expect(
+      sizeOf(plan(programSignalItem(), { sizeMode: "fixed", ceiling })),
+    ).toBe(size);
+  });
+
+  it("keeps a wide film's shape, with no bars drawn in", () => {
+    const film = programOf(video(1920, 802));
+
+    expect(plan(film, { narrowAspect: "pillarbox" })).toMatchObject({
+      canvas: { width: 1920, height: 802 },
+      reasons: [native("1920x802"), NATIVE_FILM, ...NORMAL_MEDIUM],
+    });
+  });
+
+  it("limits a wide film by the frame's width, not only its height", () => {
+    const planned = plan(programOf(video(1920, 802)), { ceiling: 720 });
+
+    expect(sizeOf(planned)).toBe("1280x534");
+    expect(planned.reasons).toContainEqual({ rule: "ceiling", ceiling: 720 });
+  });
+
+  it("scales a portrait video to the ceiling's height", () => {
+    const portrait = programOf(video(1080, 1920));
+
+    expect(plan(portrait)).toMatchObject({
+      canvas: { width: 608, height: 1080 },
+      reasons: [
+        native("1080x1920"),
+        { rule: "ceiling", ceiling: 1080 },
+        NATIVE_FILM,
+        ...NORMAL_MEDIUM,
+      ],
+    });
+    expect(sizeOf(plan(portrait, { narrowAspect: "pillarbox" }))).toBe(
+      "1920x1080",
+    );
+  });
+
+  it("does not call a 16:9 DVD too large for a 480 ceiling", () => {
+    const dvd = programOf(
+      video(720, 480, { sampleAspectRatio: { num: 32, den: 27 } }),
+    );
+
+    expect(plan(dvd, { ceiling: 480 }).reasons).toEqual([
+      native("720x480", "854x480"),
+      NATIVE_FILM,
+      ...NORMAL_MEDIUM,
+    ]);
+  });
+
+  it("reads an unknown sample aspect ratio as square pixels", () => {
+    expect(
+      sizeOf(plan(programOf(video(720, 480, { sampleAspectRatio: null })))),
+    ).toBe("720x480");
+  });
+
+  it("gives audio-only media the ceiling's frame, with nothing to deinterlace", () => {
+    const song = programSignalItem({
+      hasVideo: false,
+      sourceFacts: { video: null, audio: { channels: 2, channelLayout: null } },
+    });
+
+    expect(plan(song, { ceiling: 720, deinterlace: "always" })).toEqual({
+      canvas: { width: 1280, height: 720 },
+      frameRate: { num: 30, den: 1 },
+      deinterlace: false,
+      video: { encoder: "libx264", preset: "medium", crf: 23 },
+      reasons: [
+        { rule: "no_video" },
+        { rule: "default_frame_rate", because: "unknown" },
+        ...NORMAL_MEDIUM,
+      ],
+    });
+  });
+
+  it("treats a picture the scan could not read as unknown, not absent", () => {
+    expect(
+      plan(programSignalItem({ sourceFacts: { video: null, audio: null } }))
+        .reasons,
+    ).toContainEqual({ rule: "unknown_facts", fallback: "default_canvas" });
+  });
+});
+
+describe("planPackaging frame rate", () => {
+  it.each([
+    ["9.99", { num: 999, den: 100 }, { num: 30, den: 1 }],
+    ["10", { num: 10, den: 1 }, { num: 10, den: 1 }],
+    ["60", { num: 60, den: 1 }, { num: 60, den: 1 }],
+    ["120", { num: 120, den: 1 }, { num: 60, den: 1 }],
+    ["119.88", { num: 120_000, den: 1_001 }, { num: 60_000, den: 1_001 }],
+    ["an odd 75", { num: 75, den: 1 }, { num: 75, den: 2 }],
+    ["240", { num: 240, den: 1 }, { num: 60, den: 1 }],
+  ])("plans %s fps", (_label, frameRate, planned) => {
+    expect(plan(programOf(video(1920, 1080, { frameRate }))).frameRate).toEqual(
+      planned,
+    );
+  });
+
+  it.each([
+    [
+      { num: 999, den: 100 },
+      { rule: "default_frame_rate", because: "too_low" },
+    ],
+    [null, { rule: "default_frame_rate", because: "unknown" }],
+    [
+      { num: 120_000, den: 1_001 },
+      { rule: "native_frame_rate", fps: "59.94" },
+    ],
+  ])("gives %j the reason %j", (frameRate, reason) => {
+    expect(
+      plan(programOf(video(1920, 1080, { frameRate }))).reasons,
+    ).toContainEqual(reason);
+  });
+});
+
+describe("planPackaging encoder", () => {
+  it.each([
+    ["better", 20],
+    ["normal", 23],
+    ["smaller", 26],
+  ] as const)("encodes %s quality at CRF %i", (quality, crf) => {
+    const planned = plan(programSignalItem(), { quality });
+
+    expect(planned.video.crf).toBe(crf);
+    expect(planned.reasons).toContainEqual({ rule: "quality", crf });
+  });
+
+  it.each([
+    ["low", "veryfast"],
+    ["medium", "medium"],
+    ["high", "slow"],
+    ["highest", "slower"],
+  ] as const)("encodes %s effort with %s", (effort, preset) => {
+    const planned = plan(programSignalItem(), { effort });
+
+    expect(planned.video.preset).toBe(preset);
+    expect(planned.reasons).toContainEqual({ rule: "effort", preset });
+  });
+
+  it("starts a session joined in progress on veryfast, at the saved quality", () => {
+    const joined = programSignalItem({ mediaOffsetMs: 90_000 });
+    const profile = { quality: "better", effort: "highest" } as const;
+
+    const planned = planFirst(joined, profile);
+
+    expect(planned.video).toEqual({
+      encoder: "libx264",
+      preset: "veryfast",
+      crf: 20,
+    });
+    expect(planned.reasons.slice(-2)).toEqual([
+      { rule: "quality", crf: 20 },
+      { rule: "startup", preset: "veryfast" },
+    ]);
+    // The same item prepared later has its lead to hide the startup.
+    expect(plan(joined, profile).video.preset).toBe("slower");
+  });
+
+  it.each([
+    ["at its media's start", programSignalItem()],
+    [
+      "with a black tail",
+      programSignalItem({ mediaOffsetMs: 90_000, blackTailMs: 5_000 }),
+    ],
+    ["on filler", filler],
+  ])("keeps the effort for a session starting %s", (_label, item) => {
+    expect(planFirst(item).reasons.slice(-2)).toEqual(NORMAL_MEDIUM);
+  });
+});
+
+describe("planPackaging filler", () => {
+  const cartoon = video(640, 480, {
+    fieldOrder: "interlaced",
+    frameRate: { num: 15, den: 1 },
+  });
+
+  it("takes the canvas and rate of the item before it, and nothing else", () => {
+    const joined = planFirst(programOf(cartoon, 90_000));
+    expect(joined).toMatchObject({
+      deinterlace: true,
+      video: { preset: "veryfast" },
+    });
+
+    expect(plan(filler, { deinterlace: "always" }, joined)).toEqual({
+      canvas: { width: 640, height: 480 },
+      frameRate: { num: 15, den: 1 },
+      deinterlace: false,
+      video: { encoder: "libx264", preset: "medium", crf: 23 },
+      reasons: [{ rule: "previous_item" }, ...NORMAL_MEDIUM],
+    });
+  });
+
+  it("passes that canvas on to filler after it, but not to a program", () => {
+    const first = plan(filler, {}, plan(programOf(cartoon)));
+
+    expect(sizeOf(plan(filler, {}, first))).toBe("640x480");
+    expect(sizeOf(plan(programOf(video(1280, 720)), {}, first))).toBe(
+      "1280x720",
+    );
+  });
+
+  it("gets the ceiling's frame at 30 fps when it starts a session", () => {
+    expect(planFirst(filler, { ceiling: 720 })).toEqual({
+      canvas: { width: 1280, height: 720 },
+      frameRate: { num: 30, den: 1 },
+      deinterlace: false,
+      video: { encoder: "libx264", preset: "medium", crf: 23 },
+      reasons: [
+        { rule: "no_video" },
+        { rule: "default_frame_rate", because: "unknown" },
+        ...NORMAL_MEDIUM,
+      ],
+    });
+  });
+});
