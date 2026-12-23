@@ -17,7 +17,7 @@ import {
 import { DAY_MS, elapse } from "../testing/fake-time.js";
 import { regainFocus } from "../testing/regain-focus.js";
 import { idleRoot, lookingUpRoot } from "../testing/scan-fixtures.js";
-import { bootTray, SETTLED_LIBRARY } from "../testing/tray-boot.js";
+import { bootTray, SETTLED_LIBRARY, settleTray } from "../testing/tray-boot.js";
 import {
   storedReminder,
   storeReminder,
@@ -391,15 +391,10 @@ it.each([
   "opens by itself with %s only when its snooze is over too",
   async (_, state, listed, opens) => {
     answered(state);
-    const api = await bootTray({ ...SETTLED_LIBRARY, recommendations: listed });
-    await vi.waitFor(() =>
-      expect(api.requestsTo(RECOMMENDATIONS)).not.toHaveLength(0),
-    );
+    await settleTray({ ...SETTLED_LIBRARY, recommendations: listed });
 
     // The icon shows either way, so the owner can still open it.
-    await screen.findByRole("button", {
-      name: "kraziTV found 14 shows and 3 movie series",
-    });
+    expect(trayIcon("kraziTV found 14 shows and 3 movie series")).toBeTruthy();
     expect(screen.queryByRole("dialog") !== null).toBe(opens);
   },
 );
