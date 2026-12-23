@@ -11,6 +11,7 @@ export function ChoiceField<Value extends string | number>({
   choices,
   value,
   hint,
+  sharedHintId,
   warning,
   disabled = false,
   onChange,
@@ -19,13 +20,15 @@ export function ChoiceField<Value extends string | number>({
   choices: readonly BroadcastChoice<Value>[];
   value: Value;
   hint?: string | undefined;
+  /** Help text the form shows itself because it explains several settings. */
+  sharedHintId?: string;
   warning?: string | undefined;
   disabled?: boolean;
   onChange: (value: Value) => void;
 }) {
   const hintId = useId();
   const warningId = useId();
-  const describedBy = [hint && hintId, warning && warningId]
+  const describedBy = [sharedHintId, hint && hintId, warning && warningId]
     .filter(Boolean)
     .join(" ");
   return (

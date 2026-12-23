@@ -1,6 +1,6 @@
 # Broadcast Profile And kraziMorph
 
-Status: Accepted
+Status: Implemented
 
 ## Problem
 
@@ -320,6 +320,17 @@ name **Always 1080p** as the way back.
 
 Decided on 2026-12-23: a profile applies from session start to session stop;
 **Highest** stays, with a warning.
+
+Recorded on 2026-12-23, from the implementation:
+
+- When an item's facts are known and its pixels are not square, the builder
+  squares them with `scale=iw*sar:ih` before the fit, because FFmpeg's fit
+  ignores the sample aspect ratio and would keep the stored shape.
+- **Picture size** is two selects. The first holds **Match each show, up to**
+  and **Always**; the second, labeled **Size**, holds the sizes.
+- **Restart channel now…** is held for a disabled channel, with a line saying
+  "This channel is disabled, so it is not on the air." It is also held while
+  the tab has unsaved changes, with "Apply your changes before restarting."
 
 Decided on 2026-11-07: native frame rate is in. The second spike round
 showed 15, 23.976, 29.97, and 30 fps items splicing cleanly for FFmpeg,

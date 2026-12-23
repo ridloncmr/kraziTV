@@ -22,6 +22,7 @@ import { desktopActions } from "./desktop-actions.mjs";
 
 const out = new URL("../../wiki/images/", import.meta.url).pathname;
 const names = {
+  channelForBroadcast: "Westerns",
   channelWithWheel: "Classic TV",
   wheel: "The Beverly Hillbillies + The Andy Griffith Show",
   channelWithRules: "Movie Night",
@@ -53,8 +54,16 @@ async function shootLogon() {
 
 await shootLogon();
 const { browser, page } = await openDemoApp({ width: 1600, height: 1000 });
-const { settle, win, openProgram, closeWindow, maximize, menuItem, tab } =
-  desktopActions(page);
+const {
+  settle,
+  win,
+  openProgram,
+  closeWindow,
+  maximize,
+  place,
+  menuItem,
+  tab,
+} = desktopActions(page);
 /**
  * Captures one wiki image. `clicks` are the controls the wiki step tells the
  * reader to use; each gets the red outline the hand-made TMDB and Plex
@@ -314,6 +323,15 @@ try {
   await shot("special-preview", rules);
   await cancelDialog();
   await closeWindow(`${names.channelWithRules} Properties`);
+
+  await menuItem(`Actions for ${names.channelForBroadcast}`, "Properties");
+  const broadcast = `${names.channelForBroadcast} Properties`;
+  await tab(win(broadcast), "Broadcast");
+  // Tall enough to show every setting and the buttons under them. Channel
+  // Properties windows share one remembered size, so this shot comes last.
+  await place(broadcast, { x: 620, y: 40, width: 640, height: 690 });
+  await shot("channel-broadcast", win(broadcast));
+  await closeWindow(broadcast);
   await closeWindow("My Channels");
 
   await openProgram("Program Guide");

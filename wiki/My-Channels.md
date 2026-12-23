@@ -48,6 +48,8 @@ Broadcast sets how the channel's picture is made. The defaults suit most
 channels, so you only need this tab if something looks wrong or your
 computer struggles.
 
+![The Broadcast tab with its default settings](images/channel-broadcast.png)
+
 - **Picture size**: **Match each show, up to** a size airs each show at its
   own size, shape, and frame rate. A larger show is scaled down to the size
   you choose, **1080p**, **720p**, or **480p**; a smaller one is never
