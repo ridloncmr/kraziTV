@@ -74,7 +74,7 @@ it.each([
     "1920x1080, SOME NEW CODEC (8-bit)",
   ],
 ] as const)("words %s", (_case, facts, line) => {
-  expect(videoLine({ ...video, ...facts })).toBe(line);
+  expect(videoLine({ ...video, ...facts }, null)).toBe(line);
 });
 
 it.each([
@@ -104,6 +104,37 @@ it.each([
 });
 
 it("has no line for a picture or sound the scan recorded nothing about", () => {
-  expect(videoLine(null)).toBeNull();
+  expect(videoLine(null, null)).toBeNull();
   expect(audioLine(null)).toBeNull();
+});
+
+const NO_HINTS = { interlaced: null, shape: null, playSafe: false } as const;
+
+it.each([
+  [
+    "an interlacing hint in place of what the scan saw",
+    video,
+    { ...NO_HINTS, interlaced: true },
+    "1920x1080, 23.98 fps, H.264 (8-bit), interlaced (your hint)",
+  ],
+  [
+    "a hint that the picture is progressive as set, not as none",
+    { ...video, fieldOrder: "interlaced", fieldOrderSource: "detected" },
+    { ...NO_HINTS, interlaced: false },
+    "1920x1080, 23.98 fps, H.264 (8-bit), progressive (your hint)",
+  ],
+  [
+    "a shape hint beside the interlacing the scan saw",
+    { ...video, fieldOrder: "interlaced", fieldOrderSource: "detected" },
+    { ...NO_HINTS, shape: "4:3" },
+    "1920x1080, 23.98 fps, H.264 (8-bit), interlaced (detected), 4:3 inside black bars (your hint)",
+  ],
+  [
+    "the hints alone before a scan has read the picture",
+    null,
+    { interlaced: true, shape: "16:9", playSafe: true },
+    "interlaced (your hint), 16:9 inside black bars (your hint), play it safe (your hint)",
+  ],
+] as const)("words %s", (_case, facts, hints, line) => {
+  expect(videoLine(facts, hints)).toBe(line);
 });

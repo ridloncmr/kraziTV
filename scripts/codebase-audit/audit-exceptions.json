@@ -32,6 +32,15 @@
     {
       "rule": "cross-package-copy",
       "files": [
+        "apps/server/src/source-hints/contracts.ts",
+        "apps/web/src/http/contracts/media.ts"
+      ],
+      "reason": "SourceHints, its batch target, and its target list are the source hint routes' wire shapes. The browser cannot import server source and no shared API-contract package exists, so the web app declares the shapes it sends and receives; the overlap is the field list itself.",
+      "source": "apps/web/src/http/contracts/ (browser-side wire types, one file per API area)"
+    },
+    {
+      "rule": "cross-package-copy",
+      "files": [
         "apps/web/src/http/contracts/media.ts",
         "packages/media/src/probe/contracts.ts"
       ],
