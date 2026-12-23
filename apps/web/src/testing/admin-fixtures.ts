@@ -1,4 +1,5 @@
 import type {
+  BroadcastProfile,
   Channel,
   ChannelState,
   GuideProgram,
@@ -65,6 +66,16 @@ export const SOURCE_FACTS = {
     channelLayout: "stereo",
   },
 } satisfies SourceFacts;
+
+/** What the server answers for a channel that never saved a broadcast profile. */
+export const defaultBroadcastProfile: BroadcastProfile = {
+  sizeMode: "auto",
+  ceiling: 1080,
+  quality: "normal",
+  effort: "medium",
+  deinterlace: "when_needed",
+  narrowAspect: "native",
+};
 
 /** A guide program the server could word nothing about. */
 export const bareProgram: GuideProgram = {
