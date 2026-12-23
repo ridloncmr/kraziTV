@@ -1,8 +1,8 @@
 # Account Settings
 
 kraziTV has one account: the person who administers it. Account Settings
-is where you change its name, picture, and password, and where the TMDB key
-lives.
+is where you change its name, picture, and password, where the TMDB key
+lives, and where you choose what encodes your channels.
 
 ![Account Settings](images/account-settings.png)
 
@@ -43,6 +43,40 @@ try again.
 The TMDB key that lets kraziTV recognize your shows and movies lives here,
 under **Set up TMDB**. [Set up TMDB](Set-Up-TMDB) walks you through getting
 a free key from TMDB and adding it.
+
+## Video encoder
+
+Turning your files into a TV channel is hard work, and a graphics chip can
+take most of it off your processor. kraziTV looks for one each time it
+starts. **Choose video encoder** shows what it found and lets you decide:
+
+![Choose video encoder](images/video-encoder.png)
+
+- **Automatic** uses the graphics chip when kraziTV found one that is fast
+  enough, and the processor when it did not. The text beside it says which:
+
+  | It says                                                                  | It means                                                                                                                                                    |
+  | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **uses the graphics chip (VAAPI), found on this computer**               | An AMD or Intel chip works. Intel chips have not been tested                                                                                                |
+  | **uses the NVIDIA graphics card (experimental), found on this computer** | An NVIDIA card works. kraziTV has not been tested on one, so expect rough edges                                                                             |
+  | **no graphics chip found that can encode, so it uses the processor**     | There is no chip, kraziTV cannot reach it, or it is too slow to keep up                                                                                     |
+  | **uses the processor**                                                   | kraziTV has not finished checking yet, or the graphics chip failed three times in a row and kraziTV stopped using it. Click **Test encoder** to check again |
+
+- **Software only** always uses the processor. Choose it if the graphics
+  chip's picture looks worse to you.
+
+Click **Save**. The change applies from the next program on each channel, so
+nothing you are watching is interrupted.
+
+**Test encoder** looks again and tells you what it found, without changing
+your choice. Use it after giving kraziTV access to a graphics chip. It takes
+a few seconds and cannot run while a channel is on the air, because the test
+would slow the channel down. If it says a channel is still running, stop
+watching every channel, in Plex and in the TV program, wait a few seconds,
+and click it again.
+
+A fast enough graphics chip also adds larger sizes to
+[the Broadcast tab](My-Channels#the-broadcast-tab).
 
 ---
 
