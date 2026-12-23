@@ -30,6 +30,7 @@ Each ADR's status is the `## Status` section of the ADR itself.
 | [0020](0020-failed-item-stand-in.md)                   | A failed item airs a stand-in instead of ending the broadcast      |
 | [0021](0021-continuous-splice-timestamps.md)           | Splices continue one forward timestamp timeline                    |
 | [0022](0022-xmltv-lists-off-air.md)                    | XMLTV lists planned filler as Off air                              |
+| [0023](0023-software-retry-for-hardware-items.md)      | A hardware item that cannot start is retried once in software      |
 
 ## Format
 
