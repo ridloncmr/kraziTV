@@ -11,6 +11,7 @@ import {
   CHANNEL,
   current,
   expectCleanDecode,
+  makeTonedClip,
   program,
   runFfmpeg,
   startManager,
@@ -35,23 +36,12 @@ beforeAll(async () => {
   // A bright pattern cut into black, both toned, so black can only mean the
   // special is on and silence can only mean a gap in the signal.
   programPath = join(fixtureDirectory, "program.mkv");
-  runFfmpeg(
-    [
-      ...["-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=8"],
-      ...["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:d=8"],
-      ...["-c:v", "libx264", "-c:a", "aac", programPath],
-    ],
-    "FFmpeg could not generate the program fixture",
-  );
+  makeTonedClip(programPath, "testsrc=s=320x240:r=30", { seconds: 8 });
   specialPath = join(fixtureDirectory, "special.mkv");
-  runFfmpeg(
-    [
-      ...["-y", "-f", "lavfi", "-i", "color=c=black:s=320x240:r=30:d=10"],
-      ...["-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:d=10"],
-      ...["-c:v", "libx264", "-c:a", "aac", specialPath],
-    ],
-    "FFmpeg could not generate the special fixture",
-  );
+  makeTonedClip(specialPath, "color=c=black:s=320x240:r=30", {
+    seconds: 10,
+    frequency: 660,
+  });
 });
 
 afterAll(async () => {

@@ -4,14 +4,8 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { DEFAULT_BROADCAST_PROFILE } from "../src/index.js";
-import { buildFfmpegArguments } from "../src/ffmpeg/packaging/arguments/ffmpeg-arguments.js";
-import { planPackaging } from "../src/krazi-morph/plan-packaging.js";
 import type { SourceFacts, SourceHints } from "../src/playout/contracts.js";
-import { programSignalItem } from "../src/testing/program-signal-item.js";
-import { runFfmpeg } from "./real-ffmpeg.js";
-
-type VideoFacts = NonNullable<SourceFacts["video"]>;
+import { packageClip, runFfmpeg, videoFacts } from "./real-ffmpeg.js";
 
 let directory: string;
 
@@ -50,40 +44,13 @@ function makeGrayClip(
  */
 function airedPicture(
   mediaPath: string,
-  facts: Partial<VideoFacts>,
+  sourceFacts: SourceFacts,
   shape: SourceHints["shape"] = null,
 ): { canvas: string | undefined; picture: string | undefined } {
-  const item = programSignalItem({
-    mediaPath,
-    hasAudio: false,
-    sourceFacts: {
-      video: {
-        codec: "h264",
-        width: 0,
-        height: 0,
-        sampleAspectRatio: { num: 1, den: 1 },
-        fieldOrder: "progressive",
-        fieldOrderSource: "header",
-        frameRate: { num: 30, den: 1 },
-        ...facts,
-      },
-      audio: null,
-    },
+  const aired = packageClip(mediaPath, {
+    sourceFacts,
     sourceHints: { interlaced: null, shape, playSafe: false },
   });
-  const args = buildFfmpegArguments(
-    item,
-    planPackaging(item, {
-      profile: DEFAULT_BROADCAST_PROFILE,
-      startsSession: false,
-      previous: undefined,
-    }),
-  );
-  const aired = `${mediaPath}.ts`;
-  runFfmpeg(
-    ["-y", ...args.slice(0, -1), aired],
-    "FFmpeg could not package the picture-shape fixture",
-  );
   const analysis = runFfmpeg(
     ["-i", aired, "-vf", "cropdetect=round=2:skip=0", "-f", "null", "-"],
     "FFmpeg could not decode the packaged picture",
@@ -98,11 +65,10 @@ describe("real FFmpeg picture shape", () => {
   it("fills the canvas of a widescreen DVD, whose pixels are not square", () => {
     const clip = makeGrayClip("dvd.mkv", "720x480", "-vf", "setsar=32/27");
 
-    const { canvas, picture } = airedPicture(clip, {
-      width: 720,
-      height: 480,
-      sampleAspectRatio: { num: 32, den: 27 },
-    });
+    const { canvas, picture } = airedPicture(
+      clip,
+      videoFacts(720, 480, { sampleAspectRatio: { num: 32, den: 27 } }),
+    );
 
     expect(canvas).toBe("854x480");
     // The display size is 853.33, so rounding may leave one dark column.
@@ -118,7 +84,7 @@ describe("real FFmpeg picture shape", () => {
     );
 
     // Source facts give the stored frame and say nothing about the flag.
-    const { canvas, picture } = airedPicture(clip, { width: 640, height: 360 });
+    const { canvas, picture } = airedPicture(clip, videoFacts(640, 360));
 
     expect(canvas).toBe("640x360");
     // 360x640 turned upright, scaled to 360 lines: 202.5 columns.
@@ -163,10 +129,13 @@ describe("real FFmpeg picture shape", () => {
         "-vf",
         `pad=${frame.width}:${frame.height}:(ow-iw)/2:(oh-ih)/2,setsar=${num}/${den}`,
       );
+      const facts = videoFacts(frame.width, frame.height, {
+        sampleAspectRatio: frame.sampleAspectRatio,
+      });
       const whole = `${aired.replace("x", ":")}:0:0`;
 
-      expect(airedPicture(clip, frame).picture).not.toBe(whole);
-      expect(airedPicture(clip, frame, hint)).toEqual({
+      expect(airedPicture(clip, facts).picture).not.toBe(whole);
+      expect(airedPicture(clip, facts, hint)).toEqual({
         canvas: aired,
         picture: whole,
       });
@@ -183,7 +152,7 @@ describe("real FFmpeg picture shape", () => {
     );
 
     // The 480x360 crop takes the 360x360 there is, unstretched.
-    expect(airedPicture(clip, { width: 640, height: 360 }, "4:3")).toEqual({
+    expect(airedPicture(clip, videoFacts(640, 360), "4:3")).toEqual({
       canvas: "480x360",
       picture: "360:360:60:0",
     });
