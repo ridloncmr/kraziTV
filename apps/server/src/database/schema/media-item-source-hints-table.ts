@@ -9,7 +9,7 @@ import type { SqliteBoolean } from "../columns/sqlite-boolean.js";
 export interface MediaItemSourceHintsTable {
   media_item_id: string;
   /** Null for no hint. */
-  interlaced: number | null;
+  interlaced: SqliteBoolean | null;
   shape: SourceHints["shape"];
   play_safe: SqliteBoolean;
   created_at: number;
