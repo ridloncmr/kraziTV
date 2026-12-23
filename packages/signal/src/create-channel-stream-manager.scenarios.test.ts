@@ -48,6 +48,7 @@ const entry = (
   hasAudio: true,
   hasVideo: true,
   sourceFacts: null,
+  sourceHints: null,
   title: scheduleEntryId,
   startsAt,
   endsAt: startsAt + 10_000,

@@ -1,5 +1,5 @@
 import { sessionBacklogMs } from "../ffmpeg/packaging/arguments/ffmpeg-arguments.js";
-import type { SourceFacts } from "../playout/contracts.js";
+import type { SourceFacts, SourceHints } from "../playout/contracts.js";
 import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
 import type {
   BroadcastProfile,
@@ -8,6 +8,7 @@ import type {
 } from "./contracts.js";
 
 type Canvas = PackagingPlan["canvas"];
+type Crop = PackagingPlan["crop"];
 type FrameRate = PackagingPlan["frameRate"];
 type VideoFacts = NonNullable<SourceFacts["video"]>;
 
@@ -45,22 +46,75 @@ export function planPackaging(
     previous: PackagingPlan | undefined;
   },
 ): PackagingPlan {
-  const { profile, startsSession, previous } = context;
-  const frame = planFrame(item, profile, previous);
-  const deinterlaceReason = whyDeinterlace(item, profile);
+  const { startsSession, previous } = context;
+  const safe = applyPlaySafe(item, context.profile);
+  const { profile, hints } = safe.value;
+  const crop = planCrop(item, hints);
+  const frame = planFrame(item, profile, previous, crop.value);
+  const deinterlace = planDeinterlace(item, profile, hints);
   const crf = CRF[profile.quality];
   const speed = planPreset(item, profile, startsSession);
   return {
     ...frame.value,
-    deinterlace: deinterlaceReason !== undefined,
+    crop: crop.value,
+    deinterlace: deinterlace.value,
     video: { encoder: "libx264", preset: speed.value, crf },
     reasons: [
+      ...safe.reasons,
+      ...crop.reasons,
       ...frame.reasons,
-      ...(deinterlaceReason === undefined ? [] : [deinterlaceReason]),
+      ...deinterlace.reasons,
       { rule: "quality", crf },
       ...speed.reasons,
     ],
   };
+}
+
+/**
+ * Reads the item's hints, turning **Play it safe** into the fixed profile with
+ * no deinterlacing and no other hint, so every later rule plans the file as
+ * 1.0 packaged it.
+ */
+function applyPlaySafe(
+  item: SignalPlayoutItem,
+  profile: BroadcastProfile,
+): Decision<{ profile: BroadcastProfile; hints: SourceHints | null }> {
+  const hints = item.kind === "program" ? item.sourceHints : null;
+  return hints?.playSafe
+    ? {
+        value: {
+          profile: { ...profile, sizeMode: "fixed", deinterlace: "never" },
+          hints: null,
+        },
+        reasons: [{ rule: "hint", hint: "play_safe" }],
+      }
+    : { value: { profile, hints }, reasons: [] };
+}
+
+/**
+ * Works out the picture inside baked-in bars from the hinted shape, cutting
+ * only the sides of a wider file or the top and bottom of a taller one. Shapes
+ * are compared as displayed but cut in stored pixels, which an anamorphic file
+ * makes differ.
+ */
+function planCrop(
+  item: SignalPlayoutItem,
+  hints: SourceHints | null,
+): Decision<Crop> {
+  const video = videoFacts(item);
+  const shape = hints?.shape ?? null;
+  if (video === null || shape === null) return { value: null, reasons: [] };
+  const { width, height } = video;
+  const { num, den } = video.sampleAspectRatio ?? { num: 1, den: 1 };
+  const whole = { width: evenWithin(width), height: evenWithin(height) };
+  const crop =
+    shape === "4:3"
+      ? { ...whole, width: nearestEven((height * 4 * den) / (3 * num)) }
+      : { ...whole, height: nearestEven((width * 9 * num) / (16 * den)) };
+  // Neither side is smaller for a file already at or past the hinted shape.
+  return crop.width < whole.width || crop.height < whole.height
+    ? { value: crop, reasons: [{ rule: "hint", hint: "shape" }] }
+    : { value: null, reasons: [] };
 }
 
 /**
@@ -72,6 +126,7 @@ function planFrame(
   item: SignalPlayoutItem,
   profile: BroadcastProfile,
   previous: PackagingPlan | undefined,
+  crop: Crop,
 ): Decision<{ canvas: Canvas; frameRate: FrameRate }> {
   if (item.kind === "filler" && previous !== undefined) {
     const { canvas, frameRate } = previous;
@@ -80,7 +135,7 @@ function planFrame(
       reasons: [{ rule: "previous_item" }],
     };
   }
-  const canvas = planCanvas(item, profile);
+  const canvas = planCanvas(item, profile, crop);
   const frameRate = planFrameRate(item, profile);
   return {
     value: { canvas: canvas.value, frameRate: frameRate.value },
@@ -95,6 +150,7 @@ function planFrame(
 function planCanvas(
   item: SignalPlayoutItem,
   profile: BroadcastProfile,
+  crop: Crop,
 ): Decision<Canvas> {
   const ceilingFrame = widescreenFrame(profile.ceiling);
   if (profile.sizeMode === "fixed") {
@@ -109,18 +165,22 @@ function planCanvas(
         value: ceilingFrame,
         reasons: [{ rule: "unknown_facts", fallback: "default_canvas" }],
       }
-    : planNativeCanvas(video, profile, ceilingFrame);
+    : planNativeCanvas(video, profile, ceilingFrame, crop);
 }
 
 /**
- * Works out the item's display size in square pixels, scales it down to fit
- * the ceiling's frame, then widens it when the owner wants bars drawn in.
+ * Works out the display size, in square pixels, of what is left after any
+ * crop, scales it down to fit the ceiling's frame, then widens it when the
+ * owner wants bars drawn in.
  */
 function planNativeCanvas(
-  { width, height, sampleAspectRatio }: VideoFacts,
+  stored: VideoFacts,
   { ceiling, narrowAspect }: BroadcastProfile,
   ceilingFrame: Canvas,
+  crop: Crop,
 ): Decision<Canvas> {
+  const { sampleAspectRatio } = stored;
+  const { width, height } = crop ?? stored;
   const displayWidth =
     sampleAspectRatio === null
       ? width
@@ -129,7 +189,7 @@ function planNativeCanvas(
   const reasons: PlanReason[] = [
     {
       rule: "native_canvas",
-      from: `${width}x${height}`,
+      from: `${stored.width}x${stored.height}`,
       to: `${display.width}x${display.height}`,
     },
   ];
@@ -193,17 +253,37 @@ function defaultFrameRate(
 }
 
 /**
- * Says why the item is deinterlaced, or undefined to leave it alone. A
- * generated picture has no fields to join, whatever the policy.
+ * Decides whether to join the item's fields. The owner's word about this file
+ * replaces its field order, and a file called progressive is left alone even
+ * when the channel fixes everything.
+ */
+function planDeinterlace(
+  item: SignalPlayoutItem,
+  profile: BroadcastProfile,
+  hints: SourceHints | null,
+): Decision<boolean> {
+  const why = whyDeinterlace(item, profile, hints?.interlaced === true);
+  if (why === undefined) return { value: false, reasons: [] };
+  return hints?.interlaced === false
+    ? { value: false, reasons: [{ rule: "hint", hint: "progressive" }] }
+    : { value: true, reasons: [why] };
+}
+
+/**
+ * Says why the item needs deinterlacing before any progressive hint, or
+ * undefined to leave it alone. A generated picture has no fields to join,
+ * whatever the policy.
  */
 function whyDeinterlace(
   item: SignalPlayoutItem,
   { deinterlace }: BroadcastProfile,
+  hintedInterlaced: boolean,
 ): PlanReason | undefined {
   if (deinterlace === "never" || !hasPicture(item)) return undefined;
   if (deinterlace === "always") {
     return { rule: "deinterlace", because: "always" };
   }
+  if (hintedInterlaced) return { rule: "deinterlace", because: "hint" };
   const video = videoFacts(item);
   if (video?.fieldOrder !== "interlaced") return undefined;
   return {
@@ -254,4 +334,9 @@ function evenCanvas(width: number, height: number): Canvas {
 /** Never rounds a sliver down to nothing. */
 function nearestEven(value: number): number {
   return Math.max(2, 2 * Math.round(value / 2));
+}
+
+/** The largest even length inside a stored one, so a crop never outgrows the frame. */
+function evenWithin(length: number): number {
+  return length - (length % 2);
 }

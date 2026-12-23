@@ -11,6 +11,10 @@ import {
   SOURCE_FACT_COLUMNS,
   toSourceFacts,
 } from "../../media-items/persistence/source-fact-columns.js";
+import {
+  SOURCE_HINT_COLUMNS,
+  toSourceHints,
+} from "../../source-hints/source-hint-columns.js";
 
 // Every query takes the caller's executor, so the snapshot read and the
 // transition coordinator's immediate transaction run the same SQL. The inner
@@ -153,6 +157,11 @@ function selectPlayoutEntries(
       "media_items.id",
       "schedule_entries.media_item_id",
     )
+    .leftJoin(
+      "media_item_source_hints",
+      "media_item_source_hints.media_item_id",
+      "schedule_entries.media_item_id",
+    )
     .select([
       "schedule_entries.id",
       "schedule_entries.media_item_id",
@@ -168,6 +177,7 @@ function selectPlayoutEntries(
       "media_items.has_audio",
       "media_items.has_video",
       ...SOURCE_FACT_COLUMNS,
+      ...SOURCE_HINT_COLUMNS,
     ])
     .where("schedule_entries.channel_id", "=", channelId)
     .$if(excludeReservationId !== undefined, (query) =>
@@ -208,6 +218,7 @@ function toPlayoutEntry(row: PlayoutRow): PlayoutEntry {
       hasAudio: fromNullableSqliteBoolean(row.has_audio),
       hasVideo: fromNullableSqliteBoolean(row.has_video),
       sourceFacts: toSourceFacts(row),
+      sourceHints: toSourceHints(row),
     },
   };
 }

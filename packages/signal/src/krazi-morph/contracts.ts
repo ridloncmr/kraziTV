@@ -43,6 +43,11 @@ export type PackagingPlan = {
    * second at this rate, which the join backlog counts on (ADR 0018).
    */
   frameRate: { num: number; den: number };
+  /**
+   * The centered part of the stored frame that is picture, in stored pixels
+   * with even sides, when the owner says the file has bars baked in.
+   */
+  crop: { width: number; height: number } | null;
   deinterlace: boolean;
   video: { encoder: "libx264"; preset: string; crf: number };
   /** Every rule that shaped the plan, in the order applied. */
@@ -51,7 +56,12 @@ export type PackagingPlan = {
 
 /** One rule kraziMorph applied to an item, and what it applied it to. */
 export type PlanReason =
-  /** `from` is the stored frame; `to` is its display size before any limit. */
+  /** An owner's source hint; `progressive` only when it stops a deinterlace. */
+  | { rule: "hint"; hint: "play_safe" | "shape" | "progressive" }
+  /**
+   * `from` is the stored frame; `to` is its display size, after any crop and
+   * before any limit.
+   */
   | { rule: "native_canvas"; from: string; to: string }
   /** `fps` is the rate aired, after any halving. */
   | { rule: "native_frame_rate"; fps: string }

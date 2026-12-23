@@ -36,6 +36,19 @@ export type SourceFacts = {
   audio: { channels: number; channelLayout: string | null } | null;
 };
 
+/**
+ * The owner's values for facts about a program's file that the scan cannot
+ * read reliably. Each wins over the matching source fact.
+ */
+export type SourceHints = {
+  /** Null leaves the source facts' field order in charge. */
+  interlaced: boolean | null;
+  /** The picture's real shape inside black bars baked into the file. */
+  shape: "4:3" | "16:9" | null;
+  /** Airs the file in the channel's full fixed frame, ignoring the other hints. */
+  playSafe: boolean;
+};
+
 /** A program to transmit from its media. */
 type SelectedProgram = {
   kind: "program";
@@ -49,6 +62,8 @@ type SelectedProgram = {
   hasVideo: boolean;
   /** Null until a scan records them. */
   sourceFacts: SourceFacts | null;
+  /** Null when the owner has given none. */
+  sourceHints: SourceHints | null;
   title: string;
   startsAt: TimestampMs;
   endsAt: TimestampMs;

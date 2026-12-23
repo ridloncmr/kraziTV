@@ -60,6 +60,7 @@ describe("selectFollowingPlayout", () => {
           hasAudio: true,
           hasVideo: true,
           sourceFacts: null,
+          sourceHints: null,
           title: first.title,
           startsAt: first.startsAt,
           endsAt: first.endsAt,
