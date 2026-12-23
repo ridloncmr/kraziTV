@@ -63,10 +63,16 @@ first. Install Chromium and the system libraries it needs once with
 These suites run only on request, and fail rather than skip when what they
 need is missing:
 
-| Command                | Run it when you change                                            | Needs     |
-| ---------------------- | ----------------------------------------------------------------- | --------- |
-| `npm run test:ffprobe` | media probing                                                     | `ffprobe` |
-| `npm run test:ffmpeg`  | FFmpeg arguments, stream packaging, or the channel stream runtime | `ffmpeg`  |
+| Command                | Run it when you change                                            | Needs                                           |
+| ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------- |
+| `npm run test:ffprobe` | media probing                                                     | `ffprobe`                                       |
+| `npm run test:ffmpeg`  | FFmpeg arguments, stream packaging, or the channel stream runtime | `ffmpeg`                                        |
+| `npm run test:vaapi`   | hardware encoder detection or arguments                           | `ffmpeg` and the reference machine's AMD RX 480 |
+
+`test:vaapi` measures encoding speed and expects that graphics card's results,
+so run it with nothing else loading the machine. It cannot run in CI. The
+reference machine is described in the
+[measurements note](docs/knowledge_base/broadcast-profile-measurements.md).
 
 ### Running One Test
 

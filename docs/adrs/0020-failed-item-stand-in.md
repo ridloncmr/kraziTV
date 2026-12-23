@@ -8,6 +8,13 @@ failed before its commit failed the session at that commit, and
 [ADR 0008](0008-shared-active-channel-stream-workers.md), under which any
 FFmpeg failure ended the worker and every viewer's stream.
 
+Amended on 2026-12-23: where this ADR says a session never retries, one case
+is excepted. A hardware process that fails before its commit, or before the
+session's first readiness, is replaced once by a software process for the same
+item, and a stand-in airs only if that one fails too. A failure after the
+commit still airs a stand-in at once. See
+[ADR 0023](0023-software-retry-for-hardware-items.md).
+
 ## Context
 
 A signal session serves one channel from successive FFmpeg processes, one
