@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import { TmdbAttribution } from "../../branding/attribution/tmdb-attribution.js";
+import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { displayTime } from "../../controls/formatting/display-time.js";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { WindowDialog } from "../../controls/dialogs/window-dialog.js";
@@ -11,6 +12,7 @@ import { useMutation, useResource } from "../../http/resources/use-resource.js";
 import { CorrectDetailsDialog } from "./correct-details-dialog.js";
 import { matchStateLabel, tmdbFailureWords } from "./match-state-label.js";
 import { posterUrl } from "./poster-url.js";
+import { audioLine, videoLine } from "./source-fact-lines.js";
 
 /**
  * Shows one item's match state, effective content facts, and tags, marking
@@ -28,7 +30,9 @@ import { posterUrl } from "./poster-url.js";
  * matched says so and offers keeping the match; correcting it also clears
  * the flag. A disc-track file with no decision and no corrections offers
  * mapping its folder's tracks to episodes when the server can: it refuses
- * without a TMDB key, and for any file that is no disc track.
+ * without a TMDB key, and for any file that is no disc track. The file's own
+ * picture, sound, and length come after TMDB's notice, which does not cover
+ * them, or a prompt to rescan when no scan has recorded them.
  */
 export function MediaDetailsDialog({
   item,
@@ -52,7 +56,7 @@ export function MediaDetailsDialog({
   onUpdated: (updated: MediaItem) => void;
   onClose: () => void;
 }) {
-  const { metadata } = item;
+  const { metadata, sourceFacts } = item;
   const decision = useMutation();
   const rejection = `${resourcePath("metadata/matches", item.id)}/rejection`;
   const keep = `${resourcePath("metadata/matches", item.id)}/keep`;
@@ -131,21 +135,7 @@ export function MediaDetailsDialog({
             alt={`Poster for ${metadata.seriesName ?? metadata.title ?? item.title}`}
           />
         )}
-        <dl className="facts">
-          {facts
-            .filter((fact) => fact.value !== null)
-            .map(({ label, value, byOwner, stored }) => (
-              <Fragment key={label}>
-                <dt>{label}</dt>
-                <dd title={stored ?? undefined}>
-                  {value}
-                  {byOwner && (
-                    <small className="secondary"> (your correction)</small>
-                  )}
-                </dd>
-              </Fragment>
-            ))}
-        </dl>
+        <FactList facts={facts} />
       </div>
       {metadata.fileChanged && (
         <p role="status">File changed since it was matched</p>
@@ -169,6 +159,20 @@ export function MediaDetailsDialog({
           </p>
           <TmdbAttribution />
         </>
+      )}
+      {sourceFacts ? (
+        <>
+          <h3>File</h3>
+          <FactList
+            facts={[
+              { label: "Video", value: videoLine(sourceFacts.video) },
+              { label: "Audio", value: audioLine(sourceFacts.audio) },
+              { label: "Length", value: displayDuration(item.durationMs) },
+            ]}
+          />
+        </>
+      ) : (
+        <p className="secondary">Rescan to read file details</p>
       )}
       <RequestFeedback loading={decision.pending} error={decision.error} />
       <div className="dialog-actions">
@@ -245,6 +249,27 @@ interface Fact {
   byOwner?: boolean;
   /** The stored failure text the value stands in for, shown as a tooltip. */
   stored?: string | null;
+}
+
+/** Lists the known facts, each beside its label. */
+function FactList({ facts }: { facts: Fact[] }) {
+  return (
+    <dl className="facts">
+      {facts
+        .filter((fact) => fact.value !== null)
+        .map(({ label, value, byOwner, stored }) => (
+          <Fragment key={label}>
+            <dt>{label}</dt>
+            <dd title={stored ?? undefined}>
+              {value}
+              {byOwner && (
+                <small className="secondary"> (your correction)</small>
+              )}
+            </dd>
+          </Fragment>
+        ))}
+    </dl>
+  );
 }
 
 /**

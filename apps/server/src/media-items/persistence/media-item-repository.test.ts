@@ -148,6 +148,7 @@ describe("MediaItemRepository.findById", () => {
       updatedAt: FIXTURE_TIME,
       lastSeenAt: FIXTURE_TIME,
       lastProbedAt: FIXTURE_TIME,
+      sourceFacts: null,
       metadata: NO_CONTENT_METADATA,
     });
   });
