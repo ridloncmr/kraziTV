@@ -15,9 +15,13 @@ FROM node:22-trixie-slim
 LABEL org.opencontainers.image.source="https://github.com/ridloncmr/kraziTV" \
   org.opencontainers.image.description="kraziTV: a linear TV channel simulator for Plex" \
   org.opencontainers.image.licenses="AGPL-3.0-or-later"
-# FFmpeg and ffprobe for probing and streaming; a font for the filler screen.
+# FFmpeg and ffprobe for probing and streaming; a font for the filler screen;
+# VA drivers so FFmpeg can encode on an AMD or Intel graphics chip passed in
+# with --device. Debian builds Intel's driver for amd64 only.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core \
+  && apt-get install -y --no-install-recommends \
+    ffmpeg fonts-dejavu-core mesa-va-drivers \
+    $([ "$(dpkg --print-architecture)" = amd64 ] && echo intel-media-va-driver) \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 # kraziTV's license and the notices for everything else in this image.
