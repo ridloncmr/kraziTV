@@ -46,6 +46,8 @@ import {
   type StopInterrupted,
 } from "./channels/runtime/settle-runtime-stop.js";
 import { registerChannelStreamRoutes } from "./channels/routes/channel-stream-routes.js";
+import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
+import { registerBroadcastProfileRoutes } from "./broadcast-profiles/broadcast-profile-routes.js";
 import type { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
 import { registerAssignmentRoutes } from "./programming-assignments/routes/assignment-routes.js";
 import { registerMarathonSettingsRoutes } from "./programming-assignments/routes/marathon-settings-routes.js";
@@ -106,6 +108,7 @@ export type ServerDependencies = {
   channels: ChannelRepository;
   channelRuntime: ChannelRuntime;
   channelStreams: ChannelStreams;
+  broadcastProfiles: BroadcastProfileRepository;
   assignments: AssignmentRepository;
   rules: RuleRepository;
   reservations: ReservationRepository;
@@ -244,6 +247,11 @@ function registerRoutes(
     channelStopTimeoutMs,
   );
   registerChannelStreamRoutes(server, dependencies.channelStreams);
+  registerBroadcastProfileRoutes(
+    server,
+    dependencies.broadcastProfiles,
+    dependencies.channels,
+  );
   registerAssignmentRoutes(
     server,
     dependencies.assignments,

@@ -41,3 +41,9 @@ export type {
   SignalPreparation,
   SignalSession,
 } from "./signal-packager/contracts.js";
+
+// The channel output settings the server stores and hands to a session.
+export {
+  DEFAULT_BROADCAST_PROFILE,
+  type BroadcastProfile,
+} from "./krazi-morph/contracts.js";
