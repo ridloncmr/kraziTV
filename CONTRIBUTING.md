@@ -37,7 +37,7 @@ Settings come from environment variables or a repo-root `.env`; see
 CI runs all of these, and fails on any of them:
 
 ```bash
-npm run plan:status   # regenerate plan progress tables
+npm run plan:status   # regenerate plan progress and run orders
 npm run format:write  # Prettier
 npm run typecheck     # also rebuilds the packages' dist/
 npm run lint
@@ -87,7 +87,7 @@ npm exec --workspace @krazitv/web -- vitest run src/http -t "401"
 | `npm run dev:web`           | Starts only the web app                                                                    |
 | `npm run clean`             | Deletes every workspace's `dist/`                                                          |
 | `npm run format`            | Checks formatting without writing                                                          |
-| `npm run plan:status:check` | Fails when a plan's generated progress table is out of date                                |
+| `npm run plan:status:check` | Fails when a generated plan table is stale or a run order cannot work                      |
 | `npm run agents:sync`       | Regenerates `.claude/skills/` from `.agents/skills/`; never edit those by hand             |
 | `npm run audit`             | Reports audit findings without failing, for a quick look                                   |
 | `npm run test:audit`        | Runs the tests under `scripts/`; `npm test` includes them                                  |

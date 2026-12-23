@@ -1,13 +1,14 @@
 // Regenerates the progress block in every implementation plan and the plan
 // list in `docs/implementation_plan/README.md` from ticket Status blocks.
 // Plans live in feature folders that mirror `docs/specs/features/`, such as
-// `docs/implementation_plan/001-mvp/0002-media-catalog.md`.
+// `docs/implementation_plan/001-mvp/0002-media-catalog.md`. A feature folder
+// with a README.md also gets its run order there, from ticket dependencies.
 //
 // Usage:
 //   node scripts/plan-status/sync-plan-status.mjs          Write generated blocks.
 //   node scripts/plan-status/sync-plan-status.mjs --check  Exit non-zero if stale.
 
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as prettier from "prettier";
@@ -22,6 +23,12 @@ import {
   renderPlanBlock,
   upsertBlock,
 } from "./plan-progress.mjs";
+import {
+  RUN_ORDER_END,
+  RUN_ORDER_START,
+  parseDependencies,
+  renderRunOrderBlock,
+} from "./run-order.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const planRoot = join(repoRoot, "docs", "implementation_plan");
@@ -77,6 +84,52 @@ function isPlanListHeading(line) {
   return line === "## Detailed Plans";
 }
 
+/** Places a new run order under its heading. */
+function isWavesHeading(line) {
+  return line === "## Waves";
+}
+
+/**
+ * Renders the run order into each feature folder that keeps one. A folder
+ * opts in by having a README.md, so finished features stay as they are.
+ */
+async function syncRunOrders(plans) {
+  const features = [...new Set(plans.map(({ entry }) => entry.feature))];
+  const kept = features
+    .map((feature) => ({
+      feature,
+      file: join(planRoot, feature, "README.md"),
+    }))
+    .filter(({ file }) => existsSync(file));
+  return Promise.all(
+    kept.map(async ({ feature, file }) => {
+      const tickets = plans
+        .filter(({ entry }) => entry.feature === feature)
+        .flatMap(({ before, entry }) => {
+          const dependencies = parseDependencies(before);
+          return entry.tickets.map((ticket) => ({
+            ...ticket,
+            file: posix.basename(entry.file),
+            dependsOn: dependencies.get(ticket.id),
+          }));
+        });
+      const { text, eol } = read(file);
+      const block = renderRunOrderBlock(tickets);
+      const after = await format(
+        file,
+        upsertBlock(
+          text,
+          RUN_ORDER_START,
+          RUN_ORDER_END,
+          block,
+          isWavesHeading,
+        ),
+      );
+      return { file, before: text, after, eol };
+    }),
+  );
+}
+
 /**
  * Lists plans feature folder by feature folder. A plan left at the root is an
  * error, so plans cannot pile up there again.
@@ -118,6 +171,7 @@ async function main() {
     indexBlock,
     isPlanListHeading,
   );
+  results.push(...(await syncRunOrders(results)));
   results.push({
     file: indexFile,
     before: index.text,

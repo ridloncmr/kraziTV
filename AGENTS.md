@@ -303,7 +303,9 @@ Reusable role instructions live in `.agents/roles/`. When asked to work as a nam
 - Planned product behavior belongs in feature-scoped specs under `docs/specs/features/`.
 - Architecture decisions belong in `docs/adrs/`.
 - Decisions about AI harnesses and agent infrastructure belong in `.agents/adr/`.
-- Build sequencing belongs in `docs/implementation_plan/`.
+- Build sequencing belongs in `docs/implementation_plan/`. Before running a
+  feature's tickets with several agents, read **Running A Feature With Several
+  Agents** in its `README.md`.
 - How owners install, set up, and use kraziTV belongs in `wiki/`. A change
   an owner would notice on screen updates its wiki page in the same change;
   a new program, tab, or setting gets a page or section there, never a
@@ -324,7 +326,7 @@ Reusable role instructions live in `.agents/roles/`. When asked to work as a nam
   reading `Complete on YYYY-MM-DD.` plus one or two sentences on what was
   delivered and any deferred follow-up. A ticket is not done until its status
   is recorded. Then run `npm run plan:status`, which regenerates the progress
-  table at the top of each plan and the plan list in
+  table at the top of each plan, each feature's run order, and the plan list in
   `docs/implementation_plan/README.md` from ticket Status blocks; never edit
   those generated blocks by hand. When the change also completes a spec, update
   that spec's `Status:` line.

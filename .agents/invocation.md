@@ -25,7 +25,8 @@ Use this guide to decide which skill to use during kraziTV work.
 2. Use `domain-modeling` if new terms, names, or concepts are being introduced.
 3. Use `to-spec` if the feature needs a durable product or technical spec.
 4. Use `codebase-design` if the feature changes module boundaries or public interfaces.
-5. Use `to-tickets` to break the work into small vertical slices.
+5. Use `to-tickets` to break the work into small vertical slices, with a run
+   order when it spans several plans or agents.
 6. Use `tdd` while implementing deterministic behavior.
 7. Meet **Before You Finish** in `AGENTS.md`.
 8. Use `code-review` before committing or opening a PR.
