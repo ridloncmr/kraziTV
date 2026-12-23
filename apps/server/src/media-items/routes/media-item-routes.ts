@@ -42,7 +42,13 @@ const catalogFilter = z.strictObject({
   ),
   contentType: repeated(z.enum(["movie", "episode", "extra", "unidentified"])),
   detail: repeated(
-    z.enum(["corrected", "tmdb_expired", "refresh_failed", "hinted"]),
+    z.enum([
+      "corrected",
+      "tmdb_expired",
+      "refresh_failed",
+      "needs_rescan",
+      "hinted",
+    ]),
   ),
   collection: repeated(z.enum(["none"])),
   status: repeated(z.enum(["available", "missing", "probe_failed"])),
@@ -51,6 +57,10 @@ const catalogFilter = z.strictObject({
   franchiseTmdbId: repeated(tmdbId),
   genre: repeated(z.string()),
   tagId: repeated(z.string()),
+  pictureSize: repeated(z.enum(["4k", "1080p", "720p", "sd"])),
+  shape: repeated(z.enum(["widescreen", "4:3"])),
+  fieldOrder: repeated(z.enum(["interlaced", "progressive"])),
+  decade: repeated(z.coerce.number().int().positive().multipleOf(10)),
 });
 
 // Query strings arrive as text, so numbers are coerced before range checks.
@@ -76,6 +86,10 @@ function toCatalogFilter(
     franchiseTmdbIds: fields.franchiseTmdbId,
     genres: fields.genre,
     tagIds: fields.tagId,
+    pictureSizes: fields.pictureSize,
+    shapes: fields.shape,
+    fieldOrders: fields.fieldOrder,
+    decades: fields.decade,
   };
 }
 
@@ -151,6 +165,8 @@ export function registerMediaItemRoutes(
     });
     return { items: page.items.map(toApiMediaItem), total: page.total };
   });
+
+  server.get("/media-items/decades", async () => mediaItems.listDecades());
 
   server.get("/media-items/:id", async (request, reply) => {
     const { id } = idParams.parse(request.params);

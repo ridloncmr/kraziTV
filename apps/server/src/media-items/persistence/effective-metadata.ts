@@ -1,3 +1,5 @@
+import { sql } from "kysely";
+
 import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { MetadataMatchTable } from "../../database/schema/metadata-match-table.js";
 import type { MetadataProviderRefTable } from "../../database/schema/metadata-provider-ref-table.js";
@@ -138,6 +140,16 @@ export function effectiveMetadata(
     ),
   };
 }
+
+/**
+ * The decade an item was released in, such as 1990, or null when its release
+ * date is unknown. Applies `effectiveMetadata`'s rule in SQL, so a corrected
+ * year decides the decade a filter finds the item in. Reads `content_facts`
+ * and `metadata_corrections` joined to the item.
+ */
+export const effectiveReleaseDecade = sql<
+  number | null
+>`(cast(substr(coalesce(metadata_corrections.release_date, content_facts.release_date), 1, 4) as integer) / 10 * 10)`;
 
 /**
  * The TMDB identities an item's content belongs to, which collection

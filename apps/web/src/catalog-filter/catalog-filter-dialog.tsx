@@ -4,6 +4,7 @@ import {
   type CatalogOption,
 } from "../catalog-options/catalog-option.js";
 import type {
+  CatalogDecade,
   MediaFilter,
   MediaFilterKey,
   MediaRoot,
@@ -58,6 +59,8 @@ const FIXED_SECTIONS: {
       { value: "corrected", label: "Corrected by you" },
       { value: "tmdb_expired", label: "TMDB data expired" },
       { value: "refresh_failed", label: "TMDB refresh failed" },
+      { value: "needs_rescan", label: "Needs rescan" },
+      { value: "hinted", label: "Playback hints by you" },
     ],
   },
   {
@@ -65,12 +68,38 @@ const FIXED_SECTIONS: {
     legend: "Collections",
     options: [{ value: "none", label: "In no collection" }],
   },
+  {
+    key: "pictureSize",
+    legend: "Picture size",
+    options: [
+      { value: "4k", label: "4K" },
+      { value: "1080p", label: "1080p" },
+      { value: "720p", label: "720p" },
+      { value: "sd", label: "SD" },
+    ],
+  },
+  {
+    key: "shape",
+    legend: "Shape",
+    options: [
+      { value: "widescreen", label: "Widescreen" },
+      { value: "4:3", label: "4:3" },
+    ],
+  },
+  {
+    key: "fieldOrder",
+    legend: "Interlacing",
+    options: [
+      { value: "interlaced", label: "Interlaced" },
+      { value: "progressive", label: "Progressive" },
+    ],
+  },
 ];
 
 /**
- * Sections listing what the catalog holds, read from the same lists a
- * collection criterion is chosen from, so a filter and a criterion name the
- * same items.
+ * Sections listing what the catalog holds. All but the decades are read from
+ * the same lists a collection criterion is chosen from, so a filter and a
+ * criterion name the same items.
  */
 const CATALOG_SECTIONS: {
   key: MediaFilterKey;
@@ -78,6 +107,12 @@ const CATALOG_SECTIONS: {
   path: string;
   empty: string;
 }[] = [
+  {
+    key: "decade",
+    legend: "Decade",
+    path: "/media-items/decades",
+    empty: "No release dates are known yet.",
+  },
   {
     key: "seriesTmdbId",
     legend: "TV series",
@@ -105,14 +140,18 @@ const CATALOG_SECTIONS: {
 ];
 
 /**
- * The dialog's panels in reading order, three to a row: the fixed sections,
- * then what the catalog holds, then media roots and tags across a wide last
- * row. A panel is one section or a stack of two short ones.
+ * The dialog's panels in reading order, three to a row: how the catalog
+ * treats an item, then its picture and age, then what it was matched to, then
+ * media roots and tags across a wide last row. A panel is one section or a
+ * stack of two short ones.
  */
 const PANELS: { keys: MediaFilterKey[]; wide?: boolean }[] = [
   { keys: ["matchState"] },
   { keys: ["contentType", "status"] },
   { keys: ["detail", "collection"] },
+  { keys: ["pictureSize"] },
+  { keys: ["shape", "fieldOrder"] },
+  { keys: ["decade"] },
   { keys: ["seriesTmdbId"] },
   { keys: ["franchiseTmdbId"] },
   { keys: ["genre"] },
@@ -229,6 +268,17 @@ export function CatalogFilterDialog({
 }
 
 /**
+ * One server-listed row as a filter offers it. A decade is only a year, so
+ * this gives it the words the owner reads; every other row has a name.
+ */
+function toFilterOption(row: CatalogOption | CatalogDecade): FilterOption {
+  const { itemCount } = row;
+  return "decade" in row
+    ? { value: String(row.decade), label: `${row.decade}s`, itemCount }
+    : { value: optionValue(row), label: row.name, itemCount };
+}
+
+/**
  * A section whose values the server lists. While the list loads or fails
  * the section says so instead of showing an empty list.
  */
@@ -245,12 +295,8 @@ function CatalogFilterSection({
   chosen: readonly string[];
   onToggle: (value: string, on: boolean) => void;
 }) {
-  const rows = useResource<CatalogOption[]>(path);
-  const options = (rows.data ?? []).map((row) => ({
-    value: optionValue(row),
-    label: row.name,
-    itemCount: row.itemCount,
-  }));
+  const rows = useResource<(CatalogOption | CatalogDecade)[]>(path);
+  const options = (rows.data ?? []).map(toFilterOption);
   return (
     <FilterSection
       legend={legend}

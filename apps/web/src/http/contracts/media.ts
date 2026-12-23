@@ -37,12 +37,21 @@ export type MediaFilterKey =
   | "seriesTmdbId"
   | "franchiseTmdbId"
   | "genre"
-  | "tagId";
+  | "tagId"
+  | "pictureSize"
+  | "shape"
+  | "fieldOrder"
+  | "decade";
 /**
  * What the list keeps: an item matching any value of each listed key, and
  * every key at once. An absent or empty key keeps every item.
  */
 export type MediaFilter = Partial<Record<MediaFilterKey, readonly string[]>>;
+/** `GET /media-items/decades`: one release decade the catalog holds items from, by its first year. */
+export interface CatalogDecade {
+  decade: number;
+  itemCount: number;
+}
 /** One level of server folders offered when picking a media root. */
 export interface FolderListing {
   /** The listed folder, or null for the server's top level (drives or `/`). */
@@ -60,7 +69,30 @@ export interface MediaItem {
   probeError: string | null;
   /** Null until a scan has recorded the file's picture and sound facts. */
   sourceFacts: SourceFacts | null;
+  /** Null when the owner has hinted nothing about the file. */
+  sourceHints: SourceHints | null;
   metadata: ContentMetadata;
+}
+/**
+ * The owner's values for facts a scan cannot read reliably, which win over it
+ * until cleared. Null, or false for `playSafe`, is no hint.
+ */
+export interface SourceHints {
+  interlaced: boolean | null;
+  /** The picture's real shape inside baked-in black bars. */
+  shape: "4:3" | "16:9" | null;
+  /** Airs the file in the channel's fixed frame, ignoring the other hints. */
+  playSafe: boolean;
+}
+/** The files one batch save of hints reaches. */
+export type SourceHintTarget =
+  | { kind: "series"; tmdbId: number }
+  | { kind: "collection"; mediaCollectionId: string };
+/** The groups one item's hints can also be applied to, with how many files each reaches. */
+export interface SourceHintTargets {
+  /** Null unless the item is an episode matched to a series. */
+  series: { tmdbId: number; name: string; itemCount: number } | null;
+  collections: { id: string; name: string; itemCount: number }[];
 }
 /**
  * What the last readable scan learned about a file's picture and sound. A

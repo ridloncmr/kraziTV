@@ -30,6 +30,10 @@ async function showFilterableLibrary() {
   api.reply("/media-collections/tags", [
     { tagId: "tag-1", name: "Christmas", itemCount: 3 },
   ]);
+  api.reply("/media-items/decades", [
+    { decade: 1980, itemCount: 12 },
+    { decade: 1990, itemCount: 1204 },
+  ]);
   return api;
 }
 
@@ -96,6 +100,41 @@ it("labels availability with the library's words and filters by the status they 
   await vi.waitFor(() =>
     expect(lastFilter(api)).toEqual({ status: ["probe_failed"] }),
   );
+});
+
+it.each([
+  ["Picture size", "4K", { pictureSize: ["4k"] }],
+  ["Picture size", "1080p", { pictureSize: ["1080p"] }],
+  ["Picture size", "720p", { pictureSize: ["720p"] }],
+  ["Picture size", "SD", { pictureSize: ["sd"] }],
+  ["Shape", "Widescreen", { shape: ["widescreen"] }],
+  ["Shape", "4:3", { shape: ["4:3"] }],
+  ["Interlacing", "Interlaced", { fieldOrder: ["interlaced"] }],
+  ["Interlacing", "Progressive", { fieldOrder: ["progressive"] }],
+  ["Decade", /^1990s\s*\(1,204\)$/, { decade: ["1990"] }],
+  ["Details", "Needs rescan", { detail: ["needs_rescan"] }],
+  ["Details", "Playback hints by you", { detail: ["hinted"] }],
+])("sends the field %s: %s names", async (legend, tick, sent) => {
+  const api = await showFilterableLibrary();
+  const dialog = openFilter();
+
+  const section = within(dialog.getByRole("group", { name: legend }));
+  fireEvent.click(await section.findByRole("checkbox", { name: tick }));
+  fireEvent.click(dialog.getByRole("button", { name: "Apply" }));
+
+  await vi.waitFor(() => expect(lastFilter(api)).toEqual(sent));
+});
+
+it("says no release dates are known when the catalog has no decades", async () => {
+  const api = await showFilterableLibrary();
+  api.reply("/media-items/decades", []);
+  const dialog = openFilter();
+
+  expect(
+    await within(dialog.getByRole("group", { name: "Decade" })).findByText(
+      "No release dates are known yet.",
+    ),
+  ).toBeTruthy();
 });
 
 it("words a section that could not load in one sentence, with the request's text as a tooltip", async () => {
