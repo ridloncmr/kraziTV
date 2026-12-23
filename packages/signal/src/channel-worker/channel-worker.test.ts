@@ -27,6 +27,7 @@ const currentItem = (
   overrides: Partial<CurrentProgram> = {},
 ): CurrentProgram => ({
   status: "current",
+  broadcastProfile: DEFAULT_BROADCAST_PROFILE,
   channelId: "channel-1",
   scheduleRevision: 7,
   evaluatedAt,
@@ -90,7 +91,15 @@ describe("ChannelWorker startup", () => {
     const clock = new FakeClock(1_000);
     const packager = new FakeSignalPackager();
     const firstResult = new Deferred<CurrentPlayoutResult>();
-    const provider = sequence([firstResult.promise, currentItem(1_250)]);
+    // Saved between the two lookups, so only the final snapshot carries it.
+    const broadcastProfile = {
+      ...DEFAULT_BROADCAST_PROFILE,
+      ceiling: 480,
+    } as const;
+    const provider = sequence([
+      firstResult.promise,
+      currentItem(1_250, { broadcastProfile }),
+    ]);
     const abort = new AbortController();
 
     const factory = new DefaultChannelWorkerFactory(
@@ -124,7 +133,7 @@ describe("ChannelWorker startup", () => {
         blackTailMs: 0,
       },
     ]);
-    expect(packager.startProfiles).toEqual([DEFAULT_BROADCAST_PROFILE]);
+    expect(packager.startProfiles).toEqual([broadcastProfile]);
 
     const session = packager.sessions[0];
     expect(session).toBeDefined();

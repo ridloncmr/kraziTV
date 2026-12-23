@@ -5,6 +5,7 @@ import type {
   FollowingPlayoutResult,
   SelectedPlayoutItem,
 } from "../playout/contracts.js";
+import { DEFAULT_BROADCAST_PROFILE } from "../krazi-morph/contracts.js";
 import {
   cursorOf,
   requireCurrent,
@@ -42,6 +43,7 @@ const current = (
   overrides: Partial<SelectedProgram> = {},
 ): Extract<CurrentPlayoutResult, { status: "current" }> => ({
   status: "current",
+  broadcastProfile: DEFAULT_BROADCAST_PROFILE,
   channelId: "channel-1",
   scheduleRevision: 1,
   evaluatedAt,
@@ -151,6 +153,7 @@ describe("playout projection revision validation", () => {
   it("rejects a current item from a different schedule revision", () => {
     const result: CurrentPlayoutResult = {
       status: "current",
+      broadcastProfile: DEFAULT_BROADCAST_PROFILE,
       channelId: "channel-1",
       scheduleRevision: 8,
       evaluatedAt: 1_000,
@@ -197,6 +200,7 @@ describe("planned filler projection", () => {
     overrides: Partial<SelectedFiller> = {},
   ): Extract<CurrentPlayoutResult, { status: "current" }> => ({
     status: "current",
+    broadcastProfile: DEFAULT_BROADCAST_PROFILE,
     channelId: "channel-1",
     scheduleRevision: 1,
     evaluatedAt,

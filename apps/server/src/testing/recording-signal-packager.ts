@@ -16,6 +16,7 @@ export interface CommittedItem {
 /** What one session was started with and asked to do. */
 export interface RecordedSession {
   readonly initialItem: SignalPlayoutItem;
+  readonly broadcastProfile: BroadcastProfile;
   readonly prepared: SignalPlayoutItem[];
   readonly commits: CommittedItem[];
   stopped: boolean;
@@ -32,13 +33,14 @@ export class RecordingSignalPackager implements SignalPackager {
   // The real packager does all the work; this class only observes it.
   constructor(private readonly packager: SignalPackager) {}
 
-  /** Starts the real session and records its initial item. */
+  /** Starts the real session and records what it was started with. */
   start(
     initialItem: SignalPlayoutItem,
     broadcastProfile: BroadcastProfile,
   ): SignalSession {
     const record: RecordedSession = {
       initialItem,
+      broadcastProfile,
       prepared: [],
       commits: [],
       stopped: false,

@@ -1,10 +1,14 @@
 import { SCHEDULE_HORIZON_MS } from "@krazitv/krazi-brain";
+import { DEFAULT_BROADCAST_PROFILE } from "@krazitv/signal";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { BroadcastProfileRepository } from "../broadcast-profiles/broadcast-profile-repository.js";
 import { SCHEDULE_REQUEST_LIMIT_MS } from "../schedules/schedule-coverage.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
+import { savedProfileFixture } from "../testing/broadcast-profile-fixtures.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { manualClock } from "../testing/manual-clock.js";
+import { openRacingSchedule } from "../testing/racing-schedule.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { recordingLog } from "../testing/recording-log.js";
 import {
@@ -212,6 +216,42 @@ describe("PlayoutService.getCurrent", () => {
     const state = await playout.getCurrent(channelId, later, log);
 
     expect(state).toMatchObject({ kind: "current", evaluatedAt: later });
+  });
+});
+
+describe("PlayoutService.getCurrentBroadcast", () => {
+  it("answers the channel state with the profile of the same snapshot", async () => {
+    const { writer, other, channelId } = await openRacingSchedule();
+    const profiles = new BroadcastProfileRepository(writer);
+    // Saves on another connection once the read's snapshot is fixed.
+    let saves = 0;
+    const playout = new PlayoutService(
+      other,
+      unwrittenCoverage(() => T0),
+      {
+        afterRevisionRead: async () => {
+          saves += 1;
+          if (saves === 1) await profiles.save(channelId, savedProfileFixture);
+        },
+      },
+    );
+    const log = recordingLog();
+
+    const during = await playout.getCurrentBroadcast(channelId, T0, log);
+    const after = await playout.getCurrentBroadcast(channelId, T0, log);
+
+    const state = await playout.getCurrent(channelId, T0, log);
+    expect(state).toMatchObject({ kind: "current" });
+    expect(during).toEqual({
+      kind: "broadcast",
+      state,
+      broadcastProfile: DEFAULT_BROADCAST_PROFILE,
+    });
+    expect(after).toEqual({
+      kind: "broadcast",
+      state,
+      broadcastProfile: savedProfileFixture,
+    });
   });
 });
 

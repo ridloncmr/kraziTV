@@ -1,6 +1,7 @@
 // Planned filler on the signal port (programming spec 0006, ADR 0014): the
 // adapter words it in the programming timezone, following selection walks
 // through it, and the coordinator revalidates it by its end.
+import { DEFAULT_BROADCAST_PROFILE } from "@krazitv/signal";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { iso, send, windowUrl } from "../../testing/api-requests.js";
@@ -90,6 +91,7 @@ describe("planned filler on the signal port", () => {
         endsAt: at(60),
         message: MESSAGE,
       },
+      broadcastProfile: DEFAULT_BROADCAST_PROFILE,
     });
   });
 

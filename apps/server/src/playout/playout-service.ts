@@ -6,11 +6,13 @@ import {
 } from "@krazitv/krazi-brain";
 import type { Kysely } from "kysely";
 
+import { readBroadcastProfile } from "../broadcast-profiles/broadcast-profile-repository.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { ScheduleLog } from "../schedules/contracts.js";
 import type { ScheduleService } from "../schedules/schedule-service.js";
 import type {
   CoverageRequirement,
+  CurrentBroadcast,
   PlayoutFailure,
   PlayoutSnapshot,
   PlayoutSnapshotOptions,
@@ -76,6 +78,32 @@ export class PlayoutService {
         { channelId, scheduleRevision: revision, anchorTime },
         evaluatedAt,
       ),
+    );
+  }
+
+  /**
+   * Derives the channel's state at `at` with its broadcast profile, for a
+   * channel stream worker. One snapshot answers both, so a session never
+   * starts an item with settings saved after that item was read.
+   */
+  async getCurrentBroadcast(
+    channelId: string,
+    at: number,
+    log: ScheduleLog,
+  ): Promise<CurrentBroadcast | PlayoutFailure> {
+    return this.#readCovered(
+      channelId,
+      log,
+      at,
+      async (trx, revision, anchorTime) => ({
+        kind: "broadcast",
+        state: await readChannelStateAt(
+          trx,
+          { channelId, scheduleRevision: revision, anchorTime },
+          at,
+        ),
+        broadcastProfile: await readBroadcastProfile(trx, channelId),
+      }),
     );
   }
 

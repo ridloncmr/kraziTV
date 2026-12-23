@@ -99,6 +99,7 @@ const GATED_ROUTES = [
   "PUT /channels/:id/programming-settings",
   "GET /channels/:id/broadcast-profile",
   "PUT /channels/:id/broadcast-profile",
+  "POST /channels/:id/broadcast-restart",
   "DELETE /channels/:id/programming-assignments/:assignmentId",
   "GET /channels/:id/programming-assignments/:assignmentId/preview",
   "POST /channels/:id/programming-assignments/:assignmentId/progress-reset",
