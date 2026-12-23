@@ -8,6 +8,7 @@ import {
   type DiscoveredMediaFile,
   type DiscoverMediaFilesOptions,
   type MediaProber,
+  type StoredDetection,
   type TmdbClient,
 } from "@krazitv/media";
 import type { FastifyBaseLogger } from "fastify";
@@ -59,6 +60,10 @@ interface CatalogScannerOptions {
   roots: Pick<MediaRootRepository, "findById" | "list">;
   /** Must be the process-wide concurrency-limited prober. */
   prober: MediaProber;
+  /** What earlier scans of a root detected, by path key; read once per scan. */
+  findStoredDetections: (
+    rootId: string,
+  ) => Promise<ReadonlyMap<string, StoredDetection>>;
   writer: Pick<CatalogScanWriter, "commit" | "commitRetry">;
   /** Runs after every completed commit, because a scan may make a channel schedulable. */
   schedules: Pick<ScheduleService, "ensureAllEnabled">;
@@ -106,6 +111,7 @@ interface CatalogScannerOptions {
 export class CatalogScanner {
   readonly #roots: CatalogScannerOptions["roots"];
   readonly #prober: MediaProber;
+  readonly #findStoredDetections: CatalogScannerOptions["findStoredDetections"];
   readonly #writer: CatalogScannerOptions["writer"];
   readonly #schedules: CatalogScannerOptions["schedules"];
   readonly #removals: CatalogScannerOptions["removals"];
@@ -123,6 +129,7 @@ export class CatalogScanner {
   constructor(options: CatalogScannerOptions) {
     this.#roots = options.roots;
     this.#prober = options.prober;
+    this.#findStoredDetections = options.findStoredDetections;
     this.#writer = options.writer;
     this.#schedules = options.schedules;
     this.#removals = options.removals;
@@ -363,7 +370,11 @@ export class CatalogScanner {
     status.discoveredCount = files.length;
     status.phase = "probing";
 
-    const outcomes = await this.#probeAll(files, job);
+    const outcomes = await this.#probeAll(
+      files,
+      await this.#findStoredDetections(root.id),
+      job,
+    );
     // Re-checked after the await: a cancel can land while this run resumes,
     // when the phase still reads `probing`.
     if (outcomes === undefined || signal.aborted) {
@@ -500,6 +511,7 @@ export class CatalogScanner {
    */
   async #probeAll(
     files: readonly DiscoveredMediaFile[],
+    storedDetections: ReadonlyMap<string, StoredDetection>,
     { status, controller }: ScanJob,
   ): Promise<ProbeOutcome[] | undefined> {
     const { signal } = controller;
@@ -517,6 +529,7 @@ export class CatalogScanner {
         try {
           const result = await this.#prober.probe(file.path, {
             signal: stop.signal,
+            storedDetection: storedDetections.get(file.pathKey),
           });
           status.settledCount += 1;
           status.currentPath = file.path;

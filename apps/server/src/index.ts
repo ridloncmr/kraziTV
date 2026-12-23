@@ -36,6 +36,7 @@ import { parseProbeConfig } from "./config/probe.js";
 import { parseFfmpegFontFile, parseFfmpegPath } from "./config/ffmpeg.js";
 import { parseTunerConfig } from "./config/tuner.js";
 import { resolveProgrammingTimezone } from "./config/programming-timezone.js";
+import { findStoredDetections } from "./media-items/persistence/stored-detections.js";
 import {
   networkBaseUrl,
   parseCorsOrigins,
@@ -141,10 +142,12 @@ const scanner = new CatalogScanner({
   prober: new ConcurrencyLimitedProber(
     createMediaProber({
       ffprobePath: probeConfig.ffprobePath,
+      ffmpegPath,
       timeoutMs: probeConfig.timeoutMs,
     }),
     probeConfig.concurrency,
   ),
+  findStoredDetections: (rootId) => findStoredDetections(database.db, rootId),
   writer: new CatalogScanWriter(database.db),
   schedules,
   removals: catalogRemovals,
