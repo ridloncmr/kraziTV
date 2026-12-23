@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,6 +14,7 @@ let fixtureDirectory: string;
 let toneMediaPath: string;
 let silentMediaPath: string;
 let coverArtMediaPath: string;
+let anamorphicMediaPath: string;
 
 beforeAll(async () => {
   requireExecutable("ffmpeg", ffmpegPath, "FFMPEG_PATH");
@@ -53,7 +54,23 @@ beforeAll(async () => {
     ...["-map", "0:a:0", "-map", "1:v:0", "-c:a", "aac", "-c:v", "mjpeg"],
     ...["-disposition:v:0", "attached_pic", coverArtMediaPath],
   ]);
-  // Four cold process launches can be slow while Windows Defender scans them.
+
+  // A widescreen DVD rip: 720x480 frames shown wider than they are stored, with
+  // surround sound and two subtitle tracks.
+  anamorphicMediaPath = join(fixtureDirectory, "anamorphic.mkv");
+  const subtitlePath = join(fixtureDirectory, "subtitle.srt");
+  await writeFile(subtitlePath, "1\n00:00:00,000 --> 00:00:01,000\nHello\n");
+  generateMediaFile([
+    ...["-f", "lavfi", "-i", "color=c=green:s=720x480:r=24000/1001:d=1"],
+    ...["-f", "lavfi", "-i", "anullsrc=r=48000:cl=5.1:d=1"],
+    ...["-i", subtitlePath],
+    ...["-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0", "-map", "2:s:0"],
+    ...["-vf", "setsar=32/27", "-c:v", "mpeg4", "-c:a", "aac", "-c:s", "srt"],
+    ...["-metadata:s:s:0", "language=eng", "-disposition:s:0", "default"],
+    ...["-metadata:s:s:1", "language=jpn", "-disposition:s:1", "forced"],
+    anamorphicMediaPath,
+  ]);
+  // Several cold process launches can be slow while Windows Defender scans them.
 }, 30_000);
 
 afterAll(async () => {
@@ -72,7 +89,7 @@ describe(
     const prober = () => createMediaProber({ ffprobePath, timeoutMs: 10_000 });
 
     it("rounds a half-millisecond duration up and detects audio", async () => {
-      await expect(prober().probe(toneMediaPath)).resolves.toEqual({
+      await expect(prober().probe(toneMediaPath)).resolves.toMatchObject({
         durationMs: 2_501,
         hasAudio: true,
         hasVideo: true,
@@ -80,19 +97,63 @@ describe(
     });
 
     it("rounds a video-only duration and reports no audio", async () => {
-      await expect(prober().probe(silentMediaPath)).resolves.toEqual({
+      await expect(prober().probe(silentMediaPath)).resolves.toMatchObject({
         durationMs: 2_503,
         hasAudio: false,
         hasVideo: true,
+        audio: null,
       });
     });
 
     it("reports no video for audio whose only picture is cover art", async () => {
       const result = await prober().probe(coverArtMediaPath);
 
-      expect(result).toMatchObject({ hasAudio: true, hasVideo: false });
+      expect(result).toMatchObject({
+        hasAudio: true,
+        hasVideo: false,
+        video: null,
+      });
       // AAC framing can shift the container duration by a few milliseconds.
       expect(Math.abs(result.durationMs - 2_000)).toBeLessThan(50);
+    });
+
+    it("reads an anamorphic file's source facts and subtitle tracks", async () => {
+      await expect(prober().probe(anamorphicMediaPath)).resolves.toMatchObject({
+        video: {
+          codec: "mpeg4",
+          profile: "Simple Profile",
+          level: 1,
+          width: 720,
+          height: 480,
+          sampleAspectRatio: { num: 32, den: 27 },
+          pixelFormat: "yuv420p",
+          fieldOrder: "progressive",
+          fieldOrderSource: "header",
+          frameRate: { num: 24_000, den: 1_001 },
+        },
+        audio: {
+          codec: "aac",
+          channels: 6,
+          sampleRate: 48_000,
+          channelLayout: "5.1",
+        },
+        subtitleTracks: [
+          {
+            index: 0,
+            codec: "subrip",
+            language: "eng",
+            forced: false,
+            default: true,
+          },
+          {
+            index: 1,
+            codec: "subrip",
+            language: "jpn",
+            forced: true,
+            default: false,
+          },
+        ],
+      });
     });
   },
 );

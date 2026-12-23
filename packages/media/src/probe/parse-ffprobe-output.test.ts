@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MediaProbeError } from "./media-probe-error.js";
 import { parseFfprobeOutput } from "./parse-ffprobe-output.js";
 
-// Builds ffprobe JSON shaped like
-// `-show_entries format=duration:stream=codec_type:stream_disposition=attached_pic`.
+// Builds ffprobe JSON whose streams carry nothing but their type.
 function ffprobeJson(duration: unknown, codecTypes: string[] = ["video"]) {
   return JSON.stringify({
     streams: codecTypes.map((codec_type) => ({ codec_type })),
@@ -29,6 +28,9 @@ describe("parseFfprobeOutput", () => {
       durationMs: 1_320_042,
       hasAudio: false,
       hasVideo: true,
+      video: null,
+      audio: null,
+      subtitleTracks: [],
     });
   });
 
@@ -96,9 +98,12 @@ describe("parseFfprobeOutput", () => {
       format: { duration: "5", format_name: "matroska" },
     });
     expect(Object.keys(parseFfprobeOutput(stdout)).sort()).toEqual([
+      "audio",
       "durationMs",
       "hasAudio",
       "hasVideo",
+      "subtitleTracks",
+      "video",
     ]);
   });
 
@@ -126,5 +131,205 @@ describe("parseFfprobeOutput", () => {
     ],
   ])("rejects %s as invalid metadata", (_case, stdout) => {
     expect(parseError(stdout).code).toBe("invalid_metadata");
+  });
+
+  describe("source facts", () => {
+    const VIDEO = {
+      codec_type: "video",
+      codec_name: "h264",
+      profile: "High",
+      level: 41,
+      width: 720,
+      height: 480,
+      sample_aspect_ratio: "32:27",
+      pix_fmt: "yuv420p",
+      field_order: "progressive",
+      avg_frame_rate: "24000/1001",
+      disposition: { attached_pic: 0 },
+    };
+    const AUDIO = {
+      codec_type: "audio",
+      codec_name: "ac3",
+      channels: 6,
+      sample_rate: "48000",
+      channel_layout: "5.1(side)",
+      avg_frame_rate: "0/0",
+    };
+    const VIDEO_FACTS = {
+      codec: "h264",
+      profile: "High",
+      level: 41,
+      width: 720,
+      height: 480,
+      sampleAspectRatio: { num: 32, den: 27 },
+      pixelFormat: "yuv420p",
+      fieldOrder: "progressive",
+      fieldOrderSource: "header",
+      frameRate: { num: 24_000, den: 1_001 },
+    };
+    const AUDIO_FACTS = {
+      codec: "ac3",
+      channels: 6,
+      sampleRate: 48_000,
+      channelLayout: "5.1(side)",
+    };
+
+    // Parses a five-second file with exactly these streams.
+    const parse = (...streams: unknown[]) =>
+      parseFfprobeOutput(
+        JSON.stringify({ streams, format: { duration: "5" } }),
+      );
+
+    it("reads the video and audio blocks of a file with both", () => {
+      expect(parse(VIDEO, AUDIO)).toMatchObject({
+        video: VIDEO_FACTS,
+        audio: AUDIO_FACTS,
+      });
+    });
+
+    it("leaves the block of a missing stream null", () => {
+      expect(parse(AUDIO)).toMatchObject({ video: null, audio: AUDIO_FACTS });
+      expect(parse(VIDEO)).toMatchObject({ video: VIDEO_FACTS, audio: null });
+    });
+
+    it("reads the first of several streams, never cover art", () => {
+      const cover = {
+        ...VIDEO,
+        codec_name: "mjpeg",
+        disposition: { attached_pic: 1 },
+      };
+      const facts = parse(
+        cover,
+        VIDEO,
+        { ...VIDEO, codec_name: "hevc" },
+        AUDIO,
+        { ...AUDIO, codec_name: "aac" },
+      );
+      expect(facts).toMatchObject({ video: VIDEO_FACTS, audio: AUDIO_FACTS });
+    });
+
+    it.each(["tt", "bb", "tb", "bt"])(
+      "reads field order %s as interlaced",
+      (field_order) => {
+        expect(parse({ ...VIDEO, field_order }).video).toMatchObject({
+          fieldOrder: "interlaced",
+          fieldOrderSource: "header",
+        });
+      },
+    );
+
+    it.each([undefined, "unknown"])(
+      "leaves field order %s and its source unknown",
+      (field_order) => {
+        expect(parse({ ...VIDEO, field_order }).video).toMatchObject({
+          fieldOrder: null,
+          fieldOrderSource: null,
+        });
+      },
+    );
+
+    it.each([
+      ["a 0/0 frame rate", { avg_frame_rate: "0/0" }, { frameRate: null }],
+      ["a malformed rate", { avg_frame_rate: "25" }, { frameRate: null }],
+      [
+        "a 0:1 sample aspect",
+        { sample_aspect_ratio: "0:1" },
+        { sampleAspectRatio: null },
+      ],
+      [
+        "an absent sample aspect",
+        { sample_aspect_ratio: undefined },
+        { sampleAspectRatio: null },
+      ],
+      ["an absent profile", { profile: undefined }, { profile: null }],
+      ["ffprobe's unknown level", { level: -99 }, { level: null }],
+    ])("reads %s as unknown and keeps the block", (_case, change, unknown) => {
+      expect(parse({ ...VIDEO, ...change }).video).toEqual({
+        ...VIDEO_FACTS,
+        ...unknown,
+      });
+    });
+
+    it("keeps the audio block when the channel layout is absent", () => {
+      expect(parse({ ...AUDIO, channel_layout: undefined }).audio).toEqual({
+        ...AUDIO_FACTS,
+        channelLayout: null,
+      });
+    });
+
+    it.each([
+      ["no codec", { codec_name: undefined }],
+      ["no pixel format", { pix_fmt: undefined }],
+      ["a zero width", { width: 0 }],
+      ["a non-numeric height", { height: "480" }],
+    ])("nulls a video block with %s without failing", (_case, change) => {
+      expect(parse({ ...VIDEO, ...change }, AUDIO)).toMatchObject({
+        durationMs: 5_000,
+        hasVideo: true,
+        video: null,
+        audio: AUDIO_FACTS,
+      });
+    });
+
+    it.each([
+      ["no codec", { codec_name: undefined }],
+      ["zero channels", { channels: 0 }],
+      ["no sample rate", { sample_rate: undefined }],
+      ["a malformed sample rate", { sample_rate: "fast" }],
+    ])("nulls an audio block with %s without failing", (_case, change) => {
+      expect(parse(VIDEO, { ...AUDIO, ...change })).toMatchObject({
+        durationMs: 5_000,
+        hasAudio: true,
+        video: VIDEO_FACTS,
+        audio: null,
+      });
+    });
+
+    it("lists every subtitle track by its place among subtitles", () => {
+      const { subtitleTracks } = parse(
+        VIDEO,
+        {
+          codec_type: "subtitle",
+          codec_name: "subrip",
+          disposition: { default: 1, forced: 0 },
+          tags: { language: "eng" },
+        },
+        AUDIO,
+        { codec_type: "subtitle" },
+        {
+          codec_type: "subtitle",
+          codec_name: "hdmv_pgs_subtitle",
+          disposition: { default: 0, forced: 1 },
+          tags: { language: "jpn" },
+        },
+      );
+      expect(subtitleTracks).toEqual([
+        {
+          index: 0,
+          codec: "subrip",
+          language: "eng",
+          forced: false,
+          default: true,
+        },
+        {
+          index: 1,
+          codec: null,
+          language: null,
+          forced: false,
+          default: false,
+        },
+        {
+          index: 2,
+          codec: "hdmv_pgs_subtitle",
+          language: "jpn",
+          forced: true,
+          default: false,
+        },
+      ]);
+    });
+
+    it("lists no subtitle tracks for a file without any", () => {
+      expect(parse(VIDEO, AUDIO).subtitleTracks).toEqual([]);
+    });
   });
 });

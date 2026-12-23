@@ -705,11 +705,7 @@ describe("scan schedule maintenance", () => {
 
     await start(server, `/media-roots/${rootId}/scan`);
     await prober.waitForStarted(1);
-    prober.resolveAll({
-      durationMs: 22 * 60_000,
-      hasAudio: true,
-      hasVideo: true,
-    });
+    prober.resolveAll({ ...PROBE_RESULT, durationMs: 22 * 60_000 });
 
     expect(await waitForScan(server, rootId)).toMatchObject({
       phase: "completed",

@@ -4,6 +4,7 @@ import { MediaProbeError } from "@krazitv/media";
 import { describe, expect, it } from "vitest";
 
 import type { CatalogCandidate } from "../contracts.js";
+import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import {
   createCatalogCandidate,
   validateCatalogCandidate,
@@ -21,7 +22,7 @@ const FILE = {
 const PROBED = {
   kind: "probed",
   probedAt: 5,
-  result: { durationMs: 1_500, hasAudio: true, hasVideo: false },
+  result: { ...PROBE_RESULT, durationMs: 1_500, hasVideo: false, video: null },
 } as const;
 
 describe("createCatalogCandidate", () => {
