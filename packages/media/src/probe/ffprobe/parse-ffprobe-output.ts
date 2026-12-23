@@ -10,8 +10,8 @@ import type {
   Ratio,
   SubtitleTrack,
   VideoFacts,
-} from "./contracts.js";
-import { MediaProbeError } from "./media-probe-error.js";
+} from "../contracts.js";
+import { MediaProbeError } from "../media-probe-error.js";
 
 /**
  * Normalizes ffprobe JSON output. Only the facts in `MediaProbeResult` cross

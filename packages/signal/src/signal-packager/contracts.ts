@@ -4,6 +4,7 @@ import type {
   ChannelId,
   MediaItemId,
   ScheduleEntryId,
+  SourceFacts,
 } from "../playout/contracts.js";
 import type { DurationMs } from "../runtime/clock.js";
 
@@ -18,6 +19,8 @@ type ProgramSignalItem = {
   hasAudio: boolean;
   /** False for audio-only media, which is packaged over black video. */
   hasVideo: boolean;
+  /** Null when unknown, which packaging must handle without guessing. */
+  sourceFacts: SourceFacts | null;
   /** Absolute source-media position where this item starts emitting. */
   mediaOffsetMs: DurationMs;
   /**

@@ -11,6 +11,7 @@ const item = (scheduleEntryId: string): SignalPlayoutItem => ({
   mediaPath: `/media/${scheduleEntryId}.mkv`,
   hasAudio: true,
   hasVideo: true,
+  sourceFacts: null,
   mediaOffsetMs: 0,
   playDurationMs: 30_000,
   blackTailMs: 0,

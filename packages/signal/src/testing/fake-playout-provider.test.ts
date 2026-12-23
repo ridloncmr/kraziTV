@@ -18,6 +18,7 @@ const currentResult: CurrentPlayoutResult = {
     mediaPath: "/media/1.mkv",
     hasAudio: true,
     hasVideo: true,
+    sourceFacts: null,
     title: "Pilot",
     startsAt: 750,
     endsAt: 30_750,

@@ -32,6 +32,7 @@ export function playoutEntry(
       durationMs: DEFAULT_DURATION_MS,
       hasAudio: true,
       hasVideo: true,
+      sourceFacts: null,
       ...media,
     },
   };

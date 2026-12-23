@@ -7,6 +7,10 @@ import type { Kysely } from "kysely";
 
 import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import {
+  SOURCE_FACT_COLUMNS,
+  toSourceFacts,
+} from "../../media-items/persistence/source-fact-columns.js";
 
 // Every query takes the caller's executor, so the snapshot read and the
 // transition coordinator's immediate transaction run the same SQL. The inner
@@ -163,6 +167,7 @@ function selectPlayoutEntries(
       "media_items.duration_ms",
       "media_items.has_audio",
       "media_items.has_video",
+      ...SOURCE_FACT_COLUMNS,
     ])
     .where("schedule_entries.channel_id", "=", channelId)
     .$if(excludeReservationId !== undefined, (query) =>
@@ -202,6 +207,7 @@ function toPlayoutEntry(row: PlayoutRow): PlayoutEntry {
       durationMs: row.duration_ms,
       hasAudio: fromNullableSqliteBoolean(row.has_audio),
       hasVideo: fromNullableSqliteBoolean(row.has_video),
+      sourceFacts: toSourceFacts(row),
     },
   };
 }

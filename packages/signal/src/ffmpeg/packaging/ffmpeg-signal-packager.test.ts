@@ -31,6 +31,7 @@ const initialItem = (overrides: Partial<ProgramItem> = {}): ProgramItem => ({
   mediaPath: "C:/private/media/movie.mkv",
   hasAudio: true,
   hasVideo: true,
+  sourceFacts: null,
   mediaOffsetMs: 250,
   playDurationMs: 30_000,
   blackTailMs: 0,

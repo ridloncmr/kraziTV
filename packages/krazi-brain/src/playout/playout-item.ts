@@ -54,6 +54,7 @@ export function toPlayoutItem(
     // Unlike audio, an unknown video fact never blocks playout: media
     // cataloged before video detection keeps its video until a rescan.
     hasVideo: media.hasVideo ?? true,
+    sourceFacts: media.sourceFacts,
     title: entry.title,
     startsAt: entry.startsAt,
     endsAt: entry.endsAt,

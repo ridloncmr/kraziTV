@@ -1,16 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildFfprobeArguments } from "./ffprobe-arguments.js";
+import type { MediaProbeOptions } from "./contracts.js";
+import { buildFfprobeArguments } from "./ffprobe/ffprobe-arguments.js";
 import {
   FfprobeMediaProber,
   type FfprobeMediaProberOptions,
 } from "./ffprobe-media-prober.js";
 import { MediaProbeError } from "./media-probe-error.js";
 import { FakeProcess, FakeProcessSpawner } from "../testing/fake-process.js";
+import { idetReport } from "../testing/idet-report.js";
 
 const MEDIA_PATH = "/media/Show S01E01.mkv";
 const VALID_OUTPUT = JSON.stringify({
   streams: [{ codec_type: "video" }, { codec_type: "audio" }],
+  format: { duration: "1320.042000" },
+});
+// A picture whose header does not say whether it is interlaced.
+const SILENT_HEADER_OUTPUT = JSON.stringify({
+  streams: [
+    {
+      codec_type: "video",
+      codec_name: "mpeg4",
+      pix_fmt: "yuv420p",
+      width: 640,
+      height: 480,
+      field_order: "unknown",
+    },
+  ],
   format: { duration: "1320.042000" },
 });
 const FILE_STATS = { size: 734_003_200, mtimeMs: 1_704_067_200_123.75 };
@@ -36,6 +52,7 @@ afterEach(() => {
 function createProber(overrides: Partial<FfprobeMediaProberOptions> = {}) {
   return new FfprobeMediaProber({
     ffprobePath: "/opt/ffmpeg/ffprobe",
+    ffmpegPath: "/opt/ffmpeg/ffmpeg",
     timeoutMs: TIMEOUT_MS,
     spawner,
     stat: () => Promise.resolve(FILE_STATS),
@@ -331,6 +348,30 @@ describe("FfprobeMediaProber", () => {
     });
   });
 
+  describe("reading the file's state", () => {
+    const hangingStat = { stat: () => new Promise<never>(() => {}) };
+
+    it("times out when the file system never answers", async () => {
+      const probe = createProber(hangingStat).probe(MEDIA_PATH);
+      const error = probeError(probe);
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+
+      expect((await error).code).toBe("timed_out");
+      expect(spawner.spawnCalls).toEqual([]);
+    });
+
+    it("cancels while the file system has not answered", async () => {
+      const controller = new AbortController();
+      const probe = createProber(hangingStat).probe(MEDIA_PATH, {
+        signal: controller.signal,
+      });
+      controller.abort();
+
+      expect((await probeError(probe)).code).toBe("cancelled");
+      expect(spawner.spawnCalls).toEqual([]);
+    });
+  });
+
   describe("cancellation", () => {
     it("does not spawn when already cancelled", async () => {
       const controller = new AbortController();
@@ -392,6 +433,171 @@ describe("FfprobeMediaProber", () => {
     });
   });
 
+  describe("interlace detection", () => {
+    const STORED = { fileSize: 734_003_200, fileModifiedAt: 1_704_067_200_123 };
+    const UNRECORDED = { fileSize: null, fileModifiedAt: null };
+    let decode: FakeProcess;
+
+    beforeEach(() => {
+      decode = new FakeProcess();
+      spawner.enqueue(decode);
+    });
+
+    // Starts a probe and lets ffprobe report a silent header. The probe comes
+    // back wrapped, so awaiting this does not wait for the decode too.
+    async function reportSilentHeader(options?: MediaProbeOptions) {
+      const probe = createProber().probe(MEDIA_PATH, options);
+      await flush();
+      child.stdout.write(SILENT_HEADER_OUTPUT);
+      child.exit({ code: 0, signal: null });
+      await flush();
+      return { probe };
+    }
+
+    it("decodes 30 seconds from a tenth of the way in", async () => {
+      const { probe } = await reportSilentHeader();
+      decode.exit({ code: 0, signal: null });
+      await probe;
+
+      expect(spawner.spawnCalls[1]).toEqual({
+        command: "/opt/ffmpeg/ffmpeg",
+        args: [
+          ...["-nostdin", "-v", "info", "-ss", "132.004", "-t", "30"],
+          ...["-i", MEDIA_PATH, "-an", "-vf", "idet", "-f", "null", "-"],
+        ],
+      });
+    });
+
+    it.each<
+      [string, Parameters<typeof idetReport>, string | null, string | null]
+    >([
+      ["interlaced", [90, 0, 5, 5], "interlaced", "detected"],
+      ["progressive", [5, 0, 90, 5], "progressive", "detected"],
+      ["unclear", [0, 0, 5, 95], null, null],
+    ])(
+      "records an %s picture with the file's state",
+      async (_, counts, fieldOrder, fieldOrderSource) => {
+        const { probe } = await reportSilentHeader();
+        decode.stderr.write(idetReport(...counts));
+        decode.exit({ code: 0, signal: null });
+
+        await expect(probe).resolves.toMatchObject({
+          video: { fieldOrder, fieldOrderSource },
+          ...STORED,
+        });
+        expect(vi.getTimerCount()).toBe(0);
+      },
+    );
+
+    it.each<[string, () => void]>([
+      ["exits with an error", () => decode.exit({ code: 1, signal: null })],
+      ["is killed", () => decode.exit({ code: null, signal: "SIGKILL" })],
+      ["cannot start", () => decode.fail(new Error("spawn ffmpeg ENOENT"))],
+    ])(
+      "keeps the probe but forgets the file's state when the decode %s",
+      async (_, end) => {
+        const { probe } = await reportSilentHeader();
+        decode.stderr.write(idetReport(90, 0, 0, 0));
+        end();
+
+        await expect(probe).resolves.toMatchObject({
+          durationMs: 1_320_042,
+          video: { codec: "mpeg4", fieldOrder: null, fieldOrderSource: null },
+          ...UNRECORDED,
+        });
+      },
+    );
+
+    it("gives the decode only what is left of the timeout, then keeps the probe", async () => {
+      const probe = createProber().probe(MEDIA_PATH);
+      const state = track(probe);
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1_000);
+      child.stdout.write(SILENT_HEADER_OUTPUT);
+      child.exit({ code: 0, signal: null });
+      await vi.advanceTimersByTimeAsync(999);
+      expect(spawner.spawnCalls).toHaveLength(2);
+      expect(decode.terminationSignals).toEqual([]);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(decode.terminationSignals).toEqual(["SIGTERM"]);
+      expect(state.settled).toBe(false);
+
+      // FFmpeg prints the counts so far as it stops; they cover a partial sample.
+      decode.stderr.write(idetReport(90, 0, 0, 0));
+      decode.exit({ code: 0, signal: null });
+      await expect(probe).resolves.toMatchObject({
+        video: { fieldOrder: null, fieldOrderSource: null },
+        ...UNRECORDED,
+      });
+    });
+
+    it("stops the decode when cancelled and settles only after closure", async () => {
+      const controller = new AbortController();
+      const { probe } = await reportSilentHeader({ signal: controller.signal });
+      const state = track(probe);
+
+      controller.abort();
+      await flush();
+      expect(decode.terminationSignals).toEqual(["SIGTERM"]);
+      expect(state.settled).toBe(false);
+
+      decode.exit({ code: null, signal: "SIGTERM" });
+      expect((await probeError(probe)).code).toBe("cancelled");
+    });
+
+    it.each([
+      ["interlaced", "detected"],
+      ["progressive", "detected"],
+      [null, null],
+    ] as const)(
+      "reuses a stored %s detection of an unchanged file without a decode",
+      async (fieldOrder, fieldOrderSource) => {
+        const { probe } = await reportSilentHeader({
+          storedDetection: { ...STORED, fieldOrder },
+        });
+
+        await expect(probe).resolves.toMatchObject({
+          video: { fieldOrder, fieldOrderSource },
+          ...STORED,
+        });
+        expect(spawner.spawnCalls).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      ["size", { ...STORED, fileSize: 1 }],
+      ["modified time", { ...STORED, fileModifiedAt: 1 }],
+    ])("decodes again when the file's %s changed", async (_, stamp) => {
+      const { probe } = await reportSilentHeader({
+        storedDetection: { ...stamp, fieldOrder: "interlaced" },
+      });
+      decode.stderr.write(idetReport(0, 0, 90, 0));
+      decode.exit({ code: 0, signal: null });
+
+      await expect(probe).resolves.toMatchObject({
+        video: { fieldOrder: "progressive", fieldOrderSource: "detected" },
+        ...STORED,
+      });
+    });
+
+    it.each([
+      ["a header that says", "field_order", "progressive"],
+      ["no readable video block", "pix_fmt", undefined],
+    ])("runs no decode for %s", async (_, field, value) => {
+      const output = JSON.parse(SILENT_HEADER_OUTPUT) as {
+        streams: Record<string, unknown>[];
+      };
+      output.streams[0][field] = value;
+      const probe = createProber().probe(MEDIA_PATH);
+      await flush();
+      child.stdout.write(JSON.stringify(output));
+      child.exit({ code: 0, signal: null });
+
+      await expect(probe).resolves.toMatchObject({ hasVideo: true, ...STORED });
+      expect(spawner.spawnCalls).toHaveLength(1);
+    });
+  });
+
   describe("configuration", () => {
     it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
       "rejects timeoutMs %s",
@@ -400,8 +606,8 @@ describe("FfprobeMediaProber", () => {
       },
     );
 
-    it("rejects an empty executable path", () => {
-      expect(() => createProber({ ffprobePath: "" })).toThrow(RangeError);
+    it.each(["ffprobePath", "ffmpegPath"])("rejects an empty %s", (path) => {
+      expect(() => createProber({ [path]: "" })).toThrow(RangeError);
     });
   });
 });
