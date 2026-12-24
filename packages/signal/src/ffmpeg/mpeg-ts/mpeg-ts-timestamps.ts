@@ -176,8 +176,10 @@ export class MpegTsTimestamps implements PacketSink {
 
   /**
    * Records a written PES packet, learning the stream's PES spacing from the
-   * step since its last one: one frame for video, several for audio, so
-   * the next process starts after the last packet's content.
+   * step since its last one, so the next process starts after the last
+   * packet's content. The packager keeps sound to one frame per packet; only
+   * near silence shares one, and a last packet shorter than the step then
+   * leaves a gap.
    */
   private advance(pid: number, dts: number, pts: number): void {
     const clock = this.clocks.get(pid);

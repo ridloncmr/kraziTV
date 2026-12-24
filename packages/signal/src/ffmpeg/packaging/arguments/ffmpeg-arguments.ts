@@ -287,6 +287,12 @@ function encodedOutput(
     "256",
     "-mpegts_pmt_start_pid",
     "4096",
+    // The smallest sound packets FFmpeg writes: one frame each, but for near
+    // silence. By default each batches about a fifth of a second, so a process
+    // cut at a boundary loses up to two of them, and one that ends leaves a
+    // short last packet the next item starts too far after (ADR 0021).
+    "-pes_payload_size",
+    "0",
     "-f",
     "mpegts",
     "pipe:1",
