@@ -2,7 +2,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const TRANSPORT_PACKET_BYTES = 188;
+import { JOINABLE_OUTPUT } from "./scripted-signal-packager.js";
 
 /**
  * Writes an executable that passes every encoder check, then fails each item
@@ -13,12 +13,11 @@ export async function writeFailingHardwareFfmpeg(
   directory: string,
 ): Promise<string> {
   const path = join(directory, "ffmpeg");
-  // Enough aligned packets to count as usable output.
-  const packets = Buffer.alloc(TRANSPORT_PACKET_BYTES * 4);
-  for (let at = 0; at < packets.length; at += TRANSPORT_PACKET_BYTES) {
-    packets[at] = 0x47;
-  }
-  await writeFile(`${path}.ts`, packets);
+  // Twice over, for enough packets to count as usable output.
+  await writeFile(
+    `${path}.ts`,
+    Buffer.concat([JOINABLE_OUTPUT, JOINABLE_OUTPUT]),
+  );
   await writeFile(
     path,
     `#!/bin/sh

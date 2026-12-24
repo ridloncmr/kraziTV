@@ -9,6 +9,7 @@ import {
   sendScheduleBusy,
   sendThroughOutOfRange,
 } from "../../http/api-error.js";
+import type { ChannelStreams } from "../../channels/contracts.js";
 import { toApiTimestamp } from "../../http/api-timestamp.js";
 import { resumeTime } from "../resume-message.js";
 import {
@@ -19,7 +20,9 @@ import {
 import { SCHEDULE_REQUEST_LIMIT_MS } from "../../schedules/schedule-coverage.js";
 import type { PlayoutFailure } from "../contracts.js";
 import type { ScheduleService } from "../../schedules/schedule-service.js";
+import type { VideoEncoderService } from "../../video-encoder/video-encoder-service.js";
 import type { PlayoutService } from "../playout-service.js";
+import { toApiBroadcast } from "./api-broadcast.js";
 
 // Production callers omit `at`; tests and debugging pin the evaluation time.
 const nowQuery = z.strictObject({ at: isoInstantField.optional() });
@@ -32,6 +35,8 @@ export function registerPlayoutRoutes(
   server: FastifyInstance,
   playout: PlayoutService,
   schedules: Pick<ScheduleService, "programmingTimezone">,
+  channelStreams: Pick<ChannelStreams, "describe">,
+  videoEncoder: Pick<VideoEncoderService, "report">,
 ): void {
   server.get("/channels/:id/now", async (request, reply) => {
     const { id } = idParams.parse(request.params);
@@ -44,7 +49,17 @@ export function registerPlayoutRoutes(
     if (state.kind !== "current" && state.kind !== "no_current") {
       return sendPlayoutFailure(reply, id, state, "at");
     }
-    return toApiChannelState(state, schedules.programmingTimezone());
+    // Asked after the schedule read, so it says what is sent as the answer
+    // leaves. The runtime knows only the present, never a pinned `at`.
+    const broadcast =
+      query.data.at === undefined ? channelStreams.describe(id) : undefined;
+    return {
+      ...toApiChannelState(state, schedules.programmingTimezone()),
+      broadcast:
+        broadcast === undefined
+          ? null
+          : toApiBroadcast(broadcast, videoEncoder.report()),
+    };
   });
 
   server.get("/channels/:id/playout", async (request, reply) => {

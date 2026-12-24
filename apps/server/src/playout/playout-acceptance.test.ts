@@ -40,6 +40,7 @@ const ITEM_FIELDS = [
 ];
 const CURRENT_ITEM_FIELDS = [...ITEM_FIELDS, "offsetMs"].sort();
 const CURRENT_STATE_FIELDS = [
+  "broadcast",
   "channelId",
   "currentItem",
   "evaluatedAt",
