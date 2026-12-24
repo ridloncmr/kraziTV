@@ -82,6 +82,8 @@ the result, and someone without Plex set up could not watch at all.
   strip can turn over that much before the picture. Browsers need timestamps
   that only run forward across splices, which
   [ADR 0021](../../../../adrs/0021-continuous-splice-timestamps.md) provides.
+  Where the picture changes size, TV also seeks past the hole Chromium can
+  leave, as that ADR's amendment explains.
 - mpegts.js loads only when TV first tunes, so the desktop bundle does not
   grow for owners who never open TV.
 - Changing channel, Try again, and closing the window destroy the player,
