@@ -21,6 +21,12 @@ const TEST_PATH = `${PATH}/test`;
 const VAAPI_WORDS = "uses the graphics chip (VAAPI), found on this computer";
 const NONE_WORDS =
   "no graphics chip found that can encode, so it uses the processor";
+const SLOW_WORDS =
+  "the graphics chip found is too slow, so it uses the processor";
+const FAILED_WORDS =
+  "the graphics chip kept failing, so it uses the processor until you test it again";
+const CHECKING_WORDS =
+  "checking for a graphics chip; uses the processor until then";
 
 const nvencFailed = {
   name: "h264_nvenc",
@@ -30,6 +36,20 @@ const nvencFailed = {
 const nothingFound: VideoEncoderReport = {
   ...uncheckedEncoder,
   candidates: [nvencFailed],
+};
+
+const tooSlow: VideoEncoderReport = {
+  ...uncheckedEncoder,
+  candidates: [
+    { name: "h264_vaapi", status: "too_slow", detail: "0.9 times" },
+    nvencFailed,
+  ],
+};
+const turnedOff: VideoEncoderReport = {
+  ...vaapiEncoder,
+  active: null,
+  maxCeiling: 1080,
+  disabledAfterFailure: true,
 };
 
 /** Opens Account Settings' **Choose video encoder** task over what the server reports. */
@@ -74,27 +94,48 @@ it.each<[string, VideoEncoderReport, string]>([
     "uses the NVIDIA graphics card (experimental), found on this computer",
   ],
   ["nothing that works", nothingFound, NONE_WORDS],
+  ["only a chip that is too slow", tooSlow, SLOW_WORDS],
   [
-    "only a chip that is too slow",
+    "only a chip too slow to finish its test in time",
     {
       ...uncheckedEncoder,
       candidates: [
-        { name: "h264_vaapi", status: "too_slow", detail: "0.9 times" },
+        { name: "h264_vaapi", status: "timed_out", detail: "5 seconds" },
         nvencFailed,
       ],
     },
-    NONE_WORDS,
+    SLOW_WORDS,
   ],
   [
-    "a chip turned off after failing",
+    "a chip that works after one that is too slow",
     {
       ...vaapiEncoder,
-      active: null,
-      maxCeiling: 1080,
-      disabledAfterFailure: true,
+      candidates: [...tooSlow.candidates, ...vaapiEncoder.candidates],
     },
-    "uses the processor",
+    VAAPI_WORDS,
   ],
+  ["a chip turned off after failing", turnedOff, FAILED_WORDS],
+  [
+    "a chip turned off after failing, while it is checked again",
+    { ...turnedOff, checking: true },
+    FAILED_WORDS,
+  ],
+  [
+    "a chip that is too slow, while it is checked again",
+    { ...tooSlow, checking: true },
+    SLOW_WORDS,
+  ],
+  [
+    "a chip that works, while it is checked again",
+    { ...vaapiEncoder, checking: true },
+    VAAPI_WORDS,
+  ],
+  [
+    "a first check still running",
+    { ...uncheckedEncoder, checking: true },
+    CHECKING_WORDS,
+  ],
+  ["no check running or finished", uncheckedEncoder, "uses the processor"],
 ])("says beside Automatic what it does with %s", async (_, report, words) => {
   const { window } = await openEncoderTask(report);
 
@@ -123,7 +164,7 @@ it("follows a check already running until it ends", async () => {
     ...uncheckedEncoder,
     checking: true,
   });
-  expect(besideChoice(window, "Automatic")).toBe("uses the processor");
+  expect(besideChoice(window, "Automatic")).toBe(CHECKING_WORDS);
   within(window).getByText("Working… Please wait.");
   expect(button(window, "Test encoder").disabled).toBe(true);
 

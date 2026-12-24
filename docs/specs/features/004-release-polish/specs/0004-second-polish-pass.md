@@ -62,8 +62,11 @@ audit's next run finds the first-run path clean. It extends specs 0001 and
   Library**, through the host's `openProgram` callback.
 - The Preview tab with no upcoming turns and no skips shows the channel's
   off-air words instead of a blank panel.
-- Account Settings describes itself as name, picture, password, and TMDB on
-  the desktop, in Start, and in its status bar. While no TMDB key is set,
+- Account Settings describes itself as "Your name, picture, password, TMDB,
+  and video encoder" on the desktop, in Start, and in its status bar.
+  Amended on 2026-12-23: it named only the first four before
+  [broadcast profiles spec 0004](../../005-broadcast-profiles/specs/0004-hardware-encoding.md)
+  added **Choose video encoder**. While no TMDB key is set,
   Media Library's intro line offers **Set up TMDB…**, which opens Account
   Settings on that task.
 

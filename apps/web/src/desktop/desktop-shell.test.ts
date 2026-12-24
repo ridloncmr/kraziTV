@@ -787,9 +787,15 @@ it("opens Account Settings on Set up TMDB from Media Library's intro while no ke
     }),
   );
   const shortcuts = screen.getByLabelText("Desktop programs");
-  // The program that holds the task says so, on the desktop as in Start.
+  // The program that holds the task says so on the desktop, in Start, and in
+  // its status bar.
+  const description = "Your name, picture, password, TMDB, and video encoder";
+  expect(within(shortcuts).getByText(description)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "start" }));
   expect(
-    within(shortcuts).getByText("Your name, picture, password, and TMDB"),
+    within(
+      screen.getByRole("navigation", { name: "Start programs" }),
+    ).getByText(description),
   ).toBeTruthy();
   fireEvent.click(
     within(shortcuts).getByRole("button", { name: "Media Library" }),
@@ -805,6 +811,7 @@ it("opens Account Settings on Set up TMDB from Media Library's intro while no ke
   expect(
     await within(settings).findByLabelText("API Read Access Token"),
   ).toBeTruthy();
+  expect(within(settings).getByText(`kraziTV · ${description}`)).toBeTruthy();
 });
 
 it("opens TV on the channel Watch names, and retunes an open TV", async () => {

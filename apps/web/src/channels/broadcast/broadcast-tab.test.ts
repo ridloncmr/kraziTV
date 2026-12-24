@@ -90,11 +90,14 @@ const stopFailure = {
 };
 
 // Asks for a restart whose stop does not finish, leaving the dialog open on it.
+// My Channels hears of the failure in an effect after the dialog shows it, so
+// both are awaited.
 async function failRestart(api: BrowserApi) {
   api.reply(RESTART, stopFailure, "POST", 503);
   fireEvent.click(button("Restart channel now…"));
   fireEvent.click(button("Restart"));
   await screen.findByText(/^The channel could not be stopped.*Choose Restart/);
+  await screen.findByText(/^Channel not restarted/);
 }
 
 it("shows a channel's defaults in the owner's words", async () => {
