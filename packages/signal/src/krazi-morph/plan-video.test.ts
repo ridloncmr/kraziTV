@@ -41,9 +41,9 @@ const plan = (
   );
 
 const QUALITIES = [
-  { quality: "better", crf: 20, qp: 19, cq: 20 },
-  { quality: "normal", crf: 23, qp: 22, cq: 23 },
-  { quality: "smaller", crf: 26, qp: 25, cq: 26 },
+  { quality: "better", crf: 20, qp: 18, cq: 20 },
+  { quality: "normal", crf: 23, qp: 21, cq: 23 },
+  { quality: "smaller", crf: 26, qp: 24, cq: 26 },
 ] as const;
 const EFFORTS = [
   { effort: "low", x264: "veryfast", nvenc: "p2" },
