@@ -131,7 +131,7 @@ export interface AudioFacts {
   channelLayout: string | null;
 }
 /** Two positive integers, kept apart so 24000/1001 stays exact. */
-interface Ratio {
+export interface Ratio {
   num: number;
   den: number;
 }

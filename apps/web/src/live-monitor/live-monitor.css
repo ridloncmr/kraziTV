@@ -1,0 +1,8 @@
+/* The Broadcast panel's reasons, one to a line beside their label. */
+.broadcast-reasons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
