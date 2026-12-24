@@ -55,12 +55,14 @@ starts. **Choose video encoder** shows what it found and lets you decide:
 - **Automatic** uses the graphics chip when kraziTV found one that is fast
   enough, and the processor when it did not. The text beside it says which:
 
-  | It says                                                                  | It means                                                                                                                                                    |
-  | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **uses the graphics chip (VAAPI), found on this computer**               | An AMD or Intel chip works. Intel chips have not been tested                                                                                                |
-  | **uses the NVIDIA graphics card (experimental), found on this computer** | An NVIDIA card works. kraziTV has not been tested on one, so expect rough edges                                                                             |
-  | **no graphics chip found that can encode, so it uses the processor**     | There is no chip, kraziTV cannot reach it, or it is too slow to keep up                                                                                     |
-  | **uses the processor**                                                   | kraziTV has not finished checking yet, or the graphics chip failed three times in a row and kraziTV stopped using it. Click **Test encoder** to check again |
+  | It says                                                                              | It means                                                                                                  |
+  | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+  | **uses the graphics chip (VAAPI), found on this computer**                           | An AMD or Intel chip works. Intel chips have not been tested                                              |
+  | **uses the NVIDIA graphics card (experimental), found on this computer**             | An NVIDIA card works. kraziTV has not been tested on one, so expect rough edges                           |
+  | **the graphics chip found is too slow, so it uses the processor**                    | kraziTV can use the chip, but it cannot convert video fast enough to keep a channel playing               |
+  | **no graphics chip found that can encode, so it uses the processor**                 | There is no chip, kraziTV cannot reach it, or it is too old                                               |
+  | **the graphics chip kept failing, so it uses the processor until you test it again** | The chip failed three times in a row, so kraziTV stopped using it. Click **Test encoder** to try it again |
+  | **checking for a graphics chip; uses the processor until then**                      | kraziTV just started and is still looking. This takes about ten seconds                                   |
 
 - **Software only** always uses the processor. Choose it if the graphics
   chip's picture looks worse to you.

@@ -477,7 +477,9 @@ button:disabled {
   );
   color: var(--xp-window-surface);
 }
-.start-menu-header .account-picture {
+/* A long description beside the picture wraps rather than shrinking it. */
+.start-menu-header .account-picture,
+.start-menu-programs .account-picture {
   flex: none;
 }
 /* A 40-character name wraps rather than widening Start. */

@@ -179,11 +179,14 @@ and catalog are kept.
 takes about ten seconds. Then open [Account Settings](Account-Settings), pick
 **Choose video encoder**, and read the text beside **Automatic**:
 
-| It says                                                              | What it means                                                                                                                     |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| uses the graphics chip (VAAPI), found on this computer               | It worked, on an AMD or Intel chip.                                                                                               |
-| uses the NVIDIA graphics card (experimental), found on this computer | It worked, on an NVIDIA card.                                                                                                     |
-| no graphics chip found that can encode, so it uses the processor     | kraziTV cannot see the chip, or the chip is too slow or too old. Check the lines above. Channels still play, using the processor. |
+| It says                                                                          | What it means                                                                                                                              |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| uses the graphics chip (VAAPI), found on this computer                           | It worked, on an AMD or Intel chip.                                                                                                        |
+| uses the NVIDIA graphics card (experimental), found on this computer             | It worked, on an NVIDIA card.                                                                                                              |
+| the graphics chip found is too slow, so it uses the processor                    | kraziTV can see the chip, so your lines are right, but it is too slow to keep a channel playing. Channels still play, using the processor. |
+| no graphics chip found that can encode, so it uses the processor                 | kraziTV cannot see the chip, or the chip is too old. Check the lines above. Channels still play, using the processor.                      |
+| checking for a graphics chip; uses the processor until then                      | The test is still running. The text changes when it ends.                                                                                  |
+| the graphics chip kept failing, so it uses the processor until you test it again | The chip worked at first, then failed three times in a row. Click **Test encoder** to try it again.                                        |
 
 ## From source
 
