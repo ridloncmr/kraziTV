@@ -38,13 +38,13 @@ export const JOINABLE_OUTPUT = Buffer.concat([
   transportPacket(256),
 ]);
 
-/** The plan every scripted item airs on, since nothing is encoded. */
+/** The plan every scripted item reports, unlike any default so a test can tell it. */
 const SCRIPTED_PLAN: RunningBroadcast["plan"] = {
-  canvas: { width: 1920, height: 1080 },
-  frameRate: { num: 30, den: 1 },
+  canvas: { width: 640, height: 360 },
+  frameRate: { num: 25, den: 1 },
   crop: null,
   deinterlace: false,
-  video: { encoder: "libx264", preset: "medium", crf: 23 },
+  video: { encoder: "libx264", preset: "veryfast", crf: 26 },
   audio: { codec: "aac", channels: 2, bitrate: "128k" },
   reasons: [],
 };

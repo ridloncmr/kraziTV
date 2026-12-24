@@ -43,9 +43,9 @@ and `fake-managed-worker.ts`;
 
 **Status**
 
-Complete on 2026-12-23. The channel stream manager's `describe(channelId)` answers the item
-on air, its source facts, start time, and plan, and why a stand-in airs. While
-one airs the plan is the card's own, now also logged as
+Complete on 2026-12-23. The channel stream manager's `describe(channelId)`
+answers the item on air, its source facts, start time, and plan, and why a
+stand-in airs. While one airs the plan is the card's own, now also logged as
 `signal_item_planned`.
 
 **Goal**: The channel stream manager can say what a channel is sending.
