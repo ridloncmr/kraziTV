@@ -13,3 +13,4 @@ This folder stores research notes, references, useful commands, and operational 
 - [Plex signal compatibility spike](plex-signal-spike.md)
 - [Project licensing](licensing.md)
 - [SQLite immediate transactions with Kysely](sqlite-immediate-transactions.md)
+- [Surround in the browser](surround-browser-check.md)
