@@ -50,6 +50,9 @@ export const PAT_PID = 0;
 /** The PID the packager maps every item's video to, in every FFmpeg process. */
 export const VIDEO_PID = 256;
 
+/** The PID the packager maps every item's sound to, in every FFmpeg process. */
+export const AUDIO_PID = 257;
+
 /**
  * Reports whether the packet at `offset` starts a video keyframe: a video
  * PES start whose adaptation field sets the random-access indicator, as
