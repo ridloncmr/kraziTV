@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Deferred } from "../testing/deferred.js";
+import { Deferred } from "./deferred.js";
 import { RetryableAttempt } from "./retryable-attempt.js";
 
 describe("RetryableAttempt", () => {

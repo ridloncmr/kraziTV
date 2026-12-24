@@ -119,7 +119,10 @@ const programOf = (
     ...overrides,
   });
 
-const packagerOn = (logger: SignalLogger = silentLogger): SignalPackager => {
+const packagerOn = (
+  logger: SignalLogger = silentLogger,
+  renderNode = device,
+): SignalPackager => {
   const runtime = new SystemRuntime();
   return createFfmpegSignalPackager({
     ffmpegPath,
@@ -127,7 +130,7 @@ const packagerOn = (logger: SignalLogger = silentLogger): SignalPackager => {
     timers: runtime,
     clock: runtime,
     currentEncoder: () => ({
-      hardware: { name: "h264_vaapi", device },
+      hardware: { name: "h264_vaapi", device: renderNode },
       maxCeiling: 1080,
     }),
   });
@@ -211,6 +214,44 @@ describe("real VAAPI broadcast", () => {
       gaps.filter((gap) => Math.abs(gap - 1) > 0.05).length,
     ).toBeLessThanOrEqual(2);
     expect(Math.max(...gaps)).toBeLessThan(1.6);
+  }, 60_000);
+
+  it("airs both the first item and a prepared one in software on a render node that does not exist", async () => {
+    const logger = new RecordingLogger();
+    const capture = await broadcast(
+      packagerOn(logger, "/dev/dri/renderD-missing"),
+      [
+        {
+          item: programOf(FILM_CLIP, {
+            mediaOffsetMs: 4_000,
+            playDurationMs: 4_000,
+          }),
+          airtimeMs: 4_000,
+        },
+        {
+          item: programOf(TV_CLIP, {
+            scheduleEntryId: "entry-2",
+            playDurationMs: 4_000,
+          }),
+          airtimeMs: 4_000,
+        },
+      ],
+    );
+
+    // Each item is retried once, and no card airs.
+    expect(logger.warns).toMatchObject(
+      ["entry-1", "entry-2"].map((scheduleEntryId) => ({
+        message: "signal_item_retried_in_software",
+        context: { scheduleEntryId },
+      })),
+    );
+    const { analysis, frames } = decodeCapture(capture);
+    expect([...new Set(frames.map(({ size }) => size))]).toEqual([
+      "1920x802",
+      "640x480",
+    ]);
+    // A card is silent, and the clips never are.
+    expect(analysis).not.toMatch(/silence_start/);
   }, 60_000);
 
   it("runs a black tail to the end of its airtime at the program's size", async () => {

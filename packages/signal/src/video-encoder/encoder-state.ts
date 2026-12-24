@@ -3,6 +3,7 @@ import type {
   CheckedHeight,
   EncoderCandidate,
   EncoderCheckResult,
+  EncoderEvidence,
   HardwareEncoder,
 } from "./contracts.js";
 
@@ -36,7 +37,7 @@ type EncoderStatus = {
  * Remembers, for the whole server, which hardware encoder works and whether
  * programs may use it. In memory only: a restart checks again.
  */
-export class EncoderState {
+export class EncoderState implements EncoderEvidence {
   private result = NOTHING_FOUND;
   private retriesInARow = 0;
   private disabled = false;

@@ -3,7 +3,7 @@ import type {
   ManagedChannelWorker,
 } from "../channel-worker/contracts.js";
 import type { ChannelId } from "../playout/contracts.js";
-import { Deferred } from "./deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 
 /** Holds each worker creation open so tests decide when, and how, startup settles. */
 export class ControlledWorkerFactory implements ChannelWorkerFactory<ManagedChannelWorker> {

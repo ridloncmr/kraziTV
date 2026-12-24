@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Deferred } from "../testing/deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 import { RecordingLogger } from "../testing/recording-logger.js";
 import type { EncoderCheckResult } from "./contracts.js";
 import { EncoderState } from "./encoder-state.js";

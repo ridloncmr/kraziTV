@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { SignalError, type SignalErrorCode } from "../errors.js";
-import { Deferred } from "../testing/deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 import { FakeClock } from "../testing/fake-clock.js";
 import type {
   ChannelAuthorization,
