@@ -1,9 +1,5 @@
 import { createMediaProber, TmdbClient } from "@krazitv/media";
-import {
-  createEncoderState,
-  createFfmpegSignalPackager,
-  SystemRuntime,
-} from "@krazitv/signal";
+import { SystemRuntime } from "@krazitv/signal";
 import { pino } from "pino";
 
 import { buildServer } from "./app.js";
@@ -25,9 +21,8 @@ import { MediaCollectionRepository } from "./media-collections/persistence/media
 import { ChannelRepository } from "./channels/repository/channel-repository.js";
 import { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
-import { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
+import { composeVideoEncoding } from "./video-encoder/video-encoding-composition.js";
 import { composeChannelStreamManager } from "./channels/runtime/channel-stream-composition.js";
-import { toSignalLogger } from "./channels/runtime/signal-log.js";
 import { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
 import { RuleRepository } from "./programming-rules/rule-repository.js";
 import { ReservationRepository } from "./reservations/persistence/reservation-repository.js";
@@ -167,25 +162,20 @@ const scanner = new CatalogScanner({
   },
   log: logger,
 });
-const signalLogger = toSignalLogger(logger);
-const videoEncoder = new VideoEncoderService(
-  database.db,
-  createEncoderState({ logger: signalLogger, timers: runtime, ffmpegPath }),
-);
+const { videoEncoder, packager } = composeVideoEncoding({
+  db: database.db,
+  log: logger,
+  runtime,
+  ffmpegPath,
+  fillerFontFile,
+});
 const channelStreams = composeChannelStreamManager({
   db: database.db,
   playout,
   channels,
   log: logger,
   programmingTimezone,
-  packager: createFfmpegSignalPackager({
-    logger: signalLogger,
-    timers: runtime,
-    clock: runtime,
-    ffmpegPath,
-    fillerFontFile,
-    currentEncoder: () => videoEncoder.currentEncoder(),
-  }),
+  packager,
   runtime,
 });
 

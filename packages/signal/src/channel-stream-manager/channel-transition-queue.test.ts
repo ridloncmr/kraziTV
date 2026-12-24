@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Deferred } from "../testing/deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 import { ChannelTransitionQueue } from "./channel-transition-queue.js";
 
 describe("ChannelTransitionQueue", () => {

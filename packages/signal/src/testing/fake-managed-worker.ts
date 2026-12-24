@@ -4,7 +4,7 @@ import { ChannelBroadcaster } from "../channel-broadcast/channel-broadcaster.js"
 import type { ManagedChannelWorker } from "../channel-worker/contracts.js";
 import type { ChannelId } from "../playout/contracts.js";
 import { RetryableAttempt } from "../runtime/retryable-attempt.js";
-import { Deferred } from "./deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 
 /** Stands in for a published worker with a real broadcaster and scriptable stop and failure. */
 export class FakeManagedWorker implements ManagedChannelWorker {

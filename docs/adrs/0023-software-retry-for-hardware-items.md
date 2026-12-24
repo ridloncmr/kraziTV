@@ -63,10 +63,14 @@ What ADR 0020 decided and this keeps:
   attempt when hardware was tried first.
 - A first item retried this way runs late by the failed attempt. The next
   commit still lands on time and cuts its last moments.
-- A session's first process has no readiness timeout of its own today, only
-  the worker's startup timeout, which fails the tune. A first hardware
+- A session's first process otherwise has no readiness timeout of its own,
+  only the worker's startup timeout, which fails the tune. A first hardware
   process that hangs can be retried only if the session times it out early
-  enough for the retry to become ready within that startup timeout.
+  enough for the retry to become ready within that startup timeout, whatever
+  the process wrote before it hung.
+- [ADR 0018](0018-join-backlog.md)'s hold on the first viewer's tune ends
+  before that timeout on hardware, so a slow burst that works airs with the
+  backlog it has instead of counting as a failure.
 - A prepared process that hangs is usually still inside its readiness timeout
   when its commit arrives, because the timeout is longer than the prepare
   lead. Its failure then comes after the commit and airs a stand-in.

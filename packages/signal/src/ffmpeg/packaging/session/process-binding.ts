@@ -5,6 +5,7 @@ import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import type { OutputReadinessInspector, PacketSink } from "../../contracts.js";
 import { MpegTsPacketForwarder } from "../../mpeg-ts/mpeg-ts-packet-forwarder.js";
 import type { FfmpegProcess } from "../../process/ffmpeg-process.js";
+import type { ReadinessTimeout } from "./contracts.js";
 import type { HeldOutput } from "./held-output.js";
 import { itemContext } from "./item-log-context.js";
 import { itemReadinessTimeout, prematureExit } from "./packaging-errors.js";
@@ -24,6 +25,12 @@ export type ProcessBindingEvents = {
   onStalled(binding: ProcessBinding): void;
 };
 
+/**
+ * What a process is to its item: the first try, the one software retry of a
+ * hardware try that never aired (ADR 0023), or the card that covers for it.
+ */
+export type ProcessRole = "item" | "retry" | "stand_in";
+
 /** What a binding needs to forward, judge, and time one FFmpeg process. */
 type ProcessBindingOptions = {
   process: FfmpegProcess;
@@ -31,16 +38,15 @@ type ProcessBindingOptions = {
   item: SignalPlayoutItem;
   /** How the item is encoded; a stand-in carries the plan it replaces. */
   plan: PackagingPlan;
-  /** Whether it is a stand-in, which nothing replaces in turn. */
-  standIn: boolean;
+  role: ProcessRole;
   /** Where a prepared process's output waits for its commit; none for a live one. */
   held: HeldOutput | undefined;
   /** Where a live process's packets go: the broadcast. */
   output: PacketSink;
   inspector: OutputReadinessInspector;
   timers: TimerScheduler;
-  /** How long it may stay silent from its start; none for a process the worker's startup timeout covers. */
-  readinessTimeoutMs: number | undefined;
+  /** None for a process only the worker's startup timeout bounds. */
+  readinessTimeout: ReadinessTimeout | undefined;
   /** How long a watched process may stop producing output before it stalls. */
   stallTimeoutMs: number;
   events: ProcessBindingEvents;
@@ -48,7 +54,7 @@ type ProcessBindingOptions = {
 
 /**
  * One FFmpeg process the session owns and how its output reaches the
- * session. It owns the process's readiness timer, its stall timer, and
+ * session. It owns the process's readiness timers, its stall timer, and
  * whether it has produced usable output; the session decides what a
  * readiness, failure, or stall means while the process airs (ADR 0016,
  * ADR 0020).
@@ -57,7 +63,7 @@ export class ProcessBinding {
   readonly process: FfmpegProcess;
   readonly item: SignalPlayoutItem;
   readonly plan: PackagingPlan;
-  readonly standIn: boolean;
+  readonly role: ProcessRole;
   readonly forwarder: MpegTsPacketForwarder;
   readonly context: LogContext;
   /** Whether it started as a preparation, its output held for a commit. */
@@ -81,7 +87,10 @@ export class ProcessBinding {
    */
   private watching: boolean;
   private readinessTimer: ScheduledTask | undefined;
+  /** Times silence before usable output; the stall timer takes over after it. */
+  private silenceTimer: ScheduledTask | undefined;
   private stallTimer: ScheduledTask | undefined;
+  private readonly readinessTimeout: ReadinessTimeout | undefined;
   private readonly inspector: OutputReadinessInspector;
   private readonly timers: TimerScheduler;
   private readonly stallTimeoutMs: number;
@@ -89,19 +98,20 @@ export class ProcessBinding {
 
   /**
    * Starts forwarding and inspecting the process's output, and its readiness
-   * timer when it has one. A live process is watched for silence from the
+   * timers when it has any. A live process is watched for silence from the
    * start; a prepared one only once committed.
    */
   constructor(options: ProcessBindingOptions) {
     this.process = options.process;
     this.item = options.item;
     this.plan = options.plan;
-    this.standIn = options.standIn;
+    this.role = options.role;
     this.held = options.held;
     this.prepared = options.held !== undefined;
     this.committed = !this.prepared;
     this.watching = !this.prepared;
     this.context = itemContext(options.item);
+    this.readinessTimeout = options.readinessTimeout;
     this.inspector = options.inspector;
     this.timers = options.timers;
     this.stallTimeoutMs = options.stallTimeoutMs;
@@ -112,12 +122,8 @@ export class ProcessBinding {
       options.held ?? options.output,
     );
     options.process.output.on("data", this.observe);
-    if (options.readinessTimeoutMs !== undefined) {
-      this.readinessTimer = options.timers.setTimeout(
-        () => this.fail(itemReadinessTimeout()),
-        options.readinessTimeoutMs,
-      );
-    }
+    this.readinessTimer = this.failAfter(options.readinessTimeout?.overallMs);
+    this.restartSilenceTimer();
     void options.process.completion.then(
       () => {
         this.exited();
@@ -128,6 +134,11 @@ export class ProcessBinding {
         this.fail(error);
       },
     );
+  }
+
+  /** Whether the graphics chip encodes it. A stand-in carries the plan it replaces but never uses it. */
+  get usesHardware(): boolean {
+    return this.role !== "stand_in" && this.plan.video.encoder !== "libx264";
   }
 
   /** Makes a prepared process live: what it held goes to `output`, then everything after. */
@@ -157,6 +168,8 @@ export class ProcessBinding {
     this.inspecting = false;
     this.readinessTimer?.cancel();
     this.readinessTimer = undefined;
+    this.silenceTimer?.cancel();
+    this.silenceTimer = undefined;
   }
 
   /**
@@ -183,10 +196,24 @@ export class ProcessBinding {
         this.usableOutputSeen = true;
         this.cancelReadiness();
         this.events.onReady(this);
+      } else {
+        this.restartSilenceTimer();
       }
     }
     this.restartStallTimer();
   };
+
+  /** Arms the silence timer afresh, for a process that must keep writing until it is ready. */
+  private restartSilenceTimer(): void {
+    this.silenceTimer?.cancel();
+    this.silenceTimer = this.failAfter(this.readinessTimeout?.silenceMs);
+  }
+
+  /** Fails the process as never ready after `ms`, unless cancelled first; no limit arms nothing. */
+  private failAfter(ms: number | undefined): ScheduledTask | undefined {
+    if (ms === undefined) return undefined;
+    return this.timers.setTimeout(() => this.fail(itemReadinessTimeout()), ms);
+  }
 
   /** Arms the stall timer afresh when the process is watched and has produced usable output. */
   private restartStallTimer(): void {
