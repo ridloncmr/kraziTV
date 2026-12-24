@@ -1,6 +1,6 @@
 # Surround Sound
 
-Status: Accepted
+Status: Implemented
 
 ## Problem
 

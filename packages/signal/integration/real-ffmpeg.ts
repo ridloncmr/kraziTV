@@ -167,6 +167,15 @@ export function packageClip(
 }
 
 /**
+ * Keeps the capture's own clock when `expectCleanDecode` reads the report.
+ * The null muxer otherwise counts in frames at the rate FFmpeg guessed from
+ * the first seconds. A faster item, or a splice a few milliseconds wide that
+ * lowers the guess to 29.92 fps, then puts two good frames on one count,
+ * which reads as time running backward.
+ */
+export const DECODE_CLOCK = ["-enc_time_base", "-1"] as const;
+
+/**
  * Asserts FFmpeg decoded a capture cleanly from its report: no corrupt
  * frame, and no timestamp running backward at a splice, which browser
  * players cannot play past (ADR 0021).

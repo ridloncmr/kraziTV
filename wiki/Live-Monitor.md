@@ -35,12 +35,12 @@ the file on the air:
 The panel only explains. To change what it says, use the place the reason
 names:
 
-| The reason mentions                                              | Change it in                                                                                                       |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Picture size, Picture quality, Effort, Interlacing, or 4:3 shows | The channel's [Broadcast tab](My-Channels#the-broadcast-tab). Changes take effect the next time the channel starts |
-| Something you marked                                             | The file's [Playback hints](Media-Library#playback-hints)                                                          |
-| The graphics chip or the processor                               | [Account Settings](Account-Settings#video-encoder)                                                                 |
-| Unknown details                                                  | **Scan**, on the file's root in [Media Library](Media-Library)                                                     |
+| The reason mentions                                                     | Change it in                                                                                                       |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Picture size, Picture quality, Effort, Interlacing, 4:3 shows, or Sound | The channel's [Broadcast tab](My-Channels#the-broadcast-tab). Changes take effect the next time the channel starts |
+| Something you marked                                                    | The file's [Playback hints](Media-Library#playback-hints)                                                          |
+| The graphics chip or the processor                                      | [Account Settings](Account-Settings#video-encoder)                                                                 |
+| Unknown details                                                         | **Scan**, on the file's root in [Media Library](Media-Library)                                                     |
 
 A few things you may see:
 

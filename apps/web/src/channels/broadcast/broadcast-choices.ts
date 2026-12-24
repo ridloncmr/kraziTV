@@ -6,13 +6,12 @@ export type BroadcastChoice<Value> = { value: Value; label: string };
 /**
  * Every choice of each broadcast setting the tab shows, default first
  * (broadcast profiles spec 0002), except the sizes, which run from largest to
- * smallest and are not all offered: see `offeredSizes`. The tab does not offer
- * `sound`, which a save sends back as it was read.
+ * smallest and are not all offered: see `offeredSizes`.
  */
 export const BROADCAST_CHOICES: {
-  [
-    Setting in Exclude<keyof BroadcastProfile, "sound">
-  ]: readonly BroadcastChoice<BroadcastProfile[Setting]>[];
+  [Setting in keyof BroadcastProfile]: readonly BroadcastChoice<
+    BroadcastProfile[Setting]
+  >[];
 } = {
   sizeMode: [
     { value: "auto", label: "Match each show, up to" },
@@ -44,6 +43,13 @@ export const BROADCAST_CHOICES: {
   narrowAspect: [
     { value: "native", label: "Keep their shape" },
     { value: "pillarbox", label: "Fit a widescreen picture" },
+  ],
+  sound: [
+    { value: "stereo", label: "Stereo" },
+    {
+      value: "surround",
+      label: "Surround (5.1), experimental, for Plex and a receiver",
+    },
   ],
 };
 
