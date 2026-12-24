@@ -2,22 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import { transportPacket } from "../../testing/transport-packet.js";
 import { findMpegTsJoinPoint } from "./mpeg-ts-join-point.js";
+import { AUDIO_PID, VIDEO_PID } from "./mpeg-ts-packet-run.js";
 
-const VIDEO_PID = 256;
-const AUDIO_PID = 257;
 const packet = (pid: number): Buffer => transportPacket({ pid });
 const keyframe = (pid = VIDEO_PID): Buffer =>
   transportPacket({ pid, keyframe: true });
 
+const frame = (): Buffer => transportPacket({ pid: VIDEO_PID, pesStart: true });
+const sound = (): Buffer => keyframe(AUDIO_PID);
+
+/** What follows a keyframe until the next one, with the program tables before it. */
+const keyframeRun = (...rest: Buffer[]): Buffer =>
+  Buffer.concat([packet(0), packet(4096), keyframe(), ...rest]);
 /** One second of signal as FFmpeg writes it: PAT, PMT, keyframe, then frames. */
-const gop = (): Buffer =>
-  Buffer.concat([
-    packet(0),
-    packet(4096),
-    keyframe(),
-    packet(VIDEO_PID),
-    keyframe(AUDIO_PID),
-  ]);
+const gop = (): Buffer => keyframeRun(frame(), sound());
 const GOP_BYTES = 188 * 5;
 
 describe("findMpegTsJoinPoint", () => {
@@ -43,6 +41,58 @@ describe("findMpegTsJoinPoint", () => {
     ]);
 
     expect(findMpegTsJoinPoint(retained)).toBe(188 * 2);
+  });
+
+  describe("a program that ends just after a keyframe", () => {
+    const signal = (cutShort: Buffer, before: number, after: number) =>
+      Buffer.concat([
+        ...Array.from({ length: before }, gop),
+        cutShort,
+        ...Array.from({ length: after }, gop),
+      ]);
+
+    it.each([
+      ["no sound", keyframeRun(frame(), frame())],
+      ["only the keyframe", keyframeRun()],
+      ["sound only before its second frame", keyframeRun(sound(), frame())],
+    ])("starts one keyframe earlier when it leaves %s", (_left, cutShort) => {
+      expect(findMpegTsJoinPoint(signal(cutShort, 3, 9))).toBe(GOP_BYTES * 2);
+    });
+
+    it("starts there when sound still follows", () => {
+      const cutShort = keyframeRun(frame(), sound());
+
+      expect(findMpegTsJoinPoint(signal(cutShort, 3, 9))).toBe(GOP_BYTES * 3);
+    });
+
+    it("starts on the next program when nothing earlier is retained", () => {
+      const cutShort = keyframeRun(frame());
+
+      expect(findMpegTsJoinPoint(signal(cutShort, 0, 3))).toBe(
+        cutShort.byteLength,
+      );
+    });
+
+    it("changes nothing for viewers who start before or after it", () => {
+      const cutShort = keyframeRun(frame());
+
+      expect(findMpegTsJoinPoint(signal(cutShort, 3, 8))).toBe(GOP_BYTES * 2);
+      expect(findMpegTsJoinPoint(signal(cutShort, 3, 10))).toBe(
+        GOP_BYTES * 3 + cutShort.byteLength,
+      );
+    });
+  });
+
+  it("joins at the only keyframe before its sound arrives", () => {
+    expect(findMpegTsJoinPoint(keyframeRun(frame()))).toBe(0);
+  });
+
+  it("goes back only one keyframe when a program's sound ended long before", () => {
+    const silent = Array.from({ length: 12 }, () => keyframeRun(frame()));
+
+    expect(findMpegTsJoinPoint(Buffer.concat([gop(), ...silent]))).toBe(
+      GOP_BYTES + 188 * 4,
+    );
   });
 
   it("never joins at a PAT whose next keyframe is only audio", () => {

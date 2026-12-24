@@ -13,6 +13,9 @@ processes unchanged.
 Amended on 2026-12-23: `zerolatency` now runs with its sliced threads turned
 off, so a process that uses it keeps real time on a busy machine. See
 [the amendment](#amendment-2026-12-23-zero-latency-without-sliced-threads).
+A second amendment that day moves a viewer's start by one keyframe where a
+program ends before its sound follows. See
+[that amendment](#amendment-2026-12-23-a-start-its-sound-follows).
 
 [ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
 limit on holding a first tune when the graphics chip encodes the item.
@@ -118,3 +121,41 @@ threads here gave 1.1 to 1.7 s. Even that fits every limit:
 It does not make an overloaded machine keep up. Each 1080p process here needs
 one to two cores, so several channels beside 12 busy loops can still fall
 behind; a single channel does not.
+
+## Amendment 2026-12-23: A Start Its Sound Follows
+
+**When no sound follows the tenth-newest keyframe before the next one, the
+replay starts one keyframe earlier**, or one later when that keyframe is the
+oldest retained. The backlog stays about ten seconds, and the shared signal
+and viewers already watching are untouched.
+
+A program ends at any point in its last GOP, so its last keyframe may have
+only a few frames after it and no sound, which the muxer writes several frames
+at a time. mpegts.js, which plays TV in the browser, sends nothing on until it
+has both picture and sound. Started there, it held those frames until the next
+program's sound arrived, by which time it had switched to that program's
+picture size. The browser could not decode them, and TV said **This browser
+can't play the broadcast.** Sound before the second frame does not help,
+because mpegts.js drops it.
+
+Replayed in Chromium from real FFmpeg output, asking the join point every 20 ms:
+
+| Recording          | Size changes with such a start | How long tunes landed on it |
+| ------------------ | ------------------------------ | --------------------------- |
+| 24 fps to 24 fps   | 22 of 80                       | 1.16 s                      |
+| 30 fps to 30 fps   | 21 of 80                       | 1.16 s                      |
+| 24 fps to 25 fps   | 22 of 80                       | 1.16 s                      |
+| 24 fps, small size | 63 of 160                      | 0.68 s                      |
+
+It came about nine seconds after the change. Of those 128 starts, 126 never
+played; with this rule all 128 did, for about a second more backlog.
+
+Tuning again from TV was the alternative. The failure shows within about 0.2 s,
+so an immediate second try joins the same keyframe, and waiting out the window
+would delay the message for a broadcast that really cannot play.
+
+Two rarer cases remain. A program whose sound ends more than a second before
+its picture has no sound near its end to start from. And a channel's first
+viewer, tuning in within the last half second of an item that starts without a
+backlog, is already watching before there is another keyframe to choose;
+tuning again plays.
