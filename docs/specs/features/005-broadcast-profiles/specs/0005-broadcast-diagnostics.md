@@ -45,14 +45,29 @@ Broadcast
   Source      640x480 4:3, 15 fps, MPEG-4, progressive (detected), stereo
   Sending     640x480, 15 fps, H.264 on the processor, Normal quality, Medium effort
   Because     Picture size is Match each show, so the file keeps its size.
+              The frame rate follows the file's, so no frame is repeated.
               No graphics chip found that can encode, so the processor does.
+              Picture quality comes from the channel's Broadcast tab.
+              Effort comes from the channel's Broadcast tab.
+              Sound goes out in stereo, the same for every program on the channel.
 ```
 
-- Each reason in the plan has one sentence here. **Sending** names the effort
-  in use, so a channel's first program reads **Low effort** with "kraziTV
-  starts a channel on Low so it comes on quickly." A hint reads "You marked
-  this file interlaced." A fallback reads "The file's details are unknown,
-  so it gets the channel's fixed size. Rescan to read them."
+- **Because** lists every reason in the plan, one sentence each, in the order
+  kraziMorph applied them. **Sending** names the effort in use, so a
+  channel's first program reads **Low effort** with "kraziTV starts a channel
+  on Low so it comes on quickly." A hint reads "You marked this file
+  interlaced." A fallback reads "The file's details are unknown, so it gets
+  the channel's fixed size. Rescan to read them."
+- Two sentences of the example give way where they would be false:
+
+  | Instead of                                                     | When                                                 | It reads                                                                                     |
+  | -------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+  | Picture size is Match each show, so the file keeps its size.   | The picture airs at a size other than the file's     | "Picture size is Match each show, so the picture airs at its own size, 854x480."             |
+  | The same                                                       | It is also scaled down, or gets bars drawn in        | "Picture size is Match each show, so kraziTV starts from the picture's own size, 1920x1080." |
+  | No graphics chip found that can encode, so the processor does. | A chip was found but is too slow                     | "The graphics chip found is too slow, so the processor does it."                             |
+  | The same                                                       | There was no chip to try, or none had been found yet | "No graphics chip had been found when this started, so the processor does it."               |
+  | The same                                                       | A chip has stopped encoding after repeated errors    | The sentence for a hardware encoder failure below                                            |
+
 - While a stand-in airs: **Showing the Programming offline card** with the
   failure's reason in words, as the log has it.
 - After a hardware encoder failure: **The graphics chip stopped encoding after repeated

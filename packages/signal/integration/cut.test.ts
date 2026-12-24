@@ -9,6 +9,7 @@ import { FakePlayoutProvider } from "../src/testing/fake-playout-provider.js";
 import { InMemoryTransitionCoordinator } from "../src/testing/in-memory-transition-coordinator.js";
 import { longestSoundHoleMs } from "./captured-sound.js";
 import {
+  DECODE_CLOCK,
   CHANNEL,
   current,
   expectCleanDecode,
@@ -117,6 +118,7 @@ describe("real FFmpeg cut", () => {
       [
         ...["-i", "pipe:0", "-map", "0:v:0", "-map", "0:a:0"],
         ...["-vf", "blackdetect=d=1:pix_th=0.05"],
+        ...DECODE_CLOCK,
         ...["-af", "silencedetect=d=0.5", "-f", "null", "-"],
       ],
       "FFmpeg could not decode the cut capture",
