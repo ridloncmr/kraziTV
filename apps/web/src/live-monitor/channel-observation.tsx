@@ -15,6 +15,7 @@ import {
   airingLabel,
   offAirWords,
 } from "../channel-observation/airing-words.js";
+import { BroadcastPanel } from "./broadcast/broadcast-panel.js";
 
 /**
  * Live Monitor's view of one channel's current state; offsets are never
@@ -143,6 +144,7 @@ export function ChannelObservation({
               </p>
             </fieldset>
           )}
+          {now.data && <BroadcastPanel broadcast={now.data.broadcast} />}
         </>
       )}
     </>

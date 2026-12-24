@@ -1,4 +1,6 @@
 // Wire shapes of channels, their schedule window, and channel state.
+import type { BroadcastState } from "./broadcast.js";
+
 export interface Channel {
   id: string;
   number: string;
@@ -61,6 +63,8 @@ export interface ChannelState {
   nextItem: CurrentItem | null;
   /** Why nothing is on air, present only when `currentItem` is null. */
   reason?: "schedule_gap" | "media_unavailable";
+  /** What kraziTV is sending; null while nobody watches the channel. */
+  broadcast: BroadcastState | null;
 }
 /**
  * How one channel's broadcast looks, as its Broadcast tab saves it. The

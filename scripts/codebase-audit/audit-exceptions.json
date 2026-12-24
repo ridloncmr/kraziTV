@@ -41,6 +41,15 @@
     {
       "rule": "cross-package-copy",
       "files": [
+        "apps/web/src/http/contracts/broadcast.ts",
+        "packages/signal/src/krazi-morph/contracts.ts"
+      ],
+      "reason": "PlanReason is part of the now route's wire shape. packages/signal is Node code the browser cannot import and no shared API-contract package exists, so the web app declares the reasons it words; the browser suite's typecheck fails when kraziMorph gains one the web app lacks.",
+      "source": "apps/web/src/http/contracts/ (browser-side wire types, one file per API area)"
+    },
+    {
+      "rule": "cross-package-copy",
+      "files": [
         "apps/web/src/http/contracts/channels.ts",
         "packages/signal/src/krazi-morph/contracts.ts"
       ],

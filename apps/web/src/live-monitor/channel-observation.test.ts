@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { UNREACHABLE_SENTENCE } from "../http/api-client.js";
-import { adminFixtures } from "../testing/admin-fixtures.js";
+import { adminFixtures, cartoonBroadcast } from "../testing/admin-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
 import { rememberTv } from "../channel-tuning/tv-memory.js";
 import { ChannelObservation } from "./channel-observation.js";
@@ -41,6 +41,7 @@ function monitorApi() {
       startsAt: at("20:00"),
       endsAt: at("21:30"),
     },
+    broadcast: null,
   });
   api.reply("/channels/one/schedule", {
     scheduleRevision: 4,
@@ -94,6 +95,7 @@ it("says in plain words why nothing is on air, never the server's reason code", 
     currentItem: null,
     nextItem: null,
     reason: "schedule_gap",
+    broadcast: null,
   });
 
   await openMonitor();
@@ -104,6 +106,29 @@ it("says in plain words why nothing is on air, never the server's reason code", 
     ),
   ).toBeTruthy();
   expect(screen.queryByText(/schedule.gap/)).toBeNull();
+});
+
+it("follows the broadcast as someone starts watching", async () => {
+  const api = monitorApi();
+  await openMonitor();
+  expect(
+    await screen.findByText(
+      "Nothing is being sent; kraziTV encodes only while someone watches.",
+    ),
+  ).toBeTruthy();
+
+  api.reply("/channels/one/now", {
+    ...adminFixtures.now,
+    broadcast: cartoonBroadcast,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+  expect(
+    await screen.findByText(
+      "640x480, 15 fps, H.264 on the processor, Normal quality, Medium effort",
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Nothing is being sent/)).toBeNull();
 });
 
 it("opens My Channels from the empty state when there are no channels", async () => {
