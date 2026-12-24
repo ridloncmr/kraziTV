@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { cleanUpTestEnvironment } from "../../server/src/testing/test-environment.js";
 import { startScheduleScenarioServer } from "../../server/src/testing/schedule-server.js";
 import {
@@ -23,6 +23,29 @@ test.afterEach(async ({ page }) => {
 });
 
 /**
+ * Answers the stream route with one whole committed recording, which ends the
+ * broadcast once it has arrived; TV plays what it holds to the end. Call it
+ * after the API route is set, so it answers the stream route first. Returns
+ * the paths of the streams TV has asked for so far.
+ */
+async function fulfillStream(page: Page, fixture: string): Promise<string[]> {
+  const body = await readFile(new URL(`fixtures/${fixture}`, import.meta.url));
+  const streams: string[] = [];
+  await page.route("http://127.0.0.1:3000/channels/*/stream", (route) => {
+    streams.push(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      status: 200,
+      headers: {
+        "Content-Type": "video/MP2T",
+        "Access-Control-Allow-Origin": "http://127.0.0.1:5173",
+      },
+      body,
+    });
+  });
+  return streams;
+}
+
+/**
  * TV plays a channel's MPEG-TS stream through mpegts.js and Media Source
  * Extensions in real Chromium. The browser test job has no FFmpeg, so the
  * stream route answers with three seconds of a committed test pattern; the
@@ -33,22 +56,7 @@ test("TV plays a channel's stream in the browser and says when the broadcast sto
 }) => {
   const { server } = await startScheduleScenarioServer();
   await injectBrowserApi(page, server);
-  const pattern = await readFile(
-    new URL("fixtures/test-pattern.mpegts", import.meta.url),
-  );
-  const streams: string[] = [];
-  // Registered after the API route, so it answers the stream route first.
-  await page.route("http://127.0.0.1:3000/channels/*/stream", (route) => {
-    streams.push(new URL(route.request().url()).pathname);
-    return route.fulfill({
-      status: 200,
-      headers: {
-        "Content-Type": "video/MP2T",
-        "Access-Control-Allow-Origin": "http://127.0.0.1:5173",
-      },
-      body: pattern,
-    });
-  });
+  const streams = await fulfillStream(page, "test-pattern.mpegts");
   await page.goto("/");
   await page
     .getByLabel("Desktop programs")
@@ -173,6 +181,93 @@ for (const { start, leadS } of [
       )
       .toBeGreaterThan(resumesAt + 0.5);
   });
+
+/**
+ * What Web Audio reads from TV while it plays the whole buffer again: the
+ * loudest sample in each of the six channels the browser decoded, and in its
+ * own fold to stereo, about every 20 ms.
+ */
+function readSoundLevels(video: Locator) {
+  return video.evaluate(async (element: HTMLVideoElement) => {
+    const context = new AudioContext();
+    const source = context.createMediaElementSource(element);
+    /** Splits a node into its channels and returns how to read each one's peak. */
+    const meter = (node: AudioNode, channels: number) => {
+      const splitter = context.createChannelSplitter(channels);
+      node.connect(splitter);
+      const analysers = Array.from({ length: channels }, (_, channel) => {
+        const analyser = new AnalyserNode(context, { fftSize: 2048 });
+        splitter.connect(analyser, channel);
+        return analyser;
+      });
+      const samples = new Float32Array(2048);
+      return () =>
+        analysers.map((analyser) => {
+          analyser.getFloatTimeDomainData(samples);
+          return Math.max(...samples);
+        });
+    };
+    const folded = new GainNode(context, {
+      channelCount: 2,
+      channelCountMode: "explicit",
+    });
+    source.connect(folded).connect(context.destination);
+    const readChannels = meter(source, 6);
+    const readFolded = meter(folded, 2);
+    await context.resume();
+    element.currentTime = 0;
+    await element.play();
+    const levels = [];
+    // The meter hears a full window only once the clock has run a little.
+    while (element.currentTime < 1.2) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (element.currentTime > 0.2 && !element.seeking)
+        levels.push({ channels: readChannels(), folded: readFolded() });
+    }
+    return levels;
+  });
+}
+
+/**
+ * Plays a surround channel's splice from a stereo file to a 5.1 file, about
+ * 0.6 s in: bars with a different tone for each speaker, encoded and spliced
+ * by SignalPackager. `docs/knowledge_base/surround-browser-check.md` holds
+ * the two-minute check in Chromium and Firefox that this keeps honest.
+ */
+test("TV plays a surround channel with sound across a stereo and a 5.1 program", async ({
+  page,
+}) => {
+  const { server } = await startScheduleScenarioServer();
+  await injectBrowserApi(page, server);
+  await fulfillStream(page, "surround-splice.mpegts");
+  await page.goto("/");
+  await page
+    .getByLabel("Desktop programs")
+    .getByRole("button", { name: "TV", exact: true })
+    .click();
+  const tv = page.getByRole("region", { name: "TV", exact: true });
+  const video = tv.getByLabel("69 Example Channel");
+  await expect
+    .poll(() =>
+      video.evaluate((element: HTMLVideoElement) => element.currentTime),
+    )
+    .toBeGreaterThan(1.2);
+
+  const levels = await readSoundLevels(video);
+
+  // The stereo file fills the front left and right only; the 5.1 file all six.
+  const loud = levels.map(({ channels }) =>
+    channels.map((level) => level > 0.05),
+  );
+  expect(loud[0]).toEqual([true, true, false, false, false, false]);
+  expect(loud.at(-1)).toEqual([true, true, true, true, true, true]);
+  // What the owner hears never falls silent, the splice included.
+  expect(Math.min(...levels.flatMap(({ folded }) => folded))).toBeGreaterThan(
+    0.05,
+  );
+  // The recording ended; nothing in it was unplayable.
+  await expect(tv.getByRole("alert")).toContainText("The broadcast stopped.");
+});
 
 for (const { state, answers, words } of [
   {
