@@ -1,6 +1,6 @@
 # Hardware Encoding
 
-Status: Accepted
+Status: Implemented
 
 ## Problem
 
@@ -135,12 +135,14 @@ A ceiling above `maxCeiling` plans at 1080 with
 | Encoder    | Quality (Sharper / Normal / Lighter) | Effort (Low / Medium / High / Highest) |
 | ---------- | ------------------------------------ | -------------------------------------- |
 | libx264    | `-crf` 20 / 23 / 26                  | veryfast / medium / slow / slower      |
-| h264_vaapi | `-rc_mode CQP -qp` 19 / 22 / 25      | not used; the driver's default         |
+| h264_vaapi | `-rc_mode CQP -qp` 18 / 21 / 24      | not used; the driver's default         |
 | h264_nvenc | `-rc vbr -b:v 0 -cq` 20 / 23 / 26    | `-preset` p2 / p4 / p6 / p7            |
 
-The VAAPI numbers match x264's similarity score at each step on one film
-scene on the reference machine
+The VAAPI numbers are the closest single steps to x264's similarity score
+across five scenes on the reference machine, one of them animation
 ([measurements](../../../../knowledge_base/broadcast-profile-measurements.md)).
+No number matches every scene: animation needs one or two steps less, and a
+dark, grainy scene one or two more.
 VAAPI ignores Effort because `-compression_level` means different things to
 different drivers: on the RX 480, level 7 was the slowest, not the fastest.
 The NVENC numbers are untested starting points.
