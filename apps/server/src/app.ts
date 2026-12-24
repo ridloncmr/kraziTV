@@ -309,7 +309,13 @@ function registerRoutes(
     dependencies.schedulePreview,
     dependencies.mediaItems,
   );
-  registerPlayoutRoutes(server, dependencies.playout, dependencies.schedules);
+  registerPlayoutRoutes(
+    server,
+    dependencies.playout,
+    dependencies.schedules,
+    dependencies.channelStreams,
+    dependencies.videoEncoder,
+  );
   registerPlexRoutes(
     server,
     dependencies.channels,

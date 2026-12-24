@@ -1,7 +1,11 @@
 // Test-only ChannelStreams whose subscriptions each test settles by hand.
 import { PassThrough } from "node:stream";
 
-import { SignalError, type ChannelSubscribeOptions } from "@krazitv/signal";
+import {
+  SignalError,
+  type ChannelSubscribeOptions,
+  type RunningBroadcast,
+} from "@krazitv/signal";
 
 import type { ChannelStreams } from "../channels/contracts.js";
 
@@ -26,6 +30,8 @@ export interface ControlledSubscription {
  * it, so route tests control readiness without a worker or FFmpeg.
  */
 export class ControlledChannelStreams implements ChannelStreams {
+  /** What each channel is sending, by channel ID; a test puts one on the air here. */
+  readonly broadcasts = new Map<string, RunningBroadcast>();
   readonly #pending: PendingSubscribe[] = [];
   readonly #waiters: Array<(call: PendingSubscribe) => void> = [];
   readonly #opened: PassThrough[] = [];
@@ -68,14 +74,21 @@ export class ControlledChannelStreams implements ChannelStreams {
   }
 
   /**
-   * True while a tune is unsettled or its stream is open. The real manager
-   * also keeps a worker through its idle grace period; this one has none.
+   * True while a tune is unsettled, its stream is open, or a test put a
+   * broadcast on the air. The real manager also keeps a worker through its
+   * idle grace period; this one has none.
    */
   hasWorkers(): boolean {
     return (
       this.#unsettled.size > 0 ||
+      this.broadcasts.size > 0 ||
       this.#opened.some((stream) => !stream.destroyed)
     );
+  }
+
+  /** Gives the broadcast the test set, or undefined as for a channel with no worker. */
+  describe(channelId: string): RunningBroadcast | undefined {
+    return this.broadcasts.get(channelId);
   }
 
   /**
@@ -87,6 +100,7 @@ export class ControlledChannelStreams implements ChannelStreams {
       reject(new SignalError("manager_shutdown", "Manager shut down"));
     }
     this.#unsettled.clear();
+    this.broadcasts.clear();
     for (const stream of this.#opened.splice(0)) stream.destroy();
   }
 

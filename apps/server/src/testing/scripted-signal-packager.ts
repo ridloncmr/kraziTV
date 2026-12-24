@@ -39,7 +39,7 @@ export const JOINABLE_OUTPUT = Buffer.concat([
 ]);
 
 /** The plan every scripted item reports, unlike any default so a test can tell it. */
-const SCRIPTED_PLAN: RunningBroadcast["plan"] = {
+export const SCRIPTED_PLAN: RunningBroadcast["plan"] = {
   canvas: { width: 640, height: 360 },
   frameRate: { num: 25, den: 1 },
   crop: null,

@@ -1,4 +1,5 @@
 import { SCHEDULE_HORIZON_MS } from "@krazitv/krazi-brain";
+import type { EncoderState, RunningBroadcast } from "@krazitv/signal";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SCHEDULE_REQUEST_LIMIT_MS } from "../../schedules/schedule-coverage.js";
@@ -6,13 +7,21 @@ import { ScheduleService } from "../../schedules/schedule-service.js";
 import { iso, send, windowUrl } from "../../testing/api-requests.js";
 import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
+import { ControlledChannelStreams } from "../../testing/controlled-channel-streams.js";
+import {
+  encoderStateOver,
+  vaapiCheckResult,
+} from "../../testing/encoder-states.js";
+import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import { holdWriteAuthority } from "../../testing/hold-write-authority.js";
 import { manualClock } from "../../testing/manual-clock.js";
+import { sequentialIds } from "../../testing/record-sources.js";
 import {
   readOnlyScheduleState,
   readScheduleEntries,
   seedScheduleScenario,
 } from "../../testing/schedule-fixtures.js";
+import { SCRIPTED_PLAN } from "../../testing/scripted-signal-packager.js";
 import { startScheduleScenarioServer } from "../../testing/schedule-server.js";
 import {
   cleanUpTestEnvironment,
@@ -20,6 +29,7 @@ import {
   startTestServer,
 } from "../../testing/test-environment.js";
 import { unwrittenCoverage } from "../../testing/unwritten-coverage.js";
+import { VideoEncoderService } from "../../video-encoder/video-encoder-service.js";
 import { PlayoutService } from "../playout-service.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -98,6 +108,7 @@ describe("GET /channels/:id/now", () => {
         createdAt: iso(T0),
         updatedAt: iso(T0),
       },
+      broadcast: null,
     });
   });
 
@@ -147,6 +158,7 @@ describe("GET /channels/:id/now", () => {
         currentItem: null,
         nextItem: null,
         reason: "schedule_gap",
+        broadcast: null,
       },
     });
   });
@@ -188,6 +200,7 @@ describe("GET /channels/:id/now", () => {
       nextItem: null,
       reason: "media_unavailable",
       scheduleEntryId: "entry-002",
+      broadcast: null,
     });
     await expect(readScheduleEntries(db, CHANNEL_ID)).resolves.toEqual(before);
   });
@@ -278,6 +291,190 @@ describe("GET /channels/:id/now", () => {
     } finally {
       await holder.release();
     }
+  });
+});
+
+const ENCODER_URL = "/settings/video-encoder";
+const AIRING_PROGRAM: RunningBroadcast = {
+  item: {
+    kind: "program",
+    scheduleEntryId: "entry-002",
+    mediaItemId: "item-002",
+    startsAt: T0 + 22 * MINUTE,
+    sourceFacts: { video: PROBE_RESULT.video, audio: PROBE_RESULT.audio },
+  },
+  plan: SCRIPTED_PLAN,
+  standIn: null,
+};
+
+// Boots a server mid-episode whose runtime the test scripts. `duringRead`
+// runs inside every schedule read, as a boundary the runtime crosses would.
+async function startBroadcastServer({
+  duringRead,
+  encoderState = encoderStateOver(),
+}: {
+  duringRead?: (streams: ControlledChannelStreams) => void;
+  encoderState?: EncoderState;
+} = {}) {
+  const clock = manualClock(T0);
+  const streams = new ControlledChannelStreams();
+  const { server } = await startTestServer({
+    seed: async (db) => {
+      await seedScheduleScenario(db, {
+        items: EPISODES,
+        source: "chronological",
+      });
+    },
+    overrides: (db) => {
+      const schedules = new ScheduleService(db, {
+        now: clock.now,
+        createId: sequentialIds("entry"),
+      });
+      return {
+        schedules,
+        playout: new PlayoutService(db, schedules, {
+          afterRevisionRead: () => duringRead?.(streams),
+        }),
+        channelStreams: streams,
+        videoEncoder: new VideoEncoderService(db, encoderState),
+      };
+    },
+  });
+  await server.ready();
+  clock.set(MID_SECOND);
+  return { server, streams };
+}
+
+describe("broadcast in GET /channels/:id/now", () => {
+  it("reports the program on the air with its facts, plan, and encoder state", async () => {
+    const { server, streams } = await startBroadcastServer();
+    streams.broadcasts.set(CHANNEL_ID, AIRING_PROGRAM);
+
+    const { status, body } = await send(server, "GET", NOW_URL);
+
+    expect(status).toBe(200);
+    expect(body.currentItem.scheduleEntryId).toBe("entry-002");
+    const { kind: type, startsAt, ...item } = AIRING_PROGRAM.item;
+    expect(body.broadcast).toEqual({
+      item: { ...item, type, startsAt: iso(startsAt) },
+      plan: AIRING_PROGRAM.plan,
+      standIn: null,
+      encoder: (await send(server, "GET", ENCODER_URL)).body,
+    });
+  });
+
+  it("names filler by its start alone", async () => {
+    const { server, streams } = await startBroadcastServer();
+    streams.broadcasts.set(CHANNEL_ID, {
+      ...AIRING_PROGRAM,
+      item: { kind: "filler", startsAt: T0 },
+    });
+
+    const { body } = await send(server, "GET", NOW_URL);
+
+    expect(body.broadcast.item).toEqual({ type: "filler", startsAt: iso(T0) });
+  });
+
+  it("is null for a channel without a worker while another airs", async () => {
+    const { server, streams } = await startBroadcastServer();
+    streams.broadcasts.set("another-channel", AIRING_PROGRAM);
+
+    const { body } = await send(server, "GET", NOW_URL);
+
+    expect(body.broadcast).toBeNull();
+  });
+
+  it("is null whenever `at` is given, even for the present", async () => {
+    const { server, streams } = await startBroadcastServer();
+    streams.broadcasts.set(CHANNEL_ID, AIRING_PROGRAM);
+
+    const { status, body } = await send(
+      server,
+      "GET",
+      `${NOW_URL}?at=${iso(MID_SECOND)}`,
+    );
+
+    expect(status).toBe(200);
+    expect(body.currentItem.scheduleEntryId).toBe("entry-002");
+    expect(body.broadcast).toBeNull();
+  });
+
+  it("says why a stand-in airs, still naming the item it covers", async () => {
+    const { server, streams } = await startBroadcastServer();
+    const standIn = {
+      code: "packaging_failed",
+      reason: "output_stalled",
+    } as const;
+    streams.broadcasts.set(CHANNEL_ID, { ...AIRING_PROGRAM, standIn });
+
+    const { body } = await send(server, "GET", NOW_URL);
+
+    expect(body.broadcast).toMatchObject({
+      item: { scheduleEntryId: "entry-002" },
+      standIn,
+    });
+  });
+
+  it("reports hardware disabled after repeated failures", async () => {
+    const encoderState = encoderStateOver(() =>
+      Promise.resolve(vaapiCheckResult),
+    );
+    await encoderState.check();
+    const { server, streams } = await startBroadcastServer({ encoderState });
+    streams.broadcasts.set(CHANNEL_ID, AIRING_PROGRAM);
+    for (let retry = 0; retry < 3; retry += 1) {
+      encoderState.recordSoftwareRetryReady();
+    }
+
+    const { body } = await send(server, "GET", NOW_URL);
+
+    expect(body.broadcast.encoder).toMatchObject({
+      active: null,
+      disabledAfterFailure: true,
+    });
+    expect(body.broadcast.encoder).toEqual(
+      (await send(server, "GET", ENCODER_URL)).body,
+    );
+  });
+
+  it("names the runtime's own item when it crosses a boundary during the schedule read", async () => {
+    const { server, streams } = await startBroadcastServer({
+      duringRead: (running) =>
+        running.broadcasts.set(CHANNEL_ID, {
+          ...AIRING_PROGRAM,
+          item: {
+            kind: "program",
+            scheduleEntryId: "entry-003",
+            mediaItemId: "item-003",
+            startsAt: T0 + 45 * MINUTE,
+            sourceFacts: null,
+          },
+        }),
+    });
+    streams.broadcasts.set(CHANNEL_ID, AIRING_PROGRAM);
+
+    const { body } = await send(server, "GET", NOW_URL);
+
+    expect(body.currentItem.scheduleEntryId).toBe("entry-002");
+    expect(body.broadcast.item).toEqual({
+      type: "program",
+      scheduleEntryId: "entry-003",
+      mediaItemId: "item-003",
+      startsAt: iso(T0 + 45 * MINUTE),
+      sourceFacts: null,
+    });
+  });
+
+  it("is null when the worker stops during the schedule read", async () => {
+    const { server, streams } = await startBroadcastServer({
+      duringRead: (running) => running.broadcasts.clear(),
+    });
+    streams.broadcasts.set(CHANNEL_ID, AIRING_PROGRAM);
+
+    const { status, body } = await send(server, "GET", NOW_URL);
+
+    expect(status).toBe(200);
+    expect(body.broadcast).toBeNull();
   });
 });
 

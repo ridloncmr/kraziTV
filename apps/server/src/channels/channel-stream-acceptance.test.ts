@@ -3,14 +3,17 @@ import {
   SystemRuntime,
   type ChannelStreamManagerContract,
 } from "@krazitv/signal";
+import type { Kysely } from "kysely";
 import { pino } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectRefusal } from "../testing/refusal-details.js";
 
 import { iso, send } from "../testing/api-requests.js";
+import { captureLogLines } from "../testing/captured-log-lines.js";
 import { savedProfileFixture } from "../testing/broadcast-profile-fixtures.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
+import { writeFailingHardwareFfmpeg } from "../testing/failing-hardware-ffmpeg.js";
 import { manualClock } from "../testing/manual-clock.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { RecordingSignalPackager } from "../testing/recording-signal-packager.js";
@@ -33,8 +36,11 @@ import {
 } from "../testing/stream-client.js";
 import {
   cleanUpTestEnvironment,
+  createTemporaryDirectory,
   startTestServer,
 } from "../testing/test-environment.js";
+import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import { composeVideoEncoding } from "../video-encoder/video-encoding-composition.js";
 import { PlayoutService } from "../playout/playout-service.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { composeChannelStreamManager } from "./runtime/channel-stream-composition.js";
@@ -58,16 +64,26 @@ afterEach(async () => {
   await cleanUpTestEnvironment();
 });
 
-// Composes the real manager over the scenario with a scripted packager in
-// place of FFmpeg, serving both tunes and administrative stops. The schedule anchors at FIXTURE_TIME on startup; the clock
-// then moves eight minutes into the second episode.
+// Composes the real manager over the scenario, by default with a scripted
+// packager in place of FFmpeg, serving both tunes and administrative stops. The
+// schedule anchors at FIXTURE_TIME on startup; the clock then moves eight
+// minutes into the second episode.
 async function startStreamingServer(
   scenario: Partial<ScheduleScenarioOptions> = {},
-  options: { startupTimeoutMs?: number } = {},
+  {
+    composeEncoding,
+    ...options
+  }: {
+    startupTimeoutMs?: number;
+    /** Encodes with the real packager and its encoder setting instead. */
+    composeEncoding?: (
+      db: Kysely<DatabaseSchema>,
+    ) => ReturnType<typeof composeVideoEncoding>;
+  } = {},
 ) {
   const clock = manualClock(FIXTURE_TIME);
   const packager = new ScriptedSignalPackager();
-  const recording = new RecordingSignalPackager(packager);
+  let recording = new RecordingSignalPackager(packager);
   const timers = new SystemRuntime();
   const { server } = await startTestServer({
     seed: async (db) => {
@@ -79,6 +95,10 @@ async function startStreamingServer(
         createId: sequentialIds("entry"),
       });
       const playout = new PlayoutService(db, schedules);
+      const encoding = composeEncoding?.(db);
+      if (encoding !== undefined) {
+        recording = new RecordingSignalPackager(encoding.packager);
+      }
       const manager = composeChannelStreamManager({
         db,
         playout,
@@ -100,6 +120,7 @@ async function startStreamingServer(
         playout,
         channelStreams: manager,
         channelRuntime: manager,
+        ...(encoding && { videoEncoder: encoding.videoEncoder }),
       };
     },
   });
@@ -445,6 +466,79 @@ describe("source hints", () => {
     ]);
     expect(viewer.response.closed).toBe(false);
   });
+});
+
+describe("broadcast on the now route", () => {
+  const NOW_URL = `${CHANNEL_URL}/now`;
+
+  it("answers what the worker sends from its first viewer until it stops", async () => {
+    const { server } = await startStreamingServer();
+    expect((await send(server, "GET", NOW_URL)).body.broadcast).toBeNull();
+    const baseUrl = await listenOnLoopback(server);
+    const viewer = await openStreamRequest(`${baseUrl}${STREAM_URL}`);
+    await readChunk(viewer.response);
+
+    const { body } = await send(server, "GET", NOW_URL);
+
+    expect(body.broadcast.item).toMatchObject({
+      type: "program",
+      scheduleEntryId: body.currentItem.scheduleEntryId,
+      startsAt: body.currentItem.startsAt,
+    });
+
+    await send(server, "POST", `${CHANNEL_URL}/broadcast-restart`);
+    expect((await send(server, "GET", NOW_URL)).body.broadcast).toBeNull();
+  });
+
+  // The executable that plays FFmpeg is a shell script.
+  it.runIf(process.platform !== "win32")(
+    "gives the plan last logged, after a chip failed the item, and no media path",
+    async () => {
+      const ffmpegPath = await writeFailingHardwareFfmpeg(
+        await createTemporaryDirectory(),
+      );
+      const { lines, stream } = captureLogLines();
+      const { server, clock } = await startStreamingServer(
+        {},
+        {
+          composeEncoding: (db) =>
+            composeVideoEncoding({
+              db,
+              log: pino({ base: null, timestamp: false }, stream),
+              runtime: new SystemRuntime(),
+              ffmpegPath,
+              fillerFontFile: undefined,
+            }),
+        },
+      );
+      // From an item's very start there is no backlog to wait for.
+      clock.set(FIXTURE_TIME);
+      const baseUrl = await listenOnLoopback(server);
+      // Joins the check listening started, so none still runs below.
+      const found = await send(server, "POST", "/settings/video-encoder/test");
+      const viewer = await openStreamRequest(`${baseUrl}${STREAM_URL}`);
+      await readChunk(viewer.response);
+
+      const { body } = await send(server, "GET", NOW_URL);
+
+      const planned = lines.filter(({ msg }) => msg === "signal_item_planned");
+      expect(planned).toHaveLength(2);
+      const { plan, encoder } = body.broadcast;
+      const { level, msg, channelId, scheduleEntryId, mediaItemId, ...logged } =
+        planned[1];
+      void [level, msg, channelId, mediaItemId];
+      expect(plan).toEqual(logged);
+      expect(body.broadcast.item.scheduleEntryId).toBe(scheduleEntryId);
+      expect(plan.reasons).toContainEqual({
+        rule: "encoder",
+        name: "libx264",
+        because: "retry",
+      });
+      expect(encoder).toEqual(found.body);
+      expect(encoder.active).toMatch(/^h264_/);
+      expect(JSON.stringify(body)).not.toContain("/media/");
+    },
+  );
 });
 
 describe("server shutdown", () => {
