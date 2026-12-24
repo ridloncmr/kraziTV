@@ -371,7 +371,8 @@ it("opens each channel in its own Channel Properties beside My Channels, follows
   api.reply("/media-collections", []);
   vi.stubGlobal("fetch", api.fetch);
   vi.stubGlobal("innerWidth", 1280);
-  vi.stubGlobal("innerHeight", 800);
+  // Tall enough that a full-height Properties window can still step down.
+  vi.stubGlobal("innerHeight", 1000);
   render(
     createElement(DesktopShell, {
       account,
