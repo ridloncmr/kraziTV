@@ -19,7 +19,7 @@ export function ChoiceField<Value extends string | number>({
   label: string;
   choices: readonly BroadcastChoice<Value>[];
   value: Value;
-  hint?: string;
+  hint?: string | undefined;
   /** Help text the form shows itself because it explains several settings. */
   sharedHintId?: string;
   warning?: string | undefined;

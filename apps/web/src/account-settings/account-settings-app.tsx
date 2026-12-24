@@ -5,13 +5,14 @@ import type { AccountProfile } from "../http/contracts/auth.js";
 import { ChangeNameView } from "./change-name-view.js";
 import { ChangePasswordView } from "./change-password-view.js";
 import { ChangePictureView } from "./change-picture-view.js";
+import { ChooseEncoderView } from "./choose-encoder-view.js";
 import { SetUpTmdbView } from "./set-up-tmdb-view.js";
 
 /** The program's pages: home, or one task, as XP User Accounts pages are. */
-type View = "home" | "name" | "picture" | "password" | "tmdb";
+type View = "home" | "name" | "picture" | "password" | "tmdb" | "encoder";
 
 /**
- * Account Settings: the account's picture and name over four task links.
+ * Account Settings: the account's picture and name over five task links.
  * Each task is a view inside this window, not a window dialog, and returns
  * home when it finishes or is cancelled. The account belongs to the app
  * root; a change goes up through `onAccountChanged` and comes back as props.
@@ -22,11 +23,13 @@ type View = "home" | "name" | "picture" | "password" | "tmdb";
  * which stays until the owner picks another task.
  */
 export function AccountSettingsApp({
+  visible,
   account,
   onAccountChanged,
   tmdbTaskRequest,
   onTmdbKeyChanged,
 }: {
+  visible: boolean;
   account: AccountProfile;
   onAccountChanged: (account: AccountProfile) => void;
   tmdbTaskRequest: number;
@@ -85,6 +88,10 @@ export function AccountSettingsApp({
         onCancel={home}
       />
     );
+  if (view === "encoder")
+    return (
+      <ChooseEncoderView visible={visible} onDone={home} onCancel={home} />
+    );
   return (
     <div className="program-page account-settings">
       <header className="account-settings-header">
@@ -112,6 +119,11 @@ export function AccountSettingsApp({
         <li>
           <button type="button" onClick={() => setView("tmdb")}>
             Set up TMDB
+          </button>
+        </li>
+        <li>
+          <button type="button" onClick={() => setView("encoder")}>
+            Choose video encoder
           </button>
         </li>
       </ul>

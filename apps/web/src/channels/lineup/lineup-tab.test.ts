@@ -2317,8 +2317,8 @@ it("opens Media Library from the picker when nothing exists to pick, and not whe
     within(dialog).queryByRole("button", { name: "Open Media Library" }),
   ).toBeNull();
 
-  // The search text carries over to single items, where it would soon settle
-  // into a miss too, so an empty catalog shows as one only without it.
+  // Both kinds share the search, and the item search settles after a pause:
+  // left in place, it would soon turn the empty catalog into a miss.
   fireEvent.change(within(dialog).getByLabelText("Find collections"), {
     target: { value: "" },
   });
