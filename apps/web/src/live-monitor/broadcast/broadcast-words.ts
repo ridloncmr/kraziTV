@@ -1,6 +1,7 @@
 import type {
   BroadcastFacts,
   BroadcastState,
+  ItemFailure,
 } from "../../http/contracts/broadcast.js";
 import {
   channelWords,
@@ -106,21 +107,24 @@ export function becauseWords(broadcast: BroadcastState): string[] {
   return isCard && chipStopped ? [...words, CHIP_STOPPED] : words;
 }
 
-/** Words the failure the log names; one this browser does not know stays plain. */
-function failureWords({
-  code,
-  reason,
-}: NonNullable<BroadcastState["standIn"]>): string {
-  if (code === "media_unavailable")
-    return "The program's file is missing or can't be opened. Check the Media Library.";
-  switch (reason) {
-    case "item_readiness_timeout":
-      return "The program took too long to start.";
-    case "output_stalled":
-      return "The program stopped partway through.";
-    case "premature_exit":
-      return "The program ended before it could start.";
-    default:
-      return "The program could not be played. Its file may be missing or damaged; check the Media Library.";
-  }
+const COULD_NOT_PLAY =
+  "The program could not be played. Its file may be missing or damaged; check the Media Library.";
+
+/** One sentence for every failure a stand-in can cover; one missing here fails the typecheck. */
+const FAILURE_WORDS: Record<
+  ItemFailure["code"] | NonNullable<ItemFailure["reason"]>,
+  string
+> = {
+  media_unavailable:
+    "The program's file is missing or can't be opened. Check the Media Library.",
+  packaging_start_failed: COULD_NOT_PLAY,
+  packaging_failed: COULD_NOT_PLAY,
+  item_readiness_timeout: "The program took too long to start.",
+  output_stalled: "The program stopped partway through.",
+  premature_exit: "The program ended before it could start.",
+};
+
+/** Words the failure the log names; one a newer server gives stays plain. */
+function failureWords({ code, reason }: ItemFailure): string {
+  return FAILURE_WORDS[reason ?? code] ?? COULD_NOT_PLAY;
 }

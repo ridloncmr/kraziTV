@@ -359,6 +359,17 @@ try {
   // Let the picture start before capturing it.
   await page.waitForTimeout(9000);
   await shot("tv", win("TV"));
+  // TV stays open, because the Broadcast panel explains only a watched
+  // channel; this fails when TV is not on the channel Live Monitor shows.
+  await openProgram("Live Monitor");
+  // Scoped, because TV has a Channel list of its own.
+  await win("Live Monitor")
+    .getByRole("combobox", { name: "Channel" })
+    .selectOption({ label: names.monitorChannel });
+  await win("Live Monitor").getByText("Sending", { exact: true }).waitFor();
+  await settle();
+  await shot("live-monitor", win("Live Monitor"));
+  await closeWindow("Live Monitor");
   await closeWindow("TV");
 
   await openProgram("Plex Setup");
@@ -367,14 +378,6 @@ try {
     page.getByRole("button", { name: "Copy XMLTV guide URL" }),
   ]);
   await closeWindow("Plex Setup");
-
-  await openProgram("Live Monitor");
-  await page
-    .getByRole("combobox", { name: "Channel" })
-    .selectOption({ label: names.monitorChannel });
-  await settle();
-  await shot("live-monitor", win("Live Monitor"));
-  await closeWindow("Live Monitor");
 
   await openProgram("Account Settings");
   await shot("account-settings", win("Account Settings"));

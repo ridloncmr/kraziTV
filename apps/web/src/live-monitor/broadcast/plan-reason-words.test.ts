@@ -240,8 +240,10 @@ it("says the chip stopped for the retry whose failure turned it off", () => {
   ).toEqual([CHIP_STOPPED]);
 });
 
-it("leaves out a rule a newer server gives", () => {
-  expect(
-    wordsFor([{ rule: "from_the_future" } as unknown as PlanReason, NATIVE]),
-  ).toHaveLength(1);
+it.each([
+  { rule: "from_the_future" },
+  { ...NONE_FOUND, because: "from_the_future" },
+  { rule: "hint", hint: "from_the_future" },
+])("leaves out a reason a newer server gives: %o", (reason) => {
+  expect(wordsFor([reason as unknown as PlanReason, NATIVE])).toHaveLength(1);
 });

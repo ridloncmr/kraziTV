@@ -168,6 +168,10 @@ it.each([
     "The program ended before it could start.",
   ],
   [
+    { code: "packaging_start_failed" },
+    "The program could not be played. Its file may be missing or damaged; check the Media Library.",
+  ],
+  [
     { code: "packaging_failed" },
     "The program could not be played. Its file may be missing or damaged; check the Media Library.",
   ],

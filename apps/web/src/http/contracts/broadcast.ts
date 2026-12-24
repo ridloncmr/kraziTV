@@ -10,9 +10,14 @@ export interface BroadcastState {
   /** How what airs now is encoded; the card's own plan while a stand-in airs. */
   plan: PackagingPlan;
   /** Why the Programming offline card covers the item; null while the item airs. */
-  standIn: { code: string; reason?: string } | null;
+  standIn: ItemFailure | null;
   /** The encoder setting now, which may have changed since the item was planned. */
   encoder: VideoEncoderReport;
+}
+/** Why a program could not air; `reason` narrows the code when kraziTV knows more. */
+export interface ItemFailure {
+  code: "media_unavailable" | "packaging_start_failed" | "packaging_failed";
+  reason?: "premature_exit" | "item_readiness_timeout" | "output_stalled";
 }
 /** The file's facts the broadcast was planned from; null blocks as in `SourceFacts`. */
 export interface BroadcastFacts {

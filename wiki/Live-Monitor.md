@@ -22,10 +22,10 @@ Under **On now**, the **Broadcast** panel shows what kraziTV is doing with
 the file on the air:
 
 - **Source** is the file itself: its frame size and shape, frame rate,
-  format, whether it is progressive or interlaced, and its sound. It is the
-  same information as the **File** section of
-  [Media details](Media-Library). The off-air card has no file, so this line
-  is left out while it airs.
+  format, whether it is progressive or interlaced, and its sound. It comes
+  from the same scan as the **File** section of
+  [Media details](Media-Library), which says more. The off-air card has no
+  file, so this line is left out while it airs.
 - **Sending** is what viewers get: the picture size and frame rate, whether
   the processor or the graphics chip makes it, and the quality and effort in
   use. An AMD or Intel graphics chip does not use effort, so none is shown.

@@ -19,7 +19,7 @@ const REASON_WORDS: {
   [Name in Rule]: (
     reason: Extract<PlanReason, { rule: Name }>,
     planned: Planned,
-  ) => string;
+  ) => string | undefined;
 } = {
   hint: ({ hint }) => HINT_WORDS[hint],
   native_canvas: ({ from, to }, { plan }) => {
@@ -52,7 +52,7 @@ const REASON_WORDS: {
   previous_item: () =>
     "The off-air card keeps the size and frame rate of what aired before it.",
   deinterlace: ({ because }) => DEINTERLACE_WORDS[because],
-  encoder: encoderWords,
+  encoder: ({ because }, { encoder }) => ENCODER_WORDS[because]?.(encoder),
   quality: () => "Picture quality comes from the channel's Broadcast tab.",
   effort: () => "Effort comes from the channel's Broadcast tab.",
   startup: () => "kraziTV starts a channel on Low so it comes on quickly.",
@@ -81,23 +81,32 @@ const DEINTERLACE_WORDS = {
   always: "Interlacing is Always fix, so kraziTV fixes every file.",
 } as const;
 
+/** Why the item got its encoder; a value missing here fails the typecheck. */
+const ENCODER_WORDS: Record<
+  EncoderReason["because"],
+  (encoder: Planned["encoder"]) => string
+> = {
+  hardware: () => "kraziTV found a graphics chip that can encode, so it does.",
+  software_only: () =>
+    "Video encoder is Software only, so the processor does it.",
+  none_found: noneFoundWords,
+  retry: ({ disabledAfterFailure }) =>
+    disabledAfterFailure
+      ? CHIP_STOPPED
+      : "The graphics chip could not start this program, so the processor does it instead.",
+  disabled_after_failure: () => CHIP_STOPPED,
+};
+
 /**
- * Says why the item got its encoder. The item keeps the encoder it was planned
+ * Says why no chip was there to use. The item keeps the encoder it was planned
  * with, but the check's result is read now, so an item planned before a chip
  * was found says so rather than that there is none.
  */
-function encoderWords(
-  { because }: EncoderReason,
-  { encoder: { candidates, disabledAfterFailure } }: Planned,
-): string {
-  if (because === "hardware")
-    return "kraziTV found a graphics chip that can encode, so it does.";
-  if (because === "software_only")
-    return "Video encoder is Software only, so the processor does it.";
-  if (because === "disabled_after_failure" || disabledAfterFailure)
-    return CHIP_STOPPED;
-  if (because === "retry")
-    return "The graphics chip could not start this program, so the processor does it instead.";
+function noneFoundWords({
+  candidates,
+  disabledAfterFailure,
+}: Planned["encoder"]): string {
+  if (disabledAfterFailure) return CHIP_STOPPED;
   if (isFoundChipTooSlow(candidates))
     return "The graphics chip found is too slow, so the processor does it.";
   if (
@@ -114,15 +123,16 @@ function hasRule(plan: Planned["plan"], rule: Rule): boolean {
 }
 
 /**
- * Words every reason of a plan, in the order kraziMorph applied them. A rule
- * this browser does not know yet, after an upgrade behind an open page, is
- * left out.
+ * Words every reason of a plan, in the order kraziMorph applied them. A rule,
+ * or a rule's value, this browser does not know yet, after an upgrade behind
+ * an open page, is left out.
  */
 export function planReasonWords(planned: Planned): string[] {
   return planned.plan.reasons.flatMap((reason) => {
     // Each entry takes its own rule's reason, which the lookup cannot express.
     const words = REASON_WORDS[reason.rule] as
-      ((reason: PlanReason, planned: Planned) => string) | undefined;
-    return words ? [words(reason, planned)] : [];
+      | ((reason: PlanReason, planned: Planned) => string | undefined)
+      | undefined;
+    return words?.(reason, planned) ?? [];
   });
 }

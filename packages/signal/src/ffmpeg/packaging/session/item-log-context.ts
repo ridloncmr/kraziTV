@@ -2,6 +2,7 @@ import { SignalError } from "../../../errors.js";
 import type { LogContext } from "../../../runtime/signal-logger.js";
 import type {
   ItemFailure,
+  ItemFailureReason,
   SignalPlayoutItem,
 } from "../../../signal-packager/contracts.js";
 
@@ -27,8 +28,22 @@ export function itemContext(item: SignalPlayoutItem): LogContext {
  */
 export function failureSummary(error: unknown): ItemFailure {
   if (!(error instanceof SignalError)) return { code: "packaging_failed" };
+  const code =
+    error.code === "packaging_start_failed" ? error.code : "packaging_failed";
   const { reason } = error.details;
-  return typeof reason === "string"
-    ? { code: error.code, reason }
-    : { code: error.code };
+  return isItemFailureReason(reason) ? { code, reason } : { code };
+}
+
+// Keyed by reason, so one added to the type cannot be missing here.
+const ITEM_FAILURE_REASONS: Record<ItemFailureReason, true> = {
+  premature_exit: true,
+  item_readiness_timeout: true,
+  output_stalled: true,
+};
+
+/** Recognizes a session's own reason among an error's untyped details. */
+function isItemFailureReason(reason: unknown): reason is ItemFailureReason {
+  return (
+    typeof reason === "string" && Object.hasOwn(ITEM_FAILURE_REASONS, reason)
+  );
 }

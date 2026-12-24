@@ -5,7 +5,10 @@ import {
   type PlanReason as PlannedReason,
 } from "../../../packages/signal/src/krazi-morph/contracts.js";
 import { planPackaging } from "../../../packages/signal/src/krazi-morph/plan-packaging.js";
-import type { SignalPlayoutItem } from "../../../packages/signal/src/signal-packager/contracts.js";
+import type {
+  ItemFailure as PackagingFailure,
+  SignalPlayoutItem,
+} from "../../../packages/signal/src/signal-packager/contracts.js";
 import type {
   CurrentEncoder,
   EncoderCheckResult,
@@ -21,7 +24,10 @@ import {
   startTestServer,
 } from "../../server/src/testing/test-environment.js";
 import { VideoEncoderService } from "../../server/src/video-encoder/video-encoder-service.js";
-import type { PlanReason } from "../src/http/contracts/broadcast.js";
+import type {
+  ItemFailure,
+  PlanReason,
+} from "../src/http/contracts/broadcast.js";
 import { sendingWords } from "../src/live-monitor/broadcast/broadcast-words.js";
 import { cartoonBroadcast } from "../src/testing/admin-fixtures.js";
 import { declineTmdbReminder } from "../src/testing/declined-tmdb-reminder.js";
@@ -30,9 +36,11 @@ import {
   injectBrowserApi,
 } from "../src/testing/injected-api.js";
 
-// Every reason kraziMorph can give must have words here, or this file fails
-// the typecheck: the web app's contract is its own copy of the union.
+// Every reason kraziMorph can give, and every failure a stand-in can cover,
+// must have words here, or this file fails the typecheck: the web app's
+// contract is its own copy of both unions.
 const toWireReason = (reason: PlannedReason): PlanReason => reason;
+const toWireFailure = (failure: PackagingFailure): ItemFailure => failure;
 
 const CHANNEL_ID = "channel-fixture-001";
 const { sourceFacts } = cartoonBroadcast.item;
@@ -154,7 +162,7 @@ test("Live Monitor explains the broadcast in the owner's words", async ({
 
   streams.broadcasts.set(CHANNEL_ID, {
     ...airing,
-    standIn: { code: "media_unavailable" },
+    standIn: toWireFailure({ code: "media_unavailable" }),
   });
   // A chip that works, then keeps failing on files the processor can encode.
   found = vaapiCheckResult;
