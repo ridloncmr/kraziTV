@@ -1014,7 +1014,7 @@ describe("FfmpegSignalPackager", () => {
 
   it("keeps a surround session in 5.1 through its stand-in", async () => {
     const standIn = new FakeProcess();
-    const { child, packager, spawner } = createHarness([standIn]);
+    const { child, packager, spawner } = createPackagerHarness([standIn]);
     const session = packager.start(initialItem(), {
       ...DEFAULT_BROADCAST_PROFILE,
       sound: "surround",

@@ -26,6 +26,7 @@ const nextItem = initialItem({
 const startOnHardware = (
   later: readonly FakeProcess[],
   options: Parameters<typeof createPackagerHarness>[1] = {},
+  profile = DEFAULT_BROADCAST_PROFILE,
 ) => {
   const encoderEvidence = {
     recordHardwareReady: vi.fn(),
@@ -36,10 +37,7 @@ const startOnHardware = (
     encoderEvidence,
     ...options,
   });
-  const session = harness.packager.start(
-    initialItem(),
-    DEFAULT_BROADCAST_PROFILE,
-  );
+  const session = harness.packager.start(initialItem(), profile);
   const received: Buffer[] = [];
   session.output.on("data", (chunk: Buffer) => received.push(chunk));
   return {
@@ -155,6 +153,40 @@ describe("software retry of a hardware item", () => {
     expect(broadcast()).toContain("usable-output retry");
     expect(warnings(logger)).toEqual([RETRIED]);
     await stopSession(session, retry);
+  });
+
+  it("keeps a surround channel in 5.1 when a first and a prepared item are retried", async () => {
+    const [retry, second, secondRetry] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { child, session, spawner, started } = startOnHardware(
+      [retry, second, secondRetry],
+      {},
+      { ...DEFAULT_BROADCAST_PROFILE, sound: "surround" },
+    );
+
+    await fail(child);
+    await write(retry, usablePacket("retry"));
+    await session.prepare(nextItem);
+    await fail(second);
+
+    expect(started()).toEqual([
+      "h264_vaapi",
+      "libx264",
+      "h264_vaapi",
+      "libx264",
+    ]);
+    for (const { args } of spawner.spawnCalls) {
+      expect(
+        args.slice(args.indexOf("-af"), args.indexOf("-streamid")),
+      ).toEqual([
+        ...["-af", "aformat=channel_layouts=5.1"],
+        ...["-c:a", "aac", "-ar", "48000", "-ac", "6", "-b:a", "384k"],
+      ]);
+    }
+    await stopSession(session, retry, secondRetry);
   });
 
   it("retries a first process that exits cleanly with nothing usable", async () => {
