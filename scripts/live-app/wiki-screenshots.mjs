@@ -242,6 +242,14 @@ try {
 
   await menuItem(`Actions for ${names.channelWithWheel}`, "Properties");
   const lineup = win(`${names.channelWithWheel} Properties`);
+  // Channel Properties opens tall for the Broadcast tab, which would leave
+  // these tabs half empty; the windows opened later share this size.
+  await place(`${names.channelWithWheel} Properties`, {
+    x: 620,
+    y: 40,
+    width: 640,
+    height: 640,
+  });
   await tab(lineup, "Lineup");
   await shot("channel-lineup", lineup, [
     lineup.getByRole("button", { name: "Add shows…" }),
