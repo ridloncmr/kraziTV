@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DEFAULT_BROADCAST_PROFILE } from "../src/index.js";
-import { decodeCapture, groupBySize } from "./captured-frames.js";
+import {
+  decodeCapture,
+  groupBySize,
+  reportSoundFrames,
+} from "./captured-frames.js";
 import {
   captureBroadcast,
   CHANNEL,
@@ -53,14 +57,9 @@ afterAll(async () => {
 
 /** Every channel layout a capture's sound decodes to, one entry per audio frame. */
 function decodedLayouts(capture: Buffer): string[] {
-  const report = runFfmpeg(
-    ["-i", "pipe:0", "-vn", "-af", "ashowinfo", "-f", "null", "-"],
-    "FFmpeg could not decode the capture's sound",
-    capture,
-  );
-  return [...report.matchAll(/channels:(\d+) chlayout:(\S+)/g)].map(
-    ([, channels, layout]) => `${channels} ${layout}`,
-  );
+  return [
+    ...reportSoundFrames(capture).matchAll(/channels:(\d+) chlayout:(\S+)/g),
+  ].map(([, channels, layout]) => `${channels} ${layout}`);
 }
 
 /** When one speaker of a capture is heard, as seconds from its first sound frame. */

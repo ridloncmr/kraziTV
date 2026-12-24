@@ -7,6 +7,10 @@ Accepted on 2026-10-28. Amends
 continuity counters, and the splices
 [ADR 0020](0020-failed-item-stand-in.md) adds into and out of a stand-in.
 
+Amended on 2026-12-23: sound is written in the smallest packets FFmpeg allows,
+so a boundary no longer cuts out up to 0.4 s of it. See
+[the amendment](#amendment-2026-12-23-small-sound-packets).
+
 ## Context
 
 A signal session feeds one broadcast signal from successive FFmpeg
@@ -67,3 +71,37 @@ so a jump inside a batch passes through. The fix has to be in the signal.
 - `npm run test:ffmpeg` decodes every capture with `expectCleanDecode`,
   which fails on any corrupt frame and on any backward timestamp FFmpeg
   reports at a splice.
+
+## Amendment 2026-12-23: Small Sound Packets
+
+**Every process passes `-pes_payload_size 0`.** By default FFmpeg's MPEG-TS
+muxer batches sound until a PES packet holds 2,930 bytes, about 170 to 260 ms
+of stereo. That cost a splice twice:
+
+- A process still running when a boundary cuts it loses the batch it was
+  filling and the last one it wrote, which is held until the next one starts.
+  A session's first process usually starts late, so its boundary cuts it.
+- A process that ended by itself wrote a short last packet. The offset assumes
+  that packet lasts as long as the step before it, so the next item started
+  too late: a hole in both sound and picture of exactly the difference.
+
+Measured on the reference machine with FFmpeg 6.1.1:
+
+| Splice                           | Sound missing before | Sound missing after |
+| -------------------------------- | -------------------- | ------------------- |
+| First process cut, stereo        | 239-395 ms           | 50-74 ms            |
+| The same, tuned mid-program      | 247-376 ms           | 66-205 ms           |
+| First process cut, 5.1           | 158 ms               | 74 ms               |
+| Process that ended, stereo       | 22-149 ms            | 5-22 ms             |
+| Process that ended, 5.1          | 6-43 ms              | 5-22 ms             |
+| Black tail into the next program | 69-341 ms            | 107-235 ms          |
+
+- A process tuned mid-program encodes B-frames, whose last displayed frame can
+  run well past the last sound sent, so its splice keeps a larger hole.
+- It costs about 30 kbit/s in stereo and 50 to 70 kbit/s in 5.1, whose
+  bitrate is higher. Muxed from one encode, the frames, their timestamps, and
+  the PCRs are identical.
+- FFmpeg rounds the size up to one transport packet, 170 bytes, so frames of
+  near silence, about 13 bytes each, still share packets of up to about 280 ms.
+  A splice after a black tail or filler can therefore still hold the picture
+  about a quarter of a second. Nothing audible is lost there.

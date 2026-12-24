@@ -138,6 +138,8 @@ describe("buildFfmpegArguments", () => {
       "256",
       "-mpegts_pmt_start_pid",
       "4096",
+      "-pes_payload_size",
+      "0",
       "-f",
       "mpegts",
       "pipe:1",
@@ -446,6 +448,8 @@ describe("buildFfmpegArguments: filler", () => {
       "256",
       "-mpegts_pmt_start_pid",
       "4096",
+      "-pes_payload_size",
+      "0",
       "-f",
       "mpegts",
       "pipe:1",
@@ -753,4 +757,35 @@ describe("buildFfmpegArguments: surround", () => {
       ]);
     }
   });
+});
+
+describe("buildFfmpegArguments: sound packets", () => {
+  it.each([
+    { kind: "a program", planned: item() },
+    { kind: "a program with no sound", planned: item({ hasAudio: false }) },
+    { kind: "a program with no picture", planned: item({ hasVideo: false }) },
+    { kind: "a black tail", planned: item({ blackTailMs: 5_000 }) },
+    { kind: "filler", planned: fillerSignalItem() },
+  ])(
+    "keeps the sound packets of $kind small on every encoder and layout",
+    ({ planned }) => {
+      const layouts: PackagingPlan["audio"][] = [
+        packagingPlan().audio,
+        { codec: "aac", channels: 6, bitrate: "384k" },
+      ];
+      for (const video of [packagingPlan().video, ...HARDWARE_VIDEOS]) {
+        for (const audio of layouts) {
+          for (const startsSession of [false, true]) {
+            const args = buildFfmpegArguments(
+              planned,
+              packagingPlan({ video, audio }),
+              { startsSession },
+            );
+
+            expect(valueOf(args, "-pes_payload_size")).toBe("0");
+          }
+        }
+      }
+    },
+  );
 });
