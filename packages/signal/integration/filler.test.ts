@@ -34,6 +34,7 @@ describe("real FFmpeg filler", () => {
         channelId: "69",
         // Characters the filter syntax would otherwise read as its own.
         message: "Programming resumes at 8:00 PM, [it's 100%]; ok",
+        startsAt: 0,
         airtimeMs: AIRTIME_MS,
       },
       DEFAULT_BROADCAST_PROFILE,

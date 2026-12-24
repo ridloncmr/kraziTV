@@ -5,6 +5,9 @@ import type { ManagedChannelWorker } from "../channel-worker/contracts.js";
 import type { ChannelId } from "../playout/contracts.js";
 import { RetryableAttempt } from "../runtime/retryable-attempt.js";
 import { Deferred } from "../runtime/deferred.js";
+import { describeBroadcast } from "../signal-packager/describe-broadcast.js";
+import { packagingPlan } from "./packaging-plan.js";
+import { programSignalItem } from "./program-signal-item.js";
 
 /** Stands in for a published worker with a real broadcaster and scriptable stop and failure. */
 export class FakeManagedWorker implements ManagedChannelWorker {
@@ -12,6 +15,11 @@ export class FakeManagedWorker implements ManagedChannelWorker {
   readonly completion: Promise<void>;
   stopCalls = 0;
   scheduleChangeCalls = 0;
+  /** What it says it sends: one program, aired as planned. */
+  readonly broadcast = describeBroadcast(programSignalItem(), {
+    plan: packagingPlan(),
+    standIn: null,
+  });
 
   private readonly output = new PassThrough();
   private readonly completionState = new Deferred<void>();
@@ -41,6 +49,11 @@ export class FakeManagedWorker implements ManagedChannelWorker {
   /** Counts notices so tests can prove the manager forwards them only here. */
   scheduleChanged(): void {
     this.scheduleChangeCalls += 1;
+  }
+
+  /** Answers whatever its state, so tests prove the manager decides when to ask. */
+  describe() {
+    return this.broadcast;
   }
 
   /** Settles this fake worker once while preserving stop idempotence. */

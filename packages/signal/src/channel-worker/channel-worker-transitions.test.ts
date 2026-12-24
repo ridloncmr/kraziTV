@@ -177,6 +177,7 @@ describe("ChannelWorker following-item transitions", () => {
         hasVideo: true,
         sourceFacts: null,
         sourceHints: null,
+        startsAt: 10_000,
         mediaOffsetMs: 0,
         playDurationMs: 10_000,
         blackTailMs: 0,
@@ -925,6 +926,7 @@ describe("ChannelWorker planned filler", () => {
       kind: "filler",
       channelId: CHANNEL,
       message: MESSAGE,
+      startsAt: 10_000,
       airtimeMs: 3_000,
     });
     await advanceTo(clock, 15_000);

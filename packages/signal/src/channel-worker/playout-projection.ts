@@ -192,6 +192,7 @@ function toPackagedProgram(
     hasVideo: item.hasVideo,
     sourceFacts: item.sourceFacts,
     sourceHints: item.sourceHints,
+    startsAt: item.startsAt,
     mediaOffsetMs,
     playDurationMs,
     blackTailMs: airtimeMs - playDurationMs,
@@ -207,6 +208,7 @@ function toPackagedFiller(
     kind: "filler",
     channelId: item.channelId,
     message: item.message,
+    startsAt: item.startsAt,
     airtimeMs,
   };
 }
