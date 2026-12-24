@@ -4,7 +4,8 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { decodeCapture, longestSoundHoleMs } from "./captured-frames.js";
+import { decodeCapture } from "./captured-frames.js";
+import { longestSoundHoleMs } from "./captured-sound.js";
 import {
   captureBroadcast,
   expectNoDeliveryPause,

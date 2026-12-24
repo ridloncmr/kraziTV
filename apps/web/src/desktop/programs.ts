@@ -59,7 +59,7 @@ export const programs: readonly (ProgramDefinition & { id: ProgramId })[] = [
   {
     id: "account",
     name: "Account Settings",
-    description: "Your name, picture, password, and TMDB",
+    description: "Your name, picture, password, TMDB, and video encoder",
     group: "Server",
   },
 ];
@@ -75,8 +75,9 @@ const propertiesPrograms: Record<PropertiesKind, ProgramDefinition> = {
     name: "Channel Properties",
     description: "Set up one channel's identity and programming",
     group: "Primary",
-    // Tall enough that Show Properties' footer shows without scrolling.
-    placement: { x: 620, y: 40, width: 640, height: 640 },
+    // Tall enough that OK, Cancel, and Apply show without scrolling under the
+    // Broadcast tab's longest help and warnings. A shorter screen shrinks it.
+    placement: { x: 620, y: 40, width: 640, height: 900 },
   },
   "collection-properties": {
     id: "collection-properties",

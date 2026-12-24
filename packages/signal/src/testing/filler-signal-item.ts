@@ -14,6 +14,7 @@ export function fillerSignalItem(
     kind: "filler",
     channelId: "channel-1",
     message: "Programming resumes at 8:00 PM",
+    startsAt: 0,
     airtimeMs: 60_000,
     ...overrides,
   };

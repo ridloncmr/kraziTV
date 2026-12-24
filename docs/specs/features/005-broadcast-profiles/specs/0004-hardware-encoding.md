@@ -1,6 +1,6 @@
 # Hardware Encoding
 
-Status: Accepted
+Status: Implemented
 
 ## Problem
 
@@ -54,7 +54,16 @@ Video encoder   (o) Automatic       uses the graphics chip (VAAPI), found on thi
 - **Automatic** is the default. Its text names what kraziTV found:
   "uses the graphics chip (VAAPI), found on this computer", "uses the NVIDIA
   graphics card (experimental), found on this computer", or "no graphics chip
-  found that can encode, so it uses the processor".
+  found that can encode, so it uses the processor". When it uses the processor
+  for another reason, it says that one:
+
+  | When                                      | Automatic says                                                                     |
+  | ----------------------------------------- | ---------------------------------------------------------------------------------- |
+  | The chip was turned off after failing     | "the graphics chip kept failing, so it uses the processor until you test it again" |
+  | A chip was found, but none keeps up       | "the graphics chip found is too slow, so it uses the processor"                    |
+  | The first check has not ended             | "checking for a graphics chip; uses the processor until then"                      |
+  | No check has a result and none is running | "uses the processor"                                                               |
+
 - **Software only** forces libx264, for an owner whose hardware encoder
   gives a worse picture than they like.
 - A changed choice applies from the next program on each channel, and the
@@ -126,12 +135,14 @@ A ceiling above `maxCeiling` plans at 1080 with
 | Encoder    | Quality (Sharper / Normal / Lighter) | Effort (Low / Medium / High / Highest) |
 | ---------- | ------------------------------------ | -------------------------------------- |
 | libx264    | `-crf` 20 / 23 / 26                  | veryfast / medium / slow / slower      |
-| h264_vaapi | `-rc_mode CQP -qp` 19 / 22 / 25      | not used; the driver's default         |
+| h264_vaapi | `-rc_mode CQP -qp` 18 / 21 / 24      | not used; the driver's default         |
 | h264_nvenc | `-rc vbr -b:v 0 -cq` 20 / 23 / 26    | `-preset` p2 / p4 / p6 / p7            |
 
-The VAAPI numbers match x264's similarity score at each step on one film
-scene on the reference machine
+The VAAPI numbers are the closest single steps to x264's similarity score
+across five scenes on the reference machine, one of them animation
 ([measurements](../../../../knowledge_base/broadcast-profile-measurements.md)).
+No number matches every scene: animation needs one or two steps less, and a
+dark, grainy scene one or two more.
 VAAPI ignores Effort because `-compression_level` means different things to
 different drivers: on the RX 480, level 7 was the slowest, not the fastest.
 The NVENC numbers are untested starting points.
@@ -222,6 +233,14 @@ Decided on 2026-12-23: 1.1 supports VAAPI, tested on AMD, and NVENC as
 experimental, because no NVIDIA hardware is available to test it. Intel uses
 the VAAPI path and is untested; the wiki says so for both. A 4K ceiling needs
 a measured check, not a warning.
+
+Decided on 2026-12-23: **Automatic** says why it uses the processor, in the
+words of the table under User-Facing Behavior. A chip turned off after failing
+wins over everything else, and the last result stands while a later check
+runs, because both stay true until that check ends. A chip whose test timed
+out counts as too slow: a test of four seconds of video that outlasts its five
+seconds did not keep up, and "no graphics chip found" would send the owner
+looking for a missing device.
 
 ## Acceptance Criteria
 

@@ -9,6 +9,7 @@ import {
   createFfmpegSignalPackager,
   DEFAULT_BROADCAST_PROFILE,
   SystemRuntime,
+  type BroadcastProfile,
   type SignalLogger,
   type SignalPackager,
   type SignalPlayoutItem,
@@ -21,11 +22,13 @@ import {
 import { RecordingLogger } from "../../src/testing/recording-logger.js";
 import { listRenderNodes } from "../../src/video-encoder/render-nodes.js";
 import { decodeCapture } from "../captured-frames.js";
+import { decodedLayouts, soundSpans } from "../captured-sound.js";
 import {
   ffmpegPath,
   makeTonedClip,
   runFfmpeg,
   silentLogger,
+  TONE_IN_EVERY_SPEAKER,
   videoFacts,
   wait,
 } from "../real-ffmpeg.js";
@@ -119,7 +122,10 @@ const programOf = (
     ...overrides,
   });
 
-const packagerOn = (logger: SignalLogger = silentLogger): SignalPackager => {
+const packagerOn = (
+  logger: SignalLogger = silentLogger,
+  renderNode = device,
+): SignalPackager => {
   const runtime = new SystemRuntime();
   return createFfmpegSignalPackager({
     ffmpegPath,
@@ -127,7 +133,7 @@ const packagerOn = (logger: SignalLogger = silentLogger): SignalPackager => {
     timers: runtime,
     clock: runtime,
     currentEncoder: () => ({
-      hardware: { name: "h264_vaapi", device },
+      hardware: { name: "h264_vaapi", device: renderNode },
       maxCeiling: 1080,
     }),
   });
@@ -137,11 +143,12 @@ const packagerOn = (logger: SignalLogger = silentLogger): SignalPackager => {
 async function broadcast(
   packager: SignalPackager,
   items: readonly { item: SignalPlayoutItem; airtimeMs: number }[],
+  profile: BroadcastProfile = DEFAULT_BROADCAST_PROFILE,
 ): Promise<Buffer> {
   const [first, ...rest] = items;
   if (first === undefined) throw new Error("Nothing to broadcast");
   let boundaryAt = performance.now();
-  const session = packager.start(first.item, DEFAULT_BROADCAST_PROFILE);
+  const session = packager.start(first.item, profile);
   const chunks: Buffer[] = [];
   session.output.on("data", (chunk: Buffer) => chunks.push(chunk));
   await session.ready;
@@ -211,6 +218,92 @@ describe("real VAAPI broadcast", () => {
       gaps.filter((gap) => Math.abs(gap - 1) > 0.05).length,
     ).toBeLessThanOrEqual(2);
     expect(Math.max(...gaps)).toBeLessThan(1.6);
+  }, 60_000);
+
+  it("airs both the first item and a prepared one in software on a render node that does not exist", async () => {
+    const logger = new RecordingLogger();
+    const capture = await broadcast(
+      packagerOn(logger, "/dev/dri/renderD-missing"),
+      [
+        {
+          item: programOf(FILM_CLIP, {
+            mediaOffsetMs: 4_000,
+            playDurationMs: 4_000,
+          }),
+          airtimeMs: 4_000,
+        },
+        {
+          item: programOf(TV_CLIP, {
+            scheduleEntryId: "entry-2",
+            playDurationMs: 4_000,
+          }),
+          airtimeMs: 4_000,
+        },
+      ],
+    );
+
+    // Each item is retried once, and no card airs.
+    expect(logger.warns).toMatchObject(
+      ["entry-1", "entry-2"].map((scheduleEntryId) => ({
+        message: "signal_item_retried_in_software",
+        context: { scheduleEntryId },
+      })),
+    );
+    const { analysis, frames } = decodeCapture(capture);
+    expect([...new Set(frames.map(({ size }) => size))]).toEqual([
+      "1920x802",
+      "640x480",
+    ]);
+    // A card is silent, and the clips never are.
+    expect(analysis).not.toMatch(/silence_start/);
+  }, 60_000);
+
+  it("keeps a surround channel in 5.1 when its items are retried in software", async () => {
+    const surroundPath = join(directory, "surround.mkv");
+    makeTonedClip(
+      surroundPath,
+      "testsrc2=s=640x480:r=30",
+      { seconds: 6 },
+      ...TONE_IN_EVERY_SPEAKER,
+    );
+    const logger = new RecordingLogger();
+    const capture = await broadcast(
+      packagerOn(logger, "/dev/dri/renderD-missing"),
+      [
+        {
+          item: programOf(TV_CLIP, {
+            mediaPath: surroundPath,
+            playDurationMs: 4_000,
+          }),
+          airtimeMs: 4_000,
+        },
+        // Its one channel of sound plays from the center speaker alone.
+        {
+          item: programOf(FILM_CLIP, {
+            scheduleEntryId: "entry-2",
+            playDurationMs: 4_000,
+          }),
+          airtimeMs: 4_000,
+        },
+      ],
+      { ...DEFAULT_BROADCAST_PROFILE, sound: "surround" },
+    );
+
+    expect(logger.warns).toMatchObject(
+      ["entry-1", "entry-2"].map((scheduleEntryId) => ({
+        message: "signal_item_retried_in_software",
+        context: { scheduleEntryId },
+      })),
+    );
+    // A card is silent, and one of the clips is always heard in the center.
+    expect(decodeCapture(capture).analysis).not.toMatch(/silence_start/);
+    expect(new Set(decodedLayouts(capture))).toEqual(new Set(["6 5.1"]));
+    // The back speakers carry the 5.1 item from its start, and nothing after it.
+    const [back, ...laterBack] = soundSpans(capture, "BL");
+    expect(laterBack).toEqual([]);
+    expect(back?.from).toBeLessThan(0.1);
+    expect(back?.to).toBeGreaterThan(2.5);
+    expect(back?.to).toBeLessThan(5);
   }, 60_000);
 
   it("runs a black tail to the end of its airtime at the program's size", async () => {

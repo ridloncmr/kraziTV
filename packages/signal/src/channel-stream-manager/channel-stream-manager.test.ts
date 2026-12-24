@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { SignalError, type SignalErrorCode } from "../errors.js";
-import { Deferred } from "../testing/deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 import { FakeClock } from "../testing/fake-clock.js";
 import type {
   ChannelAuthorization,
@@ -133,6 +133,55 @@ describe("ChannelStreamManager", () => {
     timers.advanceBy(100);
     await settlePromises();
     expect(manager.hasWorkers()).toBe(false);
+    await manager.shutdown();
+  });
+
+  it("describes a channel from its worker's start until it stops, and no other channel", async () => {
+    const workerFactory = new ControlledWorkerFactory();
+    const manager = createManager({
+      authorization: new ScriptedAuthorization(),
+      workerFactory,
+    });
+    expect(manager.describe("channel-1")).toBeUndefined();
+
+    const subscribing = manager.subscribe("channel-1");
+    await settlePromises();
+    expect(manager.describe("channel-1")).toBeUndefined();
+
+    const worker = new FakeManagedWorker("channel-1");
+    workerFactory.calls[0]?.result.resolve(worker);
+    await subscribing;
+    expect(manager.describe("channel-1")).toBe(worker.broadcast);
+    expect(manager.describe("channel-2")).toBeUndefined();
+
+    worker.failNextStop(new Error("FFmpeg refused to stop"));
+    const stopped = manager.stopChannel("channel-1", "interrupted");
+    await expectSignalError(stopped, "runtime_cleanup_failed");
+    // The worker is still held for its cleanup, but it airs nothing.
+    expect(manager.hasWorkers()).toBe(true);
+    expect(manager.describe("channel-1")).toBeUndefined();
+    await manager.shutdown();
+  });
+
+  it("describes nothing once a worker ends on its own, even while its cleanup runs", async () => {
+    const workerFactory = new ControlledWorkerFactory();
+    const manager = createManager({
+      authorization: new ScriptedAuthorization(),
+      workerFactory,
+    });
+    const subscribing = manager.subscribe("channel-1");
+    await settlePromises();
+    const worker = new FakeManagedWorker("channel-1");
+    workerFactory.calls[0]?.result.resolve(worker);
+    (await subscribing).stream.on("error", () => undefined);
+    worker.delayStop();
+
+    worker.fail(new SignalError("packaging_failed", "FFmpeg exited"));
+    await settlePromises();
+
+    expect(manager.hasWorkers()).toBe(true);
+    expect(manager.describe("channel-1")).toBeUndefined();
+    worker.releaseStop();
     await manager.shutdown();
   });
 

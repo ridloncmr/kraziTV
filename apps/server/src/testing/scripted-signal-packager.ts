@@ -2,6 +2,7 @@
 import { PassThrough } from "node:stream";
 
 import type {
+  RunningBroadcast,
   SignalPackager,
   SignalPlayoutItem,
   SignalSession,
@@ -37,6 +38,26 @@ export const JOINABLE_OUTPUT = Buffer.concat([
   transportPacket(256),
 ]);
 
+/** The plan every scripted item reports, unlike any default so a test can tell it. */
+export const SCRIPTED_PLAN: RunningBroadcast["plan"] = {
+  canvas: { width: 640, height: 360 },
+  frameRate: { num: 25, den: 1 },
+  crop: null,
+  deinterlace: false,
+  video: { encoder: "libx264", preset: "veryfast", crf: 26 },
+  audio: { codec: "aac", channels: 2, bitrate: "128k" },
+  reasons: [],
+};
+
+/** Describes an item as the real session does: by its identity, never its path. */
+function describeItem(item: SignalPlayoutItem): RunningBroadcast["item"] {
+  if (item.kind === "filler") {
+    return { kind: "filler", startsAt: item.startsAt };
+  }
+  const { kind, scheduleEntryId, mediaItemId, startsAt, sourceFacts } = item;
+  return { kind, scheduleEntryId, mediaItemId, startsAt, sourceFacts };
+}
+
 /** One started session, exposed so a test can feed it more output. */
 export interface ScriptedSession {
   readonly item: SignalPlayoutItem;
@@ -70,6 +91,7 @@ export class ScriptedSignalPackager implements SignalPackager {
     });
     if (this.readiness === "ready") output.write(JOINABLE_OUTPUT);
     let outstanding = false;
+    let airing = initialItem;
     return {
       ready:
         this.readiness === "ready" ? Promise.resolve() : new Promise(() => {}),
@@ -79,7 +101,7 @@ export class ScriptedSignalPackager implements SignalPackager {
       // it, with the real contract's limits: one outstanding preparation, none
       // after stop, and one commit or discard each. Committing changes no
       // scripted output; tests read what aired through RecordingSignalPackager.
-      prepare: async () => {
+      prepare: async (item) => {
         if (session.stopped) throw new Error("session stopped");
         if (outstanding) throw new Error("a preparation is outstanding");
         outstanding = true;
@@ -92,7 +114,10 @@ export class ScriptedSignalPackager implements SignalPackager {
           outstanding = false;
         };
         return {
-          commit: settle,
+          commit: () => {
+            settle();
+            airing = item;
+          },
           discard: async () => {
             if (!settled) {
               settled = true;
@@ -101,6 +126,11 @@ export class ScriptedSignalPackager implements SignalPackager {
           },
         };
       },
+      describe: () => ({
+        item: describeItem(airing),
+        plan: SCRIPTED_PLAN,
+        standIn: null,
+      }),
       stop: async () => {
         if (this.stopFailure !== undefined) throw this.stopFailure;
         session.stopped = true;

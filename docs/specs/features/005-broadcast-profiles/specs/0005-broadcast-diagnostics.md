@@ -1,6 +1,6 @@
 # Broadcast Diagnostics
 
-Status: Accepted
+Status: Implemented
 
 ## Problem
 

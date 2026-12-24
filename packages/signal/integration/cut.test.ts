@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SystemRuntime } from "../src/index.js";
 import { FakePlayoutProvider } from "../src/testing/fake-playout-provider.js";
 import { InMemoryTransitionCoordinator } from "../src/testing/in-memory-transition-coordinator.js";
-import { longestSoundHoleMs } from "./captured-frames.js";
+import { longestSoundHoleMs } from "./captured-sound.js";
 import {
   CHANNEL,
   current,

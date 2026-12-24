@@ -54,6 +54,31 @@ Six seconds of one 1080p film scene, compared with the source by SSIM.
 Interpolating gives 19, 22, and 25 for CRF 20, 23, and 26, at a higher
 bitrate for the same score.
 
+Four more scenes, measured at acceptance with the packager's own arguments:
+six seconds each at 1080p and 24 fps, generated from still pictures with
+camera movement and grain, then compressed at CRF 16 as a library file would
+be. Each cell is the VAAPI qp with the same SSIM as x264 at that CRF, and the
+two bitrates in kbit/s, x264 first.
+
+| Scene                              | `-crf 20`                 | `-crf 23`        | `-crf 26`        |
+| ---------------------------------- | ------------------------- | ---------------- | ---------------- |
+| Film, from the table above         | 19.0; 4485, 6290          | 22.4; 2718, 3500 | 24.9; 1667, 2290 |
+| Animation, characters at 12 fps    | below 17; 2316, over 5922 | 19.5; 1729, 4508 | 22.3; 1320, 3292 |
+| Daylight landscape, light grain    | 17.6; 3953, 6463          | 20.2; 2121, 4016 | 22.6; 1175, 2697 |
+| Night sky, flicker, heavier grain  | 20.4; 5276, 5196          | 22.7; 2011, 2922 | 25.1; 993, 1984  |
+| Fast hand-held swings, faint grain | 17.4; 6880, 8111          | 20.9; 4841, 4901 | 24.3; 3430, 3329 |
+
+- The averages are about 18, 21, and 24, one step below what the film scene
+  alone gave, so the table uses those. PSNR agrees on the four new scenes:
+  about 19, 21, and 24.
+- One step costs 10 to 25 percent more bitrate at Normal. Side by side,
+  frames at CRF 23 and qp 21 look the same.
+- At qp 21 the encoder check still runs at the speeds measured above: 2.7 to
+  2.9 at 1080p, 1.68 at 1440p, and 0.75 at 2160p, three runs each.
+- The 1440p result is close to the 1.5 threshold. One of four server starts
+  on a machine busy with other work measured it too slow, so 1440p was not
+  offered until a later check.
+
 ## Text subtitle filter startup
 
 Time to one frame, seeking ten minutes in, with `-vf subtitles=<file>` on

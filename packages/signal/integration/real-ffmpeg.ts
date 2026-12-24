@@ -91,6 +91,12 @@ export function runFfmpeg(
   return result.stderr;
 }
 
+/** Options that give `makeTonedClip` 5.1 sound with its tone in all six speakers. */
+export const TONE_IN_EVERY_SPEAKER = [
+  "-af",
+  "pan=5.1|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0",
+] as const;
+
 /**
  * Makes a clip of a generated picture over a steady tone, so silence in a
  * capture can only mean a hole or a card. `options` go to its encoder.

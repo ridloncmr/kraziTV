@@ -8,7 +8,7 @@ import type {
   SelectedPlayoutItem,
 } from "../playout/contracts.js";
 import { signalItemLabel } from "../testing/signal-item-label.js";
-import { Deferred } from "../testing/deferred.js";
+import { Deferred } from "../runtime/deferred.js";
 import { FakeClock } from "../testing/fake-clock.js";
 import { FakePlayoutProvider } from "../testing/fake-playout-provider.js";
 import {
@@ -177,6 +177,7 @@ describe("ChannelWorker following-item transitions", () => {
         hasVideo: true,
         sourceFacts: null,
         sourceHints: null,
+        startsAt: 10_000,
         mediaOffsetMs: 0,
         playDurationMs: 10_000,
         blackTailMs: 0,
@@ -925,6 +926,7 @@ describe("ChannelWorker planned filler", () => {
       kind: "filler",
       channelId: CHANNEL,
       message: MESSAGE,
+      startsAt: 10_000,
       airtimeMs: 3_000,
     });
     await advanceTo(clock, 15_000);

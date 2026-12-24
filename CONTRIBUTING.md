@@ -172,6 +172,7 @@ sit beside it), and `main.tsx` mounts it.
 | `catalog-filter/`, `catalog-options/`      | The catalog Filter dialog, and the series, franchise, tag, and genre options it lists                                              |
 | `collection-types/`, `media-availability/` | Collection type and media status labels shared across programs                                                                     |
 | `media-search/`                            | The media and collection pickers                                                                                                   |
+| `source-facts/`, `video-encoder/`          | Words for what a scan learned about a file, and the video encoder setting, shared by the programs that show them                   |
 | `account-fields/`, `password-check/`       | Name and password checks shared by setup, the logon screen, and Account Settings                                                   |
 | `tray-reminders/`                          | The tray's reminder list, its one icon and balloon, the owner's stored choices, and Gregg's drawings                               |
 | `scan-jobs/`                               | Whether a scan or lookup job still runs, and the lookup of every root's outstanding files, shared by the shell and programs        |

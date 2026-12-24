@@ -7,11 +7,11 @@ import type {
 import type { BroadcastProfile, Decision, VideoEncoding } from "./contracts.js";
 
 // Each encoder's number for the quality choices on the Broadcast tab. x264's
-// middle one is its own default. VAAPI's match x264's similarity score at each
-// step, measured on an AMD chip; NVENC's are untested starting points
-// (broadcast profiles spec 0004).
+// middle one is its own default. VAAPI's come closest to x264's similarity
+// score at each step across several scenes on an AMD chip; NVENC's are
+// untested starting points (broadcast profiles spec 0004).
 const CRF = { better: 20, normal: 23, smaller: 26 } as const;
-const VAAPI_QP = { better: 19, normal: 22, smaller: 25 } as const;
+const VAAPI_QP = { better: 18, normal: 21, smaller: 24 } as const;
 const NVENC_CQ = { better: 20, normal: 23, smaller: 26 } as const;
 
 // Each encoder's preset for the effort choices. VAAPI has none, because its

@@ -87,33 +87,3 @@ export function expectSteadyRate(
   expect(keyframes).toEqual(keyframes.map((_, index) => index * gopFrames));
   expect(keyframes).toHaveLength(Math.ceil(frames.length / gopFrames));
 }
-
-/** FFmpeg's report of every sound frame a capture decodes to: time, layout, and length. */
-export function reportSoundFrames(capture: Buffer): string {
-  return runFfmpeg(
-    ["-i", "pipe:0", "-vn", "-af", "ashowinfo", "-f", "null", "-"],
-    "FFmpeg could not decode the capture's sound",
-    capture,
-  );
-}
-
-/**
- * The longest hole in a capture's sound: how long after one decoded frame
- * ends the next begins, in milliseconds. A hole is time with no sound in the
- * signal at all, so FFmpeg's silence detector never reports it.
- */
-export function longestSoundHoleMs(capture: Buffer): number {
-  const frames = [
-    ...reportSoundFrames(capture).matchAll(
-      /pts_time:([\d.]+) .*?rate:(\d+) nb_samples:(\d+)/g,
-    ),
-  ].map(([, atS, rate, samples]) => ({
-    startsS: Number(atS),
-    endsS: Number(atS) + Number(samples) / Number(rate),
-  }));
-  expect(frames.length).toBeGreaterThan(1);
-  const holesS = frames
-    .slice(1)
-    .map((frame, index) => frame.startsS - (frames[index]?.endsS ?? 0));
-  return Math.max(...holesS) * 1_000;
-}

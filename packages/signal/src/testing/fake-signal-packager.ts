@@ -2,13 +2,17 @@ import { PassThrough } from "node:stream";
 
 import type { BroadcastProfile } from "../krazi-morph/contracts.js";
 import type {
+  ItemFailure,
+  RunningBroadcast,
   SignalPackager,
   SignalPlayoutItem,
   SignalPreparation,
   SignalSession,
 } from "../signal-packager/contracts.js";
+import { describeBroadcast } from "../signal-packager/describe-broadcast.js";
 import { packagingStoppedError } from "../errors.js";
-import { Deferred } from "./deferred.js";
+import { Deferred } from "../runtime/deferred.js";
+import { packagingPlan } from "./packaging-plan.js";
 
 type PreparationState = "pending" | "committed" | "discarded";
 
@@ -74,6 +78,8 @@ export class FakeSignalSession implements SignalSession {
   readonly discardedItems: SignalPlayoutItem[] = [];
   readonly prepareCalls: SignalPlayoutItem[] = [];
   stopCalls = 0;
+  /** Why a stand-in airs, when a test says one does; the next commit ends it. */
+  standIn: ItemFailure | null = null;
   /**
    * Preparations that stop had to release because no caller had asked to. The
    * session tolerates this, but it proves the worker never discarded them.
@@ -217,6 +223,17 @@ export class FakeSignalSession implements SignalSession {
     this.assertCurrentPreparation(preparation);
     this.currentPreparation = undefined;
     this.committedItems.push(preparation.item);
+    this.standIn = null;
+  }
+
+  /** Describes the last committed item on a fixed plan, as nothing is encoded here. */
+  describe(): RunningBroadcast {
+    const item = this.committedItems.at(-1);
+    if (item === undefined) throw new Error("No item was ever committed");
+    return describeBroadcast(item, {
+      plan: packagingPlan(),
+      standIn: this.standIn,
+    });
   }
 
   /** Records the discarded item so tests can assert what never aired. */

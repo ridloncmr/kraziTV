@@ -5,11 +5,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DEFAULT_BROADCAST_PROFILE } from "../src/index.js";
-import {
-  decodeCapture,
-  groupBySize,
-  reportSoundFrames,
-} from "./captured-frames.js";
+import { decodeCapture, groupBySize } from "./captured-frames.js";
+import { decodedLayouts, soundSpans } from "./captured-sound.js";
 import {
   captureBroadcast,
   CHANNEL,
@@ -17,6 +14,7 @@ import {
   makeTonedClip,
   program,
   runFfmpeg,
+  TONE_IN_EVERY_SPEAKER,
   videoFacts,
 } from "./real-ffmpeg.js";
 
@@ -45,7 +43,7 @@ beforeAll(async () => {
     surroundPath,
     "testsrc=s=640x480:r=30",
     { seconds: 3 },
-    ...["-af", "pan=5.1|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0"],
+    ...TONE_IN_EVERY_SPEAKER,
   );
 }, 60_000);
 
@@ -54,38 +52,6 @@ afterAll(async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
-
-/** Every channel layout a capture's sound decodes to, one entry per audio frame. */
-function decodedLayouts(capture: Buffer): string[] {
-  return [
-    ...reportSoundFrames(capture).matchAll(/channels:(\d+) chlayout:(\S+)/g),
-  ].map(([, channels, layout]) => `${channels} ${layout}`);
-}
-
-/** When one speaker of a capture is heard, as seconds from its first sound frame. */
-function soundSpans(
-  capture: Buffer,
-  speaker: "FL" | "BL",
-): { from: number; to: number }[] {
-  const report = runFfmpeg(
-    [
-      ...["-i", "pipe:0", "-vn", "-af"],
-      `asetpts=PTS-STARTPTS,pan=mono|c0=${speaker},silencedetect=d=0.5`,
-      ...["-f", "null", "-"],
-    ],
-    `FFmpeg could not listen to the ${speaker} speaker`,
-    capture,
-  );
-  const spans: { from: number; to: number }[] = [];
-  let from = 0;
-  for (const [, edge, at] of report.matchAll(
-    /silence_(start|end): (-?[\d.]+)/g,
-  )) {
-    if (edge === "end") from = Number(at);
-    else if (Number(at) - from > 0.1) spans.push({ from, to: Number(at) });
-  }
-  return spans;
-}
 
 describe("real FFmpeg surround", () => {
   it("keeps six channels through a stereo item, a 5.1 item and its black tail, filler, and a stand-in", async () => {

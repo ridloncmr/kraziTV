@@ -16,6 +16,7 @@ export function standInCard(
     kind: "filler",
     channelId: item.channelId,
     message: STAND_IN_MESSAGE,
+    startsAt: item.startsAt,
     airtimeMs:
       item.kind === "filler"
         ? item.airtimeMs

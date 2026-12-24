@@ -335,6 +335,7 @@ describe("buildServer", () => {
         {
           subscribe: () => Promise.reject(new Error("unused")),
           hasWorkers: () => false,
+          describe: () => undefined,
           shutdown: () => Promise.reject(new Error("FFmpeg did not exit")),
         },
       ),

@@ -242,6 +242,14 @@ try {
 
   await menuItem(`Actions for ${names.channelWithWheel}`, "Properties");
   const lineup = win(`${names.channelWithWheel} Properties`);
+  // Channel Properties opens tall for the Broadcast tab, which would leave
+  // these tabs half empty; the windows opened later share this size.
+  await place(`${names.channelWithWheel} Properties`, {
+    x: 620,
+    y: 40,
+    width: 640,
+    height: 640,
+  });
   await tab(lineup, "Lineup");
   await shot("channel-lineup", lineup, [
     lineup.getByRole("button", { name: "Add shows…" }),
@@ -351,6 +359,17 @@ try {
   // Let the picture start before capturing it.
   await page.waitForTimeout(9000);
   await shot("tv", win("TV"));
+  // TV stays open, because the Broadcast panel explains only a watched
+  // channel; this fails when TV is not on the channel Live Monitor shows.
+  await openProgram("Live Monitor");
+  // Scoped, because TV has a Channel list of its own.
+  await win("Live Monitor")
+    .getByRole("combobox", { name: "Channel" })
+    .selectOption({ label: names.monitorChannel });
+  await win("Live Monitor").getByText("Sending", { exact: true }).waitFor();
+  await settle();
+  await shot("live-monitor", win("Live Monitor"));
+  await closeWindow("Live Monitor");
   await closeWindow("TV");
 
   await openProgram("Plex Setup");
@@ -359,14 +378,6 @@ try {
     page.getByRole("button", { name: "Copy XMLTV guide URL" }),
   ]);
   await closeWindow("Plex Setup");
-
-  await openProgram("Live Monitor");
-  await page
-    .getByRole("combobox", { name: "Channel" })
-    .selectOption({ label: names.monitorChannel });
-  await settle();
-  await shot("live-monitor", win("Live Monitor"));
-  await closeWindow("Live Monitor");
 
   await openProgram("Account Settings");
   await shot("account-settings", win("Account Settings"));
