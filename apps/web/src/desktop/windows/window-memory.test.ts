@@ -63,3 +63,21 @@ it("keeps one placement for each properties kind, from the front window", () => 
     },
   });
 });
+
+it("forgets Channel Properties at its old default size, and keeps a size the owner chose", () => {
+  const stored = (height: number) => {
+    const placement = { x: 620, y: 40, width: 640, height, maximized: false };
+    const memory = {
+      "channel-properties": placement,
+      "collection-properties": placement,
+    };
+    localStorage.setItem("krazitv.windows", JSON.stringify(memory));
+    return memory;
+  };
+  const old = stored(640);
+  expect(readWindowMemory()).toEqual({
+    "collection-properties": old["collection-properties"],
+  });
+  const chosen = stored(700);
+  expect(readWindowMemory()).toEqual(chosen);
+});

@@ -31,6 +31,20 @@ function isPlacement(value: unknown): value is WindowPlacement {
   );
 }
 
+/**
+ * Whether an entry is Channel Properties at the 640 by 640 it used to open
+ * at, too short for the Broadcast tab's buttons. Every opened window is
+ * remembered, resized or not, so without this a browser that opened it
+ * before would never see the taller default.
+ */
+function isOutgrownDefault(id: string, placement: WindowPlacement): boolean {
+  return (
+    id === "channel-properties" &&
+    placement.width === 640 &&
+    placement.height === 640
+  );
+}
+
 /** Reads what this browser remembers; missing, unreadable, or blocked storage counts as nothing. */
 export function readWindowMemory(): WindowMemory {
   try {
@@ -39,7 +53,10 @@ export function readWindowMemory(): WindowMemory {
     ) as unknown;
     if (typeof value !== "object" || value === null) return {};
     return Object.fromEntries(
-      Object.entries(value).filter(([, placement]) => isPlacement(placement)),
+      Object.entries(value).filter(
+        ([id, placement]) =>
+          isPlacement(placement) && !isOutgrownDefault(id, placement),
+      ),
     );
   } catch {
     /* Unreadable memory just means windows open at their defaults. */

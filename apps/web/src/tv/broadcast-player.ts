@@ -1,4 +1,5 @@
 import type Mpegts from "mpegts.js";
+import { apiRequest } from "../http/api-client.js";
 
 /** Why the picture stopped: what the TV says over its screen. */
 export type BroadcastProblem =
@@ -69,6 +70,21 @@ export function startBroadcast(
   };
 }
 
+/**
+ * Says why a stream broke off without an HTTP answer. A restarted or stopped
+ * channel drops its viewers' connections, which the browser reports exactly
+ * as it reports a lost server, so the server is asked whether it still
+ * answers.
+ */
+async function explainBrokenStream(): Promise<BroadcastProblem> {
+  try {
+    await apiRequest("/health");
+    return { kind: "ended" };
+  } catch {
+    return { kind: "unreachable" };
+  }
+}
+
 /** Creates the player, maps its events onto problems, and starts loading the stream. */
 function load(
   mpegts: typeof Mpegts,
@@ -91,7 +107,7 @@ function load(
       ) {
         report({ kind: "refused", status: info.code });
       } else {
-        report({ kind: "unreachable" });
+        void explainBrokenStream().then(report);
       }
     },
   );
