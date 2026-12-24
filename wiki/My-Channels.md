@@ -56,6 +56,10 @@ computer struggles.
   enlarged, because your TV does that better. The picture can change size
   between shows. If a player misbehaves when it does, choose **Always**,
   which fits every show to one widescreen picture at 30 frames per second.
+  **1440p** and **4K** are listed too when kraziTV found a
+  [graphics chip](Account-Settings#video-encoder) fast enough for them. If
+  that chip later becomes unavailable, a channel saved at one of those sizes
+  airs at 1080p, and the tab says so.
 - **Picture quality**: **Normal**, **Sharper**, which uses more bandwidth,
   or **Lighter**, which is smaller and a little softer.
 - **Effort**: how hard your computer works on the picture. **Low** uses
@@ -63,7 +67,8 @@ computer struggles.
   **Highest** work harder for a better picture, and Highest needs a very
   fast processor; if playback stutters, choose Medium. When someone tunes in
   partway through a program, that first program uses Low so they are not
-  kept waiting.
+  kept waiting. While an AMD or Intel graphics chip is encoding, Effort only
+  applies when the processor takes over, and the tab says so.
 - **Interlacing**: interlaced video from DVDs and old broadcasts shows
   comb-like stripes on movement. **Fix combing when found** fixes the files
   kraziTV knows need it. If you still see stripes, **Always fix** treats

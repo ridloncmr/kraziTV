@@ -624,8 +624,7 @@ describe("buildFfmpegArguments: hardware encoders", () => {
     ]);
     expect(args.slice(args.indexOf("-c:v"), args.indexOf("-c:a"))).toEqual([
       ...["-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "22"],
-      ...["-autoscale", "0"],
-      ...["-r", "24000/1001", "-g", "24"],
+      ...["-noautoscale", "-r", "24000/1001", "-g", "24"],
       ...["-vf", `${SMALL_FILM_FIT},format=nv12,hwupload`],
     ]);
   });

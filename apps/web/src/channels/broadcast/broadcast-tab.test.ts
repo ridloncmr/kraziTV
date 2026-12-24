@@ -10,10 +10,13 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BroadcastProfile } from "../../http/contracts/channels.js";
+import type { VideoEncoderReport } from "../../http/contracts/video-encoder.js";
 import {
   adminFixtures,
   defaultBroadcastProfile,
   favoritesAssignment,
+  uncheckedEncoder,
+  vaapiEncoder,
 } from "../../testing/admin-fixtures.js";
 import { BrowserApi } from "../../testing/browser-api.js";
 import { openChannelTab } from "../../testing/channel-tabs.js";
@@ -21,6 +24,7 @@ import { ChannelWindows } from "../../testing/channel-windows.js";
 import { chooseOption, chosenOption } from "../../testing/choose-option.js";
 import { clickWhenEnabled } from "../../testing/click-when-enabled.js";
 
+const ENCODER = "/settings/video-encoder";
 const PROFILE = "/channels/one/broadcast-profile";
 const RESTART = "/channels/one/broadcast-restart";
 const DISCONNECTS =
@@ -46,8 +50,10 @@ const described = (label: string) =>
 async function openBroadcast(
   profile: BroadcastProfile = defaultBroadcastProfile,
   channel = adminFixtures.channels[0],
+  encoder: VideoEncoderReport = uncheckedEncoder,
 ) {
   const api = new BrowserApi();
+  api.reply(ENCODER, encoder);
   api.reply("/channels/one/programming-assignments", [
     favoritesAssignment("chronological"),
   ]);
@@ -84,11 +90,14 @@ const stopFailure = {
 };
 
 // Asks for a restart whose stop does not finish, leaving the dialog open on it.
+// My Channels hears of the failure in an effect after the dialog shows it, so
+// both are awaited.
 async function failRestart(api: BrowserApi) {
   api.reply(RESTART, stopFailure, "POST", 503);
   fireEvent.click(button("Restart channel now…"));
   fireEvent.click(button("Restart"));
   await screen.findByText(/^The channel could not be stopped.*Choose Restart/);
+  await screen.findByText(/^Channel not restarted/);
 }
 
 it("shows a channel's defaults in the owner's words", async () => {
@@ -422,3 +431,105 @@ it("lets a channel with a failed restart be deleted, which clears the failure", 
     api.requestsTo("/channels/one").filter(({ method }) => method === "DELETE"),
   ).toHaveLength(1);
 });
+
+const sizes = () =>
+  [...select("Size").options].map((option) => option.textContent);
+
+/** Opens the tab on a channel saved at `ceiling`, over what the encoder can do. */
+function openAtSize(
+  ceiling: BroadcastProfile["ceiling"],
+  encoder: VideoEncoderReport,
+) {
+  return openBroadcast(
+    { ...defaultBroadcastProfile, ceiling },
+    adminFixtures.channels[0],
+    encoder,
+  );
+}
+
+it.each<[VideoEncoderReport["maxCeiling"], string[]]>([
+  [1080, ["1080p", "720p", "480p"]],
+  [1440, ["1440p", "1080p", "720p", "480p"]],
+  [2160, ["4K", "1440p", "1080p", "720p", "480p"]],
+])(
+  "offers the sizes an encoder that keeps up with %i can air",
+  async (maxCeiling, offered) => {
+    await openAtSize(1080, { ...vaapiEncoder, maxCeiling });
+
+    await waitFor(() => expect(sizes()).toEqual(offered));
+    expect(chosenOption(select("Size"))).toBe("1080p");
+    expect(screen.queryByText(/not available now/)).toBeNull();
+  },
+);
+
+it("saves a larger size the encoder keeps up with", async () => {
+  const { saves } = await openAtSize(1080, vaapiEncoder);
+  await waitFor(() => expect(sizes()).toContain("1440p"));
+
+  chooseOption(select("Size"), "1440p");
+  fireEvent.click(button("Apply"));
+
+  await waitFor(() =>
+    expect(saves()).toEqual([{ ...defaultBroadcastProfile, ceiling: 1440 }]),
+  );
+});
+
+it("keeps a saved size that is not available now, and says what airs instead", async () => {
+  const { saves } = await openAtSize(2160, vaapiEncoder);
+
+  await screen.findByText("4K: not available now, airing at 1080p.");
+  expect(sizes()).toEqual(["4K", "1440p", "1080p", "720p", "480p"]);
+  expect(chosenOption(select("Size"))).toBe("4K");
+
+  // Until another size is saved, the owner can still go back to it.
+  chooseOption(select("Size"), "1440p");
+  expect(screen.queryByText(/not available now/)).toBeNull();
+  expect(sizes()).toContain("4K");
+  fireEvent.click(button("Apply"));
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  await waitFor(() => expect(sizes()).not.toContain("4K"));
+});
+
+it("shows a saved larger size without calling it unavailable while the encoder is unknown", async () => {
+  const { api } = await openAtSize(1080, vaapiEncoder);
+  cleanup();
+  api.reply(PROFILE, { ...defaultBroadcastProfile, ceiling: 1440 });
+  api.hold(ENCODER);
+  await openChannelTab(api, "Broadcast");
+
+  expect(chosenOption(await screen.findByLabelText("Size"))).toBe("1440p");
+  expect(screen.queryByText(/not available now/)).toBeNull();
+
+  api.release(ENCODER, uncheckedEncoder);
+  await screen.findByText("1440p: not available now, airing at 1080p.");
+});
+
+const CHIP_ENCODES =
+  /^The graphics chip is encoding, so Effort only applies when the processor takes over\. Low uses about a third/;
+
+it("says Effort waits for the processor while the VAAPI chip is encoding", async () => {
+  await openAtSize(1080, vaapiEncoder);
+
+  await screen.findByText(CHIP_ENCODES);
+});
+
+it.each<[string, VideoEncoderReport]>([
+  [
+    "NVENC, which has efforts of its own",
+    { ...vaapiEncoder, active: "h264_nvenc" },
+  ],
+  [
+    "Software only on a computer with a chip",
+    { ...vaapiEncoder, choice: "software", active: null, maxCeiling: 1080 },
+  ],
+])(
+  "says nothing of the graphics chip under Effort with %s",
+  async (_, encoder) => {
+    // Saved at 4K, so its notice shows when the encoder has been read.
+    await openAtSize(2160, encoder);
+    await screen.findByText(/^4K: not available now/);
+
+    expect(screen.queryByText(CHIP_ENCODES)).toBeNull();
+    screen.getByText(/^Low uses about a third/);
+  },
+);

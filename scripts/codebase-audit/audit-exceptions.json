@@ -41,6 +41,15 @@
     {
       "rule": "cross-package-copy",
       "files": [
+        "apps/web/src/http/contracts/channels.ts",
+        "packages/signal/src/krazi-morph/contracts.ts"
+      ],
+      "reason": "BroadcastProfile is the broadcast profile route's wire shape. packages/signal is Node code the browser cannot import and no shared API-contract package exists, so the web app declares the shape it sends and receives; the overlap is the field list itself.",
+      "source": "apps/web/src/http/contracts/ (browser-side wire types, one file per API area)"
+    },
+    {
+      "rule": "cross-package-copy",
+      "files": [
         "apps/web/src/http/contracts/media.ts",
         "packages/media/src/probe/contracts.ts"
       ],
@@ -289,7 +298,7 @@
     {
       "rule": "grouping",
       "files": ["apps/web/src/account-settings/"],
-      "reason": "Every file serves one desktop program, Account Settings: its app, the task form and submit hook every task shares, and its four task views.",
+      "reason": "Every file serves one desktop program, Account Settings: its app, the task form and submit hook every task shares, and its five task views with their words.",
       "source": "AGENTS.md (source layout: group only \"more than four source files spanning more than one capability, or more than eight source files in total\")"
     },
     {

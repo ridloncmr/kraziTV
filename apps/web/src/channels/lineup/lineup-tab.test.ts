@@ -2317,6 +2317,11 @@ it("opens Media Library from the picker when nothing exists to pick, and not whe
     within(dialog).queryByRole("button", { name: "Open Media Library" }),
   ).toBeNull();
 
+  // Both kinds share the search, and the item search settles after a pause:
+  // left in place, it would soon turn the empty catalog into a miss.
+  fireEvent.change(within(dialog).getByLabelText("Find collections"), {
+    target: { value: "" },
+  });
   searchFor(dialog, "Single items");
   await within(dialog).findByText("The catalog has no media yet.");
   fireEvent.click(openLibrary());

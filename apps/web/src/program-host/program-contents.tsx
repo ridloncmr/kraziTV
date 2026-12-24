@@ -163,6 +163,7 @@ export const ProgramContents = memo(function ProgramContents({
     case "account":
       return (
         <AccountSettingsApp
+          visible={visible}
           account={account}
           onAccountChanged={onAccountChanged}
           tmdbTaskRequest={tmdbTaskRequest}
