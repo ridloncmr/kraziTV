@@ -69,10 +69,17 @@ export type SignalPlayoutItem = ProgramSignalItem | FillerSignalItem;
  * own message, which can name a file path.
  */
 export type ItemFailure = {
-  code: SignalErrorCode;
-  /** Narrows the code, such as `output_stalled`; absent when only FFmpeg knows. */
-  reason?: string;
+  code: Extract<
+    SignalErrorCode,
+    "media_unavailable" | "packaging_start_failed" | "packaging_failed"
+  >;
+  /** Narrows the code; absent when only FFmpeg knows. */
+  reason?: ItemFailureReason;
 };
+
+/** Why the session itself gave up on an item. Live Monitor words each one. */
+export type ItemFailureReason =
+  "premature_exit" | "item_readiness_timeout" | "output_stalled";
 
 /** What a session is sending at one instant, for a screen that explains it. */
 export type RunningBroadcast = {

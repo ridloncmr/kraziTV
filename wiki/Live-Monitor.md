@@ -16,6 +16,50 @@ It is the quickest way to check a channel without tuning in. If the channel
 is off the air, it says so and suggests where to look. See
 [Troubleshooting](Troubleshooting).
 
+## Why the picture looks the way it does
+
+Under **On now**, the **Broadcast** panel shows what kraziTV is doing with
+the file on the air:
+
+- **Source** is the file itself: its frame size and shape, frame rate,
+  format, whether it is progressive or interlaced, and its sound. It comes
+  from the same scan as the **File** section of
+  [Media details](Media-Library), which says more. The off-air card has no
+  file, so this line is left out while it airs.
+- **Sending** is what viewers get: the picture size and frame rate, whether
+  the processor or the graphics chip makes it, and the quality and effort in
+  use. An AMD or Intel graphics chip does not use effort, so none is shown.
+- **Because** gives the reasons, one sentence for each setting, playback
+  hint, or detail of the file that decided something.
+
+The panel only explains. To change what it says, use the place the reason
+names:
+
+| The reason mentions                                              | Change it in                                                                                                       |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Picture size, Picture quality, Effort, Interlacing, or 4:3 shows | The channel's [Broadcast tab](My-Channels#the-broadcast-tab). Changes take effect the next time the channel starts |
+| Something you marked                                             | The file's [Playback hints](Media-Library#playback-hints)                                                          |
+| The graphics chip or the processor                               | [Account Settings](Account-Settings#video-encoder)                                                                 |
+| Unknown details                                                  | **Scan**, on the file's root in [Media Library](Media-Library)                                                     |
+
+A few things you may see:
+
+- **Nothing is being sent; kraziTV encodes only while someone watches.** No
+  one is tuned in, so there is nothing to explain. Press **Watch** in My
+  Channels, or tune in from Plex, and look again.
+- **Low effort**, with **kraziTV starts a channel on Low so it comes on
+  quickly.** This is normal for the first program after someone tunes in.
+  The next program uses the effort you chose.
+- **Showing the Programming offline card.** The program could not be played,
+  so viewers see a card until the next one. The reason below it says what
+  went wrong, such as a missing file.
+- **The graphics chip stopped encoding after repeated errors, so the
+  processor is doing it.** Channels keep playing. Choose **Test encoder**
+  in [Account Settings](Account-Settings#video-encoder) to try the chip
+  again.
+
+## If it cannot connect
+
 The status line at the top says whether the browser can reach kraziTV at
 all. If Live Monitor cannot load your channels, it leaves out the
 **Channel** list and says what went wrong; press **Refresh** to try again.

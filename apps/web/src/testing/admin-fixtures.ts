@@ -1,3 +1,4 @@
+import type { BroadcastState } from "../http/contracts/broadcast.js";
 import type {
   BroadcastProfile,
   Channel,
@@ -103,6 +104,49 @@ export const vaapiEncoder: VideoEncoderReport = {
   ],
 };
 
+/** The spec's own example: a detected-progressive 4:3 cartoon sent at its own size by the processor. */
+export const cartoonBroadcast = {
+  item: {
+    type: "program",
+    sourceFacts: {
+      video: {
+        codec: "mpeg4",
+        width: 640,
+        height: 480,
+        sampleAspectRatio: { num: 1, den: 1 },
+        fieldOrder: "progressive",
+        fieldOrderSource: "detected",
+        frameRate: { num: 15, den: 1 },
+      },
+      audio: { channels: 2, channelLayout: "stereo" },
+    },
+  },
+  plan: {
+    canvas: { width: 640, height: 480 },
+    frameRate: { num: 15, den: 1 },
+    video: { encoder: "libx264", preset: "medium", crf: 23 },
+    reasons: [
+      { rule: "native_canvas", from: "640x480", to: "640x480" },
+      { rule: "native_frame_rate", fps: "15" },
+      { rule: "encoder", name: "libx264", because: "none_found" },
+      { rule: "quality", crf: 23 },
+      { rule: "effort", preset: "medium" },
+      { rule: "sound", layout: "stereo" },
+    ],
+  },
+  standIn: null,
+  encoder: {
+    ...uncheckedEncoder,
+    candidates: [
+      {
+        name: "h264_vaapi",
+        status: "failed",
+        detail: "/dev/dri/renderD128: Conversion failed!",
+      },
+    ],
+  },
+} satisfies BroadcastState;
+
 /** A guide program the server could word nothing about. */
 export const bareProgram: GuideProgram = {
   title: "",
@@ -177,12 +221,14 @@ export const adminFixtures: {
       startsAt: "2026-10-05T15:10:00.000Z",
       endsAt: "2026-10-05T15:31:40.000Z",
     },
+    broadcast: null,
   },
   offAir: {
     evaluatedAt: "2026-10-05T15:00:00.000Z",
     currentItem: null,
     nextItem: null,
     reason: "schedule_gap",
+    broadcast: null,
   },
 };
 
