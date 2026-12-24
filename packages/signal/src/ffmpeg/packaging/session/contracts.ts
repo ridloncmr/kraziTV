@@ -14,6 +14,9 @@ export type ReadinessTimeout = {
   silenceMs?: number;
 };
 
+/** A started FFmpeg process and the plan its argv expresses. */
+export type PlannedProcess = { process: FfmpegProcess; plan: PackagingPlan };
+
 /** What a session needs from its packager to start and judge each item's FFmpeg process. */
 export type FfmpegSignalSessionOptions = {
   /** Decides when the first process, or its retry, makes the session ready for its first viewer. */
@@ -30,9 +33,12 @@ export type FfmpegSignalSessionOptions = {
   startRetry: (
     item: SignalPlayoutItem,
     previous: PackagingPlan | undefined,
-  ) => { process: FfmpegProcess; plan: PackagingPlan };
-  /** Starts the offline card for an item that cannot air, on that item's plan. */
-  startStandIn: (item: SignalPlayoutItem, plan: PackagingPlan) => FfmpegProcess;
+  ) => PlannedProcess;
+  /** Plans the offline card for an item that cannot air on that item's picture, and starts it. */
+  startStandIn: (
+    item: SignalPlayoutItem,
+    replaced: PackagingPlan,
+  ) => PlannedProcess;
   /** Whether a program's media can be read before its process starts. */
   isMediaPresent: (mediaPath: string) => Promise<boolean>;
   timers: TimerScheduler;

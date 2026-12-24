@@ -14,6 +14,7 @@ const item = (scheduleEntryId: string): SignalPlayoutItem => ({
   hasVideo: true,
   sourceFacts: null,
   sourceHints: null,
+  startsAt: 0,
   mediaOffsetMs: 0,
   playDurationMs: 30_000,
   blackTailMs: 0,

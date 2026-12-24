@@ -9,6 +9,7 @@ import type { ChannelId, PlayoutProvider } from "../playout/contracts.js";
 import type { Clock, ScheduledTask, TimerScheduler } from "../runtime/clock.js";
 import { RetryableAttempt } from "../runtime/retryable-attempt.js";
 import type {
+  RunningBroadcast,
   SignalPackager,
   SignalSession,
 } from "../signal-packager/contracts.js";
@@ -207,6 +208,14 @@ export class ChannelWorker {
   /** Lets the transitions re-read the airing item's end after a schedule write. */
   scheduleChanged(): void {
     this.transitions.scheduleChanged();
+  }
+
+  /**
+   * Asks the session alone: the transition loop learns of a commit a moment
+   * later, so mixing in its state could name one item with another's plan.
+   */
+  describe(): RunningBroadcast {
+    return this.session.describe();
   }
 
   /**

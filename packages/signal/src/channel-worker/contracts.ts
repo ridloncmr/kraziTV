@@ -1,6 +1,7 @@
 import type { ChannelBroadcastSubscription } from "../channel-broadcast/channel-broadcast-subscription.js";
 import type { ChannelId, PlayoutCursor } from "../playout/contracts.js";
 import type { TimestampMs } from "../runtime/clock.js";
+import type { RunningBroadcast } from "../signal-packager/contracts.js";
 
 /** The item a worker's session is transmitting, and when its boundary falls. */
 export type AiringItem = {
@@ -49,6 +50,8 @@ export interface ManagedChannelWorker {
   trySubscribe(): ChannelBroadcastSubscription | undefined;
   /** Re-reads the airing item's end, which a cut may have moved earlier. */
   scheduleChanged(): void;
+  /** What this worker's session is sending now. */
+  describe(): RunningBroadcast;
   /** Settles all runtime resources owned by this worker. */
   stop(): Promise<void>;
 }
