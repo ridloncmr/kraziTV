@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { cleanUpTestEnvironment } from "../../server/src/testing/test-environment.js";
@@ -13,11 +13,12 @@ import { declineTmdbReminder } from "../src/testing/declined-tmdb-reminder.js";
 // The scenario's seeded media root and missing TMDB key would open the
 // TMDB balloon by itself; this file is not about reminders.
 test.beforeEach(({ page }) => declineTmdbReminder(page));
-let droppingServer: Server | undefined;
+let streamServer: Server | undefined;
 test.afterEach(async ({ page }) => {
   await detachBrowserApi(page);
-  droppingServer?.close();
-  droppingServer = undefined;
+  streamServer?.closeAllConnections();
+  streamServer?.close();
+  streamServer = undefined;
   await cleanUpTestEnvironment();
 });
 
@@ -72,26 +73,106 @@ test("TV plays a channel's stream in the browser and says when the broadcast sto
   await expect(tv.getByRole("alert")).toContainText("The broadcast stopped.");
 });
 
-/**
- * Serves the test pattern over a real socket, then drops the connection
- * without ending the response, as the server drops a restarted channel's
- * viewers. A fulfilled route can only end cleanly, which TV reads otherwise.
- */
-async function startDroppingServer(): Promise<string> {
-  const pattern = await readFile(
-    new URL("fixtures/test-pattern.mpegts", import.meta.url),
-  );
+/** Answers every request with a stream that `send` writes over a real socket, and returns its URL. */
+async function serveStream(
+  send: (response: ServerResponse) => void,
+): Promise<string> {
   const started = createServer((_request, response) => {
     response.writeHead(200, {
       "Content-Type": "video/MP2T",
       "Access-Control-Allow-Origin": "http://127.0.0.1:5173",
     });
-    response.write(pattern, () => setTimeout(() => response.destroy(), 500));
+    send(response);
   });
-  droppingServer = started;
+  streamServer = started;
   await new Promise<void>((resolve) => started.listen(0, "127.0.0.1", resolve));
   return `http://127.0.0.1:${(started.address() as AddressInfo).port}/`;
 }
+
+/**
+ * Serves the test pattern, then drops the connection without ending the
+ * response, as the server drops a restarted channel's viewers. A fulfilled
+ * route can only end cleanly, which TV reads otherwise.
+ */
+async function startDroppingServer(): Promise<string> {
+  const pattern = await readFile(
+    new URL("fixtures/test-pattern.mpegts", import.meta.url),
+  );
+  return serveStream((response) => {
+    response.write(pattern, () => setTimeout(() => response.destroy(), 500));
+  });
+}
+
+/**
+ * Serves a kraziTV broadcast that goes from 160x90 to 128x96 about half a
+ * second in: two test patterns, encoded and spliced by SignalPackager at a
+ * cut that leaves a hole in Chromium's picture. As a live channel does, it
+ * sends the backlog at once and the rest over time, and stays connected after
+ * the recording runs out.
+ */
+async function startSizeChangeServer(): Promise<string> {
+  const recording = await readFile(
+    new URL("fixtures/size-change.mpegts", import.meta.url),
+  );
+  const backlog = 45_000;
+  return serveStream((response) => {
+    response.write(recording.subarray(0, backlog));
+    let sent = backlog;
+    const live = setInterval(() => {
+      response.write(recording.subarray(sent, (sent += 4_000)));
+      if (sent >= recording.length) clearInterval(live);
+    }, 200);
+    response.on("close", () => clearInterval(live));
+  });
+}
+
+for (const { start, leadS } of [
+  { start: "well before", leadS: undefined },
+  { start: "just before", leadS: 0.04 },
+])
+  test(`TV keeps the picture moving when it starts ${start} a change of picture size`, async ({
+    page,
+  }) => {
+    const { server } = await startScheduleScenarioServer();
+    await injectBrowserApi(page, server);
+    const url = await startSizeChangeServer();
+    await page.route("http://127.0.0.1:3000/channels/*/stream", (route) =>
+      route.continue({ url }),
+    );
+    await page.goto("/");
+    await page
+      .getByLabel("Desktop programs")
+      .getByRole("button", { name: "TV", exact: true })
+      .click();
+    const video = page
+      .getByRole("region", { name: "TV", exact: true })
+      .getByLabel("69 Example Channel");
+
+    // Waits in the page, because the clock reaches the hole a third of a
+    // second after TV starts. Without a hole this never ends and fails.
+    const resumesAt = await video.evaluate(
+      async (element: HTMLVideoElement, leadS) => {
+        const showFrame: VideoFrameRequestCallback = (_now, { mediaTime }) => {
+          element.dataset.pictureAt = String(mediaTime);
+          element.requestVideoFrameCallback(showFrame);
+        };
+        element.requestVideoFrameCallback(showFrame);
+        while (element.buffered.length < 2)
+          await new Promise((resolve) => setTimeout(resolve));
+        if (leadS !== undefined)
+          element.currentTime = element.buffered.end(0) - leadS;
+        return element.buffered.start(1);
+      },
+      leadS,
+    );
+    // The clock alone proves nothing: it runs on with the sound for three
+    // seconds after the picture stops.
+    await expect
+      .poll(() =>
+        video.evaluate((element) => Number(element.dataset.pictureAt)),
+      )
+      .toBeGreaterThan(resumesAt + 0.5);
+  });
 
 for (const { state, answers, words } of [
   {
