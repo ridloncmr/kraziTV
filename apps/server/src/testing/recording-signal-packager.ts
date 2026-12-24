@@ -55,6 +55,7 @@ export class RecordingSignalPackager implements SignalPackager {
         record.prepared.push(item);
         return recordCommit(await session.prepare(item), item, record);
       },
+      describe: () => session.describe(),
       stop: async () => {
         await session.stop();
         record.stopped = true;

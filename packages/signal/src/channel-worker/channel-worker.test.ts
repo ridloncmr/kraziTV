@@ -130,6 +130,7 @@ describe("ChannelWorker startup", () => {
         hasVideo: true,
         sourceFacts: null,
         sourceHints: null,
+        startsAt: 0,
         mediaOffsetMs: 1_750,
         playDurationMs: 8_750,
         blackTailMs: 0,

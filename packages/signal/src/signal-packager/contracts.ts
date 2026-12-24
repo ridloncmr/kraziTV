@@ -1,6 +1,10 @@
 import type { Readable } from "node:stream";
 
-import type { BroadcastProfile } from "../krazi-morph/contracts.js";
+import type { SignalErrorCode } from "../errors.js";
+import type {
+  BroadcastProfile,
+  PackagingPlan,
+} from "../krazi-morph/contracts.js";
 import type {
   ChannelId,
   MediaItemId,
@@ -8,7 +12,7 @@ import type {
   SourceFacts,
   SourceHints,
 } from "../playout/contracts.js";
-import type { DurationMs } from "../runtime/clock.js";
+import type { DurationMs, TimestampMs } from "../runtime/clock.js";
 
 /** One program a session transmits from its media. */
 type ProgramSignalItem = {
@@ -25,6 +29,8 @@ type ProgramSignalItem = {
   sourceFacts: SourceFacts | null;
   /** The owner's corrections to those facts; null when there are none. */
   sourceHints: SourceHints | null;
+  /** When the schedule starts it. Only reported; packaging never times by it. */
+  startsAt: TimestampMs;
   /** Absolute source-media position where this item starts emitting. */
   mediaOffsetMs: DurationMs;
   /**
@@ -50,11 +56,45 @@ type FillerSignalItem = {
   channelId: ChannelId;
   /** The text shown, already formatted, such as "Programming resumes at 8:00 PM". */
   message: string;
+  /** When it starts. Only reported; packaging never times by it. */
+  startsAt: TimestampMs;
   airtimeMs: DurationMs;
 };
 
 /** What a session transmits next: a program or planned filler. */
 export type SignalPlayoutItem = ProgramSignalItem | FillerSignalItem;
+
+/**
+ * Why an item could not air, as its log names it. It never carries FFmpeg's
+ * own message, which can name a file path.
+ */
+export type ItemFailure = {
+  code: SignalErrorCode;
+  /** Narrows the code, such as `output_stalled`; absent when only FFmpeg knows. */
+  reason?: string;
+};
+
+/** What a session is sending at one instant, for a screen that explains it. */
+export type RunningBroadcast = {
+  /** The scheduled item, which stays the same while a stand-in covers it. */
+  item:
+    | {
+        kind: "program";
+        scheduleEntryId: ScheduleEntryId;
+        mediaItemId: MediaItemId;
+        startsAt: TimestampMs;
+        /** Null when unknown. */
+        sourceFacts: SourceFacts | null;
+      }
+    | { kind: "filler"; startsAt: TimestampMs };
+  /**
+   * How what airs now is encoded: a software retry's own plan after one, and
+   * the card's while a stand-in airs.
+   */
+  plan: PackagingPlan;
+  /** Why a stand-in airs in the item's place; null while the item itself does. */
+  standIn: ItemFailure | null;
+};
 
 export interface SignalPackager {
   /** The session keeps `broadcastProfile` for every item until it stops. */
@@ -90,6 +130,12 @@ export interface SignalSession {
   readonly completion: Promise<void>;
   readonly output: Readable;
   prepare(item: SignalPlayoutItem): Promise<SignalPreparation>;
+  /**
+   * What the output carries now, read from what the session already holds. A
+   * preparation changes it only at its commit. Says nothing useful once the
+   * session has ended.
+   */
+  describe(): RunningBroadcast;
   /**
    * The session alone owns release of what it prepares; the worker stops it
    * concurrently with its transition loop and relies on stop to end any

@@ -1,5 +1,6 @@
 import type { ChannelSubscription } from "../channel-broadcast/contracts.js";
 import type { ChannelId } from "../playout/contracts.js";
+import type { RunningBroadcast } from "../signal-packager/contracts.js";
 
 export type ChannelSubscribeOptions = {
   signal?: AbortSignal;
@@ -29,6 +30,11 @@ export interface ChannelStreamManagerContract {
    * period, or not yet cleaned up after a failed stop.
    */
   hasWorkers(): boolean;
+  /**
+   * What a channel is sending now, or undefined when nothing is: it has no
+   * worker, its worker is still starting, or it has ended or is stopping.
+   */
+  describe(channelId: ChannelId): RunningBroadcast | undefined;
   /** Permanently rejects new work and settles all owned workers. */
   shutdown(): Promise<void>;
 }

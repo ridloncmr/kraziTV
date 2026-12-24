@@ -1005,10 +1005,19 @@ describe("FfmpegSignalPackager", () => {
     );
     expect(spawner.spawnCalls[1]?.args).toContain(CARTOON_BLACK);
     expect(spawner.spawnCalls[2]?.args).toContain(CARTOON_BLACK);
-    // The stand-in airs the plan already logged for its item.
+    // The card's own plan is logged under the item it covers.
     expect(
       logger.infos.filter(({ message }) => message === "signal_item_planned"),
-    ).toHaveLength(2);
+    ).toMatchObject([
+      { context: { scheduleEntryId: "entry-1" } },
+      {
+        context: {
+          scheduleEntryId: "entry-1",
+          canvas: { width: 640, height: 480 },
+        },
+      },
+      { context: { item: "filler" } },
+    ]);
     await stopSession(session, standIn, fillerProcess);
   });
 

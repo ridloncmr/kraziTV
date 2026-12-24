@@ -1,6 +1,9 @@
 import { SignalError } from "../../../errors.js";
 import type { LogContext } from "../../../runtime/signal-logger.js";
-import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
+import type {
+  ItemFailure,
+  SignalPlayoutItem,
+} from "../../../signal-packager/contracts.js";
 
 /**
  * Builds safe item identity context without retaining or logging its media
@@ -18,11 +21,14 @@ export function itemContext(item: SignalPlayoutItem): LogContext {
   };
 }
 
-/** Names why an item failed in a log without carrying its stderr or cause. */
-export function failureSummary(error: unknown): LogContext {
+/**
+ * Names why an item failed, for a log or a description of the broadcast,
+ * without carrying its stderr or cause.
+ */
+export function failureSummary(error: unknown): ItemFailure {
   if (!(error instanceof SignalError)) return { code: "packaging_failed" };
   const { reason } = error.details;
-  return reason === undefined
-    ? { code: error.code }
-    : { code: error.code, reason };
+  return typeof reason === "string"
+    ? { code: error.code, reason }
+    : { code: error.code };
 }

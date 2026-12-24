@@ -45,6 +45,7 @@ export type {
 
 // The packaging port a SignalPackager implementation fulfils.
 export type {
+  RunningBroadcast,
   SignalPackager,
   SignalPlayoutItem,
   SignalPreparation,

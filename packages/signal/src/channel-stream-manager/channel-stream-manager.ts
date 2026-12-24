@@ -13,6 +13,7 @@ import type { ChannelId } from "../playout/contracts.js";
 import type { ScheduledTask, TimerScheduler } from "../runtime/clock.js";
 import { RetryableAttempt } from "../runtime/retryable-attempt.js";
 import type { SignalLogger } from "../runtime/signal-logger.js";
+import type { RunningBroadcast } from "../signal-packager/contracts.js";
 import {
   cancelIdleStop,
   closeSubscriptions,
@@ -138,6 +139,22 @@ export class ChannelStreamManager implements ChannelStreamManagerContract {
   /** A channel keeps its lifecycle for as long as a worker may hold FFmpeg. */
   hasWorkers(): boolean {
     return this.lifecycles.size > 0;
+  }
+
+  /**
+   * Reads the worker at once, outside the transition queue. A lifecycle kept
+   * only for its cleanup still names a worker, but that one airs nothing.
+   */
+  describe(channelId: ChannelId): RunningBroadcast | undefined {
+    const lifecycle = this.lifecycles.get(channelId);
+    if (
+      lifecycle === undefined ||
+      lifecycle.observation.terminated ||
+      hasRetainedCleanup(lifecycle)
+    ) {
+      return undefined;
+    }
+    return lifecycle.worker?.describe();
   }
 
   /** Permanently rejects new work and settles every worker known to this manager. */

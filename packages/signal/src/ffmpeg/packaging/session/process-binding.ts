@@ -1,7 +1,12 @@
 import type { ScheduledTask, TimerScheduler } from "../../../runtime/clock.js";
 import type { LogContext } from "../../../runtime/signal-logger.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
-import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
+import type {
+  ItemFailure,
+  RunningBroadcast,
+  SignalPlayoutItem,
+} from "../../../signal-packager/contracts.js";
+import { describeBroadcast } from "../../../signal-packager/describe-broadcast.js";
 import type { OutputReadinessInspector, PacketSink } from "../../contracts.js";
 import { MpegTsPacketForwarder } from "../../mpeg-ts/mpeg-ts-packet-forwarder.js";
 import type { FfmpegProcess } from "../../process/ffmpeg-process.js";
@@ -36,9 +41,11 @@ type ProcessBindingOptions = {
   process: FfmpegProcess;
   /** The item it serves, which a stand-in replacing it serves too. */
   item: SignalPlayoutItem;
-  /** How the item is encoded; a stand-in carries the plan it replaces. */
+  /** How the process encodes; for a stand-in, the card's own plan. */
   plan: PackagingPlan;
   role: ProcessRole;
+  /** Why a stand-in covers its item; none in any other role. */
+  covers?: ItemFailure | undefined;
   /** Where a prepared process's output waits for its commit; none for a live one. */
   held: HeldOutput | undefined;
   /** Where a live process's packets go: the broadcast. */
@@ -64,6 +71,7 @@ export class ProcessBinding {
   readonly item: SignalPlayoutItem;
   readonly plan: PackagingPlan;
   readonly role: ProcessRole;
+  private readonly covers: ItemFailure | undefined;
   readonly forwarder: MpegTsPacketForwarder;
   readonly context: LogContext;
   /** Whether it started as a preparation, its output held for a commit. */
@@ -106,6 +114,7 @@ export class ProcessBinding {
     this.item = options.item;
     this.plan = options.plan;
     this.role = options.role;
+    this.covers = options.covers;
     this.held = options.held;
     this.prepared = options.held !== undefined;
     this.committed = !this.prepared;
@@ -136,9 +145,17 @@ export class ProcessBinding {
     );
   }
 
-  /** Whether the graphics chip encodes it. A stand-in carries the plan it replaces but never uses it. */
+  /** Whether the graphics chip encodes it, which it never does for a card. */
   get usesHardware(): boolean {
-    return this.role !== "stand_in" && this.plan.video.encoder !== "libx264";
+    return this.plan.video.encoder !== "libx264";
+  }
+
+  /** What the broadcast is while this process feeds it. */
+  describe(): RunningBroadcast {
+    return describeBroadcast(this.item, {
+      plan: this.plan,
+      standIn: this.covers ?? null,
+    });
   }
 
   /** Makes a prepared process live: what it held goes to `output`, then everything after. */

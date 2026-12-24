@@ -229,6 +229,7 @@ describe("planned filler projection", () => {
       kind: "filler",
       channelId: "channel-1",
       message: "Programming resumes at 8:00 PM",
+      startsAt: 10_000,
       airtimeMs: 3_000,
     });
     expect(toFollowingSignalItem(filler())).toMatchObject({ airtimeMs: 5_000 });

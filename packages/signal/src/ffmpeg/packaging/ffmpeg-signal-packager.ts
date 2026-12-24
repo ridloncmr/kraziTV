@@ -9,7 +9,7 @@ import {
 } from "./arguments/ffmpeg-arguments.js";
 import { standInCard } from "./arguments/stand-in-card.js";
 import { FfmpegProcess } from "../process/ffmpeg-process.js";
-import type { ReadinessTimeout } from "./session/contracts.js";
+import type { PlannedProcess, ReadinessTimeout } from "./session/contracts.js";
 import { FfmpegSignalSession } from "./session/ffmpeg-signal-session.js";
 import { itemContext } from "./session/item-log-context.js";
 import type { OutputReadinessInspector } from "../contracts.js";
@@ -164,11 +164,8 @@ export class FfmpegSignalPackager implements SignalPackager {
         const args = this.argumentsFor(item, plan, previous === undefined);
         return { plan, process: this.spawnFor(item, args) };
       },
-      startStandIn: (item, plan) =>
-        this.spawnFor(
-          item,
-          this.standInArgumentsFor(item, plan, broadcastProfile),
-        ),
+      startStandIn: (item, replaced) =>
+        this.startStandIn(item, replaced, broadcastProfile),
       isMediaPresent: this.dependencies.isMediaPresent,
       timers: this.dependencies.timers,
       initialHardwareTimeout: INITIAL_HARDWARE_TIMEOUT,
@@ -222,11 +219,16 @@ export class FfmpegSignalPackager implements SignalPackager {
       startsSession: previous === undefined,
       previous,
     });
+    this.logPlan(item, plan);
+    return plan;
+  }
+
+  /** Logs a plan under the item it airs for, never its media path. */
+  private logPlan(item: SignalPlayoutItem, plan: PackagingPlan): void {
     this.dependencies.logger.info("signal_item_planned", {
       ...itemContext(item),
       ...plan,
     });
-    return plan;
   }
 
   /** Encodes in software for a server that never looks for a graphics chip. */
@@ -235,15 +237,16 @@ export class FfmpegSignalPackager implements SignalPackager {
   }
 
   /**
-   * Builds the offline card's argv, planned as the filler it is following the
-   * item it replaces: it keeps that picture's size and rate, but never its
-   * hardware encoder, which may be what failed.
+   * Starts the offline card, planned as the filler it is following the item
+   * it replaces: it keeps that picture's size and rate, but never its
+   * hardware encoder, which may be what failed. Its plan is logged under that
+   * item, as a software retry's is.
    */
-  private standInArgumentsFor(
+  private startStandIn(
     item: SignalPlayoutItem,
     replaced: PackagingPlan,
     profile: BroadcastProfile,
-  ): readonly string[] {
+  ): PlannedProcess {
     const card = standInCard(item);
     const plan = planPackaging(card, {
       profile,
@@ -251,7 +254,11 @@ export class FfmpegSignalPackager implements SignalPackager {
       startsSession: false,
       previous: replaced,
     });
-    return this.argumentsFor(card, plan, false);
+    this.logPlan(item, plan);
+    return {
+      plan,
+      process: this.spawnFor(item, this.argumentsFor(card, plan, false)),
+    };
   }
 
   /** Builds one item's argv with this packager's rendering options. */

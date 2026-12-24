@@ -2,6 +2,8 @@ import { PassThrough, type Readable } from "node:stream";
 
 import { packagingStoppedError, toSignalError } from "../../../errors.js";
 import type {
+  ItemFailure,
+  RunningBroadcast,
   SignalPlayoutItem,
   SignalPreparation,
   SignalSession,
@@ -14,7 +16,10 @@ import { MpegTsRejoinGate } from "../../mpeg-ts/mpeg-ts-rejoin-gate.js";
 import { MpegTsTimestamps } from "../../mpeg-ts/mpeg-ts-timestamps.js";
 import type { OutputReadinessInspector } from "../../contracts.js";
 import type { FfmpegProcess } from "../../process/ffmpeg-process.js";
-import type { FfmpegSignalSessionOptions } from "./contracts.js";
+import type {
+  FfmpegSignalSessionOptions,
+  PlannedProcess,
+} from "./contracts.js";
 import { FfmpegSignalPreparation } from "./ffmpeg-signal-preparation.js";
 import { HeldOutput } from "./held-output.js";
 import { failureSummary, itemContext } from "./item-log-context.js";
@@ -32,6 +37,18 @@ type PreparedItem = {
   handle: FfmpegSignalPreparation;
   /** Its process, or the software retry that took that one's place. */
   binding: ProcessBinding;
+};
+
+/** One started process, what it is to its item, and how it reaches the broadcast. */
+type AttachOptions = PlannedProcess & {
+  item: SignalPlayoutItem;
+  role: ProcessRole;
+  /** Why a stand-in covers its item. */
+  covers?: ItemFailure | undefined;
+  /** Whether its output is held for a commit instead of airing at once. */
+  prepared?: boolean;
+  /** Judges its readiness; unset judges it as any prepared process. */
+  inspector?: OutputReadinessInspector;
 };
 
 /** Owns one stable output while sequential FFmpeg processes serve its items. */
@@ -81,13 +98,13 @@ export class FfmpegSignalSession implements SignalSession {
     this.completion = this.outcome.promise;
     void this.ready.catch(() => undefined);
     void this.completion.catch(() => undefined);
-    this.active = this.attach(
+    this.active = this.attach({
       process,
-      initialItem,
-      initialPlan,
-      options.createInitialReadinessInspector(initialPlan),
-      undefined,
-    );
+      plan: initialPlan,
+      item: initialItem,
+      role: "item",
+      inspector: options.createInitialReadinessInspector(initialPlan),
+    });
   }
 
   /**
@@ -118,22 +135,26 @@ export class FfmpegSignalSession implements SignalSession {
       this.options.logger.warn("signal_media_missing", itemContext(item));
     }
     const plan = this.options.planItem(item, this.active.plan);
-    const process = present
-      ? this.options.startProcess(item, plan)
+    const started = present
+      ? { process: this.options.startProcess(item, plan), plan }
       : this.options.startStandIn(item, plan);
     const prepared: PreparedItem = {
       handle: new FfmpegSignalPreparation(this, item),
-      binding: this.attach(
-        process,
+      binding: this.attach({
+        ...started,
         item,
-        plan,
-        this.options.createReadinessInspector(),
-        this.holdOutput(),
-        present ? "item" : "stand_in",
-      ),
+        role: present ? "item" : "stand_in",
+        covers: present ? undefined : { code: "media_unavailable" },
+        prepared: true,
+      }),
     };
     this.preparation = prepared;
     return prepared.handle;
+  }
+
+  /** Answers from the process on air, so a retry, a card, or a recovered item is never misreported. */
+  describe(): RunningBroadcast {
+    return this.active.describe();
   }
 
   /** Stops every FFmpeg process and ends the stable output only after verified closure. */
@@ -207,40 +228,37 @@ export class FfmpegSignalSession implements SignalSession {
     if (this.preparation === prepared) this.preparation = undefined;
   }
 
-  /** Holds one prepared process's output, ending the session if it outgrows its limit. */
-  private holdOutput(): HeldOutput {
-    return new HeldOutput(this.options.preparedOutputLimitBytes, () =>
-      this.fail(preparedOutputOverflow()),
-    );
-  }
-
   /**
-   * Binds one FFmpeg process as session-internal, judging its readiness with
-   * `inspector`. A live process feeds the broadcast; a prepared one holds its
-   * output in `held`.
+   * Binds one FFmpeg process as session-internal. A live process feeds the
+   * broadcast; a prepared one's output is held for its commit, and outgrowing
+   * its limit ends the session.
    */
-  private attach(
-    process: FfmpegProcess,
-    item: SignalPlayoutItem,
-    plan: PackagingPlan,
-    inspector: OutputReadinessInspector,
-    held: HeldOutput | undefined,
-    role: ProcessRole = "item",
-  ): ProcessBinding {
+  private attach({
+    process,
+    plan,
+    item,
+    role,
+    covers,
+    prepared = false,
+    inspector = this.options.createReadinessInspector(),
+  }: AttachOptions): ProcessBinding {
+    const { options } = this;
     const binding = new ProcessBinding({
       process,
       item,
       plan,
       role,
-      held,
+      covers,
+      held: prepared
+        ? new HeldOutput(options.preparedOutputLimitBytes, () =>
+            this.fail(preparedOutputOverflow()),
+          )
+        : undefined,
       output: this.packetOutput,
       inspector,
-      timers: this.options.timers,
-      readinessTimeout: readinessTimeoutFor(
-        { plan, role, prepared: held !== undefined },
-        this.options,
-      ),
-      stallTimeoutMs: this.options.outputStallTimeoutMs,
+      timers: options.timers,
+      readinessTimeout: readinessTimeoutFor({ plan, role, prepared }, options),
+      stallTimeoutMs: options.outputStallTimeoutMs,
       events: this.bindingEvents,
     });
     this.bindings.set(process, binding);
@@ -312,7 +330,7 @@ export class FfmpegSignalSession implements SignalSession {
       ...failed.context,
       ...failureSummary(error),
     });
-    let retry: ReturnType<FfmpegSignalSessionOptions["startRetry"]>;
+    let retry: PlannedProcess;
     try {
       retry = this.options.startRetry(
         failed.item,
@@ -322,28 +340,17 @@ export class FfmpegSignalSession implements SignalSession {
       // The FFmpeg process logged why; the item's own failure still stands.
       return false;
     }
-    const { process, plan } = retry;
+    const attached = { ...retry, item: failed.item, role: "retry" } as const;
     if (prepared !== undefined) {
-      prepared.binding = this.attach(
-        process,
-        failed.item,
-        plan,
-        this.options.createReadinessInspector(),
-        this.holdOutput(),
-        "retry",
-      );
+      prepared.binding = this.attach({ ...attached, prepared: true });
       return true;
     }
     void failed.release(() => undefined);
     this.packetOutput.splice();
-    this.active = this.attach(
-      process,
-      failed.item,
-      plan,
-      this.options.createInitialReadinessInspector(plan),
-      undefined,
-      "retry",
-    );
+    this.active = this.attach({
+      ...attached,
+      inspector: this.options.createInitialReadinessInspector(retry.plan),
+    });
     return true;
   }
 
@@ -387,26 +394,25 @@ export class FfmpegSignalSession implements SignalSession {
     } else {
       void failed.release(() => undefined);
     }
+    const covers = failureSummary(error);
     this.options.logger.warn("signal_item_replaced_by_stand_in", {
       ...failed.context,
-      ...failureSummary(error),
+      ...covers,
     });
-    let process: FfmpegProcess;
+    let card: PlannedProcess;
     try {
-      process = this.options.startStandIn(failed.item, failed.plan);
+      card = this.options.startStandIn(failed.item, failed.plan);
     } catch (cause) {
       this.fail(cause);
       return;
     }
     this.packetOutput.splice();
-    this.active = this.attach(
-      process,
-      failed.item,
-      failed.plan,
-      this.options.createReadinessInspector(),
-      undefined,
-      "stand_in",
-    );
+    this.active = this.attach({
+      ...card,
+      item: failed.item,
+      role: "stand_in",
+      covers,
+    });
   }
 
   /**

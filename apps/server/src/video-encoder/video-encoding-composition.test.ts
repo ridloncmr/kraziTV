@@ -32,6 +32,7 @@ async function airOneItem(packager: SignalPackager): Promise<void> {
       hasVideo: true,
       sourceFacts: null,
       sourceHints: null,
+      startsAt: 0,
       mediaOffsetMs: 0,
       playDurationMs: 60_000,
       blackTailMs: 0,

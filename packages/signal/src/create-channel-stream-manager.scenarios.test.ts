@@ -464,6 +464,38 @@ describe("createChannelStreamManager scenarios", () => {
       run.expectNoLeaks();
     });
 
+    it("describes what airs through a stand-in, a commit, and the stop", async () => {
+      const run = scenario();
+      run.arrangeStartup(entry("entry-1", 0));
+      run.provider.enqueueFollowing(following(entry("entry-2", 10_000)));
+      const joining = run.subscribe();
+      await settlePromises(10);
+      expect(run.manager.describe(CHANNEL)).toBeUndefined();
+      await run.ready(0);
+      await joining;
+      expect(run.manager.describe(CHANNEL)).toMatchObject({
+        item: { scheduleEntryId: "entry-1", startsAt: 0 },
+        standIn: null,
+      });
+
+      const standIn = { code: "packaging_failed" } as const;
+      run.session(0).standIn = standIn;
+      await run.advanceTo(8_000);
+      expect(run.manager.describe(CHANNEL)).toMatchObject({
+        item: { scheduleEntryId: "entry-1" },
+        standIn,
+      });
+
+      await run.advanceTo(10_000);
+      expect(run.manager.describe(CHANNEL)).toMatchObject({
+        item: { scheduleEntryId: "entry-2", startsAt: 10_000 },
+        standIn: null,
+      });
+
+      await run.manager.shutdown();
+      expect(run.manager.describe(CHANNEL)).toBeUndefined();
+    });
+
     it("recovers a stale preparation with fresh playout while viewers stay attached", async () => {
       const run = scenario();
       run.arrangeStartup(entry("entry-1", 0));
