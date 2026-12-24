@@ -60,6 +60,18 @@ so a jump inside a batch passes through. The fix has to be in the signal.
 
 - Browsers can play a channel's stream across program boundaries, filler,
   black tails, stand-ins, and resumes, which the TV desktop program needs.
+  Amended 2026-12-23: this holds as written while the picture keeps its size.
+  Native canvas
+  ([broadcast profiles spec 0002](../specs/features/005-broadcast-profiles/specs/0002-broadcast-profile.md))
+  lets programs change size, and there forward timestamps are not enough.
+  mpegts.js holds back the old program's last frames and appends them after
+  the new size's initialization segment, so Chromium drops them. When that
+  leaves a hole in the buffered picture, the picture stops there for good and
+  the clock about three seconds later: 163 of 540 replayed cuts froze. TV now
+  seeks past such a hole when its clock reaches one, or when it cannot start
+  because playback begins within a quarter second of one, so picture and
+  sound go on together. Nothing changes in the signal, which FFmpeg decodes
+  cleanly.
 - FFmpeg no longer logs backward jumps at splices, and the frames it
   misplaced after a briefly aired item are placed in order.
 - A splice delays its first packets by the time between its streams' first
