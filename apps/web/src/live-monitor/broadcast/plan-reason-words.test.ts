@@ -203,6 +203,20 @@ it("credits Play it safe, not the channel's setting, for the fixed size it cause
   ]);
 });
 
+it("blames the size in use, not the saved one, once the saved size is unavailable", () => {
+  expect(
+    wordsFor([
+      { rule: "ceiling_unavailable", saved: 2160 },
+      { rule: "native_canvas", from: "2560x1440", to: "2560x1440" },
+      { rule: "ceiling", ceiling: 1080 },
+    ]),
+  ).toEqual([
+    "The channel's saved Picture size is not available now, so it airs at 1080p at most.",
+    "Picture size is Match each show, so kraziTV starts from the picture's own size, 2560x1440.",
+    "The picture is larger than 1080p, so it is scaled down to fit.",
+  ]);
+});
+
 const NONE_FOUND: PlanReason = {
   rule: "encoder",
   name: "libx264",

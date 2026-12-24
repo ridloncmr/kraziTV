@@ -33,8 +33,13 @@ const REASON_WORDS: {
   native_frame_rate: () =>
     "The frame rate follows the file's, so no frame is repeated.",
   default_frame_rate: ({ because }) => DEFAULT_FRAME_RATE_WORDS[because],
-  ceiling: () =>
-    "The picture is larger than the channel's Picture size, so it is scaled down to fit.",
+  ceiling: ({ ceiling }, { plan }) => {
+    // The saved size was lowered first, so the picture may well fit that one.
+    const limit = hasRule(plan, "ceiling_unavailable")
+      ? `${ceiling}p`
+      : "the channel's Picture size";
+    return `The picture is larger than ${limit}, so it is scaled down to fit.`;
+  },
   ceiling_unavailable: () =>
     "The channel's saved Picture size is not available now, so it airs at 1080p at most.",
   fixed_canvas: (_reason, { plan }) =>
