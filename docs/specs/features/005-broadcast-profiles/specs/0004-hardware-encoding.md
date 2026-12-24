@@ -54,7 +54,16 @@ Video encoder   (o) Automatic       uses the graphics chip (VAAPI), found on thi
 - **Automatic** is the default. Its text names what kraziTV found:
   "uses the graphics chip (VAAPI), found on this computer", "uses the NVIDIA
   graphics card (experimental), found on this computer", or "no graphics chip
-  found that can encode, so it uses the processor".
+  found that can encode, so it uses the processor". When it uses the processor
+  for another reason, it says that one:
+
+  | When                                      | Automatic says                                                                     |
+  | ----------------------------------------- | ---------------------------------------------------------------------------------- |
+  | The chip was turned off after failing     | "the graphics chip kept failing, so it uses the processor until you test it again" |
+  | A chip was found, but none keeps up       | "the graphics chip found is too slow, so it uses the processor"                    |
+  | The first check has not ended             | "checking for a graphics chip; uses the processor until then"                      |
+  | No check has a result and none is running | "uses the processor"                                                               |
+
 - **Software only** forces libx264, for an owner whose hardware encoder
   gives a worse picture than they like.
 - A changed choice applies from the next program on each channel, and the
@@ -222,6 +231,14 @@ Decided on 2026-12-23: 1.1 supports VAAPI, tested on AMD, and NVENC as
 experimental, because no NVIDIA hardware is available to test it. Intel uses
 the VAAPI path and is untested; the wiki says so for both. A 4K ceiling needs
 a measured check, not a warning.
+
+Decided on 2026-12-23: **Automatic** says why it uses the processor, in the
+words of the table under User-Facing Behavior. A chip turned off after failing
+wins over everything else, and the last result stands while a later check
+runs, because both stay true until that check ends. A chip whose test timed
+out counts as too slow: a test of four seconds of video that outlasts its five
+seconds did not keep up, and "no graphics chip found" would send the owner
+looking for a missing device.
 
 ## Acceptance Criteria
 
