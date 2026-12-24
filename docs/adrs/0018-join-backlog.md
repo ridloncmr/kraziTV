@@ -14,8 +14,8 @@ Amended on 2026-12-23: `zerolatency` now runs with its sliced threads turned
 off, so a process that uses it keeps real time on a busy machine. See
 [the amendment](#amendment-2026-12-23-zero-latency-without-sliced-threads).
 A second amendment that day moves a viewer's start by one keyframe where a
-program ends before its sound follows. See
-[that amendment](#amendment-2026-12-23-a-start-its-sound-follows).
+program ends before its sound and picture overlap. See
+[that amendment](#amendment-2026-12-23-a-start-where-sound-and-picture-overlap).
 
 [ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
 limit on holding a first tune when the graphics chip encodes the item.
@@ -122,37 +122,56 @@ It does not make an overloaded machine keep up. Each 1080p process here needs
 one to two cores, so several channels beside 12 busy loops can still fall
 behind; a single channel does not.
 
-## Amendment 2026-12-23: A Start Its Sound Follows
+## Amendment 2026-12-23: A Start Where Sound And Picture Overlap
 
-**When no sound follows the tenth-newest keyframe before the next one, the
-replay starts one keyframe earlier**, or one later when that keyframe is the
-oldest retained. The backlog stays about ten seconds, and the shared signal
-and viewers already watching are untouched.
+**When sound and picture do not overlap between the tenth-newest keyframe and
+the next one, the replay starts one keyframe earlier**, or one later when that
+keyframe is the oldest retained. They overlap when sound follows the second
+frame and another frame follows that sound. The backlog stays about ten
+seconds, and the shared signal and viewers already watching are untouched.
 
 A program ends at any point in its last GOP, so its last keyframe may have
-only a few frames after it and no sound, which the muxer writes several frames
-at a time. mpegts.js, which plays TV in the browser, sends nothing on until it
-has both picture and sound. Started there, it held those frames until the next
-program's sound arrived, by which time it had switched to that program's
-picture size. The browser could not decode them, and TV said **This browser
-can't play the broadcast.** Sound before the second frame does not help,
-because mpegts.js drops it.
+only a few frames and little or no sound after it. mpegts.js, which plays TV
+in the browser, sends nothing on until it has both picture and sound, and
+drops sound that comes before the second frame. When the next program had
+another picture size, TV failed there in one of two ways:
 
-Replayed in Chromium from real FFmpeg output, asking the join point every 20 ms:
+- **No sound after the second frame.** mpegts.js held the old frames until the
+  next program's sound arrived, by which time it had switched to that
+  program's size. The browser could not decode them, and TV said **This
+  browser can't play the broadcast.**
+- **Sound, but no frame after it.** The browser kept only the frames before
+  the last one, so the sound began where that picture ended. TV showed the
+  first frame, its clock stopped at about three seconds, and no message
+  appeared. TV skips holes in the picture (ADR 0021), but it finds them where
+  picture and sound are both buffered, and here that is only after the hole.
 
-| Recording          | Size changes with such a start | How long tunes landed on it |
-| ------------------ | ------------------------------ | --------------------------- |
-| 24 fps to 24 fps   | 22 of 80                       | 1.16 s                      |
-| 30 fps to 30 fps   | 21 of 80                       | 1.16 s                      |
-| 24 fps to 25 fps   | 22 of 80                       | 1.16 s                      |
-| 24 fps, small size | 63 of 160                      | 0.68 s                      |
+Counting frames instead would depend on the frame rate: sound after a third
+frame was enough in every replay at 24 and 30 fps, but one such start froze at
+60 fps.
 
-It came about nine seconds after the change. Of those 128 starts, 126 never
-played; with this rule all 128 did, for about a second more backlog.
+Measured with ADR 0021's small sound packets, at 90 size changes for each of
+ten recordings of real FFmpeg output. The join point was asked every 20 ms,
+and each start without an overlap was played twice in Chromium, with and
+without this rule:
 
-Tuning again from TV was the alternative. The failure shows within about 0.2 s,
-so an immediate second try joins the same keyframe, and waiting out the window
-would delay the message for a broadcast that really cannot play.
+| Old program                         | Starts without an overlap | Of those, never played before | Never played now |
+| ----------------------------------- | ------------------------- | ----------------------------- | ---------------- |
+| x264 with B-frames, 24, 30, 60 fps  | 19 of 270                 | 9                             | 0                |
+| x264 `zerolatency`, 24, 30, 60 fps  | 16 of 270                 | 13                            | 0                |
+| Graphics chip (VAAPI), 24, 30, 60   | 18 of 270                 | 15                            | 0                |
+| Graphics chip, silent sound, 30 fps | 40 of 90                  | 2                             | 0                |
+
+Tunes landed on such a start for 0.7 to 1.0 s, about nine seconds after the
+change. Silent sound still shares packets, so it leaves many more of these
+starts, most of which would have played; moving those viewers costs only about
+a second more backlog. Before small sound packets, 128 of 400 size changes
+left a start with no usable sound.
+
+Tuning again from TV was the alternative. The message shows within about
+0.2 s, so an immediate second try joins the same keyframe, and waiting out the
+window would delay the message for a broadcast that really cannot play. The
+freeze shows no message to react to.
 
 Two rarer cases remain. A program whose sound ends more than a second before
 its picture has no sound near its end to start from. And a channel's first

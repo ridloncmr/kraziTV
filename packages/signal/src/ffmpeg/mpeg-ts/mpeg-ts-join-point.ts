@@ -19,11 +19,13 @@ interface JoinPoint {
   /** Where the program tables before the keyframe start. */
   offset: number;
   /**
-   * Whether sound follows before the next keyframe. Only sound after a second
-   * frame counts: until that frame ends the first one, mpegts.js has no
-   * picture yet and throws sound away.
+   * Whether picture and sound overlap before the next keyframe: sound follows
+   * a second frame, and another frame follows that sound. Until the second
+   * frame ends the first one, mpegts.js has no picture yet and throws sound
+   * away. Without the later frame, the sound starts only where the picture
+   * stops, and where the picture then changes size the browser freezes.
    */
-  hasSound: boolean;
+  soundOverlapsPicture: boolean;
 }
 
 /**
@@ -33,9 +35,9 @@ interface JoinPoint {
  * the viewer program tables first; starting at a keyframe means nothing it
  * receives is undecodable, and the backlog fills Plex's buffer at once.
  *
- * A program can end a few frames after a keyframe, before any sound. A
- * browser that starts there holds those frames until the next program's
- * sound arrives, then decodes them at that program's picture size and fails.
+ * A program can end a few frames after a keyframe, before its sound overlaps
+ * its picture. When the next program has another picture size, a browser that
+ * starts there cannot decode those frames, or stays frozen on the first one.
  * Such a viewer starts one keyframe earlier, or one later when that keyframe
  * is the oldest retained. It never moves further, so a program whose sound
  * ends long before its picture cannot stretch the backlog.
@@ -44,7 +46,8 @@ export function findMpegTsJoinPoint(retained: Buffer): number | undefined {
   const joinPoints = keyframeJoinPoints(retained);
   const index = Math.max(0, joinPoints.length - JOIN_BACKLOG_KEYFRAMES);
   const chosen = joinPoints[index];
-  if (chosen === undefined || chosen.hasSound) return chosen?.offset;
+  if (chosen === undefined || chosen.soundOverlapsPicture)
+    return chosen?.offset;
   return (joinPoints[index - 1] ?? joinPoints[index + 1] ?? chosen).offset;
 }
 
@@ -58,6 +61,7 @@ function keyframeJoinPoints(retained: Buffer): JoinPoint[] {
   let lastPat: number | undefined;
   let newest: JoinPoint | undefined;
   let hasSecondFrame = false;
+  let hasSound = false;
   let offset = nextAlignedOffset(retained, 0);
   while (offset + MPEG_TS_PACKET_BYTES <= retained.byteLength) {
     if (retained[offset] !== 0x47) {
@@ -67,12 +71,16 @@ function keyframeJoinPoints(retained: Buffer): JoinPoint[] {
     const pid = packetPid(retained, offset);
     if (pid === PAT_PID) lastPat = offset;
     else if (lastPat !== undefined && startsVideoKeyframe(retained, offset)) {
-      newest = { offset: lastPat, hasSound: false };
+      newest = { offset: lastPat, soundOverlapsPicture: false };
       joinPoints.push(newest);
       hasSecondFrame = false;
+      hasSound = false;
     } else if (newest !== undefined && startsPesPacket(retained, offset)) {
-      if (pid === VIDEO_PID) hasSecondFrame = true;
-      else if (pid === AUDIO_PID && hasSecondFrame) newest.hasSound = true;
+      if (pid === AUDIO_PID) hasSound ||= hasSecondFrame;
+      else if (pid === VIDEO_PID) {
+        newest.soundOverlapsPicture ||= hasSound;
+        hasSecondFrame = true;
+      }
     }
     offset += MPEG_TS_PACKET_BYTES;
   }
