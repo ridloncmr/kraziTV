@@ -16,6 +16,7 @@ import type { ScanStatus } from "../catalog-scan/contracts.js";
 import type { RetryScope } from "../content-metadata/contracts.js";
 import { CatalogScanner } from "../catalog-scan/scanner/catalog-scanner.js";
 import { isRunning } from "../catalog-scan/scanner/scan-job.js";
+import { SavedProbeRepository } from "../catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
 import { send, waitForScan } from "./api-requests.js";
 import { itemFixtureAt, rootFixture } from "./catalog-fixtures.js";
@@ -210,6 +211,7 @@ function enrichmentScanner(
     roots: new MediaRootRepository(db),
     prober,
     findStoredDetections: (rootId) => findStoredDetections(db, rootId),
+    savedProbes: new SavedProbeRepository(db),
     writer: new CatalogScanWriter(db),
     schedules: { ensureAllEnabled: async () => {} },
     removals: { purge: async () => {} },

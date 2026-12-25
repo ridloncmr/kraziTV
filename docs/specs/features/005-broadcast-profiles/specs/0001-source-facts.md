@@ -26,8 +26,8 @@ either.
   dialog.
 - Treat facts as unknown for items probed before this spec until their root
   is rescanned, and let every consumer handle unknown.
-- Keep the probe one bounded ffprobe run per file, plus one bounded
-  detection decode only for files whose header does not say whether they
+- Keep the probe one bounded ffprobe run per file, plus at most two bounded
+  detection decodes only for files whose header does not say whether they
   are interlaced.
 
 ## Non-goals
@@ -158,17 +158,22 @@ probe, because a readable duration still makes the item playable.
 
 A file whose header gives no `field_order` is common: 44% of the owner's
 library. For those files only, after ffprobe succeeds and reports a video
-stream, the scan runs one bounded FFmpeg decode of a 30-second sample
+stream, the scan runs a bounded FFmpeg decode of a 5-second sample
 starting a tenth of the way into the file, past most intros, through the
 `idet` filter and nothing else:
 
 ```text
-ffmpeg -nostdin -v info -ss <10% of duration> -t 30 -i <file> -map 0:V:0 -vf idet -f null -
+ffmpeg -nostdin -v info -ss <10% of duration> -t 5 -i <file> -map 0:V:0 -vf idet -f null -
 ```
 
 `0:V:0` is the first video stream that is not an attached picture, the one
 the parser describes. Left to choose, FFmpeg decodes the largest picture,
 which in a file with two may not be the one whose facts are stored.
+
+Those 5 seconds settle only a progressive picture in which no frame looked
+interlaced. Otherwise the scan decodes 30 seconds from the same point and
+judges those instead, because a progressive file can show false interlaced
+frames for seconds on end, and a still or dark picture shows too little.
 
 `idet` reports, per sample, how many frames looked top-field-first,
 bottom-field-first, progressive, or undetermined under its multi-frame
@@ -184,10 +189,10 @@ The decode runs through the same concurrency limit and timeout as ffprobe
 (`FFPROBE_CONCURRENCY`, `FFPROBE_TIMEOUT_MS`), needs the server's resolved
 `FFMPEG_PATH`, which the prober gains as an option, and never changes the
 item's status: a failed detection leaves a playable item with an unknown
-field order. The sample cost about one second per file on the reference
-machine, so the one-time rescan of a 15,000-file library with 44% unlabeled
-files takes roughly two hours longer at a concurrency of one, and
-correspondingly less at the default of four.
+field order. Both decodes share the one timeout. On the owner's library at the
+default concurrency of four, a 5-second sample took about 1.7 seconds per
+unlabeled file, against 7.7 for 30 seconds, which projects a first scan of
+11,000 files to about an hour instead of 3.4 hours.
 
 A rescan probes every file again, so detection must not repeat with it. The
 probe records the file's size and modified time, read with `stat` just before
@@ -259,7 +264,7 @@ video_sar_den` against `video_height`, `video_field_order`, and
 
 The extra ffprobe entries make its JSON a few kilobytes per file, well
 inside the 1 MiB output limit, and add no decoding. Interlace detection
-adds about a second per unlabeled file, repeated only when the file changes. Scan
+adds a few seconds per unlabeled file, repeated only when the file changes. Scan
 progress counts a detection as part of the file's probe, so the owner sees
 one slower phase, not a new one.
 
@@ -296,6 +301,20 @@ filter only; how a channel shapes a picture is
 
 Decided on 2026-11-07: the scan detects interlacing with `idet` for files
 whose header does not say, so Auto deinterlacing works without owner hints.
+
+Decided on 2026-12-25: detection decodes 5 seconds first, and 30 unless those
+are progressive with no interlaced frame. The 30-second sample made decoding
+nearly all of a scan's time. On the owner's library:
+
+- Trusting a 5-second interlaced answer was wrong for 7 of the 11 files it
+  named, against 30 seconds.
+- Of 60 files whose header says interlaced, 24 looked interlaced at 30
+  seconds. This rule sent every one of those to the 30-second decode.
+- Of 111 unlabeled progressive files, 3 needed the 30-second decode.
+
+A file whose first 5 sampled seconds are cleanly progressive and whose later
+picture is interlaced, such as after a title card, is still stored as
+progressive. The owner's **Interlacing** hint corrects it.
 
 Decided on 2026-12-23: the detection decode maps the video stream whose facts
 are stored, so a file with two pictures never gets one's facts and the

@@ -30,6 +30,7 @@ import {
 import { declineTmdbReminder } from "../src/testing/declined-tmdb-reminder.js";
 import { CatalogScanner } from "../../server/src/catalog-scan/scanner/catalog-scanner.js";
 import { findStoredDetections } from "../../server/src/media-items/persistence/stored-detections.js";
+import { SavedProbeRepository } from "../../server/src/catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../../server/src/catalog-scan/writer/catalog-scan-writer.js";
 import {
   createBarrier,
@@ -82,6 +83,7 @@ async function startScanServer(
           roots: mediaRoots,
           prober: controlled,
           findStoredDetections: (rootId) => findStoredDetections(db, rootId),
+          savedProbes: new SavedProbeRepository(db),
           writer: new CatalogScanWriter(db),
           schedules: {
             ensureAllEnabled: async (log) => {

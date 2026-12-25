@@ -16,12 +16,23 @@ describe("parseIdetOutput", () => {
     ["all undetermined", [0, 0, 0, 90], null],
     ["no frames", [0, 0, 0, 0], null],
   ])("judges %s", (_, counts, expected) => {
-    expect(parseIdetOutput(idetReport(...counts))).toBe(expected);
+    expect(parseIdetOutput(idetReport(...counts))?.fieldOrder).toBe(expected);
+  });
+
+  it.each<[string, Parameters<typeof idetReport>, boolean]>([
+    ["one top-field-first frame", [1, 0, 90, 0], true],
+    ["one bottom-field-first frame", [0, 1, 90, 0], true],
+    ["no interlaced frame", [0, 0, 90, 5], false],
+  ])("tells whether it saw interlacing, given %s", (_, counts, expected) => {
+    expect(parseIdetOutput(idetReport(...counts))?.sawInterlacing).toBe(
+      expected,
+    );
   });
 
   it("reads the last report, after the empty one of an unused filter", () => {
     expect(
-      parseIdetOutput(idetReport(0, 0, 0, 0) + idetReport(90, 0, 0, 0)),
+      parseIdetOutput(idetReport(0, 0, 0, 0) + idetReport(90, 0, 0, 0))
+        ?.fieldOrder,
     ).toBe("interlaced");
   });
 

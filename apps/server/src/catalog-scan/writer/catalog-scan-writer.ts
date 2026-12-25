@@ -44,7 +44,7 @@ type CommitGenerationResult =
   { kind: "committed"; missingCount: number } | RootRejection;
 
 /**
- * The only scan component with database access. It applies a whole staged
+ * The only scan component that writes the catalog. It applies a whole staged
  * generation in one transaction so a scan either replaces the root's catalog
  * state completely or leaves the previous state untouched, and commits a
  * lookup retry's decisions the same all-or-nothing way.
@@ -64,7 +64,8 @@ export class CatalogScanWriter {
 
   /**
    * Upserts candidates and their metadata matches, marks unseen items
-   * missing, and records the scan time.
+   * missing, records the scan time, and deletes the root's saved probes,
+   * which the catalog now holds.
    * The root is re-read inside the transaction so a root disabled, deleted,
    * or removed during the scan can never receive a late generation; a removed
    * root reads as not found.
@@ -81,6 +82,10 @@ export class CatalogScanWriter {
         .updateTable("media_roots")
         .set({ last_scanned_at: generation.scannedAt })
         .where("id", "=", generation.rootId)
+        .execute();
+      await trx
+        .deleteFrom("saved_probes")
+        .where("media_root_id", "=", generation.rootId)
         .execute();
       return { kind: "committed", missingCount };
     });

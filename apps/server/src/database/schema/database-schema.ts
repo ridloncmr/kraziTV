@@ -23,6 +23,7 @@ import type { ProgrammingRuleTable } from "./programming-rule-table.js";
 import type { ProgrammingSourceAssignmentTable } from "./programming-source-assignment-table.js";
 import type { ReservationItemTable } from "./reservation-item-table.js";
 import type { ReservationTable } from "./reservation-table.js";
+import type { SavedProbeTable } from "./saved-probe-table.js";
 import type { ScheduleEntryTable } from "./schedule-entry-table.js";
 import type { MediaItemTagTable } from "./media-item-tag-table.js";
 import type { ServerSettingsTable } from "./server-settings-table.js";
@@ -34,6 +35,7 @@ export interface DatabaseSchema {
   media_roots: MediaRootTable;
   media_items: MediaItemTable;
   media_item_source_hints: MediaItemSourceHintsTable;
+  saved_probes: SavedProbeTable;
   media_collections: MediaCollectionTable;
   media_collection_items: MediaCollectionItemTable;
   media_collection_exclusions: MediaCollectionExclusionTable;

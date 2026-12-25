@@ -35,6 +35,7 @@ import {
 } from "../../testing/test-environment.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { ScheduleService } from "../../schedules/schedule-service.js";
+import { SavedProbeRepository } from "../progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../writer/catalog-scan-writer.js";
 import { CatalogScanner } from "../scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "../scanner/concurrency-limited-prober.js";
@@ -87,6 +88,7 @@ async function startServer(options: ServerOptions = {}) {
           roots: mediaRoots,
           prober: new ConcurrencyLimitedProber(prober, 4),
           findStoredDetections: (rootId) => findStoredDetections(db, rootId),
+          savedProbes: new SavedProbeRepository(db),
           writer: {
             commit: (generation) => scanWriter.commit(generation),
             commitRetry: (rootId, entries) => real.commitRetry(rootId, entries),
@@ -688,6 +690,7 @@ describe("scan schedule maintenance", () => {
           roots: mediaRoots,
           prober,
           findStoredDetections: (rootId) => findStoredDetections(db, rootId),
+          savedProbes: new SavedProbeRepository(db),
           writer: new CatalogScanWriter(db),
           discover,
           schedules,

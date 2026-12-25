@@ -39,7 +39,7 @@ loop long enough to delay broadcast signal I/O.
 
 - Persisting scan jobs across server restarts. A restart loses the running
   job; because the commit is atomic, the catalog is unchanged and the user
-  rescans.
+  rescans. The rescan resumes from [saved probes](#saved-probes).
 - A general job queue, worker threads, or an external queue such as Redis.
 - Push updates (SSE or WebSockets). Polling is enough for now.
 - Scan history beyond the latest job for each root.
@@ -266,16 +266,39 @@ media root replaced this one.` with OK.
   commit. The commit is still one transaction and stays atomic.
 - Other database reads and writes wait for the transaction, as they do today.
 
+### Saved probes
+
+Decided on 2026-12-24, after two crashes each lost hours of probing: a scan
+saves its probe results as they settle, so the root's next scan resumes.
+
+- Results go to `saved_probes`, 25 at a time and once more when probing ends
+  for any reason, so a crash loses seconds of work and a cancel loses none.
+- The catalog never reads them, so the commit stays atomic and a stopped scan
+  still leaves the catalog unchanged.
+- The next scan reuses a result, with no ffprobe or decode, while the file's
+  size and modified time and `source_facts_version` all match. A failed probe,
+  or one without the file's state, is not reused.
+- The commit deletes the root's saved probes in its own transaction, so a scan
+  after a completed one probes every file, as before.
+- A write that fails is logged and the scan continues.
+- TMDB lookups are not saved. A resumed scan asks for them again.
+- A removed item rediscovered by a resumed scan may reuse a saved probe. It
+  holds only technical facts about an unchanged file.
+- Resuming reads a root's saved probes at once. At 11,000 that held the event
+  loop for about 0.1 s on a busy machine, once per resumed scan.
+
 ## Data Model Impact
 
-None. Scan jobs live only in memory. `media_roots.last_scanned_at` and
+`saved_probes` holds an unfinished scan's probe results by media root and path
+key, and goes with its root. Scan jobs live only in memory. `media_roots.last_scanned_at` and
 `media_items` change exactly as they do today.
 
 ## Architecture Boundaries
 
 - Scan jobs belong to `apps/server/src/catalog-scan/`. Routes map job states
   to HTTP; the scanner owns the job registry and progress; the writer remains
-  the only component with database access.
+  the only component that writes the catalog. `SavedProbeRepository` writes only
+  `saved_probes`.
 - Progress reporting must not change stage order or commit semantics. The
   scanner records progress without the media package knowing about jobs; if a
   stage needs a callback, pass a narrow one through stage options.
@@ -366,6 +389,9 @@ Server:
 - An unexpected error during a job ends it in `failed` with `scan_failed`;
   it never surfaces as an unhandled rejection.
 - The probe concurrency limit still applies across concurrent jobs.
+
+- A scan after a cancelled, failed, or interrupted one probes only the files
+  without a matching saved result, and a completed scan leaves none.
 
 Web:
 

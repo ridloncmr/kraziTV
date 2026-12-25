@@ -89,6 +89,14 @@ export class FfprobeMediaProber implements MediaProber {
       // Read first, so a file that changes while ffprobe runs looks changed to
       // the next scan rather than already probed.
       const fileStamp = await this.readFileStamp(path, stop.signal);
+      const { savedResult } = options;
+      if (
+        savedResult !== undefined &&
+        !stop.signal.aborted &&
+        isUnchanged(savedResult, fileStamp)
+      ) {
+        return savedResult;
+      }
       const facts = await this.runFfprobe(path, stop);
       const result = await this.resolveFieldOrder(
         path,
@@ -164,8 +172,7 @@ export class FfprobeMediaProber implements MediaProber {
     if (video === null || video.fieldOrder !== null) return result;
     if (
       stored !== undefined &&
-      stored.fileSize === fileSize &&
-      stored.fileModifiedAt === fileModifiedAt
+      isUnchanged(stored, { fileSize, fileModifiedAt })
     ) {
       return { ...result, video: withDetection(video, stored.fieldOrder) };
     }
@@ -180,6 +187,16 @@ export class FfprobeMediaProber implements MediaProber {
       ? { ...result, fileSize: null, fileModifiedAt: null }
       : { ...result, video: withDetection(video, detected) };
   }
+}
+
+/** Whether a file still has the state it was read in; an unknown state never matches. */
+function isUnchanged(earlier: FileStamp, now: FileStamp): boolean {
+  return (
+    now.fileSize !== null &&
+    now.fileModifiedAt !== null &&
+    earlier.fileSize === now.fileSize &&
+    earlier.fileModifiedAt === now.fileModifiedAt
+  );
 }
 
 /** Records what the picture showed; an unclear picture has no source either. */

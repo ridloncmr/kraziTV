@@ -12,6 +12,7 @@ import {
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
 import { MediaRootRepository } from "../../media-roots/media-root-repository.js";
+import { SavedProbeRepository } from "../progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../writer/catalog-scan-writer.js";
 import type { ScanStatus } from "../contracts.js";
 import { CatalogScanner } from "./catalog-scanner.js";
@@ -37,6 +38,7 @@ import { withoutTmdbKey } from "../../testing/scan-metadata.js";
 const OTHER_ROOT_ID = "root-fixture-002";
 
 afterEach(cleanUpTestEnvironment);
+afterEach(() => vi.restoreAllMocks());
 
 function path(name: string): string {
   return `/media/movies/${name}.mkv`;
@@ -103,6 +105,7 @@ async function setup(options: SetupOptions = {}) {
     roots: new MediaRootRepository(database.db),
     prober: new ConcurrencyLimitedProber(prober, options.concurrency ?? 4),
     findStoredDetections: (rootId) => findStoredDetections(database.db, rootId),
+    savedProbes: new SavedProbeRepository(database.db),
     writer: new CatalogScanWriter(database.db, {
       createId: sequentialIds("item"),
     }),
@@ -312,6 +315,58 @@ describe("CatalogScanner", () => {
     ]);
     prober.resolveAll(PROBE_RESULT);
     await finished(scanner);
+  });
+
+  it("resumes a cancelled scan from its saved probes, then forgets them", async () => {
+    const { db, scanner, prober } = await setup();
+    const before = await catalogSnapshot(db);
+    const saved = new SavedProbeRepository(db);
+
+    await start(scanner);
+    await prober.waitForStarted(3);
+    prober.get(path("a")).resolve(PROBE_RESULT);
+    // Without the file's state the result could never be matched to it again.
+    prober
+      .get(path("b"))
+      .resolve({ ...PROBE_RESULT, fileSize: null, fileModifiedAt: null });
+    await flushMicrotasks(10);
+    scanner.cancel(rootFixture.id);
+    prober.rejectCancelled(path("c"));
+    expect(await finished(scanner)).toMatchObject({ phase: "cancelled" });
+    expect(await catalogSnapshot(db)).toEqual(before);
+
+    await start(scanner);
+    await prober.waitForStarted(6);
+    const resumed = prober.started.slice(3);
+    expect(resumed.map((probe) => probe.savedResult)).toEqual([
+      PROBE_RESULT,
+      undefined,
+      undefined,
+    ]);
+    for (const probe of resumed) {
+      probe.resolve(probe.savedResult ?? PROBE_RESULT);
+    }
+    expect(await finished(scanner)).toMatchObject({ phase: "completed" });
+    await expect(saved.find(rootFixture.id)).resolves.toEqual(new Map());
+  });
+
+  it("completes a scan whose progress cannot be saved", async () => {
+    const { scanner, prober, log } = await setup();
+    vi.spyOn(SavedProbeRepository.prototype, "save").mockRejectedValueOnce(
+      new Error("disk full"),
+    );
+
+    await start(scanner);
+    await prober.waitForStarted(3);
+    prober.resolveAll(PROBE_RESULT);
+
+    expect(await finished(scanner)).toMatchObject({ phase: "completed" });
+    expect(log.lines).toContainEqual(
+      expect.objectContaining({
+        level: "warn",
+        message: "Could not save scan progress; the scan continues",
+      }),
+    );
   });
 
   it("writes nothing to the catalog until every probe has finished", async () => {
@@ -591,8 +646,9 @@ describe("CatalogScanner", () => {
     await start(scanner);
     await prober.waitForStarted(3);
     prober.resolveAll(PROBE_RESULT);
-    await flushMicrotasks(10);
-    expect(scanner.status(rootFixture.id)?.phase).toBe("committing");
+    await vi.waitFor(() =>
+      expect(scanner.status(rootFixture.id)?.phase).toBe("committing"),
+    );
 
     const stopped = Promise.all([scanner.shutdown(), maintenance.shutdown()]);
     pass.release();
@@ -708,7 +764,7 @@ describe("CatalogScanner", () => {
     expect(prober.get(path("b")).signal?.aborted).toBe(true);
     expect(scanner.status(rootFixture.id)?.phase).toBe("probing");
 
-    prober.rejectCancelled(path("b"));
+    prober.get(path("b")).resolve(PROBE_RESULT);
     prober.rejectCancelled(path("c"));
     expect(await finished(scanner)).toMatchObject({
       phase: "failed",
@@ -725,6 +781,40 @@ describe("CatalogScanner", () => {
       },
     ]);
     expect(await catalogSnapshot(db)).toEqual(before);
+    await expect(
+      new SavedProbeRepository(db).find(rootFixture.id),
+    ).resolves.toEqual(new Map([[path("b"), PROBE_RESULT]]));
+  });
+
+  it("waits at shutdown for the last saved probes to be written", async () => {
+    const { db, scanner, prober } = await setup();
+    const saved = new SavedProbeRepository(db);
+    const barrier = createBarrier();
+    const save = SavedProbeRepository.prototype.save;
+    vi.spyOn(SavedProbeRepository.prototype, "save").mockImplementationOnce(
+      async (rootId, probes) => {
+        await barrier.wait();
+        await save.call(saved, rootId, probes);
+      },
+    );
+
+    await start(scanner);
+    await prober.waitForStarted(3);
+    prober.get(path("a")).resolve(PROBE_RESULT);
+    await flushMicrotasks(10);
+    let shutDown = false;
+    const shutdown = scanner.shutdown().then(() => {
+      shutDown = true;
+    });
+    for (const name of ["b", "c"]) prober.rejectCancelled(path(name));
+    await flushMicrotasks(20);
+    expect(shutDown).toBe(false);
+
+    barrier.release();
+    await shutdown;
+    await expect(saved.find(rootFixture.id)).resolves.toEqual(
+      new Map([[path("a"), PROBE_RESULT]]),
+    );
   });
 
   it("shuts down by cancelling running jobs, waiting for them, and refusing new scans", async () => {

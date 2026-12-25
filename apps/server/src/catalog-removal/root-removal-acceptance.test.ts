@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { RecordingCollectionMaintenance } from "../testing/recording-collection-maintenance.js";
 import { CatalogScanner } from "../catalog-scan/scanner/catalog-scanner.js";
+import { SavedProbeRepository } from "../catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { iso, send, waitForScan } from "../testing/api-requests.js";
@@ -107,6 +108,7 @@ describe("catalog removal of a media root", () => {
           roots: mediaRoots,
           prober,
           findStoredDetections: (rootId) => findStoredDetections(db, rootId),
+          savedProbes: new SavedProbeRepository(db),
           writer: new CatalogScanWriter(db),
           discover: async () => discoveredFiles("a"),
           schedules,
