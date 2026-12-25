@@ -1,7 +1,7 @@
 // What a viewer decodes from a broadcast capture, frame by frame.
 import { expect } from "vitest";
 
-import { expectCleanDecode, runFfmpeg } from "./real-ffmpeg.js";
+import { DECODE_CLOCK, expectCleanDecode, runFfmpeg } from "./real-ffmpeg.js";
 
 /** One frame as a viewer decodes it. */
 interface DecodedFrame {
@@ -24,9 +24,8 @@ export function decodeCapture(
   const analysis = runFfmpeg(
     [
       ...["-i", "pipe:0", "-map", "0:v:0", "-map", "0:a:0"],
-      // The null muxer otherwise takes the first item's frame rate as its
-      // clock, and a faster item's frames collide on it.
-      ...["-enc_time_base", "-1", "-vf", `showinfo,${videoFilter}`],
+      ...DECODE_CLOCK,
+      ...["-vf", `showinfo,${videoFilter}`],
       ...["-af", "silencedetect=d=0.5", "-f", "null", "-"],
     ],
     "FFmpeg could not decode the broadcast capture",

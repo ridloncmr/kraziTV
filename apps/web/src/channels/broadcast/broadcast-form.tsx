@@ -142,6 +142,13 @@ export function BroadcastForm({
             }
             onChange={(narrowAspect) => edit({ narrowAspect })}
           />
+          <ChoiceField
+            label="Sound"
+            choices={BROADCAST_CHOICES.sound}
+            value={draft.sound}
+            hint="Surround sends 5.1 sound to Plex. Files with stereo sound play through the front speakers. In the browser, TV plays surround channels folded down to stereo. This is experimental: if a player has no sound, choose Stereo."
+            onChange={(sound) => edit({ sound })}
+          />
         </fieldset>
         <div className="restart-line">
           <p>Changes take effect the next time the channel starts.</p>

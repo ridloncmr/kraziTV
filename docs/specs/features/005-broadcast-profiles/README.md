@@ -1,6 +1,6 @@
 # Broadcast Profiles Feature
 
-Status: Accepted
+Status: Implemented
 
 This feature gives each channel a broadcast profile and adds kraziMorph, the
 engine inside SignalPackager that resolves a profile against each playout
