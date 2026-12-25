@@ -170,8 +170,10 @@ ffmpeg -nostdin -v info -ss <10% of duration> -t 5 -i <file> -map 0:V:0 -vf idet
 the parser describes. Left to choose, FFmpeg decodes the largest picture,
 which in a file with two may not be the one whose facts are stored.
 
-When those 5 seconds give no clear answer, as a still or dark picture may
-not, the scan decodes 30 seconds from the same point and judges those instead.
+Those 5 seconds settle only a progressive picture in which no frame looked
+interlaced. Otherwise the scan decodes 30 seconds from the same point and
+judges those instead, because a progressive file can show false interlaced
+frames for seconds on end, and a still or dark picture shows too little.
 
 `idet` reports, per sample, how many frames looked top-field-first,
 bottom-field-first, progressive, or undetermined under its multi-frame
@@ -300,10 +302,19 @@ filter only; how a channel shapes a picture is
 Decided on 2026-11-07: the scan detects interlacing with `idet` for files
 whose header does not say, so Auto deinterlacing works without owner hints.
 
-Decided on 2026-12-24: detection decodes 5 seconds first and 30 only when
-those are unclear. The 30-second sample made decoding nearly all of a scan's
-time. On 95 files with a stored 30-second answer, all progressive, 5 seconds
-gave the same one.
+Decided on 2026-12-25: detection decodes 5 seconds first, and 30 unless those
+are progressive with no interlaced frame. The 30-second sample made decoding
+nearly all of a scan's time. On the owner's library:
+
+- Trusting a 5-second interlaced answer was wrong for 7 of the 11 files it
+  named, against 30 seconds.
+- Of 60 files whose header says interlaced, 24 looked interlaced at 30
+  seconds. This rule sent every one of those to the 30-second decode.
+- Of 111 unlabeled progressive files, 3 needed the 30-second decode.
+
+A file whose first 5 sampled seconds are cleanly progressive and whose later
+picture is interlaced, such as after a title card, is still stored as
+progressive. The owner's **Interlacing** hint corrects it.
 
 Decided on 2026-12-23: the detection decode maps the video stream whose facts
 are stored, so a file with two pictures never gets one's facts and the

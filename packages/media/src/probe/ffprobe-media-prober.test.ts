@@ -464,25 +464,67 @@ describe("FfprobeMediaProber", () => {
       ],
     });
 
-    // Lets the short sample end unclear, so the long one starts.
-    async function reportUnclearSample() {
+    // Lets the short sample end without settling the picture, by default as an
+    // unclear one, so the long one starts.
+    async function reportUnsettledSample(
+      counts: Parameters<typeof idetReport> = [0, 0, 5, 95],
+    ) {
       const longDecode = new FakeProcess();
       spawner.enqueue(longDecode);
       const { probe } = await reportSilentHeader();
-      decode.stderr.write(idetReport(0, 0, 5, 95));
+      decode.stderr.write(idetReport(...counts));
       decode.exit({ code: 0, signal: null });
       await flush();
       return { probe, longDecode };
     }
 
-    it("decodes only 5 seconds when they give a clear answer", async () => {
+    it("decodes only 5 seconds when no frame of a progressive picture looks interlaced", async () => {
       const { probe } = await reportSilentHeader();
-      decode.stderr.write(idetReport(0, 0, 90, 0));
+      decode.stderr.write(idetReport(0, 0, 90, 5));
       decode.exit({ code: 0, signal: null });
-      await probe;
 
+      await expect(probe).resolves.toMatchObject({
+        video: { fieldOrder: "progressive", fieldOrderSource: "detected" },
+        ...STORED,
+      });
       expect(spawner.spawnCalls.slice(1)).toEqual([decodeOf("5")]);
+      expect(vi.getTimerCount()).toBe(0);
     });
+
+    // Counts measured on real files whose 5 seconds misled.
+    it.each<
+      [
+        string,
+        Parameters<typeof idetReport>,
+        Parameters<typeof idetReport>,
+        string,
+      ]
+    >([
+      [
+        "false hits in a progressive file",
+        [91, 0, 8, 21],
+        [91, 0, 608, 21],
+        "progressive",
+      ],
+      [
+        "a mostly progressive start to an interlaced file",
+        [14, 0, 73, 63],
+        [755, 0, 82, 63],
+        "interlaced",
+      ],
+    ])(
+      "lets 30 seconds overrule %s",
+      async (_, shortCounts, longCounts, fieldOrder) => {
+        const { probe, longDecode } = await reportUnsettledSample(shortCounts);
+        longDecode.stderr.write(idetReport(...longCounts));
+        longDecode.exit({ code: 0, signal: null });
+
+        await expect(probe).resolves.toMatchObject({
+          video: { fieldOrder, fieldOrderSource: "detected" },
+          ...STORED,
+        });
+      },
+    );
 
     it.each<
       [string, Parameters<typeof idetReport>, string | null, string | null]
@@ -493,7 +535,7 @@ describe("FfprobeMediaProber", () => {
     ])(
       "decodes 30 seconds after an unclear 5, and records an %s picture",
       async (_, counts, fieldOrder, fieldOrderSource) => {
-        const { probe, longDecode } = await reportUnclearSample();
+        const { probe, longDecode } = await reportUnsettledSample();
         expect(spawner.spawnCalls.slice(1)).toEqual([
           decodeOf("5"),
           decodeOf("30"),
@@ -510,7 +552,7 @@ describe("FfprobeMediaProber", () => {
     );
 
     it("forgets the file's state when the 30-second decode fails", async () => {
-      const { probe, longDecode } = await reportUnclearSample();
+      const { probe, longDecode } = await reportUnsettledSample();
       longDecode.exit({ code: 1, signal: null });
 
       await expect(probe).resolves.toMatchObject({
@@ -518,24 +560,6 @@ describe("FfprobeMediaProber", () => {
         ...UNRECORDED,
       });
     });
-
-    it.each<[string, Parameters<typeof idetReport>, string, string]>([
-      ["interlaced", [90, 0, 5, 5], "interlaced", "detected"],
-      ["progressive", [5, 0, 90, 5], "progressive", "detected"],
-    ])(
-      "records an %s picture with the file's state",
-      async (_, counts, fieldOrder, fieldOrderSource) => {
-        const { probe } = await reportSilentHeader();
-        decode.stderr.write(idetReport(...counts));
-        decode.exit({ code: 0, signal: null });
-
-        await expect(probe).resolves.toMatchObject({
-          video: { fieldOrder, fieldOrderSource },
-          ...STORED,
-        });
-        expect(vi.getTimerCount()).toBe(0);
-      },
-    );
 
     it.each<[string, () => void]>([
       ["exits with an error", () => decode.exit({ code: 1, signal: null })],

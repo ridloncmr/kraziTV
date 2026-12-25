@@ -5,7 +5,8 @@ import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 
 /**
  * Written with every successful probe. A change that records another fact
- * raises it, so items probed before that change can be told apart.
+ * raises it, so items probed before that change can be told apart. So does any
+ * change to the shape of `MediaProbeResult`, which saved probes store whole.
  */
 export const SOURCE_FACTS_VERSION = 1;
 

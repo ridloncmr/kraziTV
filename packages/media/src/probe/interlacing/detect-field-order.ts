@@ -4,8 +4,9 @@ import type { MediaProbeResult, VideoFacts } from "../contracts.js";
 import { runProbeProcess } from "../run-probe-process.js";
 import { parseIdetOutput } from "./parse-idet-output.js";
 
-// Decoding dominates a scan, and five seconds settle nearly every picture. A
-// still or dark one shows too little motion, so only it gets the long sample.
+// Decoding dominates a scan, and five seconds settle nearly every progressive
+// picture. They are too few to call one interlaced: progressive files can show
+// false hits for seconds on end.
 const SHORT_SAMPLE_SECONDS = 5;
 const LONG_SAMPLE_SECONDS = 30;
 
@@ -17,8 +18,9 @@ interface DecodeTools {
 
 /**
  * Decodes a short sample and judges whether its picture is interlaced, for a
- * file whose header does not say, then a long one when the short one gave no
- * clear answer. Null means the long one gave none either.
+ * file whose header does not say. Only a progressive sample with no interlaced
+ * frame settles it; any other gets a long one, whose answer stands. Null means
+ * the long one gave no clear answer.
  * Undefined means the decode failed or was stopped, so a later scan should try
  * again. Never rejects, because a file is playable without this fact.
  */
@@ -35,18 +37,21 @@ export async function detectFieldOrder(
       stop,
     );
   const quick = await judge(SHORT_SAMPLE_SECONDS);
-  return quick === null ? judge(LONG_SAMPLE_SECONDS) : quick;
+  const settled =
+    quick === undefined ||
+    (quick.fieldOrder === "progressive" && !quick.sawInterlacing);
+  return (settled ? quick : await judge(LONG_SAMPLE_SECONDS))?.fieldOrder;
 }
 
 /**
- * Runs one decode and judges its counts, with the same answers as
- * `detectFieldOrder`. A stop that came before it starts nothing.
+ * Runs one decode and judges its counts. Undefined means it failed or was
+ * stopped; a stop that came before it starts nothing.
  */
 async function judgeSample(
   args: string[],
   { ffmpegPath, spawner }: DecodeTools,
   stop: AbortController,
-): Promise<VideoFacts["fieldOrder"] | undefined> {
+): Promise<ReturnType<typeof parseIdetOutput>> {
   if (stop.signal.aborted) return undefined;
   try {
     const { exit, stderrTail } = await runProbeProcess(

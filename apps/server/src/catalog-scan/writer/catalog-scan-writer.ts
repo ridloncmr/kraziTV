@@ -44,7 +44,7 @@ type CommitGenerationResult =
   { kind: "committed"; missingCount: number } | RootRejection;
 
 /**
- * The only scan component with database access. It applies a whole staged
+ * The only scan component that writes the catalog. It applies a whole staged
  * generation in one transaction so a scan either replaces the root's catalog
  * state completely or leaves the previous state untouched, and commits a
  * lookup retry's decisions the same all-or-nothing way.

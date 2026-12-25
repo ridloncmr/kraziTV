@@ -764,7 +764,7 @@ describe("CatalogScanner", () => {
     expect(prober.get(path("b")).signal?.aborted).toBe(true);
     expect(scanner.status(rootFixture.id)?.phase).toBe("probing");
 
-    prober.rejectCancelled(path("b"));
+    prober.get(path("b")).resolve(PROBE_RESULT);
     prober.rejectCancelled(path("c"));
     expect(await finished(scanner)).toMatchObject({
       phase: "failed",
@@ -781,6 +781,40 @@ describe("CatalogScanner", () => {
       },
     ]);
     expect(await catalogSnapshot(db)).toEqual(before);
+    await expect(
+      new SavedProbeRepository(db).find(rootFixture.id),
+    ).resolves.toEqual(new Map([[path("b"), PROBE_RESULT]]));
+  });
+
+  it("waits at shutdown for the last saved probes to be written", async () => {
+    const { db, scanner, prober } = await setup();
+    const saved = new SavedProbeRepository(db);
+    const barrier = createBarrier();
+    const save = SavedProbeRepository.prototype.save;
+    vi.spyOn(SavedProbeRepository.prototype, "save").mockImplementationOnce(
+      async (rootId, probes) => {
+        await barrier.wait();
+        await save.call(saved, rootId, probes);
+      },
+    );
+
+    await start(scanner);
+    await prober.waitForStarted(3);
+    prober.get(path("a")).resolve(PROBE_RESULT);
+    await flushMicrotasks(10);
+    let shutDown = false;
+    const shutdown = scanner.shutdown().then(() => {
+      shutDown = true;
+    });
+    for (const name of ["b", "c"]) prober.rejectCancelled(path(name));
+    await flushMicrotasks(20);
+    expect(shutDown).toBe(false);
+
+    barrier.release();
+    await shutdown;
+    await expect(saved.find(rootFixture.id)).resolves.toEqual(
+      new Map([[path("a"), PROBE_RESULT]]),
+    );
   });
 
   it("shuts down by cancelling running jobs, waiting for them, and refusing new scans", async () => {

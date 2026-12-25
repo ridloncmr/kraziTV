@@ -282,6 +282,10 @@ saves its probe results as they settle, so the root's next scan resumes.
   after a completed one probes every file, as before.
 - A write that fails is logged and the scan continues.
 - TMDB lookups are not saved. A resumed scan asks for them again.
+- A removed item rediscovered by a resumed scan may reuse a saved probe. It
+  holds only technical facts about an unchanged file.
+- Resuming reads a root's saved probes at once. At 11,000 that held the event
+  loop for about 0.1 s on a busy machine, once per resumed scan.
 
 ## Data Model Impact
 
@@ -293,7 +297,8 @@ key, and goes with its root. Scan jobs live only in memory. `media_roots.last_sc
 
 - Scan jobs belong to `apps/server/src/catalog-scan/`. Routes map job states
   to HTTP; the scanner owns the job registry and progress; the writer remains
-  the only component with database access.
+  the only component that writes the catalog. `SavedProbeRepository` writes only
+  `saved_probes`.
 - Progress reporting must not change stage order or commit semantics. The
   scanner records progress without the media package knowing about jobs; if a
   stage needs a callback, pass a narrow one through stage options.

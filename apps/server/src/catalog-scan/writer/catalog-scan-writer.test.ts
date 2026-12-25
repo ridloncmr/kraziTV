@@ -2,6 +2,7 @@ import { sql } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  animeRootFixture,
   FIXTURE_TIME,
   insertTitledItems,
   itemFixture,
@@ -10,6 +11,7 @@ import {
 } from "../../testing/catalog-fixtures.js";
 import { toSourceFacts } from "../../media-items/persistence/source-fact-columns.js";
 import type { CatalogCandidate } from "../contracts.js";
+import { SavedProbeRepository } from "../progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "./catalog-scan-writer.js";
 import {
   cleanUpTestEnvironment,
@@ -442,6 +444,33 @@ describe("CatalogScanWriter", () => {
     expect(await items(db)).toEqual([
       { ...itemFixture, removed_at: FIXTURE_TIME },
     ]);
+  });
+
+  it("forgets only its own root's saved probes, and none when it fails", async () => {
+    const { db, writer } = await setup();
+    await db.insertInto("media_roots").values(animeRootFixture).execute();
+    const saved = new SavedProbeRepository(db);
+    const probes = [{ pathKey: "a", result: PROBE_RESULT }];
+    await saved.save(rootFixture.id, probes);
+    await saved.save(animeRootFixture.id, probes);
+    const commit = () =>
+      writer.commit({
+        rootId: rootFixture.id,
+        scannedAt: SCANNED_AT,
+        candidates: [available("new")],
+      });
+
+    await sql`
+      create trigger fail_commit before update on media_roots
+      begin select raise(abort, 'simulated commit failure'); end
+    `.execute(db);
+    await expect(commit()).rejects.toThrow(/simulated commit failure/);
+    expect((await saved.find(rootFixture.id)).size).toBe(1);
+
+    await sql`drop trigger fail_commit`.execute(db);
+    await commit();
+    expect((await saved.find(rootFixture.id)).size).toBe(0);
+    expect((await saved.find(animeRootFixture.id)).size).toBe(1);
   });
 
   it("refuses to commit for a root removed before finalization", async () => {
