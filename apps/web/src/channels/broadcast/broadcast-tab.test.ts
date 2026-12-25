@@ -111,6 +111,7 @@ it("shows a channel's defaults in the owner's words", async () => {
       "Effort",
       "Interlacing",
       "4:3 shows",
+      "Sound",
     ].map((label) => chosenOption(select(label))),
   ).toEqual([
     "Match each show, up to",
@@ -119,6 +120,7 @@ it("shows a channel's defaults in the owner's words", async () => {
     "Medium",
     "Fix combing when found",
     "Keep their shape",
+    "Stereo",
   ]);
   screen.getByText("Changes take effect the next time the channel starts.");
   expect(button("Apply").disabled).toBe(true);
@@ -146,6 +148,10 @@ it.each([
   ],
   ["Interlacing", ["Fix combing when found", "Leave as is", "Always fix"]],
   ["4:3 shows", ["Keep their shape", "Fit a widescreen picture"]],
+  [
+    "Sound",
+    ["Stereo", "Surround (5.1), experimental, for Plex and a receiver"],
+  ],
 ])(
   "lists the choices of %s in order, default first",
   async (label, choices) => {
@@ -157,7 +163,7 @@ it.each([
   },
 );
 
-it("explains Effort, Interlacing, and 4:3 shows under each control", async () => {
+it("explains Effort, Interlacing, 4:3 shows, and Sound under each control", async () => {
   await openBroadcast();
 
   expect(described("Effort")).toBe(
@@ -168,6 +174,9 @@ it("explains Effort, Interlacing, and 4:3 shows under each control", async () =>
   );
   expect(described("4:3 shows")).toBe(
     "Keep their shape airs a 4:3 picture and lets the player add its own side bars. Fit a widescreen picture draws the bars in.",
+  );
+  expect(described("Sound")).toBe(
+    "Surround sends 5.1 sound to Plex. Files with stereo sound play through the front speakers. In the browser, TV plays surround channels folded down to stereo. This is experimental: if a player has no sound, choose Stereo.",
   );
 
   chooseOption(select("Picture size"), "Always");
@@ -205,6 +214,11 @@ it.each<[string, string, Partial<BroadcastProfile>]>([
   ["Interlacing", "Leave as is", { deinterlace: "never" }],
   ["Interlacing", "Always fix", { deinterlace: "always" }],
   ["4:3 shows", "Fit a widescreen picture", { narrowAspect: "pillarbox" }],
+  [
+    "Sound",
+    "Surround (5.1), experimental, for Plex and a receiver",
+    { sound: "surround" },
+  ],
 ])("saves %s as %s with Apply", async (label, choice, change) => {
   const { saves } = await openBroadcast();
 
@@ -222,6 +236,7 @@ it.each<[string, string, Partial<BroadcastProfile>]>([
 it("keeps a surround channel's sound when another setting is saved", async () => {
   const surround = { ...defaultBroadcastProfile, sound: "surround" } as const;
   const { saves } = await openBroadcast(surround);
+  expect(chosenOption(select("Sound"))).toMatch(/^Surround/);
 
   chooseOption(select("Size"), "720p");
   fireEvent.click(button("Apply"));

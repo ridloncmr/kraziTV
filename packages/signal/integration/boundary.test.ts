@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { decodeCapture } from "./captured-frames.js";
+import { longestSoundHoleMs } from "./captured-sound.js";
 import {
   captureBroadcast,
   expectNoDeliveryPause,
   makeTonedClip,
+  MAX_SOUND_HOLE_MS,
   program,
   runFfmpeg,
 } from "./real-ffmpeg.js";
@@ -64,5 +66,8 @@ describe("real FFmpeg boundary", () => {
     // Tone on both sides of the boundary: the timeline has no hole, and the
     // splice left no corrupt frame.
     expect(decodeCapture(capture).analysis).not.toMatch(/silence_start/);
+    // Nor does the sound skip, whether the first process ended just before the
+    // boundary or was cut by it.
+    expect(longestSoundHoleMs(capture)).toBeLessThan(MAX_SOUND_HOLE_MS);
   }, 45_000);
 });

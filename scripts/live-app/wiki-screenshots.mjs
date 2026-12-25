@@ -337,7 +337,7 @@ try {
   await tab(win(broadcast), "Broadcast");
   // Tall enough to show every setting and the buttons under them. Channel
   // Properties windows share one remembered size, so this shot comes last.
-  await place(broadcast, { x: 620, y: 40, width: 640, height: 690 });
+  await place(broadcast, { x: 620, y: 40, width: 640, height: 818 });
   await shot("channel-broadcast", win(broadcast));
   await closeWindow(broadcast);
   await closeWindow("My Channels");

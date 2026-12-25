@@ -9,6 +9,7 @@ import { SystemRuntime } from "../src/index.js";
 import { FakePlayoutProvider } from "../src/testing/fake-playout-provider.js";
 import { InMemoryTransitionCoordinator } from "../src/testing/in-memory-transition-coordinator.js";
 import {
+  DECODE_CLOCK,
   CHANNEL,
   current,
   expectCleanDecode,
@@ -242,6 +243,7 @@ function silences(chunks: readonly Buffer[]): number[] {
   const analysis = runFfmpeg(
     [
       ...["-i", "pipe:0", "-map", "0:v:0", "-map", "0:a:0"],
+      ...DECODE_CLOCK,
       ...["-af", "silencedetect=d=1", "-f", "null", "-"],
     ],
     "FFmpeg could not decode the killed-FFmpeg capture",

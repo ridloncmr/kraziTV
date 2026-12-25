@@ -7,11 +7,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SystemRuntime } from "../src/index.js";
 import { FakePlayoutProvider } from "../src/testing/fake-playout-provider.js";
 import { InMemoryTransitionCoordinator } from "../src/testing/in-memory-transition-coordinator.js";
+import { longestSoundHoleMs } from "./captured-sound.js";
 import {
+  DECODE_CLOCK,
   CHANNEL,
   current,
   expectCleanDecode,
   makeTonedClip,
+  MAX_SOUND_HOLE_MS,
   program,
   runFfmpeg,
   startManager,
@@ -110,14 +113,16 @@ describe("real FFmpeg cut", () => {
     // once (ADR 0016), so delivery resumes a little after the cut.
     expect(arrivals.some((at) => at > cutAt + 1_000)).toBe(true);
 
+    const capture = Buffer.concat(chunks);
     const analysis = runFfmpeg(
       [
         ...["-i", "pipe:0", "-map", "0:v:0", "-map", "0:a:0"],
         ...["-vf", "blackdetect=d=1:pix_th=0.05"],
+        ...DECODE_CLOCK,
         ...["-af", "silencedetect=d=0.5", "-f", "null", "-"],
       ],
       "FFmpeg could not decode the cut capture",
-      Buffer.concat(chunks),
+      capture,
     );
     // The special's black starts at the cut on the stream's own timeline,
     // which began about when the viewer tuned in, and lasts to the capture's
@@ -136,5 +141,6 @@ describe("real FFmpeg cut", () => {
     expectCleanDecode(analysis);
     // Tone on both sides of the cut: the timeline has no hole.
     expect(analysis).not.toMatch(/silence_start/);
+    expect(longestSoundHoleMs(capture)).toBeLessThan(MAX_SOUND_HOLE_MS);
   }, 45_000);
 });

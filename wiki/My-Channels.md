@@ -44,9 +44,9 @@ what is airing.
 
 ## The Broadcast tab
 
-Broadcast sets how the channel's picture is made. The defaults suit most
-channels, so you only need this tab if something looks wrong or your
-computer struggles.
+Broadcast sets how the channel's picture and sound are made. The defaults
+suit most channels, so you only need this tab if something looks wrong, your
+computer struggles, or you want surround sound.
 
 ![The Broadcast tab with its default settings](images/channel-broadcast.png)
 
@@ -78,6 +78,13 @@ computer struggles.
 - **4:3 shows**: **Keep their shape** airs an older, squarer show as it is,
   and your player adds the side bars. **Fit a widescreen picture** draws the
   bars in. It is greyed out under **Always**, which always draws them.
+- **Sound**: **Stereo** suits every player. **Surround (5.1)**, for Plex and
+  a receiver, sends 5.1 sound to Plex for every show on the channel. Files
+  with stereo sound play through the front speakers, and in the browser, TV
+  plays the channel folded down to stereo. Surround is **experimental**: it
+  has not been tested with receivers or in Safari. If a player has no sound,
+  choose Stereo. To see which files have 5.1 sound, look at **Audio** in
+  their [Media details](Media-Library).
 
 **OK** or **Apply** saves your changes, and they take effect the next time
 the channel starts. A channel starts when someone tunes in and stops a

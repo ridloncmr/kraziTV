@@ -46,6 +46,12 @@ export const CHANNEL = "69";
 /** The longest pause delivery may show around a boundary (ADR 0016). */
 const DELIVERY_GAP_CEILING_MS = 700;
 
+/**
+ * The longest hole in the sound a splice may leave between toned items: a
+ * few frames. FFmpeg's default sound packets left 150 to 400 ms (ADR 0021).
+ */
+export const MAX_SOUND_HOLE_MS = 120;
+
 /** A logger that says nothing, so the suites' output is FFmpeg's alone. */
 export const silentLogger = {
   debug() {},
@@ -159,6 +165,15 @@ export function packageClip(
   );
   return aired;
 }
+
+/**
+ * Keeps the capture's own clock when `expectCleanDecode` reads the report.
+ * The null muxer otherwise counts in frames at the rate FFmpeg guessed from
+ * the first seconds. A faster item, or a splice a few milliseconds wide that
+ * lowers the guess to 29.92 fps, then puts two good frames on one count,
+ * which reads as time running backward.
+ */
+export const DECODE_CLOCK = ["-enc_time_base", "-1"] as const;
 
 /**
  * Asserts FFmpeg decoded a capture cleanly from its report: no corrupt

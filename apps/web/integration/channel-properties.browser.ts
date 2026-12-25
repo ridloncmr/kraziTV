@@ -46,8 +46,8 @@ for (const { screen, viewport, scrolls } of [
       ceiling: 1440,
     });
     await injectBrowserApi(page, server);
-    // The Broadcast tab at its longest at rest: a graphics chip encodes, but
-    // not at the size this channel saved.
+    // The Broadcast tab at its longest: a graphics chip encodes, but not at
+    // the size this channel saved, and Highest, chosen below, warns.
     await page.route("http://127.0.0.1:3000/settings/video-encoder", (route) =>
       route.fulfill({
         headers: {
@@ -87,6 +87,10 @@ for (const { screen, viewport, scrolls } of [
         ).toBeVisible();
         await expect(
           properties.getByText(/^The graphics chip is encoding/),
+        ).toBeVisible();
+        await properties.getByLabel("Effort").selectOption("highest");
+        await expect(
+          properties.getByText(/^Highest needs a very fast processor/),
         ).toBeVisible();
       }
       for (const name of ["OK", "Cancel", "Apply"]) {

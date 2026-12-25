@@ -1,16 +1,22 @@
-// What a viewer hears in a broadcast capture, speaker by speaker.
+// What a viewer hears in a broadcast capture: layouts, holes, and each speaker.
+import { expect } from "vitest";
+
 import { runFfmpeg } from "./real-ffmpeg.js";
 
-/** Every channel layout a capture's sound decodes to, one entry per audio frame. */
-export function decodedLayouts(capture: Buffer): string[] {
-  const report = runFfmpeg(
+/** FFmpeg's report of every sound frame a capture decodes to: time, layout, and length. */
+function reportSoundFrames(capture: Buffer): string {
+  return runFfmpeg(
     ["-i", "pipe:0", "-vn", "-af", "ashowinfo", "-f", "null", "-"],
     "FFmpeg could not decode the capture's sound",
     capture,
   );
-  return [...report.matchAll(/channels:(\d+) chlayout:(\S+)/g)].map(
-    ([, channels, layout]) => `${channels} ${layout}`,
-  );
+}
+
+/** Every channel layout a capture's sound decodes to, one entry per audio frame. */
+export function decodedLayouts(capture: Buffer): string[] {
+  return [
+    ...reportSoundFrames(capture).matchAll(/channels:(\d+) chlayout:(\S+)/g),
+  ].map(([, channels, layout]) => `${channels} ${layout}`);
 }
 
 /** When one speaker of a capture is heard, as seconds from its first sound frame. */
@@ -36,4 +42,25 @@ export function soundSpans(
     else if (Number(at) - from > 0.1) spans.push({ from, to: Number(at) });
   }
   return spans;
+}
+
+/**
+ * The longest hole in a capture's sound: how long after one decoded frame
+ * ends the next begins, in milliseconds. A hole is time with no sound in the
+ * signal at all, so FFmpeg's silence detector never reports it.
+ */
+export function longestSoundHoleMs(capture: Buffer): number {
+  const frames = [
+    ...reportSoundFrames(capture).matchAll(
+      /pts_time:([\d.]+) .*?rate:(\d+) nb_samples:(\d+)/g,
+    ),
+  ].map(([, atS, rate, samples]) => ({
+    startsS: Number(atS),
+    endsS: Number(atS) + Number(samples) / Number(rate),
+  }));
+  expect(frames.length).toBeGreaterThan(1);
+  const holesS = frames
+    .slice(1)
+    .map((frame, index) => frame.startsS - (frames[index]?.endsS ?? 0));
+  return Math.max(...holesS) * 1_000;
 }
