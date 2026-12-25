@@ -8,6 +8,7 @@ import {
   type DiscoveredMediaFile,
   type DiscoverMediaFilesOptions,
   type MediaProber,
+  type MediaProbeResult,
   type StoredDetection,
   type TmdbClient,
 } from "@krazitv/media";
@@ -31,6 +32,8 @@ import {
   countLookups,
   enrichCandidates,
 } from "../enrichment/enrich-candidates.js";
+import { ProbeSaver } from "../progress/probe-saver.js";
+import type { SavedProbeRepository } from "../progress/saved-probe-repository.js";
 import type { CatalogScanWriter } from "../writer/catalog-scan-writer.js";
 import type {
   RetryItem,
@@ -64,6 +67,8 @@ interface CatalogScannerOptions {
   findStoredDetections: (
     rootId: string,
   ) => Promise<ReadonlyMap<string, StoredDetection>>;
+  /** Where probing saves its progress, and what a stopped scan left there. */
+  savedProbes: Pick<SavedProbeRepository, "find" | "save">;
   writer: Pick<CatalogScanWriter, "commit" | "commitRetry">;
   /** Runs after every completed commit, because a scan may make a channel schedulable. */
   schedules: Pick<ScheduleService, "ensureAllEnabled">;
@@ -103,8 +108,9 @@ interface CatalogScannerOptions {
  * Runs each root's scan as a background scan job: discover -> probe ->
  * candidate -> enrich -> validate -> commit -> schedule pass. A lookup retry
  * is a job of the same root that runs only enrich -> commit. Discovery,
- * probing, and TMDB lookups are persistence-free; only the writer touches
- * the database, once, after every probe and lookup has settled. Holds at
+ * probing, and TMDB lookups never touch the catalog; only the writer does,
+ * once, after every probe and lookup has settled. Probing saves its results
+ * apart from the catalog, so the next scan of a stopped one resumes. Holds at
  * most one running job per root, and each root's latest terminal job until
  * that root's next scan.
  */
@@ -112,6 +118,7 @@ export class CatalogScanner {
   readonly #roots: CatalogScannerOptions["roots"];
   readonly #prober: MediaProber;
   readonly #findStoredDetections: CatalogScannerOptions["findStoredDetections"];
+  readonly #savedProbes: CatalogScannerOptions["savedProbes"];
   readonly #writer: CatalogScannerOptions["writer"];
   readonly #schedules: CatalogScannerOptions["schedules"];
   readonly #removals: CatalogScannerOptions["removals"];
@@ -130,6 +137,7 @@ export class CatalogScanner {
     this.#roots = options.roots;
     this.#prober = options.prober;
     this.#findStoredDetections = options.findStoredDetections;
+    this.#savedProbes = options.savedProbes;
     this.#writer = options.writer;
     this.#schedules = options.schedules;
     this.#removals = options.removals;
@@ -373,6 +381,7 @@ export class CatalogScanner {
     const outcomes = await this.#probeAll(
       files,
       await this.#findStoredDetections(root.id),
+      await this.#savedProbes.find(root.id),
       job,
     );
     // Re-checked after the await: a cancel can land while this run resumes,
@@ -505,13 +514,15 @@ export class CatalogScanner {
 
   /**
    * Probes every file through the shared limit, counting each settled probe.
-   * Item-level probe failures are staged; cancellation returns undefined and
-   * an unexpected error is rethrown, both only after every started probe has
-   * settled and its child has closed.
+   * New results are saved as they settle, so a later scan can resume this
+   * one. Item-level probe failures are staged; cancellation returns undefined
+   * and an unexpected error is rethrown, both only after every started probe
+   * has settled, its child has closed, and every result is saved.
    */
   async #probeAll(
     files: readonly DiscoveredMediaFile[],
     storedDetections: ReadonlyMap<string, StoredDetection>,
+    savedResults: ReadonlyMap<string, MediaProbeResult>,
     { status, controller }: ScanJob,
   ): Promise<ProbeOutcome[] | undefined> {
     const { signal } = controller;
@@ -523,14 +534,30 @@ export class CatalogScanner {
     signal.addEventListener("abort", onAbort, { once: true });
     if (signal.aborted) stop.abort();
 
+    const { rootId } = status;
+    const saver = new ProbeSaver(
+      (probes) => this.#savedProbes.save(rootId, probes),
+      (error) =>
+        this.#log.warn(
+          { err: error, rootId, scanId: status.id },
+          "Could not save scan progress; the scan continues",
+        ),
+    );
     let fatal: { error: unknown } | undefined;
     const outcomes = await Promise.all(
       files.map(async (file): Promise<ProbeOutcome | undefined> => {
         try {
+          const savedResult = savedResults.get(file.pathKey);
           const result = await this.#prober.probe(file.path, {
             signal: stop.signal,
             storedDetection: storedDetections.get(file.pathKey),
+            savedResult,
           });
+          // A reused result is saved already. One without the file's state
+          // could never be matched to the file again.
+          if (result !== savedResult && result.fileSize !== null) {
+            saver.add({ pathKey: file.pathKey, result });
+          }
           status.settledCount += 1;
           status.currentPath = file.path;
           return { kind: "probed", probedAt: this.#now(), result };
@@ -550,6 +577,7 @@ export class CatalogScanner {
       }),
     );
     signal.removeEventListener("abort", onAbort);
+    await saver.flush();
 
     if (fatal !== undefined) {
       throw fatal.error;

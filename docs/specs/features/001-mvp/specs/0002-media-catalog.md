@@ -211,7 +211,8 @@ missing reconciliation.
 - Discovery and probe results are staged before one final persistence
   transaction applies item upserts, missing reconciliation, and
   `lastScannedAt`. A cancelled or otherwise failed scan does not commit a
-  partial catalog update.
+  partial catalog update. Its probe results are saved apart from the catalog
+  for the next scan ([spec 0009](0009-background-catalog-scans.md#saved-probes)).
 
 ## Data Model Impact
 

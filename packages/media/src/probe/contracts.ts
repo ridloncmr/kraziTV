@@ -94,6 +94,11 @@ export interface MediaProbeOptions {
   signal?: AbortSignal;
   /** Reused instead of decoding a sample again while the file is unchanged. */
   storedDetection?: StoredDetection;
+  /**
+   * What an interrupted scan already read. Returned as is, with no child
+   * started, while the file's size and modified time still match.
+   */
+  savedResult?: MediaProbeResult;
 }
 
 /** Probes one media file at a time; concurrency is the caller's policy. */

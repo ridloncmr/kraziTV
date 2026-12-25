@@ -573,8 +573,8 @@ describe("CatalogScanWriter", () => {
 
       expect(result).toEqual({ kind: "committed", missingCount: 1 });
       // Root re-check, existing-row read, one upsert per chunk, one missing
-      // update, and the root's scan time.
-      expect(counter.count()).toBe(2 + CHUNK_COUNT + 1 + 1);
+      // update, the root's scan time, and its saved probes' deletion.
+      expect(counter.count()).toBe(2 + CHUNK_COUNT + 1 + 1 + 1);
     });
 
     it("updates existing rows in place across chunks and keeps metadata when a probe fails", async () => {

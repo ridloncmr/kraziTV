@@ -52,14 +52,21 @@ not answered yet. A progress dialog
 shows each step. You can close the window; the scan keeps running, and
 Media Library reattaches to it when you come back.
 
+The first scan of a large root can take a while: about an hour for 11,000
+files on one home server. Most of that is watching a few seconds of each file
+that does not say whether it is interlaced. Later scans skip that for files
+that have not changed.
+
 kraziTV recognizes `.mkv`, `.mp4`, `.m4v`, `.avi`, `.mov`, `.ts`, and
 `.webm` files. It skips hidden folders and does not follow folder links.
 When a scan finds none, the progress dialog says "No video files found."
 and names the extensions kraziTV looks for in the folder and its
 subfolders. See [Troubleshooting](Troubleshooting#a-scan-finds-no-video-files).
 
-A scan is all or nothing. If it fails or you cancel it, the catalog stays
-exactly as it was.
+A scan updates the catalog all at once, at the end. If it fails or you cancel
+it, the catalog stays exactly as it was. The files it already read are not
+wasted: choose **Scan** again and it picks up where it stopped, even after
+kraziTV was closed or crashed partway. Only TMDB lookups start over.
 
 Scanning again is quick. Files already matched, rejected, awaiting your
 choice, or corrected are never looked up again, so your matches and

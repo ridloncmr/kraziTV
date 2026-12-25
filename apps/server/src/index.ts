@@ -29,6 +29,7 @@ import { ReservationRepository } from "./reservations/persistence/reservation-re
 import { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import { ScheduleService } from "./schedules/schedule-service.js";
 import { PlayoutService } from "./playout/playout-service.js";
+import { SavedProbeRepository } from "./catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "./catalog-scan/writer/catalog-scan-writer.js";
 import { CatalogScanner } from "./catalog-scan/scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "./catalog-scan/scanner/concurrency-limited-prober.js";
@@ -150,6 +151,7 @@ const scanner = new CatalogScanner({
     probeConfig.concurrency,
   ),
   findStoredDetections: (rootId) => findStoredDetections(database.db, rootId),
+  savedProbes: new SavedProbeRepository(database.db),
   writer: new CatalogScanWriter(database.db),
   schedules,
   removals: catalogRemovals,

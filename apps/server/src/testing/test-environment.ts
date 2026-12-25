@@ -17,6 +17,7 @@ import { MatchChoiceService } from "../content-metadata/match-choice/match-choic
 import { CorrectionService } from "../content-metadata/corrections/correction-service.js";
 import { TrackMappingService } from "../content-metadata/track-mapping/track-mapping-service.js";
 import { CatalogScanner } from "../catalog-scan/scanner/catalog-scanner.js";
+import { SavedProbeRepository } from "../catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
 import { CatalogRemovalService } from "../catalog-removal/catalog-removal-service.js";
 import {
@@ -158,6 +159,7 @@ export async function startTestServer(
       prober: new ControlledProber(),
       findStoredDetections: (rootId) =>
         findStoredDetections(database.db, rootId),
+      savedProbes: new SavedProbeRepository(database.db),
       writer: new CatalogScanWriter(database.db),
       schedules: scheduleService,
       removals,

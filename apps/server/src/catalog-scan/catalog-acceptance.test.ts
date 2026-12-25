@@ -20,6 +20,7 @@ import {
   createTemporaryDirectory,
   startTestServer,
 } from "../testing/test-environment.js";
+import { SavedProbeRepository } from "./progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "./writer/catalog-scan-writer.js";
 import { CatalogScanner } from "./scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "./scanner/concurrency-limited-prober.js";
@@ -55,6 +56,7 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
         roots: mediaRoots,
         prober: new ConcurrencyLimitedProber(prober, 4),
         findStoredDetections: (rootId) => findStoredDetections(db, rootId),
+        savedProbes: new SavedProbeRepository(db),
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,

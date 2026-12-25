@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MediaProbeOptions } from "./contracts.js";
+import type { MediaProbeOptions, MediaProbeResult } from "./contracts.js";
 import { buildFfprobeArguments } from "./ffprobe/ffprobe-arguments.js";
 import {
   FfprobeMediaProber,
@@ -454,19 +454,34 @@ describe("FfprobeMediaProber", () => {
       return { probe };
     }
 
-    it("decodes 30 seconds from a tenth of the way in", async () => {
+    // The decode of this many seconds from a tenth of the way in.
+    const decodeOf = (seconds: string) => ({
+      command: "/opt/ffmpeg/ffmpeg",
+      args: [
+        ...["-nostdin", "-v", "info", "-ss", "132.004", "-t", seconds],
+        ...["-i", MEDIA_PATH, "-map", "0:V:0", "-vf", "idet"],
+        ...["-f", "null", "-"],
+      ],
+    });
+
+    // Lets the short sample end unclear, so the long one starts.
+    async function reportUnclearSample() {
+      const longDecode = new FakeProcess();
+      spawner.enqueue(longDecode);
       const { probe } = await reportSilentHeader();
+      decode.stderr.write(idetReport(0, 0, 5, 95));
+      decode.exit({ code: 0, signal: null });
+      await flush();
+      return { probe, longDecode };
+    }
+
+    it("decodes only 5 seconds when they give a clear answer", async () => {
+      const { probe } = await reportSilentHeader();
+      decode.stderr.write(idetReport(0, 0, 90, 0));
       decode.exit({ code: 0, signal: null });
       await probe;
 
-      expect(spawner.spawnCalls[1]).toEqual({
-        command: "/opt/ffmpeg/ffmpeg",
-        args: [
-          ...["-nostdin", "-v", "info", "-ss", "132.004", "-t", "30"],
-          ...["-i", MEDIA_PATH, "-map", "0:V:0", "-vf", "idet"],
-          ...["-f", "null", "-"],
-        ],
-      });
+      expect(spawner.spawnCalls.slice(1)).toEqual([decodeOf("5")]);
     });
 
     it.each<
@@ -475,6 +490,38 @@ describe("FfprobeMediaProber", () => {
       ["interlaced", [90, 0, 5, 5], "interlaced", "detected"],
       ["progressive", [5, 0, 90, 5], "progressive", "detected"],
       ["unclear", [0, 0, 5, 95], null, null],
+    ])(
+      "decodes 30 seconds after an unclear 5, and records an %s picture",
+      async (_, counts, fieldOrder, fieldOrderSource) => {
+        const { probe, longDecode } = await reportUnclearSample();
+        expect(spawner.spawnCalls.slice(1)).toEqual([
+          decodeOf("5"),
+          decodeOf("30"),
+        ]);
+        longDecode.stderr.write(idetReport(...counts));
+        longDecode.exit({ code: 0, signal: null });
+
+        await expect(probe).resolves.toMatchObject({
+          video: { fieldOrder, fieldOrderSource },
+          ...STORED,
+        });
+        expect(vi.getTimerCount()).toBe(0);
+      },
+    );
+
+    it("forgets the file's state when the 30-second decode fails", async () => {
+      const { probe, longDecode } = await reportUnclearSample();
+      longDecode.exit({ code: 1, signal: null });
+
+      await expect(probe).resolves.toMatchObject({
+        video: { fieldOrder: null, fieldOrderSource: null },
+        ...UNRECORDED,
+      });
+    });
+
+    it.each<[string, Parameters<typeof idetReport>, string, string]>([
+      ["interlaced", [90, 0, 5, 5], "interlaced", "detected"],
+      ["progressive", [5, 0, 90, 5], "progressive", "detected"],
     ])(
       "records an %s picture with the file's state",
       async (_, counts, fieldOrder, fieldOrderSource) => {
@@ -596,6 +643,46 @@ describe("FfprobeMediaProber", () => {
 
       await expect(probe).resolves.toMatchObject({ hasVideo: true, ...STORED });
       expect(spawner.spawnCalls).toHaveLength(1);
+    });
+  });
+
+  describe("a saved result", () => {
+    const SAVED: MediaProbeResult = {
+      durationMs: 9_000,
+      hasAudio: true,
+      hasVideo: false,
+      video: null,
+      audio: null,
+      subtitleTracks: [],
+      fileSize: 734_003_200,
+      fileModifiedAt: 1_704_067_200_123,
+    };
+
+    it("is returned without starting ffprobe while the file is unchanged", async () => {
+      await expect(
+        createProber().probe(MEDIA_PATH, { savedResult: SAVED }),
+      ).resolves.toBe(SAVED);
+      expect(spawner.spawnCalls).toHaveLength(0);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each<[string, Partial<MediaProbeResult>, boolean]>([
+      ["the size changed", { fileSize: 1 }, true],
+      ["the modified time changed", { fileModifiedAt: 1 }, true],
+      [
+        "neither state is known",
+        { fileSize: null, fileModifiedAt: null },
+        false,
+      ],
+    ])("is ignored when %s", async (_, stamp, readable) => {
+      const probe = createProber(
+        readable ? {} : { stat: () => Promise.reject(new Error("EIO")) },
+      ).probe(MEDIA_PATH, { savedResult: { ...SAVED, ...stamp } });
+      await flush();
+      child.stdout.write(VALID_OUTPUT);
+      child.exit({ code: 0, signal: null });
+
+      await expect(probe).resolves.toMatchObject({ durationMs: 1_320_042 });
     });
   });
 
