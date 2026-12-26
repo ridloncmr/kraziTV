@@ -16,6 +16,8 @@ off, so a process that uses it keeps real time on a busy machine. See
 A second amendment that day moves a viewer's start by one keyframe where a
 program ends before its sound and picture overlap. See
 [that amendment](#amendment-2026-12-23-a-start-where-sound-and-picture-overlap).
+Amended on 2026-12-25: that overlap needs three frames after the sound, not
+one. See [the amendment](#amendment-2026-12-25-three-frames-after-the-sound).
 
 [ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
 limit on holding a first tune when the graphics chip encodes the item.
@@ -127,7 +129,8 @@ behind; a single channel does not.
 **When sound and picture do not overlap between the tenth-newest keyframe and
 the next one, the replay starts one keyframe earlier**, or one later when that
 keyframe is the oldest retained. They overlap when sound follows the second
-frame and another frame follows that sound. The backlog stays about ten
+frame and enough frames follow that sound: one as first decided, three since
+[the next amendment](#amendment-2026-12-25-three-frames-after-the-sound). The backlog stays about ten
 seconds, and the shared signal and viewers already watching are untouched.
 
 A program ends at any point in its last GOP, so its last keyframe may have
@@ -146,14 +149,11 @@ another picture size, TV failed there in one of two ways:
   appeared. TV skips holes in the picture (ADR 0021), but it finds them where
   picture and sound are both buffered, and here that is only after the hole.
 
-Counting frames instead would depend on the frame rate: sound after a third
-frame was enough in every replay at 24 and 30 fps, but one such start froze at
-60 fps.
-
 Measured with ADR 0021's small sound packets, at 90 size changes for each of
 ten recordings of real FFmpeg output. The join point was asked every 20 ms,
 and each start without an overlap was played twice in Chromium, with and
-without this rule:
+without this rule. The table covers the one-frame rule and only the starts it
+moved, not the starts it accepted:
 
 | Old program                         | Starts without an overlap | Of those, never played before | Never played now |
 | ----------------------------------- | ------------------------- | ----------------------------- | ---------------- |
@@ -173,8 +173,45 @@ Tuning again from TV was the alternative. The message shows within about
 window would delay the message for a broadcast that really cannot play. The
 freeze shows no message to react to.
 
-Two rarer cases remain. A program whose sound ends more than a second before
+Two rarer cases remain under either rule. A program whose sound ends more than a second before
 its picture has no sound near its end to start from. And a channel's first
 viewer, tuning in within the last half second of an item that starts without a
 backlog, is already watching before there is another keyframe to choose;
 tuning again plays.
+
+## Amendment 2026-12-25: Three Frames After The Sound
+
+**Sound and picture count as overlapping only when three frames follow the
+first sound after the second frame.** Everything else in the amendment above
+stands: a start without an overlap moves one keyframe earlier, or one later
+when it is the oldest retained, and never further.
+
+One frame was not enough. A review played starts the one-frame rule accepted,
+where the old program left three frames, and 25 of 216 plays froze on the
+first frame with no message. The same cuts started one keyframe earlier froze
+in 0 of 216. The freeze is intermittent, which is why playing a start once or
+twice had missed it.
+
+Where the picture changes size, the browser can lose the old program's last
+two frames. mpegts.js holds a frame until the next one gives its length, and
+holds another when a network read ends between the two. It sends both after
+the new size, where they cannot be decoded. The third frame is margin, because
+mpegts.js rounds times to milliseconds and a shorter overlap can round to
+nothing.
+
+Simulated with mpegts.js's own demuxer and remuxer on nine recordings at 24,
+30, and 60 fps, with a network read ending at the worst frame or sound
+boundary:
+
+| Frames after the sound | Least overlap of picture and sound |
+| ---------------------- | ---------------------------------- |
+| One                    | none; sound starts 20 ms too late  |
+| Two                    | 1 ms                               |
+| Three                  | 18 ms                              |
+
+The cost is that more viewers start about a second further back, Plex's
+included: 418 of 3,905 simulated program endings moved the start, against 219
+with the one-frame rule.
+
+The three-frame rule itself has not been played in a browser. The evidence is
+the review's replays of the earlier starts it now chooses, and the simulation.

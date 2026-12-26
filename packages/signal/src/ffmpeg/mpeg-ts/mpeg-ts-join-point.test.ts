@@ -15,8 +15,9 @@ const sound = (): Buffer => keyframe(AUDIO_PID);
 const keyframeRun = (...rest: Buffer[]): Buffer =>
   Buffer.concat([packet(0), packet(4096), keyframe(), ...rest]);
 /** One second of signal as FFmpeg writes it: PAT, PMT, keyframe, then frames. */
-const gop = (): Buffer => keyframeRun(frame(), sound(), frame());
-const GOP_BYTES = 188 * 6;
+const gop = (): Buffer =>
+  keyframeRun(frame(), sound(), frame(), frame(), frame());
+const GOP_BYTES = 188 * 8;
 
 describe("findMpegTsJoinPoint", () => {
   it("joins at the PAT before a keyframe, past a partial leading packet", () => {
@@ -67,12 +68,33 @@ describe("findMpegTsJoinPoint", () => {
         "sound only after its last frame",
         keyframeRun(frame(), frame(), sound()),
       ],
+      // TV sometimes kept only the first of these three frames.
+      [
+        "one frame after its sound",
+        keyframeRun(frame(), sound(), frame(), sound()),
+      ],
+      [
+        "one frame after its sound, with four in all",
+        keyframeRun(frame(), frame(), sound(), frame()),
+      ],
+      // The overlap it leaves can round to nothing, which froze TV too.
+      [
+        "two frames after its sound",
+        keyframeRun(frame(), sound(), frame(), sound(), frame()),
+      ],
     ])("starts one keyframe earlier when it leaves %s", (_left, cutShort) => {
       expect(findMpegTsJoinPoint(signal(cutShort, 3, 9))).toBe(GOP_BYTES * 2);
     });
 
-    it("starts there when a frame still follows its sound", () => {
-      const cutShort = keyframeRun(frame(), sound(), frame());
+    it("starts there when three frames still follow its sound", () => {
+      const cutShort = keyframeRun(
+        frame(),
+        sound(),
+        frame(),
+        sound(),
+        frame(),
+        frame(),
+      );
 
       expect(findMpegTsJoinPoint(signal(cutShort, 3, 9))).toBe(GOP_BYTES * 3);
     });
