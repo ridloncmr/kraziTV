@@ -1,0 +1,110 @@
+# Breaks And Branding Feature
+
+Status: Draft
+
+This feature makes a channel feel like television between and inside its
+shows: commercials at natural breaks, bumpers, promos, station
+identification, filler, infomercials overnight, and a station bug in the
+corner. The owner puts clips in folders and assigns them to a channel.
+kraziTV finds the natural breaks in each show, fills them, and steers the
+channel back toward the half hour. It is planned for 2.0.
+
+Break detection is the reason kraziTV exists: other schedulers can only put
+commercials before and after a file that has no chapter marks. It is built
+first, and it is measured rather than assumed.
+
+## What Each Thing Is
+
+| Kind            | What it is                                 | Typical length | Where it airs                                            |
+| --------------- | ------------------------------------------ | -------------- | -------------------------------------------------------- |
+| **Commercial**  | An ad for a product                        | 15–60 s        | In breaks; most of a break's time                        |
+| **Promo**       | An ad for the channel's own upcoming shows | 10–30 s        | Last thing before the show, or its bumper, returns       |
+| **Bumper**      | "We'll be right back", "And now back to"   | 3–10 s         | First and last thing in a mid-show break                 |
+| **Station ID**  | "You're watching kraziTV 69"               | 5–15 s         | Between shows, near the top of the hour                  |
+| **Filler**      | A short worth watching for itself          | 1–10 min       | Between shows, when the gap is too long for commercials  |
+| **Infomercial** | A paid program                             | About 28 min   | In the channel's infomercial window; listed in the guide |
+
+## Decisions
+
+Agreed with the owner on 2026-12-25; 15 to 20 on 2026-12-26.
+
+| #   | Decision                                                                                                                                | Why                                                                                                       |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1   | Clips use the normal flow: add a folder, scan it, give it a type, build collections from it.                                            | One way to bring in media, and "kid-friendly ads" is just a collection.                                   |
+| 2   | Each channel has six buckets, Infomercials included, in one place. A bucket is on when it holds something; there is no separate switch. | A kids' channel can have promos and no commercials without a grid of toggles.                             |
+| 3   | A picker starts filtered to its bucket's type but accepts anything.                                                                     | No point in restricting what the owner airs.                                                              |
+| 4   | Commercials interrupt shows by default.                                                                                                 | Only putting them between shows makes one very long break.                                                |
+| 5   | Two shows never have more than one break between them.                                                                                  | An "after" break plus a "before" break doubles up.                                                        |
+| 6   | Break detection is its own scan, separate from the catalog scan.                                                                        | It takes far longer than a probe.                                                                         |
+| 7   | A badly placed break is worse than none. A show with no trusted break point plays whole.                                                | One cut mid-sentence costs more than an ad earns.                                                         |
+| 8   | The owner can add, move, and remove break points, and their edits always win.                                                           | Detection will be wrong sometimes.                                                                        |
+| 9   | Lining up with the clock is a choice of **Every show**, **Every couple of hours** (default), or **Never**.                              | Filling every half hour needs about 8 minutes of ads per sitcom. Lining up every few shows needs about 2. |
+| 10  | A late channel corrects itself gradually, and never by one giant ad block outside the infomercial window.                               | Real channels run a little late too.                                                                      |
+| 11  | Movies get mid-show breaks and their own ad amount and placement.                                                                       | Movie lengths vary too much for the clock to choose.                                                      |
+| 12  | A movie's ad amount wins over the clock.                                                                                                | An 85-minute movie should not get 35 minutes of ads to reach two hours.                                   |
+| 13  | Promos are generated, and advertise only their own channel.                                                                             | Nobody should have to handcraft them. Cross-channel promos can come later.                                |
+| 14  | **Make them for me** builds bumpers, promos, and station IDs from built-in calm videos, the station's logo, and its text.               | A new owner gets branding without editing video.                                                          |
+| 15  | The break scan is visible: what is running, done, and next, and when it will finish.                                                    | It can take days, and silence looks like a fault.                                                         |
+| 16  | New files are checked by themselves, and a checked file is marked and not checked again.                                                | Nobody should have to remember to run it.                                                                 |
+| 17  | The owner is told up front that it takes a long time and uses the processor.                                                            | It is a fair trade only if they know about it.                                                            |
+| 18  | **Pause** is the only control over the scan's processor use.                                                                            | A speed setting can wait until someone needs one.                                                         |
+| 19  | A file that fails its break scan is tried once more by itself, then left for the owner.                                                 | Things fall through the cracks, but a bad file should not be tried forever.                               |
+| 20  | On screen, "scan" means only reading media folders. This job is always "finding breaks".                                                | An owner who just scanned should never think they must do it again.                                       |
+
+### Proposed, Not Yet Confirmed
+
+These came up while planning and nobody objected, but the owner has not
+approved them. Settle them before accepting the spec that holds them.
+
+- The scan is watched in its own desktop program, **Break Finder** ([0001](specs/0001-break-detection.md)).
+- Anything in a bucket may carry optional hours, such as 10 PM–4 AM ([0003](specs/0003-channel-buckets.md)).
+- A clip's volume is matched to the show around it ([0004](specs/0004-breaks-and-the-clock.md)).
+- Movies default to **Light**, **Throughout** ([0004](specs/0004-breaks-and-the-clock.md)).
+- The station bug hides during commercials ([0006](specs/0006-station-branding.md)).
+
+## Related Specs
+
+Spec status appears only in each spec's own `Status:` line.
+
+| Spec                                                              | Capability                                                                  |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [0001 — Break Detection](specs/0001-break-detection.md)           | Find, watch, preview, and correct the natural break points in each show     |
+| [0002 — Clip Types](specs/0002-clip-types.md)                     | Tell commercials, filler, and the rest apart from shows, by folder and item |
+| [0003 — Channel Buckets](specs/0003-channel-buckets.md)           | Assign clips to a channel, one bucket per type                              |
+| [0004 — Breaks And The Clock](specs/0004-breaks-and-the-clock.md) | Decide how much, where, and what airs in breaks, and line up the half hour  |
+| [0005 — Infomercial Window](specs/0005-infomercial-window.md)     | Overnight infomercials and the long catch-up block                          |
+| [0006 — Station Branding](specs/0006-station-branding.md)         | The station logo, the bug, and generated bumpers and station IDs            |
+| [0007 — Generated Promos](specs/0007-generated-promos.md)         | Promos made from the channel's own upcoming schedule                        |
+
+## Dependency Shape
+
+```text
+0001 break detection ----------------------+
+                                           +-> 0004 breaks and the clock -> 0005 infomercial window
+0002 clip types -> 0003 channel buckets ---+
+0006 station branding (needs 0003) -> 0007 generated promos (also needs 0004)
+```
+
+0001 is the riskiest and comes first. It is useful alone: an owner can see
+and correct break points before any commercial airs.
+
+## Settled Before Implementation
+
+- **An ADR for breaks inside a schedule entry.** Today one entry becomes one
+  program playout item. [ADR 0003](../../../adrs/0003-materialized-schedule-entries.md),
+  [ADR 0014](../../../adrs/0014-planned-filler-coverage.md), and
+  [ADR 0015](../../../adrs/0015-scheduled-interruption.md) all rest on that.
+  [Spec 0004](specs/0004-breaks-and-the-clock.md) proposes the change.
+- **A splice spike.** A break puts a splice every 15 to 60 seconds, often
+  between a widescreen HD show and a 4:3 SD ad. Browsers have already needed a
+  workaround for picture-size changes
+  ([ADR 0021](../../../adrs/0021-continuous-splice-timestamps.md)).
+- **The word "filler".** kraziTV uses it today for the **Programming resumes
+  at** screen. [Spec 0002](specs/0002-clip-types.md) renames that to off air.
+
+## Out Of Scope For 2.0
+
+- Splitting a compilation of commercials into single clips. One file is one clip.
+- Promos for other channels.
+- Downloading or bundling commercials.
+- Skipping or removing commercials already recorded into a file.

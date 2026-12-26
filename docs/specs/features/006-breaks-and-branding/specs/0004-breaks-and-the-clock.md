@@ -1,0 +1,211 @@
+# Breaks And The Clock
+
+Status: Draft
+
+## Problem
+
+Shows are not half an hour long. In the owner's library the median episode
+falls 8.6 minutes short of the next half hour, and a channel that plays them
+back to back starts its shows at times like 7:43. Real channels fill the
+difference with breaks. Done badly, that is a long block of ads between every
+two shows, or an ad in the middle of a sentence.
+
+## Goals
+
+- Air breaks at natural points inside shows, and one between shows.
+- Start shows on the half hour as often as the owner's setting asks.
+- Recover from drift gradually, and avoid making it worse.
+- Decide everything when the schedule is generated, so the guide is right.
+
+## Non-goals
+
+- Finding break points. [Spec 0001](0001-break-detection.md) does.
+- Exact starts. A Special is still the only way to promise 8:00 PM.
+- Cutting a show or clip short to fit.
+- Different breaks for different viewers.
+
+## User-Facing Behavior
+
+### Settings, on the Breaks tab
+
+| Setting                    | Choices, default first                               | Available when                                                     |
+| -------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------ |
+| **Line up with the clock** | **Every couple of hours**; **Every show**; **Never** | Always                                                             |
+| **Commercials air**        | **During and between shows**; **Between shows only** | Commercials isn't empty                                            |
+| **Ads in shows**           | **Light**; **Normal**; **Heavy**                     | The clock is on **Never**; otherwise it reads **Set by the clock** |
+| **Ads in movies**          | **Light**; **Normal**; **Heavy**                     | Always                                                             |
+| **Movie breaks**           | **Throughout**; **Before and after only**            | Always                                                             |
+| **Longest break**          | 3 minutes; 1 to 10                                   | Always                                                             |
+
+| Amount     | Ads per hour of show | 22-minute episode | 85-minute movie |
+| ---------- | -------------------- | ----------------- | --------------- |
+| **Light**  | 4 min                | 1.5 min           | 6 min           |
+| **Normal** | 10 min               | 4 min             | 14 min          |
+| **Heavy**  | 16 min               | 6 min             | 23 min          |
+
+The tab shows what the settings do to the channel's own next few hours, using
+the existing schedule preview.
+
+### What viewers see
+
+- Mid-show break: bumper out, commercials, promo, bumper in, show.
+- Between shows: commercials or filler, promo, station ID, next show.
+- A bucket that is empty is simply left out.
+- The guide lists a show from its start to the next show's start, breaks
+  included, as a cable guide does.
+
+A channel with only promos, bumpers, or station IDs airs one of each between
+shows and does not line up with the clock: those are too short to fill the
+time. Lining up needs commercials or filler.
+
+## Technical Behavior
+
+### How much
+
+kraziBrain looks ahead over the programs already chosen by kraziPlan, up to
+three hours or one program, whichever is longer. For each program end and each
+half hour it could reach, it computes the ad time needed per hour of show, and
+picks one candidate:
+
+| Clock setting             | Allowed ads per hour | Picks                             |
+| ------------------------- | -------------------- | --------------------------------- |
+| **Every couple of hours** | 1–10 min             | The rate closest to 5 min         |
+| **Every show**            | 0–25 min             | The soonest program end           |
+| **Never**                 | —                    | No landing; uses **Ads in shows** |
+
+The ad time is spread over the programs up to that landing in proportion to
+their length. With no candidate, one program airs at the preferred rate (5 min,
+or 10 on **Every show**) and the search starts again after it. A program
+starting within 30 seconds of the half hour is on time.
+
+There is no separate catch-up mode. Lateness is just a different starting
+point, so the same search recovers from it with lighter or heavier breaks.
+
+Simulated on 2026-12-25 with the owner's real runtimes (144 shows and 721
+movies, in runs of three episodes), **Every couple of hours** averaged about 5
+minutes of ads per hour. Half were on time again within 2.5 hours and 90%
+within 3 hours on a TV-only channel, or 3.5 hours with every fourth program a
+movie. The longest gaps were 7 and 9 hours, so this is a goal and not a
+promise. The simulation gave movies the same rate as shows and assumed any
+break length was possible.
+
+### Movies
+
+A movie takes its own amount. The search may move it by up to a quarter to
+reach a half hour, and otherwise lets it end off the clock for the programs
+after it to absorb. An 85-minute movie on **Light** takes 5 minutes and ends
+at 90; on **Normal** it takes about 14 and ends off the clock.
+
+**Before and after only** splits the amount between the break before the movie
+and the one after. Each is capped at 5 minutes, and the rest is dropped.
+
+A program is a movie when its `content_type` says so. An unmatched file of 70
+minutes or more counts as one.
+
+### Where
+
+- The number of breaks is the amount divided by **Longest break**, rounded up.
+  Eight minutes makes three breaks: two inside and one after.
+- The break after a program is the only one between it and the next.
+- Inside a program, pick the trusted break points nearest to even spacing, at
+  least 5 minutes apart in a show and 15 in a movie.
+- With too few points, mid-show breaks grow to at most twice **Longest
+  break**, and the rest airs after the show.
+- With no trusted point, or on **Between shows only**, it all airs after.
+- A single break airs inside the show when it has a point for it.
+
+### What
+
+- Clips play whole. A break is as long as the clips in it, so it may miss its
+  target by a few seconds; the next search absorbs that.
+- Each bucket plays in shuffle cycles, as random collections do, so every clip
+  airs before one repeats. A clip never airs twice in one break.
+- Filler airs only between shows, when the time left is longer than **Longest
+  break**, or when there are no commercials.
+- One promo per break. One station ID in the between-shows break nearest each
+  hour.
+- Choices come from a seed, so the same inputs always give the same breaks.
+
+### Around Specials and interruptions
+
+- A program with its breaks must end before a Special starts. Breaks grow
+  within the setting's limits to fill the gap, and what remains is off air.
+- Programs inside a Special get no breaks in this version.
+- An interruption cuts whatever is airing, clips included.
+
+### Transmission
+
+This is the proposal for the ADR named in the
+[feature README](../README.md#settled-before-implementation):
+
+- **Breaks are persisted with the entry that owns them**, clips included, when
+  the entry is generated. Deriving them on demand would let an edited bucket
+  rewrite an airing show.
+- An entry's end includes its breaks. One entry expands into program segments
+  and clips, each a playout item.
+- The playout cursor gains a position within the entry. Join offsets, cuts, and
+  the regeneration boundary work on the entry as a whole, so an airing show
+  keeps its remaining breaks.
+- SignalPackager receives each item as it does today and never learns why it
+  was chosen.
+- **Clips in a mid-show break air on the show's canvas**, scaled to fit with
+  bars. This is an exception to native canvas. Without it a break
+  changes the picture size several times a minute.
+- A clip's volume is matched to the show. The break scan measures a show's
+  loudness; a clip's is measured once when it is first cataloged, since clips
+  are short.
+- A missing or failing clip gets the ordinary stand-in.
+
+## Data Model Impact
+
+- `channel_break_settings`: one row per channel, with defaults when absent.
+- `schedule_entry_breaks`: entry, position, offset into the media, or null for
+  the break after it.
+- `schedule_break_clips`: break, position, media item or generated clip,
+  kind, duration.
+- `schedule_entries.ends_at` now includes breaks; `duration_ms` keeps the
+  media's length.
+- Shuffle progress per channel and bucket.
+- A measured loudness per media item.
+
+## Architecture Boundaries
+
+| Area              | Impact                                                                   |
+| ----------------- | ------------------------------------------------------------------------ |
+| Schedule          | Entries last longer than their media and own their breaks.               |
+| Playout timeline  | One entry becomes several items.                                         |
+| Channel state     | Reports the clip airing and the show it belongs to.                      |
+| kraziBrain        | Owns amount, placement, choice of clips, and lining up.                  |
+| SignalPackager    | Airs short items back to back, fits clips to a canvas, matches loudness. |
+| Provider adapters | List shows with breaks included; never list a clip.                      |
+
+## Open Questions
+
+- Can one FFmpeg process per clip keep up with 15-second clips? Only one item
+  is prepared ahead ([ADR 0016](../../../../adrs/0016-prepared-ffmpeg-process.md)).
+  The spike should compare that with one process per whole break.
+- When a break scan finishes, should future entries regenerate at once, or
+  only as the schedule extends?
+- Should Specials get breaks later?
+- Volume matching and the movie defaults are proposed, not confirmed by the owner.
+
+## Acceptance Criteria
+
+- Five 22-minute episodes on **Every couple of hours** starting at 8:00 end at
+  10:00, within the clips' rounding.
+- One 22-minute episode on **Every show** gets about 8 minutes: two breaks
+  inside and one after.
+- A channel starting 10 minutes late with 22-minute episodes on **Every show**
+  is back on the half hour within two episodes.
+- An 85-minute movie on **Light** ends at about 90 minutes, and on **Normal**
+  is never stretched to two hours.
+- No program has a break at an untrusted point, and no two breaks air
+  between two programs.
+- No show or clip is cut short by lining up.
+- The same inputs generate the same breaks and clips.
+- Editing a bucket never changes the entry airing, its remaining breaks included.
+- Tuning in during a break joins the clip at the right offset, and the show
+  resumes at the frame it left.
+- The guide and XMLTV list no clip and leave no gap where one airs.
+- A real-FFmpeg test plays an HD show through a break of SD clips without
+  a gap, and TV in a browser plays the same signal without freezing.
