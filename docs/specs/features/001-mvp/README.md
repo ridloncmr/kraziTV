@@ -8,20 +8,21 @@ This feature folder contains the goal and vertical-slice specs for the first usa
 
 Each spec's status is the `Status:` line at the top of the spec.
 
-| Spec                                                                    | Description                                                             |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| [0001-bootstrap](specs/0001-bootstrap.md)                               | Local startup, health checks, and workspace verification                |
-| [0002-media-catalog](specs/0002-media-catalog.md)                       | Local media roots, scanning, ffprobe metadata, and catalog persistence  |
-| [0003-channel-config](specs/0003-channel-config.md)                     | Channel identity, lifecycle, and media collections                      |
-| [0004-schedule-generation](specs/0004-schedule-generation.md)           | Programming blocks and deterministic guide schedule generation          |
-| [0005-playout-timeline](specs/0005-playout-timeline.md)                 | Runtime timeline and current broadcast position                         |
-| [0006-signal-packager](specs/0006-signal-packager.md)                   | Shared active-channel streaming and FFmpeg MPEG-TS packaging            |
-| [0007-plex-adapter](specs/0007-plex-adapter.md)                         | Plex-compatible tuner, guide, and stream exposure                       |
-| [0008-web-admin](specs/0008-web-admin.md)                               | Minimal browser flow for configuring and observing the MVP              |
-| [0009-background-catalog-scans](specs/0009-background-catalog-scans.md) | Background scan jobs with progress and a window-locking progress dialog |
-| [0010-catalog-removal](specs/0010-catalog-removal.md)                   | Removing media roots and media items without disturbing what is airing  |
-| [0011-program-guide-grid](specs/0011-program-guide-grid.md)             | Every channel's next 24 hours as a guide grid with a line at now        |
-| [0012-tv-program](specs/0012-tv-program.md)                             | Watching a channel's broadcast signal in the browser                    |
+| Spec                                                                    | Description                                                              |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [0001-bootstrap](specs/0001-bootstrap.md)                               | Local startup, health checks, and workspace verification                 |
+| [0002-media-catalog](specs/0002-media-catalog.md)                       | Local media roots, scanning, ffprobe metadata, and catalog persistence   |
+| [0003-channel-config](specs/0003-channel-config.md)                     | Channel identity, lifecycle, and media collections                       |
+| [0004-schedule-generation](specs/0004-schedule-generation.md)           | Programming blocks and deterministic guide schedule generation           |
+| [0005-playout-timeline](specs/0005-playout-timeline.md)                 | Runtime timeline and current broadcast position                          |
+| [0006-signal-packager](specs/0006-signal-packager.md)                   | Shared active-channel streaming and FFmpeg MPEG-TS packaging             |
+| [0007-plex-adapter](specs/0007-plex-adapter.md)                         | Plex-compatible tuner, guide, and stream exposure                        |
+| [0008-web-admin](specs/0008-web-admin.md)                               | Minimal browser flow for configuring and observing the MVP               |
+| [0009-background-catalog-scans](specs/0009-background-catalog-scans.md) | Background scan jobs with progress and a window-locking progress dialog  |
+| [0010-catalog-removal](specs/0010-catalog-removal.md)                   | Removing media roots and media items without disturbing what is airing   |
+| [0011-program-guide-grid](specs/0011-program-guide-grid.md)             | Every channel's next 24 hours as a guide grid with a line at now         |
+| [0012-tv-program](specs/0012-tv-program.md)                             | Watching a channel's broadcast signal in the browser                     |
+| [0013-quick-look](specs/0013-quick-look.md)                             | A daily light check that notices new files and offers to scan only those |
 
 The first release should intentionally be small and focused on proving the core loop.
 

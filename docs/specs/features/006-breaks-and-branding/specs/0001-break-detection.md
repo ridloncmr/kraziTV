@@ -1,0 +1,367 @@
+# Break Detection
+
+Status: Draft
+
+## Problem
+
+A commercial in the middle of a show only works where the show pauses for one.
+Some files carry chapter marks there, and most do not: in a random sample of
+150 of the owner's 15 to 60 minute files, 36% had a chapter mark mid-show.
+Other schedulers stop at chapter marks, so everything else gets its ads before
+and after. Finding the real pauses is why the owner started kraziTV.
+
+## Goals
+
+- Find the natural break points in a show that has no chapter marks.
+- Trust a point only on good evidence, and leave a show whole without it.
+- Measure accuracy against breaks a person marked, before relying on it.
+- Let the owner see, move, add, and remove break points.
+- Show that a scan is running, what is done, what is next, and when it will end.
+- Check new and changed files without being asked, and no file twice.
+- Never slow a catalog scan or a channel that is on the air.
+
+## Non-goals
+
+- Finding or removing commercials already recorded into a file.
+- Choosing which break points to use. [Spec 0004](0004-breaks-and-the-clock.md) does.
+- Machine learning, speech recognition, or outside services.
+- Splitting compilations into clips.
+- Noticing new files on disk. The
+  [quick look](../../001-mvp/specs/0013-quick-look.md) does that.
+
+## Vocabulary
+
+| Term            | Meaning                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Break point** | An instant inside a media item where a break can go: found by a break scan, read from a chapter, or set by the owner. |
+| **Break scan**  | The background job that decodes media to find break points. Never part of a catalog scan.                             |
+| **Trusted**     | Good enough to interrupt a show at. Only trusted break points are ever used.                                          |
+
+## What We Measured
+
+Timed on 2026-12-25 on the owner's server (Ryzen 5 1600X, local disks) over 24
+random files: ten of 21 to 26 minutes, ten of 41 to 47 minutes, and four
+movies. One file ran at a time, at low priority. Black meant 98% of the picture
+dark for 0.1 s; silence meant below -45 dB for 0.3 s; the first and last two
+minutes were ignored.
+
+| Method                                                              | 22-minute | 44-minute | Movie | Found    |
+| ------------------------------------------------------------------- | --------- | --------- | ----- | -------- |
+| **Whole file**: decode all picture and sound                        | 45 s      | 148 s     | 273 s | 87       |
+| **Sound first**: decode all sound, then the picture around silences | 19 s      | 34 s      | 92 s  | 86 of 87 |
+| **Keyframes**: decode only the picture's keyframes                  | 8 s       | 21 s      | 28 s  | 52 of 87 |
+
+"Found" counts moments with black and silence together, against the whole-file
+method. **It does not say those moments are good places for a break**; nobody
+has checked them by eye yet.
+
+- **Sound first is the method.** It finds the same moments for under a third of
+  the time.
+- **The evidence is there.** 18 of 20 episodes had at least one such moment,
+  and about three on average. One of the other two had black without silence.
+- **Neither signal works alone.** Episodes had up to 28 black moments and 282
+  silences, but at most 8 of both together.
+- **Chapters mean different things in shows and movies.** All 10 chapter marks
+  in the four episodes that had any sat at a black moment. In the one movie
+  with chapters, 8 of 35 did, and 2 had silence too. Movie chapters
+  mark scenes.
+- **Real pauses are the deepest silences.** Repeated on 2026-12-26 over the
+  same 24 files, with three minutes
+  ignored at each end of a show and 15 of a movie. Checking a show's 10 deepest
+  silences, and the rest only when fewer than two were black, kept 85 of 89
+  moments. The four lost were silences of about half a second, in shows that
+  kept at least two others. The estimated picture time for shows fell from 291 s
+  to 53 s, and the library from 4.9 days to 3.0, one file at a time. Movies did
+  not follow the pattern, so they are always checked in full.
+- **Movies need stricter rules.** One gave 20 moments and another none.
+- **The next day's programming takes an hour or two.** The method below, run for
+  real on 2026-12-26 with six files at once over 12 fresh random episodes,
+  took 0.16 s per minute of media once under way, or 0.27 s counting the wait for
+  the last file. For the 626 files the owner's 21 channels air in a day, that is
+  1.2 to 2.1 hours. The owner's 13,116 files of 15 minutes or more project to
+  1 to 2 days, with movies allowed for but not in this sample. The processor
+  was 61% idle, so there may be more to gain. So the scan must start with
+  what airs soonest, and nobody waits for the rest.
+
+## User-Facing Behavior
+
+### Telling it apart from a scan
+
+An owner who has just scanned their media, then reads "scan" again, thinks they
+are being asked to repeat it. So **on screen, "scan" always means reading media
+folders in Media Library, and never this job.** "Break scan" is a word for code
+and docs only.
+
+|                 | Scanning media                              | Finding breaks                                                           |
+| --------------- | ------------------------------------------- | ------------------------------------------------------------------------ |
+| What it answers | What files do I have?                       | Where can commercials go in them?                                        |
+| Words           | **Scan**, **Scan new files**, **Scanning…** | **Find breaks**, **Looking for breaks**, **checked**, **Try again**      |
+| Who starts it   | The owner                                   | kraziTV, once a channel has commercials                                  |
+| How long        | Minutes to an hour or so                    | Hours to days                                                            |
+| Where it shows  | A progress dialog in Media Library          | Break Finder, which has its own icon and never uses the scan's animation |
+
+The owner is told as it happens, in three places:
+
+- **Adding a channel's first commercials** says under the bucket: "kraziTV will
+  look for places to put these in this channel's shows. It runs in the
+  background." with a **Break Finder** link.
+- **A finished media scan** whose files need checking adds to its results:
+  "Next, kraziTV will look for commercial breaks in 12 of these files. You don't
+  need to do anything."
+- **Gregg** says why this is not the scan they already did, as below.
+
+### What gets checked, and when
+
+- A break scan starts by itself when a channel's Commercials bucket first
+  holds something, with that channel's shows. It covers movies too.
+- Order: what airs soonest, then the rest of the channels with commercials. The
+  rest of the library is scanned only when the owner picks **Find breaks** on a
+  folder, a show, or a collection, or **Check the whole library** in Break
+  Finder.
+- **New files join by themselves.** Whenever a catalog scan finishes, a channel's
+  shows change, or the server starts, kraziTV looks for files that need checking
+  and have not been. A file whose size or modified time changed counts as new.
+- A file already checked is never checked again unless it changes or the owner
+  picks **Check again**.
+- Shows not scanned yet still air, whole or with breaks at their chapter marks.
+
+### Break Finder
+
+A desktop program, also in Start, where the owner watches the scan and reviews
+what it found. It never locks a window. Closing it, or the browser, does not
+stop the scan.
+
+The top says what is happening:
+
+| State            | Words                                                                             |
+| ---------------- | --------------------------------------------------------------------------------- |
+| Running          | **Looking for breaks**: 1,204 of 12,455 files checked                             |
+| Waiting          | **Waiting for a media scan to finish**                                            |
+| Paused           | **Paused**: 11,251 files left                                                     |
+| Nothing to do    | **All caught up**: 12,455 files checked, last one today at 3:12 PM                |
+| Nothing to check | **Nothing to check yet.** Add commercials to a channel and its shows are checked. |
+
+- Under it, a progress bar and two estimates: **Next 24 hours of shows ready in
+  about 50 minutes** and **Everything ready in about 1 day**. Until enough files
+  have finished to tell, both read **Working out how long this will take…**.
+- **Pause** and **Resume**. A pause lasts through a restart. The files in
+  progress start over on resume.
+- One standing sentence sets expectations: **This can take days for a large
+  library and keeps your processor busy. Faster computers finish sooner, and
+  your channels keep playing.**
+
+Below, four tabs, each with a count and a search field:
+
+| Tab                     | Lists                                                                                        | Each row shows                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| **Checking now**        | The files in progress                                                                        | Name, and how long it has been going                |
+| **Up next**             | Files waiting, in the order they will run                                                    | Name, and when and where it next airs, if scheduled |
+| **Checked**             | Finished files, newest first; filter by **Has breaks**, **None found**, or **Edited by you** | Name, number of breaks, and when it was checked     |
+| **Couldn't be checked** | Files that failed twice                                                                      | Name, the reason, and **Try again**                 |
+
+- **Check next** on an Up next row moves it to the front.
+- Opening a Checked row opens its **Breaks…** dialog. **Next file** and
+  **Previous file** there step through the list, so reviewing a season does not
+  mean reopening the dialog for each episode.
+
+### Gregg
+
+Two [tray reminders](../../004-release-polish/specs/0006-tray-reminders.md) come
+after all the others. The first shows once, the first time a scan starts by
+itself. The second shows while the scan is paused and shows on a channel with
+commercials have not been checked. The quip answers "didn't I just do that?";
+the sentence says it plainly too.
+
+| Title                                     | Sentence                                                                                                                                                                                    | Quip                                                                | Main action           |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | --------------------- |
+| Looking for breaks in your shows          | Your media is already scanned. Now kraziTV is finding places for commercials inside each show. It runs in the background, can take days for a large library, and keeps your processor busy. | Yes, you already scanned. That was the filing. This is the reading. | **Open Break Finder** |
+| 340 shows haven't been checked for breaks | You paused this, not your media scan. Until it finishes, channel 12 may play commercials only between shows.                                                                                | I stopped when you said stop. The pile did not.                     | **Resume**            |
+
+### Seeing and correcting breaks
+
+**Breaks…** in a file's **Media details**, or a row in Break Finder, opens a
+window dialog with a preview, a timeline, and the list of break points. It works
+on a file that has not been checked yet, so the owner need not wait.
+
+- Each has its time, where it came from (**Found**, **Chapter**, or **Yours**),
+  and a picture of the frames either side.
+- **Play this break** plays 5 seconds before and 5 after, without the gap, which
+  is how a bad one gives itself away.
+- **Add break here** adds one at the preview's position. **Add at time…** takes
+  a typed time such as 12:34.
+- Any point can be dragged, typed over, or removed, including trusted ones and
+  chapters. A removed point is never used again. Untrusted ones are hidden
+  behind **Show possible breaks**, and one click accepts one.
+- **No breaks in this file** keeps it whole for good.
+- **Undo my changes** returns to what kraziTV found.
+
+The owner's edits always win. A later scan never changes a point the owner set
+or brings back one they removed. If the file itself changed after the owner
+edited it, the edits stay, and Break Finder marks the row **File changed; check
+your breaks**, since a different cut may have moved them.
+
+Media Library's filter gains **Breaks**: **Has breaks**, **None found**, and
+**Not checked**.
+
+## Technical Behavior
+
+### Finding candidates
+
+1. The catalog scan reads chapters with its existing ffprobe run. This adds
+   no decoding.
+2. The break scan decodes the first audio stream once, for silences and the
+   file's loudness, which [spec 0004](0004-breaks-and-the-clock.md) uses.
+3. It ranks the silences by how long they stay below -60 dB, then by length.
+   Silences where a break could never be trusted, near the start and end, are
+   dropped.
+4. It decodes the picture, shrunk to 320 wide, from 1.5 s before to 1.5 s after
+   a silence, looking for black. Overlapping windows are merged. A show gets its
+   10 deepest silences checked, and the rest only when fewer than two of those
+   were black. A movie gets all of them checked.
+5. A file with no sound, or with no candidates, gets one keyframe pass for
+   long black moments. Those are stored as possible breaks, never trusted.
+
+A candidate's instant is the middle of the time that is both black and silent,
+so the show leaves and returns in the dark.
+
+### Trusting a candidate
+
+| Evidence                              | Shows    | Movies                      |
+| ------------------------------------- | -------- | --------------------------- |
+| Set by the owner                      | Trusted  | Trusted                     |
+| Black and silence together            | Trusted  | Trusted from 0.5 s of black |
+| Chapter with black or silence near it | Trusted  | Trusted                     |
+| Chapter alone, before a scan          | Trusted  | Possible                    |
+| Chapter alone, after a scan           | Possible | Possible                    |
+| Black alone                           | Possible | Possible                    |
+| Silence alone                         | Dropped  | Dropped                     |
+
+- "Near" is within 3 seconds.
+- Nothing in the first or last 3 minutes of a show is trusted, or 15 minutes
+  of a movie.
+- Of two trusted points within 60 seconds, the one with the longer black wins.
+- Chapters at perfectly even intervals, such as every 5 minutes, were made by a
+  tool. They count as no evidence.
+
+These numbers are the starting point for the accuracy test, not settled values.
+
+### Accuracy
+
+Before any channel uses found breaks, a person marks the real breaks in at
+least 40 episodes and 10 movies from different shows, eras, and sources. The
+marks are kept as times in a fixture, never the media, and an opt-in script
+scores the detector against them.
+
+- **Of the points it trusts, at least 95% must be good places to break.** This
+  is the number that matters.
+- **Of the breaks a person marked, it should find at least 70%.** A missed one
+  costs only a longer break elsewhere.
+
+When the two compete, trust fewer points. The rules change until both pass, and
+the results are recorded in this spec.
+
+### Running
+
+- Several files at once, up to half the processor's threads, at low priority. It
+  waits while a catalog scan runs, and slows for a channel on the air rather
+  than the reverse.
+- **There is no stored queue.** What is left is worked out from the catalog, the
+  schedules, and the finished rows, then sorted by next airtime. New files, lost
+  files, and restarts therefore need no special handling. Only the owner's
+  requests and the pause are stored.
+- Each file is saved as it finishes, with the file's size and modified time and
+  the rules' version. An unchanged file is never scanned again.
+- When only the rules change, trust is worked out again from the stored
+  evidence, with no decoding.
+- **A failed file is tried once more by itself**, at least an hour later, in case
+  the cause has passed. Taking longer than a limit based on its length is a
+  failure too. After the second failure it is marked **Couldn't be checked**,
+  stays playable, and waits for **Try again** or a change to the file.
+- A media root that cannot be read is not the file's fault. Its files keep
+  waiting and no try is counted.
+- A try is counted when it starts, and taken back on a pause or a normal
+  shutdown. A file that crashes the server therefore cannot do it forever.
+- **Time left** is the media minutes remaining, times the seconds each minute
+  has recently taken on this machine, divided by the files running at once. Shows
+  and movies have separate rates, since movies take longer. It needs 10 finished
+  files, uses the most recent 100, and is shown rounded, never to the second.
+- Break Finder polls while its window is visible, as the
+  [catalog scan dialog](../../001-mvp/specs/0009-background-catalog-scans.md#polling)
+  does.
+- **Previews** are made by FFmpeg when asked for, since a browser cannot play
+  many library files directly. Nothing is made ahead of time or kept.
+- New break points reach entries generated afterward. They never change the
+  entry airing.
+
+## Data Model Impact
+
+- `media_break_scans`: one row per item with its state, probed size and
+  modified time, rules version, loudness, when it finished, how long it took,
+  how many tries it has had, why it failed, and the owner's no-breaks choice.
+- `media_break_requests`: items the owner asked to have checked, and whether
+  they go first. Deleted when the item finishes.
+- One server setting: whether the scan is paused.
+- `media_break_candidates`: item, instant, black and silence lengths, chapter
+  title. This is evidence, replaced by each scan.
+- `media_break_edits`: item, instant, and whether the owner added or removed it.
+- `media_chapters`: item, instant, title, from the catalog scan. Files
+  cataloged earlier fill in on their next scan.
+
+Trust is derived from candidates and edits, never stored.
+
+## Architecture Boundaries
+
+| Area              | Impact                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------- |
+| Schedule          | None. Spec 0004 reads trusted break points.                                               |
+| Playout timeline  | None.                                                                                     |
+| Channel state     | None.                                                                                     |
+| kraziBrain        | None here. Later receives break points as plain instants and never learns their evidence. |
+| SignalPackager    | None. Detection decodes files but is not packaging.                                       |
+| Provider adapters | None.                                                                                     |
+| `packages/media`  | Owns decoding, candidates, and the trust rules, as it owns interlace detection.           |
+| `apps/server`     | Owns the job, its order, estimates, storage, and routes.                                  |
+| `apps/web`        | Break Finder and the **Breaks…** dialog.                                                  |
+
+## Open Questions
+
+- Does pausing for a channel on the air matter in practice? The timing test ran
+  with nothing on the air.
+- Can listening get cheaper? It is now most of the scan.
+- Shows with background noise through their fades may need a sudden drop in
+  volume rather than true silence. The hand-marked set will show how many.
+- Can a season's episodes help each other, since breaks fall at similar times?
+  Only worth trying if 70% is out of reach.
+
+## Acceptance Criteria
+
+- The detector meets both accuracy numbers on the hand-marked set.
+- On a generated fixture with fades to black, dark scenes with sound, and quiet
+  scenes with a picture, only the silent fades are trusted.
+- A file with evenly spaced chapters gets no trusted point from them.
+- A catalog scan decodes nothing new and takes no longer than before.
+- Adding the first commercial to a channel starts a scan of that channel's
+  shows, soonest to air first.
+- Stopping the server mid-scan loses at most the file being scanned.
+- A rescan keeps every point the owner added and none they removed.
+- Changing the rules' version updates trust without decoding any file.
+- A break scan running at full speed causes no gap in a channel on the air.
+- A file added to a channel with commercials is checked after the next catalog
+  scan with no other action, and no unchanged file is decoded again.
+- Break Finder shows the files in progress, waiting in order, finished, and
+  failed, and its counts agree with the database.
+- After the first 10 files, both estimates show. Against a recorded full run, the
+  time left at the halfway mark is within 25% of what it really took.
+- A file that fails once is tried again without the owner and can still succeed.
+  One that fails twice is not tried again until the owner asks or it changes.
+- Files on an unreadable media root use up no tries.
+- A pause survives a restart, and resuming continues with the remaining files.
+- The owner can remove a trusted break, and no later scan brings it back.
+- Gregg announces the first automatic scan once. The paused reminder appears
+  after the owner pauses, and not while a scan runs.
+- No on-screen text about finding breaks uses the word "scan", except to say how
+  the two differ or that it is waiting for a media scan.
+- Adding a channel's first commercials, and finishing a media scan that leaves
+  files to check, each say that kraziTV will look for breaks by itself.
+- The wiki has a Break Finder page covering the time and processor use to expect
+  and how to correct breaks.
