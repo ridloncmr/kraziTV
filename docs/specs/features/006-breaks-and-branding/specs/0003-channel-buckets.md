@@ -19,6 +19,8 @@ its shows.
 
 - Deciding when a clip airs. [Spec 0004](0004-breaks-and-the-clock.md) does.
 - Ad campaigns, quotas, or paid placement.
+- Filling buckets from a channel template. A template cannot know which clips the
+  owner has.
 - Buckets per show or per rule. A bucket belongs to the channel.
 
 ## Vocabulary
@@ -35,7 +37,12 @@ above. Each shows what is in it, or **Nothing yet**, and an **Add…** button.
 - **Add…** opens the picker filtered to that bucket's type. The owner can
   clear the filter and add any collection or single item, a TV show included.
 - To add a folder, the picker offers **Make a collection from this folder**,
-  so a bucket only ever holds collections and items.
+  so a bucket only ever holds collections and items. It makes an automatic
+  collection of every file at any level below the folder, so new files join it
+  after a scan. **Also mark this folder as commercials**, worded for the bucket,
+  sets the folder's [type](0002-clip-types.md#setting-a-type) too. It is offered
+  while the folder counts as shows, and starts ticked unless a file in it is
+  matched on TMDB.
 - **Make them for me** is one more thing that can be added to Bumpers and
   Station IDs ([spec 0006](0006-station-branding.md)) and Promos
   ([spec 0007](0007-generated-promos.md)).
@@ -62,14 +69,22 @@ ads would each air about 8 times.
 ## Technical Behavior
 
 - Hours are local times in the programming timezone and may cross midnight.
-- A clip in two collections of one bucket counts once.
+- A clip in two members of one bucket counts once, and may air in either one's
+  hours. If either has no hours, it may air any time.
 - A missing or unplayable clip is skipped, and stays in its collection.
 - Any bucket change regenerates the channel's future schedule from the
   regeneration boundary, like any other programming change.
 - Removing a collection or item from the catalog removes it from buckets.
+- A folder collection remembers the folder's path. Removing its media root empties
+  it, and adding the root again fills it after a scan.
 
 ## Data Model Impact
 
+- A new kind of collection criterion, `folder`, holding the folder's full path,
+  beside series, franchise, tag, and genre. If
+  [combined criteria](../../002-programming/specs/0015-combined-collection-criteria.md)
+  are built first, it is one more condition there. It matches extras too, as a
+  tag condition does, so a `Featurettes` folder is not left empty.
 - `channel_bucket_members`: channel, bucket, position, source (collection,
   media item, or generated), optional start and end minute of the day. A check
   enforces the source either/or, as assignment members do.
@@ -88,14 +103,17 @@ ads would each air about 8 times.
 
 ## Open Questions
 
-- Optional hours are proposed, not confirmed by the owner.
-- Should the channel templates of
-  [programming spec 0017](../../002-programming/specs/0017-channel-templates.md)
-  offer a starting set of buckets?
+None.
 
 ## Acceptance Criteria
 
 - A channel with six empty buckets generates the same schedule as before.
+- A file added to a folder whose collection is in a bucket can air from that
+  bucket after the next scan, with no other action.
+- Removing a media root and adding it again fills its folder collections after a
+  scan.
+- Adding an untyped folder of ads with the box ticked makes them commercials, and
+  none is looked up on TMDB again.
 - One collection can be in buckets on several channels.
 - Each picker opens filtered to its type, and accepts another type once the
   filter is cleared.

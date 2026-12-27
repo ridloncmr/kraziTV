@@ -108,7 +108,8 @@ minutes or more counts as one.
   Eight minutes makes three breaks: two inside and one after.
 - The break after a program is the only one between it and the next.
 - Inside a program, pick the trusted break points nearest to even spacing, at
-  least 5 minutes apart in a show and 15 in a movie.
+  least 5 minutes apart in a show and 15 in a movie. Between two about equally
+  close, one with black or silence beats a chapter mark alone.
 - With too few points, mid-show breaks grow to at most twice **Longest
   break**, and the rest airs after the show.
 - With no trusted point, or on **Between shows only**, it all airs after.
@@ -119,18 +120,25 @@ minutes or more counts as one.
 - Clips play whole. A break is as long as the clips in it, so it may miss its
   target by a few seconds; the next search absorbs that.
 - Each bucket plays in shuffle cycles, as random collections do, so every clip
-  airs before one repeats. A clip never airs twice in one break.
+  airs before one repeats. One whose turn comes outside its hours loses that turn
+  until the next cycle, so night-only ads never hold up the day's. A clip never airs twice in one break.
+  Bumpers going to a break and coming back have separate cycles, and a **Coming
+  back** bumper never airs between shows.
 - Filler airs only between shows, when the time left is longer than **Longest
   break**, or when there are no commercials.
 - One promo per break. One station ID in the between-shows break nearest each
   hour.
+- Newly found break points are used only as the schedule extends. They never
+  regenerate entries, since a break scan can run for days.
 - Choices come from a seed, so the same inputs always give the same breaks.
 
 ### Around Specials and interruptions
 
-- A program with its breaks must end before a Special starts. Breaks grow
-  within the setting's limits to fill the gap, and what remains is off air.
-- Programs inside a Special get no breaks in this version.
+- A program with its breaks must end before a Special starts. Breaks
+  shrink, to none if needed, so that a show which fits without them still airs.
+  They grow within the setting's limits to fill a gap, and what remains is off
+  air.
+- Programs inside a Special get no breaks in 2.0.
 - An interruption cuts whatever is airing, clips included.
 
 ### Transmission
@@ -148,12 +156,15 @@ This is the proposal for the ADR named in the
   keeps its remaining breaks.
 - SignalPackager receives each item as it does today and never learns why it
   was chosen.
-- **Clips in a mid-show break air on the show's canvas**, scaled to fit with
-  bars. This is an exception to native canvas. Without it a break
+- **Clips air on the canvas of the show their break belongs to**, scaled to fit
+  with bars, the break after a show included. This is an exception to native canvas. Without it a break
   changes the picture size several times a minute.
 - A clip's volume is matched to the show. The break scan measures a show's
-  loudness; a clip's is measured once when it is first cataloged, since clips
-  are short.
+  loudness; a clip's is measured by the same service soon after it becomes a clip, ahead
+  of shows, since clips are short. Anything else in a bucket, such as a cartoon used as filler, is
+  measured too. One not yet measured is assumed typical. A show or movie skipped for its
+  [chapter marks](0001-break-detection.md#skipping-files-with-chapter-marks) has
+  no measurement, so a typical loudness is assumed.
 - A missing or failing clip gets the ordinary stand-in.
 
 ## Data Model Impact
@@ -165,7 +176,7 @@ This is the proposal for the ADR named in the
   kind, duration.
 - `schedule_entries.ends_at` now includes breaks; `duration_ms` keeps the
   media's length.
-- Shuffle progress per channel and bucket.
+- Shuffle progress per channel, bucket, and cycle.
 - A measured loudness per media item.
 
 ## Architecture Boundaries
@@ -184,10 +195,6 @@ This is the proposal for the ADR named in the
 - Can one FFmpeg process per clip keep up with 15-second clips? Only one item
   is prepared ahead ([ADR 0016](../../../../adrs/0016-prepared-ffmpeg-process.md)).
   The spike should compare that with one process per whole break.
-- When a break scan finishes, should future entries regenerate at once, or
-  only as the schedule extends?
-- Should Specials get breaks later?
-- Volume matching and the movie defaults are proposed, not confirmed by the owner.
 
 ## Acceptance Criteria
 
@@ -202,7 +209,12 @@ This is the proposal for the ADR named in the
 - No program has a break at an untrusted point, and no two breaks air
   between two programs.
 - No show or clip is cut short by lining up.
+- A show that fits before a Special without breaks airs, with whatever breaks still
+  fit.
+- A bucket with night-only ads keeps airing its other ads all day.
+- The picture changes size at the start of a show, and never between clips.
 - The same inputs generate the same breaks and clips.
+- Finishing a break scan changes no entry already generated.
 - Editing a bucket never changes the entry airing, its remaining breaks included.
 - Tuning in during a break joins the clip at the right offset, and the show
   resumes at the frame it left.
