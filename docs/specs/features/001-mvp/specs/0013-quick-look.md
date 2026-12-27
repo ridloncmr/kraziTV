@@ -22,7 +22,8 @@ again, though most days nothing has changed.
 - Watching folders live. It is unreliable on network drives and would still need
   this as a backup.
 - Announcing missing files. Only a scan decides that a file is missing.
-- Changing what **Scan** does. It still reads every file.
+- Changing what **Scan** does. It still reads every file, for when something looks
+  off.
 
 ## What We Measured
 
@@ -39,7 +40,12 @@ files as changed every day.
 ### The look
 
 kraziTV looks 5 minutes after the server starts and every 24 hours after that.
-There is no setting and no progress to watch.
+There is no progress to watch.
+
+Account Settings gains a task, **Look for new files**, after **Choose video
+encoder**. It opens one tick box, **Look for new files every day**, ticked at first. Someone whose drives sleep may want it off, since a look wakes them.
+Turning it off clears the waiting counts and Gregg's reminder. Turning it on
+looks right away, and what it finds shows as soon as it ends.
 
 ### Gregg
 
@@ -57,15 +63,22 @@ and no scan or lookup runs.
   changed in" in the sentence.
 - It keeps the usual **Remind me later** and **Don't remind me**. Once answered,
   it opens by itself again only when the look finds files it had not found then.
+  Files found after a scan cleared the earlier ones count as new ones, and
+  **Collections ready** counts the same way.
 
 ### Media Library
 
-A root with files waiting shows "12 new files" in its row, and its menu gains
-**Scan new files**. Both work whatever the owner told Gregg. Gregg's button starts
+A root with files waiting shows "12 new files" in its row. The menu of every
+enabled root that has been scanned gains **Scan new files**, files waiting or not,
+so it still works with the daily look off. Both work whatever the owner told
+Gregg. Gregg's button starts
 the same scan on every root that has files waiting, and skips busy ones.
 
 The scan shows the usual progress dialog, titled **Scanning new files**, when
-started from Media Library. Its counts cover only the new and changed files.
+started from Media Library. Its counts cover only the new and changed files. When it
+finds none, it ends with "No new or changed files were found." Files it left because they
+were just written are named instead: "1 file was added in the last 15 minutes and
+may still be copying. Try again in a few minutes."
 
 ### Files the owner deleted
 
@@ -126,12 +139,14 @@ discovering -> probing -> enriching -> committing -> completed
 ### API
 
 - Each root in `GET /media-roots` gains `newFiles`: the new and changed counts
-  and when the look ran, or `null` before the first look.
-- `POST /media-roots/:id/scan` accepts an optional `kind` of `new_files`. Its
-  responses are unchanged.
+  and when the look ran, or `null` before the first look or while it is off.
+- The setting has a read and a write, as the video encoder setting does.
+- `POST /media-roots/:id/scan` accepts an optional `kind` of `new_files`. Its responses
+  gain only how many files were left as still copying.
 
 ## Data Model Impact
 
+- `server_settings` gains whether the daily look runs, true by default.
 - `deleted_media_files`: media root and path key. Written when the owner deletes
   an item, since a purge removes its row. A completed full scan clears the root's
   entries, and they go with their root.
@@ -139,23 +154,21 @@ discovering -> probing -> enriching -> committing -> completed
 
 ## Architecture Boundaries
 
-| Area              | Impact                                                              |
-| ----------------- | ------------------------------------------------------------------- |
-| Schedule          | Only through the usual pass after a scan.                           |
-| Playout timeline  | None.                                                               |
-| Channel state     | None.                                                               |
-| kraziBrain        | None.                                                               |
-| SignalPackager    | None.                                                               |
-| Provider adapters | None.                                                               |
-| `packages/media`  | Discovery, reused as it is.                                         |
-| `apps/server`     | The timer, the comparison, the new job kind, and the deleted files. |
-| `apps/web`        | One tray reminder, and Media Library's row and menu.                |
+| Area              | Impact                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| Schedule          | Only through the usual pass after a scan.                                                           |
+| Playout timeline  | None.                                                                                               |
+| Channel state     | None.                                                                                               |
+| kraziBrain        | None.                                                                                               |
+| SignalPackager    | None.                                                                                               |
+| Provider adapters | None.                                                                                               |
+| `packages/media`  | Discovery, reused as it is. The prober's read of a file's size and times is shared with the server. |
+| `apps/server`     | The timer and its setting, the comparison, the new job kind, and the deleted files.                 |
+| `apps/web`        | One tray reminder, Media Library's row and menu, and the setting.                                   |
 
 ## Open Questions
 
-- A daily look wakes a drive that has gone to sleep. Is that worth a setting?
-- Should **Scan** itself skip unchanged files, with a separate **Read every file
-  again**? That would leave one kind of scan, but changes what owners know.
+None.
 
 ## Acceptance Criteria
 
@@ -167,6 +180,8 @@ discovering -> probing -> enriching -> committing -> completed
   report no change and mark nothing missing.
 - A file still being copied is not reported until a look at least 15 minutes
   after its last write.
+- **Scan new files** a minute after a file was added says it may still be copying,
+  never that nothing was found.
 - A file that failed its probe is not reported again on every look.
 - A file the owner deleted is neither reported nor added by **Scan new files**,
   and a full **Scan** brings it back.
@@ -174,4 +189,9 @@ discovering -> probing -> enriching -> committing -> completed
   files**.
 - After **Remind me later**, the balloon does not open by itself again until a
   look finds more files.
-- The wiki's Media Library page explains the look and **Scan new files**.
+- With the daily look off, no look runs, including after a restart, no count or
+  reminder shows, and **Scan new files** still adds new files.
+- Turning it on starts a look without waiting a day, and its count shows without a
+  reload.
+- The wiki's Media Library page explains the look and **Scan new files**, and its
+  Account Settings page explains the setting.

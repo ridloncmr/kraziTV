@@ -26,7 +26,8 @@ first, and it is measured rather than assumed.
 
 ## Decisions
 
-Agreed with the owner on 2026-12-25; 15 to 20 on 2026-12-26.
+Agreed with the owner on 2026-12-25; 15 to 20 on 2026-12-26; 21 to
+40 on 2026-12-27.
 
 | #   | Decision                                                                                                                                | Why                                                                                                       |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -50,31 +51,40 @@ Agreed with the owner on 2026-12-25; 15 to 20 on 2026-12-26.
 | 18  | **Pause** is the only control over the scan's processor use.                                                                            | A speed setting can wait until someone needs one.                                                         |
 | 19  | A file that fails its break scan is tried once more by itself, then left for the owner.                                                 | Things fall through the cracks, but a bad file should not be tried forever.                               |
 | 20  | On screen, "scan" means only reading media folders. This job is always "finding breaks".                                                | An owner who just scanned should never think they must do it again.                                       |
-
-### Proposed, Not Yet Confirmed
-
-These came up while planning and nobody objected, but the owner has not
-approved them. Settle them before accepting the spec that holds them.
-
-- The scan is watched in its own desktop program, **Break Finder** ([0001](specs/0001-break-detection.md)).
-- Anything in a bucket may carry optional hours, such as 10 PM–4 AM ([0003](specs/0003-channel-buckets.md)).
-- A clip's volume is matched to the show around it ([0004](specs/0004-breaks-and-the-clock.md)).
-- Movies default to **Light**, **Throughout** ([0004](specs/0004-breaks-and-the-clock.md)).
-- The station bug hides during commercials ([0006](specs/0006-station-branding.md)).
+| 21  | A show or movie with enough chapter marks is not checked unless the owner asks. Its marks are used as breaks.                           | Checking takes a long time, and those files already say where they pause or change scene.                 |
+| 22  | Finding breaks is watched and reviewed in its own desktop program, **Break Finder**.                                                    | The work can run for days, and needs one place for progress and review.                                   |
+| 23  | Extras are suggested as filler and wait for the owner to accept.                                                                        | Trailers and deleted scenes often make poor filler.                                                       |
+| 24  | Anything in a bucket may have its own hours, such as 10 PM–4 AM.                                                                        | Late-night ads should stay off during the day.                                                            |
+| 25  | A collection made from a folder picks up new files after a scan.                                                                        | Nobody should have to add each new ad by hand.                                                            |
+| 26  | Channel templates do not fill buckets in 2.0.                                                                                           | A template cannot know which clips the owner has.                                                         |
+| 27  | A clip's volume is matched to the show around it, or to a typical loudness when the show's is unknown.                                  | Ads should not blast.                                                                                     |
+| 28  | Movies default to **Light**, **Throughout**.                                                                                            | A few short breaks at natural points suit most movies.                                                    |
+| 29  | Newly found break points are used as the schedule extends, and never rebuild it.                                                        | Checking can run for days, and the guide should not keep changing.                                        |
+| 30  | Specials get no breaks inside them in 2.0.                                                                                              | Their times are a promise, and this can come later.                                                       |
+| 31  | The infomercial window wins over the channel's rules, and the Breaks tab names any rule it replaces.                                    | The window is the more specific choice, but it should never be a surprise.                                |
+| 32  | The infomercial window is every day in 2.0.                                                                                             | Choosing days can wait until someone needs it.                                                            |
+| 33  | The station bug shows over shows and infomercials, and hides over everything else.                                                      | Many real channels do the same.                                                                           |
+| 34  | A changed logo or bug shows from the next item.                                                                                         | Nobody's stream should be interrupted for it.                                                             |
+| 35  | kraziTV ships about five calm video loops and two or three music beds, at most 50 MB together.                                          | Enough to choose from, and the Docker image stays small.                                                  |
+| 36  | Generated clips have music unless the owner turns it off.                                                                               | Silence sounds like a fault.                                                                              |
+| 37  | A break holds a promo's 15 seconds first and chooses the show later.                                                                    | The schedule may not reach far enough ahead yet, and nothing should move when it does.                    |
+| 38  | Each show has **Promote this show**, on by default.                                                                                     | The owner may not want every show advertised, and its settings already have a place for it.               |
+| 39  | A channel's promos play scene sound, built-in music, the owner's music, or nothing.                                                     | The same choice bumpers have, plus the scene itself.                                                      |
+| 40  | The station logo is the channel's icon in the guide Plex reads.                                                                         | A channel should be recognizable in Plex's own list too.                                                  |
 
 ## Related Specs
 
 Spec status appears only in each spec's own `Status:` line.
 
-| Spec                                                              | Capability                                                                  |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [0001 — Break Detection](specs/0001-break-detection.md)           | Find, watch, preview, and correct the natural break points in each show     |
-| [0002 — Clip Types](specs/0002-clip-types.md)                     | Tell commercials, filler, and the rest apart from shows, by folder and item |
-| [0003 — Channel Buckets](specs/0003-channel-buckets.md)           | Assign clips to a channel, one bucket per type                              |
-| [0004 — Breaks And The Clock](specs/0004-breaks-and-the-clock.md) | Decide how much, where, and what airs in breaks, and line up the half hour  |
-| [0005 — Infomercial Window](specs/0005-infomercial-window.md)     | Overnight infomercials and the long catch-up block                          |
-| [0006 — Station Branding](specs/0006-station-branding.md)         | The station logo, the bug, and generated bumpers and station IDs            |
-| [0007 — Generated Promos](specs/0007-generated-promos.md)         | Promos made from the channel's own upcoming schedule                        |
+| Spec                                                              | Capability                                                                    |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [0001 — Break Detection](specs/0001-break-detection.md)           | Find, watch, preview, and correct the natural break points in each show       |
+| [0002 — Clip Types](specs/0002-clip-types.md)                     | Browse media by folder, and tell commercials, filler, and the rest from shows |
+| [0003 — Channel Buckets](specs/0003-channel-buckets.md)           | Assign clips to a channel, one bucket per type                                |
+| [0004 — Breaks And The Clock](specs/0004-breaks-and-the-clock.md) | Decide how much, where, and what airs in breaks, and line up the half hour    |
+| [0005 — Infomercial Window](specs/0005-infomercial-window.md)     | Overnight infomercials and the long catch-up block                            |
+| [0006 — Station Branding](specs/0006-station-branding.md)         | The station logo, the bug, and generated bumpers and station IDs              |
+| [0007 — Generated Promos](specs/0007-generated-promos.md)         | Promos made from the channel's own upcoming schedule                          |
 
 ## Dependency Shape
 
@@ -84,6 +94,9 @@ Spec status appears only in each spec's own `Status:` line.
 0002 clip types -> 0003 channel buckets ---+
 0006 station branding (needs 0003) -> 0007 generated promos (also needs 0004)
 ```
+
+0002's folder view is built on its own, before 0001 adds **Find breaks** to its
+menus. The rest of 0002 does not block 0001.
 
 0001 is the riskiest and comes first. It is useful alone: an owner can see
 and correct break points before any commercial airs.

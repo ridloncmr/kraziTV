@@ -13,9 +13,12 @@ and after. Finding the real pauses is why the owner started kraziTV.
 ## Goals
 
 - Find the natural break points in a show that has no chapter marks.
+- Use a file's own chapter marks where it has them, and spend no time on it
+  unless the owner asks.
 - Trust a point only on good evidence, and leave a show whole without it.
-- Measure accuracy against breaks a person marked, before relying on it.
+- Measure accuracy before relying on it, for a few minutes of the owner's time.
 - Let the owner see, move, add, and remove break points.
+- Let the owner have any one file checked again, right away.
 - Show that a scan is running, what is done, what is next, and when it will end.
 - Check new and changed files without being asked, and no file twice.
 - Never slow a catalog scan or a channel that is on the air.
@@ -92,13 +95,13 @@ are being asked to repeat it. So **on screen, "scan" always means reading media
 folders in Media Library, and never this job.** "Break scan" is a word for code
 and docs only.
 
-|                 | Scanning media                              | Finding breaks                                                           |
-| --------------- | ------------------------------------------- | ------------------------------------------------------------------------ |
-| What it answers | What files do I have?                       | Where can commercials go in them?                                        |
-| Words           | **Scan**, **Scan new files**, **Scanning…** | **Find breaks**, **Looking for breaks**, **checked**, **Try again**      |
-| Who starts it   | The owner                                   | kraziTV, once a channel has commercials                                  |
-| How long        | Minutes to an hour or so                    | Hours to days                                                            |
-| Where it shows  | A progress dialog in Media Library          | Break Finder, which has its own icon and never uses the scan's animation |
+|                 | Scanning media                              | Finding breaks                                                                       |
+| --------------- | ------------------------------------------- | ------------------------------------------------------------------------------------ |
+| What it answers | What files do I have?                       | Where can commercials go in them?                                                    |
+| Words           | **Scan**, **Scan new files**, **Scanning…** | **Find breaks**, **Looking for breaks**, **checked**, **Check again**, **Try again** |
+| Who starts it   | The owner                                   | kraziTV, once a channel has commercials                                              |
+| How long        | Minutes to an hour or so                    | Hours to days                                                                        |
+| Where it shows  | A progress dialog in Media Library          | Break Finder, which has its own icon and never uses the scan's animation             |
 
 The owner is told as it happens, in three places:
 
@@ -118,6 +121,18 @@ The owner is told as it happens, in three places:
   rest of the library is scanned only when the owner picks **Find breaks** on a
   folder, a show, or a collection, or **Check the whole library** in Break
   Finder.
+- **Find breaks** is in a folder's menu in Media Library's
+  [folder view](0002-clip-types.md#browsing-by-folder), and in Collection
+  Properties for a collection. A show's menu is its series folder's menu.
+- **Files with chapter marks are skipped**, shows and movies alike, whenever
+  kraziTV starts the work itself. Their marks are used as the breaks, as below.
+- **Find breaks** on a folder or collection, and **Check the whole library**, ask
+  first, with a tick box that starts unticked: **Also check shows and movies
+  that have chapter marks**. It says how many files that adds, and that
+  they already have breaks.
+- **Selecting files and picking Find breaks** in Media Library checks exactly
+  those files, chapter marks or not, checked before or not. **Check now** in a
+  file's **Breaks…** dialog does the same for one.
 - **New files join by themselves.** Whenever a catalog scan finishes, a channel's
   shows change, or the server starts, kraziTV looks for files that need checking
   and have not been. A file whose size or modified time changed counts as new.
@@ -152,14 +167,17 @@ The top says what is happening:
 
 Below, four tabs, each with a count and a search field:
 
-| Tab                     | Lists                                                                                        | Each row shows                                      |
-| ----------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| **Checking now**        | The files in progress                                                                        | Name, and how long it has been going                |
-| **Up next**             | Files waiting, in the order they will run                                                    | Name, and when and where it next airs, if scheduled |
-| **Checked**             | Finished files, newest first; filter by **Has breaks**, **None found**, or **Edited by you** | Name, number of breaks, and when it was checked     |
-| **Couldn't be checked** | Files that failed twice                                                                      | Name, the reason, and **Try again**                 |
+| Tab                     | Lists                                                                                                                | Each row shows                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| **Checking now**        | The files in progress                                                                                                | Name, and how long it has been going                |
+| **Up next**             | Files waiting, in the order they will run                                                                            | Name, and when and where it next airs, if scheduled |
+| **Checked**             | Finished files, newest first; filter by **Has breaks**, **None found**, **Uses chapter marks**, or **Edited by you** | Name, number of breaks, and when it was checked     |
+| **Couldn't be checked** | Files that failed twice                                                                                              | Name, the reason, and **Try again**                 |
 
 - **Check next** on an Up next row moves it to the front.
+- **Check again** on a Checked row checks that one file again, as below.
+- Skipped files are listed under **Uses chapter marks**, where the button reads
+  **Check now**. The files-checked counts and time estimates leave them out.
 - Opening a Checked row opens its **Breaks…** dialog. **Next file** and
   **Previous file** there step through the list, so reviewing a season does not
   mean reopening the dialog for each episode.
@@ -194,16 +212,39 @@ on a file that has not been checked yet, so the owner need not wait.
   behind **Show possible breaks**, and one click accepts one.
 - **No breaks in this file** keeps it whole for good.
 - **Undo my changes** returns to what kraziTV found.
+- **Check again** has kraziTV look through this one file again. On a file not
+  checked yet it reads **Check now**.
+
+**Check again** puts the file ahead of everything waiting, and it starts as soon
+as a place is free. It runs even while Break Finder is paused, and the rest stay
+paused. It still waits for a media scan. The dialog shows **Looking for breaks**
+until it finishes, then the new results. The old breaks stay in use until then,
+and stay if the check fails.
 
 The owner's edits always win. A later scan never changes a point the owner set
 or brings back one they removed. If the file itself changed after the owner
 edited it, the edits stay, and Break Finder marks the row **File changed; check
 your breaks**, since a different cut may have moved them.
 
-Media Library's filter gains **Breaks**: **Has breaks**, **None found**, and
-**Not checked**.
+Media Library's filter gains **Breaks**: **Has breaks**, **None found**,
+**Uses chapter marks**, and **Not checked**.
 
 ## Technical Behavior
+
+### Skipping files with chapter marks
+
+A show or movie is skipped when it has enough usable chapter marks: one when it
+runs under 30 minutes, two when it is longer. A longer file with a single mark often
+has only the end of its opening titles marked, which would leave it one break.
+
+- A mark is usable when it is outside the first and last 3 minutes of a
+  show, or 15 of a movie, and the file's marks are not evenly spaced.
+- A movie's chapters mark scenes, and the end of a scene is a fair place for a
+  break even without black. The accuracy test checks that.
+- A file cataloged before chapters were stored has them read first, with one
+  quick ffprobe run, before anything is decoded.
+- A skipped file has no measured loudness, which
+  [spec 0004](0004-breaks-and-the-clock.md) allows for.
 
 ### Finding candidates
 
@@ -231,15 +272,18 @@ so the show leaves and returns in the dark.
 | Set by the owner                      | Trusted  | Trusted                     |
 | Black and silence together            | Trusted  | Trusted from 0.5 s of black |
 | Chapter with black or silence near it | Trusted  | Trusted                     |
-| Chapter alone, before a scan          | Trusted  | Possible                    |
-| Chapter alone, after a scan           | Possible | Possible                    |
+| Chapter alone                         | Trusted  | Trusted                     |
 | Black alone                           | Possible | Possible                    |
 | Silence alone                         | Dropped  | Dropped                     |
 
 - "Near" is within 3 seconds.
 - Nothing in the first or last 3 minutes of a show is trusted, or 15 minutes
   of a movie.
+- Where spec 0004 can choose between trusted points about equally well placed, one
+  with black or silence beats a chapter alone.
 - Of two trusted points within 60 seconds, the one with the longer black wins.
+  This is the only way a check can replace a chapter mark: with a better spot
+  close by.
 - Chapters at perfectly even intervals, such as every 5 minutes, were made by a
   tool. They count as no evidence.
 
@@ -247,18 +291,38 @@ These numbers are the starting point for the accuracy test, not settled values.
 
 ### Accuracy
 
-Before any channel uses found breaks, a person marks the real breaks in at
-least 40 episodes and 10 movies from different shows, eras, and sources. The
-marks are kept as times in a fixture, never the media, and an opt-in script
-scores the detector against them.
+Two tests run before any channel uses found breaks. Neither asks anyone to
+watch whole episodes or mark breaks by hand.
 
-- **Of the points it trusts, at least 95% must be good places to break.** This
-  is the number that matters.
-- **Of the breaks a person marked, it should find at least 70%.** A missed one
-  costs only a longer break elsewhere.
+**Against chapter marks, with nobody watching.** An opt-in script runs the
+detector, with chapters hidden from it, over at least 100 episodes and 20 movies
+that have usable marks, from different shows and eras. It then compares the two.
 
-When the two compete, trust fewer points. The rules change until both pass, and
-the results are recorded in this spec.
+- It should find at least 70% of the episodes' marks, to within 3 seconds. A
+  missed one costs only a longer break elsewhere.
+- A trusted point on a mark counts as good. One with no mark near it is unknown,
+  not wrong, since marks do not cover every good place. An agent looks at the
+  frames around a sample of those and reports the clear misses.
+- Movies have no target here, because their marks are scene changes and most
+  have no black. Their share of trusted points on a mark is recorded.
+
+**One short video.** The script joins 30 numbered clips of about 10 seconds, each
+playing across a break point: 22 trusted points with no chapter mark near them,
+from shows and movies, and 8 movie chapter marks with no black or silence. The
+owner watches it once and names the numbers that felt wrong.
+
+- At most 2 of the 22 found points may be bad.
+- At most 1 of the 8 movie marks may be bad. Otherwise movies with chapter marks
+  are checked instead of skipped.
+
+Thirty clips show whether the detector is clearly bad. They do not prove an exact
+rate. That is acceptable because unsure points are never used and the owner can
+remove a bad one. Shows without chapter marks may also differ from those with
+them, which is why most clips should come from files that have none.
+
+When finding more and being right compete, trust fewer points. The rules change
+until both tests pass, using fresh clips each time, and the results are recorded
+in this spec. The fixture keeps times only, never media.
 
 ### Running
 
@@ -270,7 +334,8 @@ the results are recorded in this spec.
   files, and restarts therefore need no special handling. Only the owner's
   requests and the pause are stored.
 - Each file is saved as it finishes, with the file's size and modified time and
-  the rules' version. An unchanged file is never scanned again.
+  the rules' version. An unchanged file is never scanned again
+  unless the owner asks.
 - When only the rules change, trust is worked out again from the stored
   evidence, with no decoding.
 - **A failed file is tried once more by itself**, at least an hour later, in case
@@ -298,8 +363,8 @@ the results are recorded in this spec.
 - `media_break_scans`: one row per item with its state, probed size and
   modified time, rules version, loudness, when it finished, how long it took,
   how many tries it has had, why it failed, and the owner's no-breaks choice.
-- `media_break_requests`: items the owner asked to have checked, and whether
-  they go first. Deleted when the item finishes.
+- `media_break_requests`: items the owner asked to have checked, whether they
+  go first, and whether they run while paused. Deleted when the item finishes.
 - One server setting: whether the scan is paused.
 - `media_break_candidates`: item, instant, black and silence lengths, chapter
   title. This is evidence, replaced by each scan.
@@ -329,25 +394,40 @@ Trust is derived from candidates and edits, never stored.
   with nothing on the air.
 - Can listening get cheaper? It is now most of the scan.
 - Shows with background noise through their fades may need a sudden drop in
-  volume rather than true silence. The hand-marked set will show how many.
+  volume rather than true silence. The chapter mark test will show how many.
 - Can a season's episodes help each other, since breaks fall at similar times?
   Only worth trying if 70% is out of reach.
 
 ## Acceptance Criteria
 
-- The detector meets both accuracy numbers on the hand-marked set.
+- The detector passes both accuracy tests, and the owner's part is one video of
+  about 5 minutes.
 - On a generated fixture with fades to black, dark scenes with sound, and quiet
   scenes with a picture, only the silent fades are trusted.
+- A show or movie with enough usable chapter marks is never decoded unless the
+  owner asks, by ticking the box, selecting the file, or **Check now**. Its marks
+  are used as breaks either way.
+- The tick box starts unticked every time.
+- Selecting files and picking **Find breaks** checks all of them, including those
+  with chapter marks, and a check never drops a chapter break except
+  for a better one within 60 seconds.
 - A file with evenly spaced chapters gets no trusted point from them.
 - A catalog scan decodes nothing new and takes no longer than before.
 - Adding the first commercial to a channel starts a scan of that channel's
   shows, soonest to air first.
 - Stopping the server mid-scan loses at most the file being scanned.
+- **Find breaks** on a folder or show in Media Library, or in Collection
+  Properties, checks the files there that have not been checked, skips files with enough
+  chapter marks unless the box is ticked, and checks no others.
+- **Check again** decodes that one unchanged file ahead of all waiting files,
+  even while paused, and starts no other file. If it fails, the earlier breaks
+  remain.
 - A rescan keeps every point the owner added and none they removed.
 - Changing the rules' version updates trust without decoding any file.
 - A break scan running at full speed causes no gap in a channel on the air.
 - A file added to a channel with commercials is checked after the next catalog
-  scan with no other action, and no unchanged file is decoded again.
+  scan with no other action, and no unchanged file is decoded again unless the
+  owner asks.
 - Break Finder shows the files in progress, waiting in order, finished, and
   failed, and its counts agree with the database.
 - After the first 10 files, both estimates show. Against a recorded full run, the

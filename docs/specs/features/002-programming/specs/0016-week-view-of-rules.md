@@ -85,6 +85,12 @@ not change which rules are active, so they are not drawn.
 [Spec 0017](0017-channel-templates.md) opens a channel started from a
 template on this tab.
 
+A channel's infomercial window takes precedence over every rule, so this tab
+draws it. [Breaks and branding spec 0005](../../006-breaks-and-branding/specs/0005-infomercial-window.md#on-the-week-tab)
+owns how it looks, what clicking it does, and how `describeRuleWeek` reports it.
+It is built with this tab, or added to it by the infomercial work if this tab
+comes first.
+
 ## Decisions
 
 | Question                                    | Decision                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -121,14 +127,15 @@ hours cross midnight is drawn where those hours fall: a Sunday 11 PM to
 
 ### Reading the grid
 
-| What programs the time                         | Drawn as                                                                               | Label                                   |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------- |
-| The regular lineup                             | The window's plain background                                                          | **Regular lineup**                      |
-| One takeover rule                              | Filled in the rule's color                                                             | The rule's name                         |
-| Two or more takeovers at the same priority     | Striped in each rule's color, with a **Shared** badge                                  | The names joined with `+`               |
-| Mix-ins, with or without a takeover            | A bar in each mix-in's color down the block's left edge                                | The block's label, then `+` each mix-in |
-| A rule passed over because it cannot air       | A dashed outline over whatever plays instead, with an **Empty** or **Can't air** badge | The passed-over rule's name             |
-| Nothing, because the regular lineup cannot air | Hatched, with a **Nothing can air** badge                                              | **Nothing can air**                     |
+| What programs the time                         | Drawn as                                                                                                                | Label                                   |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| The regular lineup                             | The window's plain background                                                                                           | **Regular lineup**                      |
+| One takeover rule                              | Filled in the rule's color                                                                                              | The rule's name                         |
+| Two or more takeovers at the same priority     | Striped in each rule's color, with a **Shared** badge                                                                   | The names joined with `+`               |
+| Mix-ins, with or without a takeover            | A bar in each mix-in's color down the block's left edge                                                                 | The block's label, then `+` each mix-in |
+| A rule passed over because it cannot air       | A dashed outline over whatever plays instead, with an **Empty** or **Can't air** badge                                  | The passed-over rule's name             |
+| The infomercial window                         | As [breaks and branding spec 0005](../../006-breaks-and-branding/specs/0005-infomercial-window.md#on-the-week-tab) says | **Infomercials**                        |
+| Nothing, because the regular lineup cannot air | Hatched, with a **Nothing can air** badge                                                                               | **Nothing can air**                     |
 
 Each rule's color comes from a fixed palette in saved rule order, so a rule
 keeps its color from week to week. Colors are never the only signal: every
@@ -357,8 +364,8 @@ In the implementing change:
 
 - `describeRuleWeek` returns segments that tile the week from local Sunday
   midnight to the next, with no gap or overlap, in the programming timezone.
-- For any instant in the week, the segment holding it has the same active and
-  passed-over rules that `decideRule` returns at that instant. A property test
+- For any instant in the week, the segment holding it has the same active and passed-over
+  rules that `decideRule` returns at that instant, outside an infomercial window. A property test
   over random rule sets and instants checks this.
 - Two same-priority takeovers with overlapping hours produce a segment for
   the overlap with both active; the Week tab draws it striped with a
@@ -378,6 +385,8 @@ In the implementing change:
   week** with `nextAppliesAt` in the first week it applies; **Show that week**
   shows that week, where the rule is drawn. A one-off rule in the past reads
   **No dates ahead**.
+- On a channel with an infomercial window, the week meets the Week tab criteria of
+  [breaks and branding spec 0005](../../006-breaks-and-branding/specs/0005-infomercial-window.md#acceptance-criteria).
 - The route returns the current week without `date`, the week holding a
   given date with it, 404 for an unknown channel, and 400 for an invalid
   date. Calling it writes nothing and changes no revision.
