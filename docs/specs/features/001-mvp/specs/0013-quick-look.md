@@ -118,7 +118,9 @@ Roots are looked at one after another. A look never writes to the catalog.
 
 A drive that never answers holds one of the four threads Node reads files on
 until it does. So a look makes one file call at a time, and none starts while two
-are unanswered: looks never hold more than two threads. They also share
+are unanswered: looks never hold more than two threads. That includes the
+listing: a look reads a folder's names, then asks for each entry's type in turn.
+An entry that alone cannot be read is left out of the look. Looks also share
 [a limit of three](0009-background-catalog-scans.md#file-calls) with scans. The
 cost is that healthy roots may wait for a dead drive to answer. Each pass first
 gives earlier looks 10 minutes to finish, so a drive that was only slow is not

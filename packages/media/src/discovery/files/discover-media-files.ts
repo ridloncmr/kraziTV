@@ -3,7 +3,6 @@ import { lstat, readdir, stat } from "node:fs/promises";
 import { extname, join, parse } from "node:path";
 
 import { mediaDriveCalls } from "../../drive-calls/drive-call-limit.js";
-import { readEach } from "../../drive-calls/read-each.js";
 import {
   currentPathPlatform,
   normalizeMediaPath,
@@ -12,6 +11,11 @@ import {
 } from "../../paths/media-path.js";
 import { compareOrdinal, isSkippedEntry } from "../directory-entries.js";
 import { MediaDiscoveryError } from "../media-discovery-error.js";
+import {
+  TypedFolderReader,
+  type EntryKind,
+  type TypedEntry,
+} from "./typed-folder-reader.js";
 
 /**
  * The lowercase file extensions discovery accepts, in the order the owner
@@ -44,27 +48,29 @@ export interface DiscoverMediaFilesOptions {
   onDiscovered?: (count: number) => void;
   /**
    * Never has more than one file call under way, and settles only once it has
-   * answered, so a dead drive holds one of Node's file threads at most.
-   * Without it a folder's entries are asked about a few at a time.
+   * answered, so a dead drive holds one of Node's file threads at most. Costs
+   * one more call for each entry, and leaves out an entry that alone cannot be
+   * read. Without it a folder is listed with its entries' types.
    */
   oneCallAtATime?: boolean;
 }
 
-/** One name in a folder that may be media, or a folder that holds some. */
-interface FolderEntry extends NormalizedMediaPath {
-  name: string;
-  /** Whether the name has a media file's extension. */
-  supported: boolean;
-}
+/** One name in a folder, with its kind unless that takes a call of its own. */
+type FolderEntry = Pick<TypedEntry, "name"> & Partial<TypedEntry>;
 
-/** What an entry means to traversal, which passes over any `other`. */
-type EntryKind = "folder" | "file" | "other";
+/**
+ * Failures that concern one entry, from a drive that did answer: it was deleted
+ * meanwhile, or the system keeps it to itself.
+ */
+const ENTRY_ONLY_FAILURES = new Set(["ENOENT", "EACCES", "EPERM", "EBUSY"]);
 
-/** What traversal has gathered so far. */
+/** What traversal has gathered so far, and what it lists folders with. */
 interface Listing {
+  /** Absent when each entry's type is asked for by itself. */
+  typedFolders?: TypedFolderReader;
   files: DiscoveredMediaFile[];
-  /** Whether the drive would not say what one of its own entries is. */
-  failedEntry: boolean;
+  /** Whether an entry was left out because it alone seemed unreadable. */
+  leftOutEntry: boolean;
 }
 
 /**
@@ -88,9 +94,18 @@ export async function discoverMediaFiles(
 
   await assertDirectory(root.path, options.signal);
 
-  const listing: Listing = { files: [], failedEntry: false };
-  await collect(root, platform, listing, options);
-  if (listing.failedEntry) await assertStillListed(root.path, options.signal);
+  const typedFolders = options.oneCallAtATime
+    ? undefined
+    : new TypedFolderReader();
+  const listing: Listing = { typedFolders, files: [], leftOutEntry: false };
+  try {
+    await collect(root, platform, listing, options);
+  } finally {
+    await typedFolders?.close();
+  }
+  if (listing.leftOutEntry) {
+    await assertStillListed(root.path, options.signal);
+  }
   // An abort during the last filesystem call must still reject.
   throwIfCancelled(options.signal, root.path);
   return listing.files.sort((a, b) => compareOrdinal(a.pathKey, b.pathKey));
@@ -134,100 +149,95 @@ export async function assertStillListed(
   rootPath: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  const names = await readFolder(rootPath, signal);
-  if (names.every(isSkippedEntry)) {
+  const entries = await readFolder(rootPath, undefined, signal);
+  if (entries.every(({ name }) => isSkippedEntry(name))) {
     throw traversalFailed(rootPath, new Error("Its entries are gone"));
   }
 }
 
-// Depth-first, one folder at a time: ordering comes from the final sort, not traversal.
+// Depth-first and sequential: ordering comes from the final sort, not traversal.
 async function collect(
   directory: NormalizedMediaPath,
   platform: PathPlatform,
   listing: Listing,
   options: DiscoverMediaFilesOptions,
 ) {
-  const { signal, oneCallAtATime = false } = options;
-  const entries: FolderEntry[] = [];
-  for (const name of await readFolder(directory.path, signal)) {
-    // Names Windows would alias to another path cannot get a trustworthy key.
-    const child = isSkippedEntry(name)
-      ? undefined
-      : normalizeMediaPath(join(directory.path, name), platform);
-    if (child) {
-      const extension = extname(name).toLowerCase();
-      const supported = SUPPORTED_EXTENSIONS.has(extension);
-      entries.push({ ...child, name, supported });
+  const { signal } = options;
+  for (const entry of await readFolder(
+    directory.path,
+    listing.typedFolders,
+    signal,
+  )) {
+    if (isSkippedEntry(entry.name)) {
+      continue;
     }
-  }
 
-  const kinds = await readEach(
-    entries,
-    (entry) => readEntryKind(entry, listing, signal),
-    { oneCallAtATime },
-  );
-  for (const [index, { name, supported, ...child }] of entries.entries()) {
-    if (kinds[index] === "folder") {
+    // Names Windows would alias to another path cannot get a trustworthy key.
+    const child = normalizeMediaPath(
+      join(directory.path, entry.name),
+      platform,
+    );
+    if (!child) {
+      continue;
+    }
+
+    const kind = entry.kind ?? (await readEntryKind(child.path, signal));
+    if (kind === undefined) {
+      listing.leftOutEntry = true;
+      continue;
+    }
+
+    if (kind === "folder") {
       await collect(child, platform, listing, options);
-    } else if (kinds[index] === "file" && supported) {
-      listing.files.push({ ...child, title: parse(name).name });
+    } else if (
+      SUPPORTED_EXTENSIONS.has(extname(entry.name).toLowerCase()) &&
+      (kind === "file" ||
+        (kind === "link" && (await isFileLink(child.path, signal))))
+    ) {
+      listing.files.push({ ...child, title: parse(entry.name).name });
       options.onDiscovered?.(listing.files.length);
     }
   }
 }
 
-// Names alone take one call, whatever the drive. Asking for types too would
-// make Node start one more for every entry at once, on a drive that leaves
-// types out of its listings.
+// Names alone take one call, whatever the drive. Typed folders may take one
+// more for every entry, but never two at once.
 async function readFolder(
   path: string,
+  typedFolders?: TypedFolderReader,
   signal?: AbortSignal,
-): Promise<string[]> {
+): Promise<FolderEntry[]> {
+  const list = async (): Promise<FolderEntry[]> =>
+    typedFolders
+      ? typedFolders.read(path)
+      : (await readdir(path)).map((name) => ({ name }));
   try {
-    return await callDrive(path, () => readdir(path), signal);
+    return await callDrive(path, list, signal);
   } catch (error) {
     throw traversalFailed(path, error);
   }
 }
 
-// Links are followed only to files, and only when the name is worth it.
+// An entry that alone cannot be read is left out, because a listing that
+// carries types never asks about it and so never fails on it. Traversal then
+// checks that the root itself is still there.
 async function readEntryKind(
-  { path, supported }: FolderEntry,
-  listing: Listing,
+  path: string,
   signal?: AbortSignal,
-): Promise<EntryKind> {
+): Promise<EntryKind | undefined> {
   let type: Stats;
   try {
     type = await callDrive(path, () => lstat(path), signal);
   } catch (error) {
-    if (error instanceof MediaDiscoveryError) throw error;
-    listing.failedEntry = true;
-    // Deleted since it was named.
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "other";
-    return supported ? "file" : readRefusedKind(path, signal);
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== undefined && ENTRY_ONLY_FAILURES.has(code)) {
+      return undefined;
+    }
+    throw traversalFailed(path, error);
   }
   if (type.isDirectory()) return "folder";
   if (type.isFile()) return "file";
-  const isWantedLink = supported && type.isSymbolicLink();
-  return isWantedLink && (await isFileLink(path, signal)) ? "file" : "other";
-}
-
-// A media file the drive refuses is listed, so its probe says why it cannot
-// play. Anything else must prove it is no folder: a folder passed over in
-// silence would turn every file in it missing.
-async function readRefusedKind(
-  path: string,
-  signal?: AbortSignal,
-): Promise<EntryKind> {
-  try {
-    await callDrive(path, () => readdir(path), signal);
-    return "folder";
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    // Windows calls a file it has open itself, such as its page file, busy.
-    if (code === "ENOTDIR" || code === "EBUSY") return "other";
-    throw traversalFailed(path, error);
-  }
+  return type.isSymbolicLink() ? "link" : "other";
 }
 
 // Only file links are followed; dangling links are skipped like absent files.

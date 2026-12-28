@@ -187,11 +187,13 @@ those threads too.
   listing included, shares one limit of three. A call keeps its place until the
   drive answers, even after a cancel or a probe timeout, so the server always
   keeps one thread.
-- A listing reads a folder's names, then asks for each entry's type, because
-  Node asks for them all at once on a drive that leaves types out of its
-  listings. A media file the drive will not describe is still listed, so its
-  probe says why. Any other entry it will describe neither as a file nor as a
-  folder fails the scan, so no folder's files turn missing.
+- A scan lists each folder together with its entries' types, on a thread of its
+  own that holds one place and makes one call at a time. Node would otherwise
+  ask for them all at once on a drive that leaves types out of its listings.
+  Asking for types after names is no substitute: by then an entry can be refused
+  or gone, and a folder mistaken for a file turns everything in it missing. So a
+  folder that was listed and then cannot be read, such as one on an unmounted
+  disk, fails the scan, and a media file that cannot be read fails its probe.
 - While dead drives hold all three places, a listing and a new-files scan wait,
   and can be cancelled. A probe waits at most a third of its timeout, then goes
   on without the file's size and modified time, so a dead drive never fails a

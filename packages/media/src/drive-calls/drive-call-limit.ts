@@ -31,8 +31,8 @@ export class DriveCallLimit {
 
   /**
    * Makes one file call once there is a place for it, and settles as it does.
-   * `call` must make a single file system request, or it holds more threads
-   * than its place stands for. Rejects without calling if no place came.
+   * `call` must never have two file system requests under way, or it holds more
+   * threads than its place stands for. Rejects without calling if no place came.
    */
   async run<T>(call: () => Promise<T>, options: PlaceOptions = {}): Promise<T> {
     await this.#takePlace(options);
