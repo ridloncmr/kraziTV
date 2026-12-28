@@ -365,6 +365,12 @@
       "symbol": "BUILT_IN_MUSIC",
       "reason": "The list of built-in music ships before the server reads it: BRAND-011 offers it to the owner. Remove this exception then; the audit reports it as stale.",
       "source": "docs/implementation_plan/006-breaks-and-branding/0006-station-branding.md (BRAND-002: \"A list, exported from packages/signal\")"
+    },
+    {
+      "rule": "unused-export",
+      "files": ["packages/krazi-brain/src/breaks/contracts.ts"],
+      "reason": "BreakPoint, PlannedBreak, BreakClip, and FilledBreak ship before their readers: CLOCK-004 and CLOCK-005 build on them side by side. Remove this exception once both are merged; the audit reports it as stale.",
+      "source": "docs/implementation_plan/006-breaks-and-branding/0004-breaks-and-the-clock.md (CLOCK-003: \"contracts.ts holding the break settings, the break and clip shapes, and the types the next three tickets share\")"
     }
   ]
 }
