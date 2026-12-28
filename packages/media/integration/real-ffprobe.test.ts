@@ -1,11 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createMediaProber } from "../src/index.js";
+import { checkPngLogo } from "../src/logo/check-png-logo.js";
+import { renderSvgLogo } from "../src/logo/render-svg-logo.js";
 
 const ffmpegPath = process.env.FFMPEG_PATH || "ffmpeg";
 const ffprobePath = process.env.FFPROBE_PATH || "ffprobe";
@@ -218,6 +220,71 @@ describe(
           },
         ],
       });
+    });
+  },
+);
+
+describe(
+  "checkPngLogo against real ffprobe",
+  { timeout: TEST_TIMEOUT_MS },
+  () => {
+    const check = (path: string) =>
+      checkPngLogo(path, { ffprobePath, timeoutMs: 10_000 });
+
+    // Writes a PNG of one color and size, or an animated one.
+    function writePng(name: string, size: string, output: string[]): string {
+      const path = join(fixtureDirectory, name);
+      const source = `color=red:s=${size}:r=5:d=1,format=rgb24`;
+      generateMediaFile(["-f", "lavfi", "-i", source, ...output, path]);
+      return path;
+    }
+
+    it("accepts a still PNG up to the size limit, and one made from an SVG", async () => {
+      const largest = writePng("largest.png", "4096x4096", ["-frames:v", "1"]);
+      await expect(check(largest)).resolves.toBeUndefined();
+
+      const rendered = join(fixtureDirectory, "rendered.png");
+      await writeFile(
+        rendered,
+        await renderSvgLogo(
+          Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><circle r="1"/></svg>',
+          ),
+        ),
+      );
+      await expect(check(rendered)).resolves.toBeUndefined();
+    });
+
+    it("refuses a PNG past the size limit, whether by side or by area", async () => {
+      for (const size of ["4097x10", "6000x6000"]) {
+        const path = writePng(`${size}.png`, size, ["-frames:v", "1"]);
+        await expect(check(path)).rejects.toMatchObject({ code: "too_large" });
+      }
+    });
+
+    it("refuses an animated PNG", async () => {
+      const path = writePng("animated.png", "64x32", ["-f", "apng"]);
+      await expect(check(path)).rejects.toMatchObject({ code: "animated" });
+    });
+
+    it("refuses a file that is not a PNG, whatever its name", async () => {
+      const jpeg = writePng("jpeg.png", "64x32", [
+        ...["-frames:v", "1", "-c:v", "mjpeg", "-f", "image2"],
+      ]);
+      const playlist = join(fixtureDirectory, "playlist.png");
+      await writeFile(
+        playlist,
+        "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nhttp://127.0.0.1:9/a.ts\n",
+      );
+      const cutShort = join(fixtureDirectory, "cut-short.png");
+      const whole = await readFile(
+        writePng("whole.png", "64x32", ["-frames:v", "1"]),
+      );
+      await writeFile(cutShort, whole.subarray(0, 50));
+
+      for (const path of [jpeg, playlist, cutShort]) {
+        await expect(check(path)).rejects.toMatchObject({ code: "not_png" });
+      }
     });
   },
 );

@@ -1,0 +1,266 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { pngDataUri, readPng } from "../testing/png-pixels.js";
+import type { LogoRefusal } from "./logo-refused-error.js";
+import { renderSvgLogo } from "./render-svg-logo.js";
+
+const LIME = [0, 255, 0, 255];
+const RED = [255, 0, 0, 255];
+const CLEAR = [0, 0, 0, 0];
+// Fills the left half of a 10 by 10 picture and leaves the right half clear.
+const LEFT_HALF = '<rect width="5" height="10" fill="lime"/>';
+
+let folder: string;
+let redPng: Uint8Array;
+let redPngPath: string;
+let secretPath: string;
+let server: Server;
+let address: string;
+let requests: string[];
+
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), "krazitv-logo-"));
+  redPng = await render('<rect width="10" height="10" fill="red"/>');
+  redPngPath = join(folder, "red.png");
+  await writeFile(redPngPath, redPng);
+  secretPath = join(folder, "secret.txt");
+  await writeFile(secretPath, LEFT_HALF);
+
+  server = createServer((request, response) => {
+    requests.push(request.url ?? "");
+    response.end(redPng);
+  });
+  await new Promise<void>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve()),
+  );
+  address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+beforeEach(() => {
+  requests = [];
+});
+
+afterAll(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  await rm(folder, { recursive: true, force: true });
+});
+
+// Wraps drawing elements in a root element, 10 by 10 unless told otherwise.
+function svg(content: string, size = 'width="10" height="10"', prolog = "") {
+  return `${prolog}<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ${size}>${content}</svg>`;
+}
+
+// Draws a wrapped SVG and returns the PNG's bytes.
+function render(content: string, size?: string, prolog?: string) {
+  return renderSvgLogo(Buffer.from(svg(content, size, prolog)));
+}
+
+// Expects one refusal, with words the owner can read.
+async function expectRefusal(
+  result: Promise<unknown>,
+  code: LogoRefusal,
+): Promise<void> {
+  await expect(result).rejects.toMatchObject({
+    name: "LogoRefusedError",
+    code,
+    message: expect.stringMatching(/^This .+\.$/),
+  });
+}
+
+// Above the renderer's own 10 s limit, so a slow machine reports that instead.
+const TEST_TIMEOUT_MS = 20_000;
+
+describe("renderSvgLogo", { timeout: TEST_TIMEOUT_MS }, () => {
+  it("draws a plain logo with its transparency", async () => {
+    const png = await readPng(await render(LEFT_HALF));
+
+    expect([png.width, png.height]).toEqual([1024, 1024]);
+    expect(png.at(0.25, 0.5)).toEqual(LIME);
+    expect(png.at(0.75, 0.5)).toEqual(CLEAR);
+  });
+
+  it.each([
+    ["wide", 'width="20" height="10"', 1024, 512],
+    ["tall", 'width="10" height="20"', 512, 1024],
+    ["sized by its view box only", 'viewBox="0 0 20 10"', 1024, 512],
+    ["smaller than one pixel", 'viewBox="0 0 0.2 0.4"', 512, 1024],
+    [
+      "nearly square",
+      'width="10.3" height="10.4"',
+      expect.closeTo(1014, -1),
+      1024,
+    ],
+    ["enormous", 'width="1e9" height="1e9" viewBox="0 0 10 10"', 1024, 1024],
+  ])(
+    "makes the longest side 1024 pixels when it is %s",
+    async (_name, size, width, height) => {
+      const png = await readPng(await render(LEFT_HALF, size));
+
+      expect([png.width, png.height]).toEqual([width, height]);
+    },
+  );
+
+  it.each([
+    ["a script", () => "<script>while (true) {}</script>"],
+    [
+      "an event attribute",
+      () => `<g onload="fetch('${address}')" onclick="alert(1)"/>`,
+    ],
+    [
+      "an image at an address",
+      () => `<image href="${address}/a.png" x="5" width="5" height="10"/>`,
+    ],
+    [
+      "an image at a file path",
+      () => `<image href="${redPngPath}" x="5" width="5" height="10"/>`,
+    ],
+    [
+      "an image at a file address",
+      () =>
+        `<image xlink:href="${pathToFileURL(redPngPath).href}" x="5" width="5" height="10"/>`,
+    ],
+    [
+      "a file inside an embedded SVG",
+      () => {
+        const inner = svg(
+          `<image href="${redPngPath}" width="10" height="10"/>`,
+        );
+        return `<image href="data:image/svg+xml;base64,${Buffer.from(inner).toString("base64")}" x="5" width="5" height="10"/>`;
+      },
+    ],
+    [
+      "a filter's file",
+      () =>
+        `<filter id="f"><feImage href="${redPngPath}"/></filter><rect x="5" width="5" height="10" filter="url(#f)"/>`,
+    ],
+    ["an external use", () => `<use href="${address}/a.svg#part" x="5"/>`],
+    [
+      "an external stylesheet and font",
+      () =>
+        `<style>@import url("${address}/a.css"); @font-face { font-family: a; src: url("${address}/a.woff"); }</style>
+         <text x="5" y="9" font-family="a">Hi</text>`,
+    ],
+  ])("leaves out %s and draws the rest", async (_name, part) => {
+    const png = await readPng(await render(part() + LEFT_HALF));
+
+    expect(png.at(0.25, 0.5)).toEqual(LIME);
+    expect(png.at(0.75, 0.5)).toEqual(CLEAR);
+    expect(requests).toEqual([]);
+  });
+
+  it("draws a picture embedded in the SVG itself", async () => {
+    const image = `<image href="${pngDataUri(redPng)}" x="5" width="5" height="10" preserveAspectRatio="none"/>`;
+    const png = await readPng(await render(LEFT_HALF + image));
+
+    expect(png.at(0.75, 0.5)).toEqual(RED);
+  });
+
+  it("refuses an entity that names a local file", async () => {
+    const prolog = `<!DOCTYPE svg [<!ENTITY file SYSTEM "${pathToFileURL(secretPath).href}">]>`;
+
+    await expectRefusal(
+      render(`&file;${LEFT_HALF}`, undefined, prolog),
+      "not_svg",
+    );
+  });
+
+  it("refuses entities that expand without end", async () => {
+    const levels = Array.from(
+      { length: 9 },
+      (_, level) => `<!ENTITY e${level + 1} "${`&e${level};`.repeat(10)}">`,
+    );
+    const prolog = `<!DOCTYPE svg [<!ENTITY e0 "ha">${levels.join("")}]>`;
+
+    await expectRefusal(
+      render(`<text>&e9;</text>${LEFT_HALF}`, undefined, prolog),
+      "not_svg",
+    );
+  });
+
+  it("draws a file whose type and namespaces are entities, as Illustrator writes them", async () => {
+    const png = await renderSvgLogo(
+      Buffer.from(
+        `<?xml version="1.0" encoding="utf-8"?><!-- <svg> -->
+         <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "${address}/svg11.dtd" [
+           <!ENTITY ns_svg "http://www.w3.org/2000/svg">
+         ]>
+         <svg xmlns="&ns_svg;" width="10" height="10">${LEFT_HALF}</svg>`,
+      ),
+    );
+
+    expect((await readPng(png)).at(0.25, 0.5)).toEqual(LIME);
+    expect(requests).toEqual([]);
+  });
+
+  it.each([
+    ["text that is not XML", Buffer.from("hello")],
+    ["nothing", Buffer.alloc(0)],
+    ["a web page", Buffer.from("<html><body/></html>")],
+    ["bytes that are not text", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff])],
+  ])("refuses %s", async (_name, bytes) => {
+    await expectRefusal(renderSvgLogo(bytes), "not_svg");
+  });
+
+  it.each([
+    ["no size", ""],
+    ["only a width", 'width="10"'],
+    ["a size relative to a page", 'width="100%" height="100%"'],
+    ["a height of zero", 'width="10" height="0"'],
+  ])("refuses an SVG with %s", async (_name, size) => {
+    await expectRefusal(render(LEFT_HALF, size), "no_size");
+  });
+
+  it.each([
+    ["is empty", ""],
+    ["holds only text", '<text y="9">Hi</text>'],
+    ["is invisible", '<rect width="5" height="5" opacity="0"/>'],
+    ["draws outside its frame", '<rect x="50" width="5" height="5"/>'],
+  ])("refuses an SVG that %s", async (_name, content) => {
+    await expectRefusal(render(content), "draws_nothing");
+  });
+
+  it("refuses an SVG too thin to have a pixel across", async () => {
+    await expectRefusal(
+      render(LEFT_HALF, 'width="100000" height="1"'),
+      "too_thin",
+    );
+  });
+
+  it("refuses references that multiply without end", async () => {
+    const levels = Array.from(
+      { length: 30 },
+      (_, level) =>
+        `<g id="g${level + 1}"><use href="#g${level}"/><use href="#g${level}"/></g>`,
+    );
+
+    await expectRefusal(
+      render(`<g id="g0">${LEFT_HALF}</g>${levels.join("")}`),
+      "too_complex",
+    );
+  });
+
+  it("refuses an SVG that needs more memory than one logo may take", async () => {
+    // Each group is drawn on its own 4 MiB layer, all of them held at once.
+    const content =
+      '<g opacity="0.9">'.repeat(800) + LEFT_HALF + "</g>".repeat(800);
+
+    await expectRefusal(render(content), "too_complex");
+  });
+
+  it("stops an SVG that would draw for hours", async () => {
+    const content =
+      '<filter id="f"><feTurbulence baseFrequency="1" numOctaves="100000000"/></filter><rect width="10" height="10" filter="url(#f)"/>';
+
+    await expectRefusal(
+      renderSvgLogo(Buffer.from(svg(content)), { timeoutMs: 1_000 }),
+      "too_complex",
+    );
+  });
+});
