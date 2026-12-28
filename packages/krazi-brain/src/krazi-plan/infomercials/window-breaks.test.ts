@@ -274,6 +274,73 @@ describe("the catch-up block", () => {
     },
   );
 
+  describe("filled a second time, to reach infomercials allowed from 2:30", () => {
+    /** The first show ends at `endsAt`, and its first filling before 2:30. */
+    const endingAt = (
+      endsAt: string,
+      overrides: Partial<GenerateProgrammingOptions> = {},
+    ) =>
+      generate({
+        startsAt: at(endsAt) - 22 * MINUTE,
+        infomercials: nightly(from230),
+        ...overrides,
+      });
+    const from230 = infomercials(4).map((item) => ({
+      ...item,
+      hours: [{ startMinute: 150, endMinute: 300 }],
+    }));
+
+    it("still never ends over 30 seconds late", () => {
+      // Five ads end at 2:28:40, and a sixth would reach 2:31:00.
+      const [first, second] = endingAt("2:17:00", {
+        breaks: breakInputs({ commercials: bucketClips("ad", 60, 140) }),
+      });
+
+      expect(after(first).length).toBeLessThan(5);
+      expect(second?.mediaItemId).toBe("e2");
+    });
+
+    it("still stops at a Special's start", () => {
+      // The ad that would reach 2:30:20 crosses it.
+      const [first, second] = endingAt("2:17:20", {
+        reservations: [special(at("2:30:10"))],
+      });
+
+      expect(first?.endsAt).toBeLessThanOrEqual(at("2:30:10"));
+      expect(second).toMatchObject({
+        mediaItemId: "special",
+        startsAt: at("2:30:10"),
+      });
+    });
+
+    it("still airs none that would leave no infomercial time before To", () => {
+      const endingBy = (seconds: number) =>
+        endingAt("2:17:20", {
+          infomercials: nightly(
+            from230.map((item) => ({
+              ...item,
+              // From 2:30:20 it ends this long before To, at 2:59.
+              durationMs: 28 * MINUTE + (40 - seconds) * SECOND,
+            })),
+            { window: { startMinute: 120, endMinute: 179 } },
+          ),
+        });
+
+      expect(after(endingBy(0)[0])).toHaveLength(26);
+      expect(after(endingBy(-1)[0]).length).toBeLessThanOrEqual(8);
+    });
+
+    it("starts from the clip progress before the block, not the first filling's", () => {
+      // Twenty seconds sooner, the first filling airs the same 26 ads.
+      const [once] = endingAt("2:17:00");
+      const [twice] = endingAt("2:17:20");
+
+      expect(after(once)).toHaveLength(26);
+      expect(after(twice)).toEqual(after(once));
+      expect(twice?.clipProgress).toEqual(once?.clipProgress);
+    });
+  });
+
   it("gives none to a Special's program airing at From", () => {
     const parts = numberedMedia("part", 2, 27);
     const entries = generate({
