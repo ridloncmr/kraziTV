@@ -75,7 +75,13 @@ async function startScanServer(
     plex: { publicBaseUrl: "http://northwoods.lan:3000" },
     overrides: (
       db,
-      { mediaRoots, schedules, catalogRemovals, collectionMaintenance },
+      {
+        mediaRoots,
+        schedules,
+        catalogRemovals,
+        collectionMaintenance,
+        quickLook,
+      },
     ) => {
       const tmdb = options.tmdb && withScriptedTmdb(db, options.tmdb.client);
       return {
@@ -96,6 +102,7 @@ async function startScanServer(
           },
           removals: catalogRemovals,
           metadataRefresh: new IdleMetadataRefresh(),
+          quickLook,
           collections: collectionMaintenance,
           metadata: tmdb?.metadata ?? withoutTmdbKey(),
           log: recordingLog(),

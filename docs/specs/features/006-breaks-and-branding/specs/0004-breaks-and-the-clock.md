@@ -54,8 +54,8 @@ the existing schedule preview.
 - The guide lists a show from its start to the next show's start, breaks
   included, as a cable guide does.
 
-A channel with only promos, bumpers, or station IDs airs one of each between
-shows and does not line up with the clock: those are too short to fill the
+A channel with only promos, bumpers, or station IDs airs at most one of each kind
+per break between shows, the station ID only in the break nearest an hour, and does not line up with the clock: those are too short to fill the
 time. Lining up needs commercials or filler.
 
 ## Technical Behavior
@@ -132,7 +132,9 @@ minutes or more counts as one.
   Bumpers going to a break and coming back have separate cycles, and a **Coming
   back** bumper never airs between shows.
 - Filler airs only between shows, when the time left is longer than **Longest
-  break**, or when there are no commercials.
+  break**, or when there are no commercials left that this break can take. One
+  that would run past the break's target stays out when commercials would end the
+  break nearer to it.
 - One promo per break. One station ID in the between-shows break nearest each
   hour.
 - Newly found break points are used only as the schedule extends. They never
@@ -184,7 +186,9 @@ minutes or more counts as one.
   kind, duration.
 - `schedule_entries.ends_at` now includes breaks; `duration_ms` keeps the
   media's length.
-- Shuffle progress per channel, bucket, and cycle.
+- Shuffle progress per bucket and cycle key, stored with each entry as it stood
+  after that entry's breaks, so regeneration restores it from the last kept entry.
+  Clip rows cannot rebuild it.
 - A measured loudness per media item.
 
 ## Architecture Boundaries

@@ -1,7 +1,11 @@
 import { utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { MediaDiscoveryError, type FileState } from "@krazitv/media";
+import {
+  MediaDiscoveryError,
+  readFileState,
+  type FileState,
+} from "@krazitv/media";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -15,6 +19,7 @@ import {
   PROBE_RESULT,
   type Discover,
 } from "../../testing/discovery-fixtures.js";
+import { flushMicrotasks } from "../../testing/flush-microtasks.js";
 import { manualClock } from "../../testing/manual-clock.js";
 import { createBarrier } from "../../testing/test-barrier.js";
 import {
@@ -340,6 +345,54 @@ describe("findNewFiles", () => {
     await rejection;
     expect(reads).toBe(3);
   });
+
+  it("reads one file at a time when asked, and settles only once a stopped read has", async () => {
+    const { find } = await setup();
+    const controller = new AbortController();
+    const barrier = createBarrier();
+    let reads = 0;
+    let settled = false;
+    const result = find(["a", "b", "c"], {
+      signal: controller.signal,
+      oneCallAtATime: true,
+      readState: (path, options) =>
+        readFileState(path, {
+          ...options,
+          stat: async () => {
+            reads += 1;
+            await barrier.wait();
+            return { size: 700, mtimeMs: FIXTURE_TIME };
+          },
+        }),
+    }).finally(() => (settled = true));
+    const rejection = expect(result).rejects.toThrow();
+    await barrier.reached;
+    controller.abort();
+    await flushMicrotasks(20);
+    expect(settled).toBe(false);
+
+    barrier.release();
+    await rejection;
+    expect(reads).toBe(1);
+  });
+
+  it.each([true, false])(
+    "lists the root with one call at a time only when asked (%s)",
+    async (oneCallAtATime) => {
+      const { find } = await setup();
+      let asked: boolean | undefined;
+
+      await find([], {
+        oneCallAtATime,
+        discover: (_path, options) => {
+          asked = options.oneCallAtATime;
+          return Promise.resolve([]);
+        },
+      });
+
+      expect(asked).toBe(oneCallAtATime);
+    },
+  );
 
   it("finds a real file once it has sat for fifteen minutes", async () => {
     const { db } = await setup();

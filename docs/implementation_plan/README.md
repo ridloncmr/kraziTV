@@ -99,7 +99,7 @@ does not say what blocks it.
 - [Spec 0008 Implementation Plan: XP Desktop Web Admin](001-mvp/0008-web-admin.md) - 4 of 4 tickets complete
 - [Spec 0009 Implementation Plan: Background Catalog Scans](001-mvp/0009-background-catalog-scans.md) - 4 of 4 tickets complete
 - [Spec 0010 Implementation Plan: Catalog Removal](001-mvp/0010-catalog-removal.md) - 5 of 5 tickets complete
-- [Spec 0013 Implementation Plan: Quick Look For New Files](001-mvp/0013-quick-look.md) - 3 of 8 tickets complete
+- [Spec 0013 Implementation Plan: Quick Look For New Files](001-mvp/0013-quick-look.md) - 4 of 8 tickets complete
 
 ### 002-programming
 
@@ -142,8 +142,8 @@ does not say what blocks it.
 - [Breaks And Branding Spec 0001 Implementation Plan: Break Detection](006-breaks-and-branding/0001-break-detection.md) - 4 of 26 tickets complete
 - [Breaks And Branding Spec 0002 Implementation Plan: Clip Types](006-breaks-and-branding/0002-clip-types.md) - 4 of 12 tickets complete
 - [Breaks And Branding Spec 0003 Implementation Plan: Channel Buckets](006-breaks-and-branding/0003-channel-buckets.md) - 1 of 11 tickets complete
-- [Breaks And Branding Spec 0004 Implementation Plan: Breaks And The Clock](006-breaks-and-branding/0004-breaks-and-the-clock.md) - 4 of 19 tickets complete
-- [Breaks And Branding Spec 0005 Implementation Plan: Infomercial Window](006-breaks-and-branding/0005-infomercial-window.md) - 0 of 10 tickets complete
+- [Breaks And Branding Spec 0004 Implementation Plan: Breaks And The Clock](006-breaks-and-branding/0004-breaks-and-the-clock.md) - 5 of 19 tickets complete
+- [Breaks And Branding Spec 0005 Implementation Plan: Infomercial Window](006-breaks-and-branding/0005-infomercial-window.md) - 1 of 10 tickets complete
 - [Breaks And Branding Spec 0006 Implementation Plan: Station Branding](006-breaks-and-branding/0006-station-branding.md) - 2 of 18 tickets complete
 - [Breaks And Branding Spec 0007 Implementation Plan: Generated Promos](006-breaks-and-branding/0007-generated-promos.md) - 1 of 17 tickets complete
 
