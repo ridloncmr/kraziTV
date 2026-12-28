@@ -269,7 +269,8 @@ export function startManager(
     startupTimeoutMs: 15_000,
     recoveryTimeoutMs: 15_000,
     subscriberBufferLimitBytes: 64 * 1024 * 1024,
-    retentionLimitBytes: 4 * 1024 * 1024,
+    // The server's own limit, which holds the whole join backlog (ADR 0018).
+    retentionLimitBytes: 16 * 1024 * 1024,
     idleGraceMs: 1_000,
     logger: silentLogger,
   });
@@ -281,15 +282,17 @@ interface BroadcastCapture {
   capture: Buffer;
   /** When each chunk reached the viewer. */
   arrivals: number[];
+  /** What the viewer had received `ms` after its first chunk. */
+  receivedWithin: (ms: number) => Buffer;
   /** What each boundary committed, in order, and when. */
   commits: { cursor: PlayoutCursor; atMs: number }[];
 }
 
 /**
  * Airs back-to-back items on the wall clock and captures them as one viewer
- * would, from the first item's start until `captureMs` later. The last item
- * must outlast the capture, because nothing follows it. Fails if the viewer is
- * dropped.
+ * would, tuning in `tuneOffsetMs` into the first item, until `captureMs` after
+ * that item's start. The last item must outlast the capture, because nothing
+ * follows it. Fails if the viewer is dropped.
  */
 export async function captureBroadcast(
   schedule: (
@@ -298,15 +301,17 @@ export async function captureBroadcast(
   options: {
     captureMs: number;
     prepareLeadMs: number;
+    tuneOffsetMs?: number;
     profile?: BroadcastProfile;
   },
 ): Promise<BroadcastCapture> {
   const runtime = new SystemRuntime();
-  const startsAt = runtime.now();
+  const tunedAt = runtime.now();
+  const startsAt = tunedAt - (options.tuneOffsetMs ?? 0);
   const [first, ...following] = schedule(startsAt);
   const provider = new FakePlayoutProvider();
-  provider.enqueueCurrent(current(first, startsAt, options.profile));
-  provider.enqueueCurrent(current(first, startsAt, options.profile));
+  provider.enqueueCurrent(current(first, tunedAt, options.profile));
+  provider.enqueueCurrent(current(first, tunedAt, options.profile));
   for (const item of following) {
     provider.enqueueFollowing({
       status: "selected",
@@ -341,6 +346,12 @@ export async function captureBroadcast(
     startsAt,
     capture: Buffer.concat(chunks),
     arrivals,
+    receivedWithin: (ms) =>
+      Buffer.concat(
+        chunks.filter(
+          (_, index) => (arrivals[index] ?? 0) <= (arrivals[0] ?? 0) + ms,
+        ),
+      ),
     commits: coordinator.calls.map(({ candidate, atMs }) => ({
       cursor: candidate.cursor,
       atMs,
@@ -349,17 +360,19 @@ export async function captureBroadcast(
 }
 
 /**
- * Asserts delivery never paused at a boundary for the next process's startup
- * (ADR 0016), from a second before it to well after it.
+ * Asserts delivery never paused after a boundary for the next process's startup
+ * (ADR 0016). Counted from the boundary, because an item read ahead of its
+ * airtime ends its output early and delivery waits for the boundary: the viewer
+ * already holds that media (ADR 0018).
  */
 export function expectNoDeliveryPause(
   arrivals: readonly number[],
   boundaryAt: number,
 ): void {
-  const around = arrivals.filter(
-    (at) => at >= boundaryAt - 1_000 && at <= boundaryAt + 3_000,
+  const after = arrivals.filter(
+    (at) => at >= boundaryAt && at <= boundaryAt + 3_000,
   );
-  expect(around.length).toBeGreaterThan(2);
-  const gaps = around.slice(1).map((at, index) => at - (around[index] ?? 0));
+  expect(after.length).toBeGreaterThan(2);
+  const gaps = after.map((at, index) => at - (after[index - 1] ?? boundaryAt));
   expect(Math.max(...gaps)).toBeLessThan(DELIVERY_GAP_CEILING_MS);
 }

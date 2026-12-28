@@ -43,7 +43,7 @@ const lavfiSources = (args: readonly string[]): string[] =>
  */
 const defaultArguments = (
   planned: SignalPlayoutItem,
-  options: { startsSession?: boolean; fontFile?: string } = {},
+  options: Parameters<typeof buildFfmpegArguments>[2] = {},
 ): readonly string[] =>
   buildFfmpegArguments(
     planned,
@@ -252,7 +252,49 @@ describe("buildFfmpegArguments", () => {
     expect(args[args.indexOf("-map") - 1]).toBe("71.890");
   });
 
-  it("starts a first program at its offset with no burst when there is nothing before it or it has a black tail", () => {
+  it.each([
+    { name: "a full lead", leadMs: 3_000, burst: undefined },
+    { name: "a lead a timer's jitter short", leadMs: 2_990, burst: "0.510" },
+    { name: "a short lead", leadMs: 1_000, burst: "2.500" },
+    { name: "no lead", leadMs: 0, burst: "3.500" },
+    { name: "a start after its airtime", leadMs: -800, burst: "4.300" },
+  ])(
+    "reads ahead by what $name does not cover of its startup",
+    ({ leadMs, burst }) => {
+      const args = defaultArguments(item(), { leadMs });
+
+      expect(args.includes("-readrate_initial_burst")).toBe(
+        burst !== undefined,
+      );
+      if (burst !== undefined) {
+        expect(valueOf(args, "-readrate_initial_burst")).toBe(burst);
+      }
+      // It reads the same media sooner, never more of it or from elsewhere.
+      expect(valueOf(args, "-ss")).toBe("12.345");
+      expect(args[args.indexOf("-map") - 1]).toBe("67.890");
+    },
+  );
+
+  it("reads a session's first program ahead on top of its backlog, and less without lookahead", () => {
+    const tuned = { startsSession: true, leadMs: 0 };
+    const joined = defaultArguments(item({ mediaOffsetMs: 62_345 }), tuned);
+    const atStart = defaultArguments(item({ mediaOffsetMs: 0 }), tuned);
+
+    expect(valueOf(joined, "-readrate_initial_burst")).toBe("13.500");
+    // The backlog alone decides where it starts and how long it runs.
+    expect(valueOf(joined, "-ss")).toBe("52.345");
+    expect(joined[joined.indexOf("-map") - 1]).toBe("77.890");
+    expect(valueOf(atStart, "-readrate_initial_burst")).toBe("1.500");
+    expect(atStart).toContain("zerolatency");
+  });
+
+  it("never reads a program with a black tail ahead, which its real-time filter would undo", () => {
+    expect(
+      defaultArguments(item({ blackTailMs: 6_500 }), { leadMs: 0 }),
+    ).not.toContain("-readrate_initial_burst");
+  });
+
+  it("starts a first program at its offset with no backlog when there is nothing before it or it has a black tail", () => {
     for (const first of [
       item({ mediaOffsetMs: 0 }),
       item({ playDurationMs: 4_000, blackTailMs: 6_500 }),
