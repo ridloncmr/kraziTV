@@ -71,22 +71,26 @@ Each balloon says plainly what is wrong and what its first button does;
 Gregg's own remark sits in italics under the title. There is one icon and
 one balloon at a time. Pointing at the icon shows the title of the balloon
 it opens, and clicking it opens that balloon. When more than one thing
-needs you, the balloon higher in this list comes first. The numbers in
-the titles are examples:
+needs you, the balloon higher in this list comes first. Once you answer it,
+the next one takes its turn, even if the first still applies; when you have
+answered them all, the icon goes back to the highest one that still applies.
+A balloon that is open stays until you answer or close it, or it no longer
+applies. The numbers in the titles are examples:
 
-| Balloon                                       | When                                                                                            | First button                                                                        |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **TMDB isn't set up**                         | No TMDB key is saved. It pops up on its own only once you have a media root                     | **Set up TMDB** opens Account Settings on that task. See [Set up TMDB](Set-Up-TMDB) |
-| **312 files haven't been looked up on TMDB**  | A key is saved, nothing is being scanned or looked up, and some files never were                | **Look them up** looks up every root's leftover files, failed lookups included      |
-| **kraziTV found 14 shows and 3 movie series** | Nothing is left to look up, and kraziTV has collections to suggest that you have not decided on | **Make collections** opens [Collections](Collections) on **Discover collections**   |
+| Balloon                                       | When                                                                                            | First button                                                                                                                 |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **TMDB isn't set up**                         | No TMDB key is saved. It pops up on its own only once you have a media root                     | **Set up TMDB** opens Account Settings on that task. See [Set up TMDB](Set-Up-TMDB)                                          |
+| **312 files haven't been looked up on TMDB**  | A key is saved, nothing is being scanned or looked up, and some files never were                | **Look them up** looks up every root's leftover files, failed lookups included                                               |
+| **kraziTV found 14 shows and 3 movie series** | Nothing is left to look up, and kraziTV has collections to suggest that you have not decided on | **Make collections** opens [Collections](Collections) on **Discover collections**                                            |
+| **12 new files found**                        | The daily look found new or changed files, and nothing is being scanned or looked up            | **Scan new files** scans every folder with files waiting, reading only those files. See [New files](Media-Library#new-files) |
 
 Every balloon also has **Remind me later** and **Don't remind me**:
 
 - **Remind me later**, the ✕, and Escape close it, and it does not pop up
   on its own again for 7 days. The first button counts the same.
 - **Don't remind me** stops that balloon popping up on its own in this
-  browser. Gregg's icon still shows while the balloon applies, so you can
-  always click it.
+  browser. Gregg's icon still shows while the balloon applies, and clicking
+  it opens the balloon unless another one has the icon.
 
 **kraziTV found…** has one more, on its own line: **Remind me after**, a
 number box holding 5, and "new ones". Type how many new suggestions to
@@ -103,8 +107,10 @@ another. A balloon pops up on its own at most once each time you open
 kraziTV in your browser, which can be partway through, such as when
 lookups finish. It never takes the keyboard away from the window you are
 using. Unless you chose **Remind me after**, **kraziTV found…** comes back
-on its own only when there are more suggestions than when you last
-answered it.
+on its own only when there are more suggestions than the fewest you have had
+left since you last answered it. **12 new files found** works the same way:
+files you have already been told about never bring it back, and files found
+after a scan count as new ones.
 
 While files are being looked up on TMDB, Gregg's icon reads "Looking up
 files on TMDB: 340 of 1,234". Clicking it shows the same count, with only a
