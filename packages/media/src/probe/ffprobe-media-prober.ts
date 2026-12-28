@@ -17,6 +17,7 @@ import { buildFfprobeArguments } from "./ffprobe/ffprobe-arguments.js";
 import { parseFfprobeOutput } from "./ffprobe/parse-ffprobe-output.js";
 import { runFfprobe, stopError } from "./ffprobe/run-ffprobe.js";
 import { detectFieldOrder } from "./interlacing/detect-field-order.js";
+import { readFileState } from "./read-file-state.js";
 
 export interface FfprobeMediaProberOptions {
   /** Executable to spawn; the server resolves `FFPROBE_PATH` before this point. */
@@ -86,7 +87,11 @@ export class FfprobeMediaProber implements MediaProber {
     try {
       // Read first, so a file that changes while ffprobe runs looks changed to
       // the next scan rather than already probed.
-      const fileStamp = await this.readFileStamp(path, stop.signal);
+      // Unreadable is not a failure here: ffprobe gives a better reason.
+      const { stamp: fileStamp } = await readFileState(path, {
+        signal: stop.signal,
+        stat: this.stat,
+      });
       const { savedResult } = options;
       if (
         savedResult !== undefined &&
@@ -117,27 +122,6 @@ export class FfprobeMediaProber implements MediaProber {
     } finally {
       clearTimeout(timeoutTimer);
       signal?.removeEventListener("abort", onAbort);
-    }
-  }
-
-  /**
-   * Reads the file's size and modified time. A failure leaves them unknown
-   * instead of failing the probe, because ffprobe itself reports an unreadable
-   * file with a better reason. A stop ends the wait too, since a dead network
-   * share can hold `stat` forever.
-   */
-  private async readFileStamp(
-    path: string,
-    signal: AbortSignal,
-  ): Promise<FileStamp> {
-    try {
-      const { size, mtimeMs } = await Promise.race([
-        this.stat(path),
-        rejectOnAbort(signal),
-      ]);
-      return { fileSize: size, fileModifiedAt: Math.trunc(mtimeMs) };
-    } catch {
-      return { fileSize: null, fileModifiedAt: null };
     }
   }
 
@@ -194,17 +178,4 @@ function withDetection(
     fieldOrder,
     fieldOrderSource: fieldOrder === null ? null : "detected",
   };
-}
-
-/** Rejects once the signal aborts, so a step that cannot be cancelled can be abandoned. */
-function rejectOnAbort(signal: AbortSignal): Promise<never> {
-  return new Promise((_, reject) => {
-    signal.addEventListener(
-      "abort",
-      () => reject(new Error("The probe was stopped")),
-      {
-        once: true,
-      },
-    );
-  });
 }
