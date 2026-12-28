@@ -32,7 +32,10 @@ import { sequentialIds } from "../../testing/record-sources.js";
 import { flushMicrotasks } from "../../testing/flush-microtasks.js";
 import { recordingLog } from "../../testing/recording-log.js";
 import { createBarrier } from "../../testing/test-barrier.js";
-import { findNewFiles } from "../new-files/find-new-files.js";
+import {
+  findNewFiles,
+  type FindNewFilesOptions,
+} from "../new-files/find-new-files.js";
 import { SOURCE_FACTS_VERSION } from "../../media-items/persistence/source-fact-columns.js";
 import { findStoredDetections } from "../../media-items/persistence/stored-detections.js";
 import { withoutTmdbKey } from "../../testing/scan-metadata.js";
@@ -59,6 +62,8 @@ interface SetupOptions {
    * waits on this before it begins, instead of the recording double.
    */
   maintenancePass?: () => Promise<void>;
+  /** Replaces a new-files scan's own read of each file's state. */
+  readState?: FindNewFilesOptions["readState"];
 }
 
 // Wires the real writer and repository against a seeded temporary database.
@@ -108,8 +113,12 @@ async function setup(options: SetupOptions = {}) {
     metadata: withoutTmdbKey(),
     roots: new MediaRootRepository(database.db),
     prober: new ConcurrencyLimitedProber(prober, options.concurrency ?? 4),
-    findNewFiles: (root, options) =>
-      findNewFiles(root, { db: database.db, ...options }),
+    findNewFiles: (root, found) =>
+      findNewFiles(root, {
+        db: database.db,
+        ...found,
+        readState: options.readState,
+      }),
     findStoredDetections: (rootId) => findStoredDetections(database.db, rootId),
     savedProbes: new SavedProbeRepository(database.db),
     writer: new CatalogScanWriter(database.db, {
@@ -402,7 +411,14 @@ describe("CatalogScanner", () => {
   });
 
   it("leaves a stopped full scan's saved probes after a new-files scan", async () => {
-    const { db, scanner, prober } = await setup();
+    const { db, scanner, prober } = await setup({
+      // Just written, so the new-files scan leaves every file for later.
+      readState: () =>
+        Promise.resolve({
+          stamp: { fileSize: 700, fileModifiedAt: FIXTURE_TIME },
+          changedAt: FIXTURE_TIME,
+        }),
+    });
     await start(scanner);
     await prober.waitForStarted(3);
     prober.get(path("a")).resolve(PROBE_RESULT);
@@ -417,7 +433,6 @@ describe("CatalogScanner", () => {
     const saved = await readSaved();
     expect(saved).toHaveLength(1);
 
-    // The listed files do not exist, so their states are unknown and none is probed.
     await start(scanner, rootFixture.id, "new_files");
 
     expect(await finished(scanner)).toMatchObject({

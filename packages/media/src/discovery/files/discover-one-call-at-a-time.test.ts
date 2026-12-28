@@ -84,6 +84,8 @@ describe("discoverMediaFiles with oneCallAtATime", () => {
       await symlink(join(sandbox, "Show"), join(sandbox, "Linked"));
     }
     const scanned = await discoverMediaFiles(sandbox);
+    // A scan gets every type without asking this drive for them all at once.
+    expect(calls.maxActive).toBe(1);
     calls.maxActive = 0;
 
     const looked = await discoverMediaFiles(sandbox, { oneCallAtATime: true });

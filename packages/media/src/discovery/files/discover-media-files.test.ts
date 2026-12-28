@@ -2,9 +2,14 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Worker } from "node:worker_threads";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  MAX_DRIVE_CALLS,
+  mediaDriveCalls,
+} from "../../drive-calls/drive-call-limit.js";
 import {
   currentPathPlatform,
   normalizeMediaPath,
@@ -13,6 +18,7 @@ import {
   discoverMediaFiles,
   SUPPORTED_MEDIA_EXTENSIONS,
 } from "./discover-media-files.js";
+import { TypedFolderReader, type TypedEntry } from "./typed-folder-reader.js";
 
 const isWindows = process.platform === "win32";
 
@@ -25,6 +31,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const restore of restoreAccess) {
     restore();
   }
@@ -319,5 +326,96 @@ describe("discoverMediaFiles", () => {
       name: "MediaDiscoveryError",
       code: "cancelled",
     });
+  });
+});
+
+describe("the thread a scan's listing runs on", () => {
+  let workers: Worker[];
+  const onWorker = (worker: Worker) => workers.push(worker);
+
+  beforeEach(async () => {
+    workers = [];
+    process.on("worker", onWorker);
+    await createFiles(sandbox, "Show/a.mkv", "Show/Season 1/b.mkv");
+  });
+
+  afterEach(() => {
+    process.off("worker", onWorker);
+  });
+
+  /** A thread that has ended reports -1 as its ID. */
+  const expectOneEndedThread = () =>
+    expect(workers.map(({ threadId }) => threadId)).toEqual([-1]);
+
+  it("ends with a listing that succeeds", async () => {
+    await expect(discoverMediaFiles(sandbox)).resolves.toHaveLength(2);
+
+    expectOneEndedThread();
+  });
+
+  it.runIf(canDenyAccess)("ends with one that fails in a folder", async () => {
+    makeUnreadable(join(sandbox, "Show", "Season 1"));
+
+    await expect(discoverMediaFiles(sandbox)).rejects.toMatchObject({
+      code: "traversal_failed",
+    });
+
+    expectOneEndedThread();
+  });
+
+  it("ends with one cancelled partway", async () => {
+    const controller = new AbortController();
+
+    await expect(
+      discoverMediaFiles(sandbox, {
+        signal: controller.signal,
+        onDiscovered: () => controller.abort(),
+      }),
+    ).rejects.toMatchObject({ code: "cancelled" });
+
+    expectOneEndedThread();
+  });
+});
+
+describe("discovery's places in the shared drive limit", () => {
+  // The root's stat and two listings; one at a time adds an lstat per entry.
+  it.each([
+    [false, 3],
+    [true, 5],
+  ])(
+    "takes one for every call (one at a time: %s)",
+    async (oneCallAtATime, calls) => {
+      await createFiles(sandbox, "Show/a.mkv");
+      const run = vi.spyOn(mediaDriveCalls, "run");
+
+      await discoverMediaFiles(sandbox, { oneCallAtATime });
+
+      expect(run).toHaveBeenCalledTimes(calls);
+    },
+  );
+
+  it("keeps a listing's place after a cancel until the drive answers", async () => {
+    const answers: ((entries: TypedEntry[]) => void)[] = [];
+    vi.spyOn(TypedFolderReader.prototype, "read").mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    const controller = new AbortController();
+    const listings = Array.from({ length: MAX_DRIVE_CALLS }, () =>
+      expect(
+        discoverMediaFiles(sandbox, { signal: controller.signal }),
+      ).rejects.toMatchObject({ code: "cancelled" }),
+    );
+    await vi.waitFor(() => expect(answers).toHaveLength(MAX_DRIVE_CALLS));
+
+    const nextCall = vi.fn(() => Promise.resolve());
+    const next = mediaDriveCalls.run(nextCall);
+    controller.abort();
+    // Long enough for a place given up early to have reached the next call.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(nextCall).not.toHaveBeenCalled();
+
+    for (const answer of answers) answer([]);
+    await Promise.all([...listings, next]);
+    expect(nextCall).toHaveBeenCalledOnce();
   });
 });

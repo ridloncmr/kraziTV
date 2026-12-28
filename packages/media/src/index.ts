@@ -24,11 +24,13 @@ export {
 export { lookUpRuntimeMs } from "./metadata-matching/look-up-runtime.js";
 export { fallbackTitle } from "./path-hints/fallback-title.js";
 export {
+  assertStillListed,
   discoverMediaFiles,
   SUPPORTED_MEDIA_EXTENSIONS,
   type DiscoverMediaFilesOptions,
   type DiscoveredMediaFile,
 } from "./discovery/files/discover-media-files.js";
+export { readEach } from "./drive-calls/read-each.js";
 export { MediaDiscoveryError } from "./discovery/media-discovery-error.js";
 export { listMediaFolders } from "./discovery/folders/list-media-folders.js";
 export { BreakDetectionError } from "./break-detection/break-detection-error.js";

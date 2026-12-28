@@ -1,7 +1,8 @@
-import type { Dirent } from "node:fs";
+import type { Stats } from "node:fs";
 import { lstat, readdir, stat } from "node:fs/promises";
 import { extname, join, parse } from "node:path";
 
+import { mediaDriveCalls } from "../../drive-calls/drive-call-limit.js";
 import {
   currentPathPlatform,
   normalizeMediaPath,
@@ -10,6 +11,11 @@ import {
 } from "../../paths/media-path.js";
 import { compareOrdinal, isSkippedEntry } from "../directory-entries.js";
 import { MediaDiscoveryError } from "../media-discovery-error.js";
+import {
+  TypedFolderReader,
+  type EntryKind,
+  type TypedEntry,
+} from "./typed-folder-reader.js";
 
 /**
  * The lowercase file extensions discovery accepts, in the order the owner
@@ -43,20 +49,14 @@ export interface DiscoverMediaFilesOptions {
   /**
    * Never has more than one file call under way, and settles only once it has
    * answered, so a dead drive holds one of Node's file threads at most. Costs
-   * one more call for each entry. Without it Node may ask for a whole folder's
-   * entry types at once, on a drive that does not report them in its listing.
+   * one more call for each entry, and leaves out an entry that alone cannot be
+   * read. Without it a folder is listed with its entries' types.
    */
   oneCallAtATime?: boolean;
 }
 
-/** One name in a folder, with its type unless that takes a call of its own. */
-interface FolderEntry {
-  name: string;
-  type?: EntryType;
-}
-
-/** What traversal asks of an entry, without following a link. */
-type EntryType = Pick<Dirent, "isDirectory" | "isFile" | "isSymbolicLink">;
+/** One name in a folder, with its kind unless that takes a call of its own. */
+type FolderEntry = Pick<TypedEntry, "name"> & Partial<TypedEntry>;
 
 /**
  * Failures that concern one entry, from a drive that did answer: it was deleted
@@ -64,8 +64,10 @@ type EntryType = Pick<Dirent, "isDirectory" | "isFile" | "isSymbolicLink">;
  */
 const ENTRY_ONLY_FAILURES = new Set(["ENOENT", "EACCES", "EPERM", "EBUSY"]);
 
-/** What traversal has gathered so far. */
+/** What traversal has gathered so far, and what it lists folders with. */
 interface Listing {
+  /** Absent when each entry's type is asked for by itself. */
+  typedFolders?: TypedFolderReader;
   files: DiscoveredMediaFile[];
   /** Whether an entry was left out because it alone seemed unreadable. */
   leftOutEntry: boolean;
@@ -92,10 +94,17 @@ export async function discoverMediaFiles(
 
   await assertDirectory(root.path, options.signal);
 
-  const listing: Listing = { files: [], leftOutEntry: false };
-  await collect(root, platform, listing, options);
+  const typedFolders = options.oneCallAtATime
+    ? undefined
+    : new TypedFolderReader();
+  const listing: Listing = { typedFolders, files: [], leftOutEntry: false };
+  try {
+    await collect(root, platform, listing, options);
+  } finally {
+    await typedFolders?.close();
+  }
   if (listing.leftOutEntry) {
-    await assertStillListed(root.path, options);
+    await assertStillListed(root.path, options.signal);
   }
   // An abort during the last filesystem call must still reject.
   throwIfCancelled(options.signal, root.path);
@@ -104,10 +113,11 @@ export async function discoverMediaFiles(
 
 // The root itself may be a link because it was configured explicitly.
 async function assertDirectory(path: string, signal?: AbortSignal) {
-  throwIfCancelled(signal, path);
   let isDirectory: boolean;
   try {
-    isDirectory = (await stat(path)).isDirectory();
+    isDirectory = (
+      await callDrive(path, () => stat(path), signal)
+    ).isDirectory();
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") {
@@ -130,16 +140,18 @@ async function assertDirectory(path: string, signal?: AbortSignal) {
   }
 }
 
-// On a drive unmounted meanwhile every entry is gone, not one alone, and its
-// empty mount folder usually stays, so the root must still name something.
-async function assertStillListed(
-  path: string,
-  options: DiscoverMediaFilesOptions,
-) {
-  throwIfCancelled(options.signal, path);
-  const entries = await readFolder(path, options);
+/**
+ * Rejects unless the root still names something. When a file listed or named a
+ * moment ago is gone, this tells one deleted file from an unmounted drive,
+ * whose empty mount folder usually stays.
+ */
+export async function assertStillListed(
+  rootPath: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const entries = await readFolder(rootPath, undefined, signal);
   if (entries.every(({ name }) => isSkippedEntry(name))) {
-    throw traversalFailed(path, new Error("Its entries are gone"));
+    throw traversalFailed(rootPath, new Error("Its entries are gone"));
   }
 }
 
@@ -151,8 +163,11 @@ async function collect(
   options: DiscoverMediaFilesOptions,
 ) {
   const { signal } = options;
-  throwIfCancelled(signal, directory.path);
-  for (const entry of await readFolder(directory.path, options)) {
+  for (const entry of await readFolder(
+    directory.path,
+    listing.typedFolders,
+    signal,
+  )) {
     if (isSkippedEntry(entry.name)) {
       continue;
     }
@@ -166,18 +181,18 @@ async function collect(
       continue;
     }
 
-    const type = entry.type ?? (await readEntryType(child.path, signal));
-    if (type === undefined) {
+    const kind = entry.kind ?? (await readEntryKind(child.path, signal));
+    if (kind === undefined) {
       listing.leftOutEntry = true;
       continue;
     }
 
-    if (type.isDirectory()) {
+    if (kind === "folder") {
       await collect(child, platform, listing, options);
     } else if (
       SUPPORTED_EXTENSIONS.has(extname(entry.name).toLowerCase()) &&
-      (type.isFile() ||
-        (type.isSymbolicLink() && (await isFileLink(child.path, signal))))
+      (kind === "file" ||
+        (kind === "link" && (await isFileLink(child.path, signal))))
     ) {
       listing.files.push({ ...child, title: parse(entry.name).name });
       options.onDiscovered?.(listing.files.length);
@@ -185,18 +200,19 @@ async function collect(
   }
 }
 
-// Names alone take one call, whatever the drive. Asking for types may start one
-// more for every entry, and Node rejects while the others are still under way.
+// Names alone take one call, whatever the drive. Typed folders may take one
+// more for every entry, but never two at once.
 async function readFolder(
   path: string,
-  { oneCallAtATime = false }: DiscoverMediaFilesOptions,
+  typedFolders?: TypedFolderReader,
+  signal?: AbortSignal,
 ): Promise<FolderEntry[]> {
+  const list = async (): Promise<FolderEntry[]> =>
+    typedFolders
+      ? typedFolders.read(path)
+      : (await readdir(path)).map((name) => ({ name }));
   try {
-    if (oneCallAtATime) {
-      return (await readdir(path)).map((name) => ({ name }));
-    }
-    const entries = await readdir(path, { withFileTypes: true });
-    return entries.map((entry) => ({ name: entry.name, type: entry }));
+    return await callDrive(path, list, signal);
   } catch (error) {
     throw traversalFailed(path, error);
   }
@@ -205,13 +221,13 @@ async function readFolder(
 // An entry that alone cannot be read is left out, because a listing that
 // carries types never asks about it and so never fails on it. Traversal then
 // checks that the root itself is still there.
-async function readEntryType(
+async function readEntryKind(
   path: string,
   signal?: AbortSignal,
-): Promise<EntryType | undefined> {
-  throwIfCancelled(signal, path);
+): Promise<EntryKind | undefined> {
+  let type: Stats;
   try {
-    return await lstat(path);
+    type = await callDrive(path, () => lstat(path), signal);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== undefined && ENTRY_ONLY_FAILURES.has(code)) {
@@ -219,19 +235,37 @@ async function readEntryType(
     }
     throw traversalFailed(path, error);
   }
+  if (type.isDirectory()) return "folder";
+  if (type.isFile()) return "file";
+  return type.isSymbolicLink() ? "link" : "other";
 }
 
 // Only file links are followed; dangling links are skipped like absent files.
 async function isFileLink(path: string, signal?: AbortSignal) {
-  throwIfCancelled(signal, path);
   try {
-    return (await stat(path)).isFile();
+    return (await callDrive(path, () => stat(path), signal)).isFile();
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ELOOP") {
       return false;
     }
     throw traversalFailed(path, error);
+  }
+}
+
+// Every file call goes through the process's shared limit. A stop while
+// waiting for a place there is a cancellation like any other.
+async function callDrive<T>(
+  path: string,
+  call: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  throwIfCancelled(signal, path);
+  try {
+    return await mediaDriveCalls.run(call, { signal });
+  } catch (error) {
+    throwIfCancelled(signal, path);
+    throw error;
   }
 }
 
@@ -247,8 +281,10 @@ function throwIfCancelled(signal: AbortSignal | undefined, path: string) {
   }
 }
 
-// Wraps OS errors so callers see one discovery failure type.
+// Wraps OS errors so callers see one discovery failure type; a cancellation
+// already is one.
 function traversalFailed(path: string, cause: unknown) {
+  if (cause instanceof MediaDiscoveryError) return cause;
   return new MediaDiscoveryError(
     "traversal_failed",
     `Could not read media path: ${path}`,

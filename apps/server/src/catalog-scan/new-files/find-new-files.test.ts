@@ -1,4 +1,4 @@
-import { utimes, writeFile } from "node:fs/promises";
+import { rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -393,6 +393,32 @@ describe("findNewFiles", () => {
       expect(asked).toBe(oneCallAtATime);
     },
   );
+
+  it("counts a file deleted before its read as still copying, not the drive as gone", async () => {
+    const { db } = await setup();
+    const folder = await createTemporaryDirectory();
+    for (const name of ["Deleted.mkv", "Kept.mkv"]) {
+      await writeFile(join(folder, name), "media");
+    }
+
+    await expect(
+      findNewFiles(
+        { id: ROOT.id, path: folder },
+        {
+          db,
+          signal: new AbortController().signal,
+          now: () => Date.now() + 16 * 60_000,
+          readState: async (path, options) => {
+            if (path.endsWith("Deleted.mkv")) await rm(path);
+            return readFileState(path, options);
+          },
+        },
+      ),
+    ).resolves.toMatchObject({
+      newFiles: [{ path: join(folder, "Kept.mkv") }],
+      recentCount: 1,
+    });
+  });
 
   it("finds a real file once it has sat for fifteen minutes", async () => {
     const { db } = await setup();
