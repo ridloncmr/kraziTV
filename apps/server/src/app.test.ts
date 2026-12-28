@@ -67,7 +67,7 @@ function createDependencies(
     quickLook: {
       load: async () => undefined,
       shutdown: async () => undefined,
-      waitingFiles: () => undefined,
+      waitingFiles: async () => new Map(),
     } as Partial<QuickLookService> as QuickLookService,
     mediaRoots: {} as MediaRootRepository,
     scanner: scanner as CatalogScanner,
