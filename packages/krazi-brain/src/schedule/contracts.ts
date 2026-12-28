@@ -1,3 +1,4 @@
+import type { ShuffleProgress } from "../breaks/clips/shuffle-cycle.js";
 import type { ClipProgress, FilledBreak } from "../breaks/contracts.js";
 
 /**
@@ -101,6 +102,13 @@ export const NO_PROGRESS: PlaybackProgress = Object.freeze({
   resetCount: 0,
 });
 
+/** How far a channel has played through its Infomercials bucket. */
+export interface InfomercialProgress {
+  shuffle: ShuffleProgress;
+  /** When the last one started, which tells whether a night has aired any yet. */
+  lastStartedAt: number;
+}
+
 /** Why a source cannot produce any schedule entry. */
 export type UnschedulableReason =
   "empty_collection" | "no_schedulable_members" | "media_item_unschedulable";
@@ -121,6 +129,11 @@ export interface GeneratedScheduleEntry {
    * absent before any clip has aired.
    */
   clipProgress?: ClipProgress;
+  /**
+   * The Infomercials bucket's progress after it, for regeneration to restore;
+   * only an entry the infomercial window aired carries it.
+   */
+  infomercialProgress?: InfomercialProgress;
   sequenceNumber: number;
   programmingBlockId: string;
   mediaCollectionId: string | null;

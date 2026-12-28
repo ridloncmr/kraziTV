@@ -1,5 +1,7 @@
-import type { CalendarConditions } from "../calendar/contracts.js";
+import type { BucketClip } from "../breaks/contracts.js";
+import type { CalendarConditions, TimeWindow } from "../calendar/contracts.js";
 import type {
+  InfomercialProgress,
   PlaybackMode,
   ScheduleMedia,
   UnschedulableReason,
@@ -183,12 +185,13 @@ export interface ResolvedSize {
 }
 
 /**
- * One generated kraziPlan turn, or one reservation's programs: the
- * programming block persisted for it.
+ * One generated kraziPlan turn, or the programs a reservation or a night of
+ * the infomercial window airs in place of one: the programming block persisted
+ * for it.
  */
 export interface GeneratedBlock {
   id: string;
-  /** Null for a reservation's block, and once the assignment is deleted; the block remains as history. */
+  /** Null for a block that took no turn, and once the assignment is deleted; the block remains as history. */
   assignmentId: string | null;
   /**
    * The reservation whose programs the block airs, or null for a rotation
@@ -197,8 +200,14 @@ export interface GeneratedBlock {
    */
   reservationId: string | null;
   /**
-   * Null once the member's collection or item is deleted, and for a
-   * reservation of media items, which its reservation names instead.
+   * True on a block the infomercial window aired, which took no turn either;
+   * absent on every other.
+   */
+  isInfomercialWindow?: boolean;
+  /**
+   * Null once the member's collection or item is deleted, for a reservation
+   * of media items, which its reservation names instead, and for the
+   * infomercial window, whose bucket it airs.
    */
   source: BlockSource | null;
   roundNumber: number;
@@ -241,6 +250,23 @@ export interface Reservation {
   startsAt: number;
   endsAt: number;
   source: ReservationSource;
+}
+
+/** One program of a channel's Infomercials bucket. */
+export type Infomercial = Pick<BucketClip, "mediaItemId" | "hours"> &
+  Pick<ScheduleMedia, "title" | "status" | "durationMs">;
+
+/** What the infomercial window airs, and when (breaks and branding spec 0005). */
+export interface InfomercialInputs {
+  /** **From** and **To**, every day in the programming timezone. */
+  window: TimeWindow;
+  /**
+   * The bucket's programs, each once. Pass the same array for a whole run,
+   * because the shuffle keeps its sorted orders.
+   */
+  programs: readonly Infomercial[];
+  /** The progress the last entry to carry one holds; null before any has aired. */
+  progress: InfomercialProgress | null;
 }
 
 /** A channel's latest kept block and how much of its turn has aired. */
