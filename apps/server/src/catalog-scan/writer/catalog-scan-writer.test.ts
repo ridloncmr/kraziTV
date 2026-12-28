@@ -46,6 +46,7 @@ const PROBED_FACTS = {
   probed_file_size: PROBE_RESULT.fileSize,
   probed_file_modified_at: PROBE_RESULT.fileModifiedAt,
   source_facts_version: 1,
+  chapters_version: 1,
 } as const;
 
 afterEach(cleanUpTestEnvironment);
@@ -734,10 +735,10 @@ describe("CatalogScanWriter", () => {
       });
 
       expect(result).toEqual({ kind: "committed", missingCount: 1 });
-      // Root re-check, existing-row read, one upsert per chunk, one missing
-      // update, the root's scan time, and the deletion of its saved probes and
+      // Root re-check, existing-row read, one upsert and one chapter deletion
+      // per chunk, no chapter insert since no file has any, one missing update, the root's scan time, and the deletion of its saved probes and
       // of the deleted files it listed.
-      expect(counter.count()).toBe(2 + CHUNK_COUNT + 1 + 1 + 1 + 1);
+      expect(counter.count()).toBe(2 + 2 * CHUNK_COUNT + 1 + 1 + 1 + 1);
     });
 
     it("updates existing rows in place across chunks and keeps metadata when a probe fails", async () => {
