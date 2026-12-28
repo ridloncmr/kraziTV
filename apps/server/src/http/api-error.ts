@@ -7,6 +7,7 @@ import { toApiTimestamp } from "./api-timestamp.js";
 type ApiErrorCode =
   | "airing_off_air_conflict"
   | "already_set_up"
+  | "break_point_past_end"
   | "channel_disabled"
   | "channel_not_found"
   | "channel_number_duplicate"
