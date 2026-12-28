@@ -99,6 +99,8 @@ describe("CatalogScanner lookup retry", () => {
     await context.scanner.retry(OUTSTANDING);
     await held.reached;
     const scan = await context.scanner.start(rootFixture.id);
+    // It holds the root, but reads no files that a break check would slow.
+    expect(context.scanner.isAnyRootScanning()).toBe(false);
     held.release();
     await waitForScanEnd(context);
 

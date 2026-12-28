@@ -1,5 +1,6 @@
 import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { constants, getPriority } from "node:os";
 import { PassThrough } from "node:stream";
 
 import { describe, expect, it, vi } from "vitest";
@@ -39,9 +40,9 @@ describe("NodeProcessSpawner", () => {
   it("never invokes a shell and passes argv unchanged", () => {
     const nodeChild = fakeNodeChild();
     const spawnChild = vi.fn(() => nodeChild);
-    const spawner = new NodeProcessSpawner(
-      spawnChild as unknown as typeof spawn,
-    );
+    const spawner = new NodeProcessSpawner({
+      spawnChild: spawnChild as unknown as typeof spawn,
+    });
 
     spawner.spawn({ command: "/opt/ffprobe", args: ["-i", "a & b.mkv"] });
 
@@ -66,9 +67,9 @@ describe("NodeProcessSpawner", () => {
 
   it("does not mistake a post-spawn process error for closure", async () => {
     const nodeChild = fakeNodeChild();
-    const spawner = new NodeProcessSpawner(
-      (() => nodeChild) as unknown as typeof spawn,
-    );
+    const spawner = new NodeProcessSpawner({
+      spawnChild: (() => nodeChild) as unknown as typeof spawn,
+    });
     const child = spawner.spawn({ command: "ffprobe", args: [] });
     const settled = vi.fn();
     void child.exited.then(settled, settled);
@@ -87,12 +88,64 @@ describe("NodeProcessSpawner", () => {
 
   it("forwards termination signals to the child", () => {
     const nodeChild = fakeNodeChild();
-    const spawner = new NodeProcessSpawner(
-      (() => nodeChild) as unknown as typeof spawn,
-    );
+    const spawner = new NodeProcessSpawner({
+      spawnChild: (() => nodeChild) as unknown as typeof spawn,
+    });
 
     spawner.spawn({ command: "ffprobe", args: [] }).terminate("SIGTERM");
 
     expect(nodeChild.kill).toHaveBeenCalledWith("SIGTERM");
+  });
+
+  it("runs a child at the lowest priority only when asked", async () => {
+    const onFailure = vi.fn();
+    const priorityOf = async (spawner: NodeProcessSpawner) => {
+      const child = spawner.spawn({
+        command: process.execPath,
+        args: ["-p", "require('node:os').getPriority()"],
+      });
+      const stdout: Buffer[] = [];
+      child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+      await child.exited;
+      return Number(collect(stdout));
+    };
+
+    await expect(
+      priorityOf(new NodeProcessSpawner({ lowPriority: { onFailure } })),
+    ).resolves.toBe(constants.priority.PRIORITY_LOW);
+    await expect(priorityOf(new NodeProcessSpawner())).resolves.toBe(
+      getPriority(),
+    );
+    expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  it("keeps the child and reports why when its priority cannot be set", () => {
+    const onFailure = vi.fn();
+    // Above every real pid, so the system knows no such process.
+    const nodeChild = Object.assign(fakeNodeChild(), { pid: 2 ** 31 - 1 });
+    const spawner = new NodeProcessSpawner({
+      spawnChild: (() => nodeChild) as unknown as typeof spawn,
+      lowPriority: { onFailure },
+    });
+
+    const child = spawner.spawn({ command: "ffmpeg", args: [] });
+
+    expect(child.stdout).toBe(nodeChild.stdout);
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: "ERR_SYSTEM_ERROR" }),
+    );
+  });
+
+  it("never lowers its own priority when a child does not start", async () => {
+    const before = getPriority();
+    const onFailure = vi.fn();
+    const child = new NodeProcessSpawner({ lowPriority: { onFailure } }).spawn({
+      command: `missing-krazitv-executable-${process.pid}`,
+      args: [],
+    });
+
+    await expect(child.exited).rejects.toMatchObject({ code: "ENOENT" });
+    expect(getPriority()).toBe(before);
+    expect(onFailure).not.toHaveBeenCalled();
   });
 });

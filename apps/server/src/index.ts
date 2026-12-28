@@ -1,4 +1,5 @@
-import { createMediaProber, TmdbClient } from "@krazitv/media";
+import { createMediaProber, detectBreaks, TmdbClient } from "@krazitv/media";
+import { NodeProcessSpawner } from "@krazitv/process";
 import { SystemRuntime } from "@krazitv/signal";
 import { pino } from "pino";
 
@@ -33,6 +34,8 @@ import { SavedProbeRepository } from "./catalog-scan/progress/saved-probe-reposi
 import { CatalogScanWriter } from "./catalog-scan/writer/catalog-scan-writer.js";
 import { CatalogScanner } from "./catalog-scan/scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "./catalog-scan/scanner/concurrency-limited-prober.js";
+import { BreakScanService } from "./break-scan/break-scan-service.js";
+import { BreakScanRepository } from "./break-scan/persistence/break-scan-repository.js";
 import { CatalogRemovalService } from "./catalog-removal/catalog-removal-service.js";
 import { QuickLookService } from "./quick-look/quick-look-service.js";
 import { parseProbeConfig } from "./config/probe.js";
@@ -156,6 +159,28 @@ const quickLook = new QuickLookService({
   now: () => runtime.now(),
   log: logger,
 });
+// Decodes whole files, so it gives way to channels and everything else.
+const breakDecodeSpawner = new NodeProcessSpawner({
+  lowPriority: {
+    onFailure: (err) =>
+      logger.warn({ err }, "Could not lower FFmpeg's priority"),
+  },
+});
+// Never starts a check beside a scan; the closure resolves the scanner when a
+// check could start, and the scanner tells it when a scan ends.
+const breakScans = new BreakScanService({
+  breaks: new BreakScanRepository(database.db),
+  detect: (path, facts, stop) =>
+    detectBreaks(
+      path,
+      facts,
+      { ffmpegPath, spawner: breakDecodeSpawner },
+      stop,
+    ),
+  isScanning: (): boolean => scanner.isAnyRootScanning(),
+  now: () => runtime.now(),
+  log: logger,
+});
 // One limited prober serves every scan so the ffprobe budget is process-wide.
 // Built after schedules and the logger: each completed scan job ensures schedules.
 const scanner = new CatalogScanner({
@@ -176,6 +201,7 @@ const scanner = new CatalogScanner({
   removals: catalogRemovals,
   metadataRefresh,
   quickLook,
+  breakScans,
   collections: collectionMaintenance,
   metadata: {
     tmdbKeys,
@@ -212,6 +238,7 @@ const server = buildServer(
     corrections,
     trackMappings,
     metadataRefresh,
+    breakScans,
     quickLook,
     mediaRoots,
     scanner,

@@ -17,6 +17,8 @@ import { AuthService } from "../auth/auth-service.js";
 import { MatchChoiceService } from "../content-metadata/match-choice/match-choice-service.js";
 import { CorrectionService } from "../content-metadata/corrections/correction-service.js";
 import { TrackMappingService } from "../content-metadata/track-mapping/track-mapping-service.js";
+import { BreakScanService } from "../break-scan/break-scan-service.js";
+import { BreakScanRepository } from "../break-scan/persistence/break-scan-repository.js";
 import { CatalogScanner } from "../catalog-scan/scanner/catalog-scanner.js";
 import { SavedProbeRepository } from "../catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
@@ -43,6 +45,7 @@ import { MediaCollectionRepository } from "../media-collections/persistence/medi
 import { MediaItemRepository } from "../media-items/persistence/media-item-repository.js";
 import { MediaRootRepository } from "../media-roots/media-root-repository.js";
 import type { PlexSettings } from "../plex/plex-routes.js";
+import { ControlledBreakDetector } from "./controlled-break-detector.js";
 import { ControlledChannelStreams } from "./controlled-channel-streams.js";
 import { encoderStateOver } from "./encoder-states.js";
 import { ControlledProber } from "./controlled-prober.js";
@@ -137,6 +140,9 @@ export async function startTestServer(
   const quickLookPort: Pick<QuickLookService, "forget"> = {
     forget: (rootId) => wired.dependencies?.quickLook.forget(rootId),
   };
+  const breakScansPort: Pick<BreakScanService, "lookAgain"> = {
+    lookAgain: () => wired.dependencies?.breakScans.lookAgain(),
+  };
   // Writers ask the final maintenance service, so an override is followed.
   const collections: Pick<CollectionMaintenance, "request"> = {
     request: () =>
@@ -173,6 +179,7 @@ export async function startTestServer(
       removals,
       metadataRefresh: new IdleMetadataRefresh(),
       quickLook: quickLookPort,
+      breakScans: breakScansPort,
       collections,
       metadata,
       log: pino({ level: "silent" }),
@@ -217,6 +224,15 @@ export async function startTestServer(
     // No background TMDB pass races what a suite asserts; refresh suites
     // drive the real service directly.
     metadataRefresh: new IdleMetadataRefresh(),
+    // Real, but its checks never finish, so no suite needs FFmpeg.
+    breakScans: new BreakScanService({
+      breaks: new BreakScanRepository(database.db),
+      detect: new ControlledBreakDetector().detect,
+      isScanning: () =>
+        wired.dependencies?.scanner.isAnyRootScanning() ?? false,
+      now: Date.now,
+      log: pino({ level: "silent" }),
+    }),
     // Real, but its first pass waits 5 minutes after the server listens, so
     // no suite meets one it did not ask for.
     quickLook: new QuickLookService({

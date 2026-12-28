@@ -93,6 +93,8 @@ async function setup(options: SetupOptions = {}) {
   const log = recordingLog();
   // Whether the root still read as scanning at each refresh check.
   const refreshChecks: boolean[] = [];
+  // Whether any root still read as scanning at each look for breaks.
+  const breakLooks: boolean[] = [];
   const collections = new RecordingCollectionMaintenance();
   // No automatic collections or metadata orders are seeded, so a real pass
   // never reaches the schedule service.
@@ -115,6 +117,9 @@ async function setup(options: SetupOptions = {}) {
     }),
     schedules,
     removals,
+    breakScans: {
+      lookAgain: () => void breakLooks.push(scanner.isAnyRootScanning()),
+    },
     metadataRefresh: {
       checkNow: () =>
         void refreshChecks.push(scanner.isScanning(rootFixture.id)),
@@ -134,6 +139,7 @@ async function setup(options: SetupOptions = {}) {
     removals,
     log,
     refreshChecks,
+    breakLooks,
     collections,
     maintenance,
   };
@@ -681,6 +687,25 @@ describe("CatalogScanner", () => {
     expect(await finished(scanner)).toMatchObject({ phase: "completed" });
     expect(refreshChecks).toEqual([false]);
     expect(collections.requests).toBe(1);
+  });
+
+  it("has the files waiting for a break check looked at as each scan ends, and says when none is left", async () => {
+    const { scanner, prober, breakLooks } = await setup({
+      discover: async (rootPath) =>
+        discoveredFiles(rootPath === "/media/tv" ? "b" : "a"),
+    });
+    expect(scanner.isAnyRootScanning()).toBe(false);
+    await start(scanner);
+    await scanner.start(OTHER_ROOT_ID);
+    await prober.waitForStarted(2);
+    expect(scanner.isAnyRootScanning()).toBe(true);
+
+    prober.get(path("a")).resolve(PROBE_RESULT);
+    await vi.waitFor(() => expect(breakLooks).toEqual([true]));
+    scanner.cancel(OTHER_ROOT_ID);
+    prober.rejectCancelled(path("b"));
+
+    await vi.waitFor(() => expect(breakLooks).toEqual([true, false]));
   });
 
   it("keeps a completed job committing until the collection pass it asked for ends", async () => {

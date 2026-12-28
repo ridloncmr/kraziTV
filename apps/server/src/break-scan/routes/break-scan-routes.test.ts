@@ -1,0 +1,142 @@
+import type { Kysely } from "kysely";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
+import { send } from "../../testing/api-requests.js";
+import {
+  FIXTURE_TIME,
+  itemFixture,
+  rootFixture,
+  titledItemFixture,
+} from "../../testing/catalog-fixtures.js";
+import { ControlledBreakDetector } from "../../testing/controlled-break-detector.js";
+import { expectRefusal } from "../../testing/refusal-details.js";
+import {
+  cleanUpTestEnvironment,
+  startTestServer,
+} from "../../testing/test-environment.js";
+import { BreakScanService } from "../break-scan-service.js";
+import { BreakScanRepository } from "../persistence/break-scan-repository.js";
+
+afterEach(cleanUpTestEnvironment);
+
+const MARK = { startMs: 1_200_000, title: "Act Two" };
+
+/** Catalogs one file with a chapter mark and one the last scan did not find. */
+async function seed(db: Kysely<DatabaseSchema>): Promise<void> {
+  await db.insertInto("media_roots").values(rootFixture).execute();
+  await db
+    .insertInto("media_items")
+    .values([
+      { ...itemFixture, chapters_version: CHAPTERS_VERSION },
+      titledItemFixture("gone", { status: "missing" }),
+    ])
+    .execute();
+  await db
+    .insertInto("media_chapters")
+    .values({
+      media_item_id: itemFixture.id,
+      position: 0,
+      start_ms: MARK.startMs,
+      title: MARK.title,
+    })
+    .execute();
+}
+
+/** Starts a server whose checks the test settles, and whose scan it holds. */
+async function setup() {
+  const detector = new ControlledBreakDetector();
+  const scan = { running: false };
+  const { server } = await startTestServer({
+    seed,
+    overrides: (db) => ({
+      breakScans: new BreakScanService({
+        breaks: new BreakScanRepository(db),
+        detect: detector.detect,
+        isScanning: () => scan.running,
+        now: () => FIXTURE_TIME,
+        log: { warn: () => {}, error: () => {} },
+      }),
+    }),
+  });
+  return { server, detector, scan };
+}
+
+const BREAKS_URL = `/media-items/${itemFixture.id}/breaks`;
+
+describe("break scan routes", () => {
+  it("reads a file's chapter marks as breaks before any check", async () => {
+    const { server } = await setup();
+
+    await expect(send(server, "GET", BREAKS_URL)).resolves.toEqual({
+      status: 200,
+      body: {
+        state: "unchecked",
+        finishedAt: null,
+        failureReason: null,
+        request: null,
+        breakPoints: [
+          {
+            instantMs: MARK.startMs,
+            blackMs: 0,
+            silenceMs: null,
+            chapter: MARK,
+            origin: "chapter",
+            trust: "trusted",
+          },
+        ],
+      },
+    });
+  });
+
+  it("answers a check at once and shows what it found when read again", async () => {
+    const { server, detector } = await setup();
+
+    const answer = await send(server, "POST", `${BREAKS_URL}/check`);
+    expect(answer).toEqual({ status: 202, body: undefined });
+    await vi.waitFor(() => expect(detector.started).toHaveLength(1));
+    expect((await send(server, "GET", BREAKS_URL)).body).toMatchObject({
+      request: "checking",
+    });
+    const fade = { instantMs: 2_400_000, blackMs: 700, silenceMs: 900 };
+    detector.started[0].resolve({
+      candidates: [fade],
+      loudnessLufs: null,
+      tookMs: 1,
+    });
+
+    await vi.waitFor(async () =>
+      expect((await send(server, "GET", BREAKS_URL)).body).toMatchObject({
+        state: "checked",
+        finishedAt: "2024-01-01T00:00:00.000Z",
+        request: null,
+        breakPoints: [
+          { instantMs: MARK.startMs, origin: "chapter" },
+          { ...fade, origin: "found", trust: "trusted" },
+        ],
+      }),
+    );
+  });
+
+  it("refuses an unknown file and one the last scan could not read", async () => {
+    const { server, detector } = await setup();
+
+    for (const [method, url] of [
+      ["GET", "/media-items/unknown/breaks"],
+      ["POST", "/media-items/unknown/breaks/check"],
+    ] as const) {
+      const { status, body } = await send(server, method, url);
+      expect(status).toBe(404);
+      expectRefusal(body, "media_item_not_found", { mediaItemId: "unknown" });
+    }
+    const { status, body } = await send(
+      server,
+      "POST",
+      "/media-items/gone/breaks/check",
+    );
+    expect(status).toBe(409);
+    expectRefusal(body, "media_item_unavailable", { mediaItemId: "gone" });
+    expect(detector.started).toEqual([]);
+  });
+});
