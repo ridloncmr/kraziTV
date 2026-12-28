@@ -1,8 +1,10 @@
 export {
   currentPathPlatform,
+  mediaFolderKey,
   mediaPathSegments,
   normalizeMediaPath,
   type NormalizedMediaPath,
+  type PathPlatform,
 } from "./paths/media-path.js";
 export { derivePathHints } from "./path-hints/derive-path-hints.js";
 export type { PathHints } from "./path-hints/contracts.js";
