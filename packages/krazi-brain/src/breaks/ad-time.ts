@@ -7,10 +7,15 @@ import {
   CLOCK_ADS_PER_HOUR_MS,
   LOOK_AHEAD_MS,
   MOST_BESIDE_MOVIE_MS,
+  MOST_CATCH_UP_MS,
   MOVIE_FLEX,
   ON_TIME_MS,
 } from "./ad-amounts.js";
-import type { BreakSettings, UpcomingProgram } from "./contracts.js";
+import type {
+  BreakSettings,
+  ClockAlignment,
+  UpcomingProgram,
+} from "./contracts.js";
 
 const HOUR_MS = 60 * 60_000;
 const HALF_HOUR_MS = HOUR_MS / 2;
@@ -32,6 +37,11 @@ export interface AdTimeRequest {
   programs: readonly UpcomingProgram[];
   /** When the next reservation starts, or null when none is ahead. */
   reservationStartsAt: number | null;
+  /**
+   * When the first program's breaks must have ended whatever follows, or null.
+   * An infomercial's end by **To**, and may land there as on a half hour.
+   */
+  endsBy: number | null;
   /** Whether the channel has a commercial or filler to fill ad time with. */
   hasCommercialsOrFiller: boolean;
 }
@@ -46,32 +56,56 @@ export interface AdTimeRequest {
 export function planAdTime(request: AdTimeRequest): number {
   const [first] = request.programs;
   if (first === undefined || !request.hasCommercialsOrFiller) return 0;
-  return Math.round(
+  const planned =
     request.reservationStartsAt === null
       ? planFreely(request, first)
-      : planBeforeReservation(request, first, request.reservationStartsAt),
-  );
+      : planBeforeReservation(request, first, request.reservationStartsAt);
+  return Math.round(Math.min(planned, roomBeforeEnd(request)));
 }
 
 /**
- * The most the first program's breaks may last without pushing out a program
- * that would air before the reservation, or null with no reservation ahead.
+ * How long the catch-up block aims to be after a program that ends at
+ * `programEndsAt`: until the next local half hour, up to its limit. Null when
+ * the program ends on time and needs none.
+ */
+export function planCatchUp(
+  programEndsAt: number,
+  timeZone: string,
+): number | null {
+  const waitMs = nextHalfHour(programEndsAt, timeZone) - programEndsAt;
+  return waitMs <= ON_TIME_MS || HALF_HOUR_MS - waitMs <= ON_TIME_MS
+    ? null
+    : Math.min(waitMs, MOST_CATCH_UP_MS);
+}
+
+/**
+ * The most the first program's breaks may last without passing the time they
+ * must end by, or pushing out a program that would air before the reservation;
+ * null when neither limits them.
  * Clips are whole, so breaks can run past the ad time they aim for. Past the
  * look-ahead only the first program itself is certain to air.
  */
-export function roomForBreaks({
-  startsAt,
-  programs,
-  reservationStartsAt,
-}: AdTimeRequest): number | null {
-  if (reservationStartsAt === null) return null;
+export function roomForBreaks(request: AdTimeRequest): number | null {
+  const { startsAt, programs, reservationStartsAt } = request;
+  const beforeEndMs = roomBeforeEnd(request);
+  if (reservationStartsAt === null) {
+    return beforeEndMs === Infinity ? null : beforeEndMs;
+  }
   const room = reservationStartsAt - startsAt;
   const kept = isReservationNear(startsAt, reservationStartsAt)
     ? programsThatFit(programs, room)
     : programs.slice(0, 1);
   return Math.min(
+    beforeEndMs,
     ...deadlinesFor(kept, startsAt, room).map(({ spareMs }) => spareMs),
   );
+}
+
+/** What the first program leaves before its breaks must end; Infinity when nothing says. */
+function roomBeforeEnd({ startsAt, endsBy, programs }: AdTimeRequest): number {
+  return endsBy === null
+    ? Infinity
+    : endsBy - startsAt - (programs[0]?.durationMs ?? 0);
 }
 
 /**
@@ -135,8 +169,8 @@ interface Deadline {
 
 /**
  * Every limit on the breaks of programs that all air within `room`: the last
- * must end by the reservation, and one that other rules would soon replace
- * must start before they do, or breaks would push it out.
+ * must end by the reservation, and one that something else would soon replace
+ * must start before then, or breaks would push it out.
  */
 function deadlinesFor(
   programs: readonly UpcomingProgram[],
@@ -204,16 +238,19 @@ function planFreely(request: AdTimeRequest, first: UpcomingProgram): number {
 }
 
 /**
- * Finds the landing the clock setting prefers among `instants`, in ascending
+ * Finds the landing the clock setting prefers among `halfHours`, in ascending
  * order, and returns the first program's share of its ad time, or null when
  * no allowed amount reaches one. Every show takes the soonest program end;
  * otherwise the share nearest the preferred one wins, and the sooner on a tie.
  */
 function findLanding(
-  { startsAt, settings, programs }: AdTimeRequest,
-  instants: readonly number[],
+  { startsAt, settings, programs, endsBy }: AdTimeRequest,
+  halfHours: readonly number[],
 ): number | null {
-  if (settings.clockAlignment === "never") return null;
+  const [first] = programs;
+  if (first === undefined) return null;
+  const clockAlignment = clockAlignmentOf(first, settings);
+  if (clockAlignment === "never") return null;
   let best: { share: number; distance: number } | null = null;
   let length = 0;
   let before: AdRange = { least: 0, preferred: 0, most: 0 };
@@ -225,13 +262,15 @@ function findLanding(
     const last = entryRange(program, next, settings, true);
     const total = addRanges(before, last);
     firstRange ??= last;
-    for (const instant of instants) {
+    for (const halfHour of halfHours) {
+      const instant =
+        index === 0 ? Math.min(halfHour, endsBy ?? Infinity) : halfHour;
       if (index > 0 && instant - startsAt > LOOK_AHEAD_MS) break;
       const needed = instant - startsAt - length;
       const reached = Math.min(Math.max(needed, total.least), total.most);
       if (Math.abs(needed - reached) > ON_TIME_MS) continue;
       const share = shareOf(firstRange, total, reached);
-      if (settings.clockAlignment === "every_show") return share;
+      if (clockAlignment === "every_show") return share;
       const distance = Math.abs(share - firstRange.preferred);
       if (best === null || distance < best.distance) best = { share, distance };
     }
@@ -298,12 +337,13 @@ export function guessAdTime(
  * that the shows cannot; on `never` nothing moves.
  */
 function adRange(
-  { durationMs, isMovie }: UpcomingProgram,
+  program: UpcomingProgram,
   settings: BreakSettings,
   mayMoveMovie: boolean,
 ): AdRange {
+  const { durationMs, isMovie } = program;
   const hours = durationMs / HOUR_MS;
-  const { clockAlignment } = settings;
+  const clockAlignment = clockAlignmentOf(program, settings);
   if (!isMovie && clockAlignment !== "never") {
     const { least, preferred, most } = CLOCK_ADS_PER_HOUR_MS[clockAlignment];
     return {
@@ -323,6 +363,16 @@ function adRange(
   };
 }
 
+/** How often one program tries to end on the half hour. */
+function clockAlignmentOf(
+  { isInfomercial }: UpcomingProgram,
+  { clockAlignment }: BreakSettings,
+): ClockAlignment {
+  return isInfomercial === true && clockAlignment !== "never"
+    ? "every_show"
+    : clockAlignment;
+}
+
 /** Adds two programs' ranges, for the ad time they may take together. */
 function addRanges(a: AdRange, b: AdRange): AdRange {
   return {
@@ -335,22 +385,28 @@ function addRanges(a: AdRange, b: AdRange): AdRange {
 /**
  * The local half hours a landing could be on, soonest first. They run to the
  * end of the look-ahead, or to where the first program could end if later.
- * Timezones change their offset by whole half hours, so the offset at the
- * start holds across a DST change.
  */
 function halfHoursAhead(
   { startsAt, timeZone, settings, programs }: AdTimeRequest,
   first: UpcomingProgram,
 ): number[] {
-  const offset = offsetAt(startsAt, timeZone);
   const longest =
     first.durationMs + entryRange(first, programs[1], settings, true).most;
   const until = startsAt + Math.max(LOOK_AHEAD_MS, longest + ON_TIME_MS);
   const instants: number[] = [];
-  let instant =
-    Math.ceil((startsAt + offset) / HALF_HOUR_MS) * HALF_HOUR_MS - offset;
+  let instant = nextHalfHour(startsAt, timeZone);
   for (; instant <= until; instant += HALF_HOUR_MS) instants.push(instant);
   return instants;
+}
+
+/**
+ * The first local half hour at or after an instant. Timezones change their
+ * offset by whole half hours, so stepping on from it stays on the half hour
+ * across a DST change.
+ */
+function nextHalfHour(instant: number, timeZone: string): number {
+  const offset = offsetAt(instant, timeZone);
+  return Math.ceil((instant + offset) / HALF_HOUR_MS) * HALF_HOUR_MS - offset;
 }
 
 /** The leading programs that end within `room` when none has a break. */

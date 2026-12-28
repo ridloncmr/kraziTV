@@ -41,6 +41,7 @@ function fill(
     progress: CLIPS_START,
     longestBreakMinutes: 3,
     hardLimitMs: null,
+    mayRepeatClips: false,
     previousProgramEndsAt: null,
     nextProgramMs: null,
     ...rest,
@@ -1010,5 +1011,97 @@ describe("a station ID", () => {
   it("goes by the programming timezone's hours", () => {
     // Noon in Chicago is 11:30 PM in Kolkata, so the hour is at 30.
     expect(taken([2, 28, 58], "Asia/Kolkata")).toEqual([false, true, false]);
+  });
+});
+
+describe("a break that may repeat clips", () => {
+  const LONG = { offsetMs: null, targetMs: 20 * MINUTE };
+  const repeating = (
+    buckets: Partial<ChannelBuckets>,
+    rest: Partial<FillBreakRequest> = {},
+  ) => fill(buckets, { planned: LONG, mayRepeatClips: true, ...rest });
+
+  it("airs every clip of both buckets before one repeats, never back to back", () => {
+    const { clips: chosen } = repeating({
+      commercials: clips("ad", 4),
+      filler: clips("short", 2, 120),
+      promos: clips("promo", 1, 15),
+    }).filled;
+    const ids = idsOf(chosen);
+
+    expect(lengthOf(chosen)).toBeGreaterThan(19.5 * MINUTE);
+    expect(new Set(ids.slice(0, 6)).size).toBe(6);
+    expect(ids.filter((id) => id === "promo-0")).toHaveLength(1);
+    for (const [index, id] of ids.entries()) {
+      expect(id).not.toBe(ids[index + 1]);
+    }
+  });
+
+  it("plays a channel's only clip once", () => {
+    expect(
+      idsOf(repeating({ commercials: clips("ad", 1) }).filled.clips),
+    ).toEqual(["ad-0"]);
+  });
+
+  it("repeats two clips in turn", () => {
+    const ids = idsOf(
+      repeating({
+        commercials: clips("ad", 1, 60),
+        filler: clips("short", 1, 60),
+      }).filled.clips,
+    );
+
+    expect(ids).toHaveLength(20);
+    expect(new Set(ids.filter((_, index) => index % 2 === 0)).size).toBe(1);
+  });
+
+  it("never lets the same clip follow itself from another bucket", () => {
+    const both = clips("both", 1, 60);
+    const ids = idsOf(
+      repeating({
+        commercials: [...both, ...clips("ad", 1, 60)],
+        filler: both,
+        promos: both,
+      }).filled.clips,
+    );
+
+    expect(ids.length).toBeGreaterThan(1);
+    for (const [index, id] of ids.entries()) {
+      expect(id).not.toBe(ids[index + 1]);
+    }
+  });
+
+  it("reaches an unplayed clip behind one now too long before it repeats any", () => {
+    for (const channelSeed of [1, 2, 3, 4, 5, 6]) {
+      const ids = idsOf(
+        repeating(
+          { commercials: [...clips("long", 2, 700), ...clips("ad", 5)] },
+          { channelSeed, hardLimitMs: 20 * MINUTE },
+        ).filled.clips,
+      );
+      const firstRepeat = ids.findIndex((id, index) => ids.indexOf(id) < index);
+
+      expect(
+        new Set(ids.slice(0, firstRepeat).filter((id) => id.startsWith("ad")))
+          .size,
+      ).toBe(5);
+    }
+  });
+
+  it("ends short instead when it may not repeat", () => {
+    const { clips: chosen } = fill(
+      { commercials: clips("ad", 4) },
+      { planned: LONG },
+    ).filled;
+
+    expect(chosen).toHaveLength(4);
+  });
+
+  it("tells the next break every clip it aired", () => {
+    const { filled, progress } = repeating({ commercials: clips("ad", 4) });
+
+    expect(new Set(progress.lastBreakMediaItemIds)).toEqual(
+      new Set(idsOf(filled.clips)),
+    );
   });
 });

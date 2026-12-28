@@ -25,8 +25,13 @@ export interface UpcomingProgram {
   /** A movie takes its own ad amount, and its breaks go further apart. */
   isMovie: boolean;
   /**
-   * The last instant it can start before other programming rules would choose
-   * something else. Only a reservation near enough to plan for uses it.
+   * True on a program the infomercial window airs: its break lines up as on
+   * `every_show`, whatever the setting, unless that is `never`.
+   */
+  isInfomercial?: boolean;
+  /**
+   * The last instant it can start before something else would be chosen in its
+   * place. Only a reservation near enough to plan for uses it.
    */
   latestStartsAt?: number;
 }

@@ -1,9 +1,24 @@
 import type { GeneratedScheduleEntry } from "../schedule/contracts.js";
 import { fitsBefore } from "../schedule/schedule-policy.js";
-import { adTimeBefore, MOST_BESIDE_MOVIE_MS } from "./ad-amounts.js";
-import { type AdTimeRequest, planAdTime, roomForBreaks } from "./ad-time.js";
+import {
+  adTimeBefore,
+  MOST_BESIDE_MOVIE_MS,
+  MOST_CATCH_UP_MS,
+  ON_TIME_MS,
+} from "./ad-amounts.js";
+import {
+  type AdTimeRequest,
+  planAdTime,
+  planCatchUp,
+  roomForBreaks,
+} from "./ad-time.js";
 import { placeBreaks } from "./break-placement.js";
-import { breakLength, CLIPS_START, fillBreak } from "./clips/fill-break.js";
+import {
+  breakLength,
+  CLIPS_START,
+  fillBreak,
+  type FillBreakRequest,
+} from "./clips/fill-break.js";
 import type {
   BreakInputs,
   ChannelBuckets,
@@ -28,6 +43,10 @@ interface EntryBreaksRequest {
   reservationStartsAt: number | null;
   /** A program inside a reservation gets no breaks. */
   isInReservation: boolean;
+  /** The night of the infomercial window in effect at an instant, or null. */
+  nightAt: (instant: number) => { opensAt: number; closesAt: number } | null;
+  /** Whether the window has an infomercial it could start at an instant. */
+  hasInfomercialAt: (instant: number) => boolean;
   channelSeed: number;
   timeZone: string;
   inputs: BreakInputs;
@@ -37,7 +56,10 @@ interface EntryBreaksRequest {
  * Returns an entry with its breaks: how much ad time it gets, where that goes,
  * and the clips that fill it. Its end moves out by exactly what the clips last.
  * Every entry carries the clip progress as it leaves it, breaks or none, so
- * regeneration can resume after any of them.
+ * regeneration can resume after any of them. A program the infomercial window
+ * airs plays whole, and the show airing when it opens is followed by the
+ * catch-up block when an infomercial can start after it (breaks and branding
+ * spec 0005).
  */
 export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
   const { entry, previous, ahead, inputs } = request;
@@ -49,6 +71,10 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
     settings,
     programs: [program, ...ahead],
     reservationStartsAt: request.reservationStartsAt,
+    endsBy:
+      program.isInfomercial === true
+        ? (request.nightAt(entry.startsAt)?.closesAt ?? null)
+        : null,
     hasCommercialsOrFiller:
       buckets.commercials.length + buckets.filler.length > 0,
   };
@@ -61,7 +87,10 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
   const planned = placeBreaks({
     program,
     adTimeMs: totalMs - nextMovieShareMs,
-    breakPoints: inputs.breakPoints.get(entry.mediaItemId) ?? [],
+    breakPoints:
+      program.isInfomercial === true
+        ? []
+        : (inputs.breakPoints.get(entry.mediaItemId) ?? []),
     settings,
     nextMovieShareMs,
     isInReservation: request.isInReservation,
@@ -81,14 +110,19 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       : (previous.clipProgress ?? CLIPS_START);
   let breaksMs = 0;
   let missedMs = 0;
-  for (const place of withBreakAfter(planned)) {
+  for (const place of request.isInReservation ? [] : withBreakAfter(planned)) {
+    const startsAt =
+      entry.startsAt + (place.offsetMs ?? entry.durationMs) + breaksMs;
+    const leftMs = roomMs === null ? null : roomMs - breaksMs;
+    const catchUpMs =
+      place.offsetMs === null && mayCatchUp(request, adTime, startsAt)
+        ? planCatchUp(startsAt, request.timeZone)
+        : null;
     const plan =
       place.offsetMs === null
         ? withMissed(place, missedMs, nextMovieShareMs > 0)
         : place;
-    const startsAt =
-      entry.startsAt + (plan.offsetMs ?? entry.durationMs) + breaksMs;
-    const result = fillBreak({
+    const ordinary: FillBreakRequest = {
       planned: plan,
       startsAt,
       timeZone: request.timeZone,
@@ -96,13 +130,19 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       buckets,
       progress,
       longestBreakMinutes: settings.longestBreakMinutes,
-      hardLimitMs: roomMs === null ? null : roomMs - breaksMs,
+      hardLimitMs: leftMs,
+      mayRepeatClips: false,
       previousProgramEndsAt:
         previous === undefined
           ? inputs.previousProgramEndsAt
           : programEndsAt(previous),
       nextProgramMs: next?.durationMs ?? null,
-    });
+    };
+    const catchUp =
+      catchUpMs === null
+        ? null
+        : fillCatchUp(ordinary, catchUpMs, request.hasInfomercialAt);
+    const result = catchUp ?? fillBreak(ordinary);
     progress = result.progress;
     missedMs += plan.targetMs - breakLength(result.filled);
     if (result.filled.clips.length === 0) continue;
@@ -121,12 +161,66 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
 }
 
 /**
- * The planned breaks, always ending with one after the program when any go
- * inside it. That one aims for nothing until it makes up what they miss.
+ * Fills the catch-up block in place of an ordinary break, or returns null where
+ * no infomercial could start after it, since starting one on the half hour is
+ * all it is for. Clips that end seconds before an infomercial's hours open would
+ * miss it, so the block then runs on for as long as it is still on time. A long
+ * clip that would end it late is no help, however near it comes, because shorter
+ * ones can repeat.
+ */
+function fillCatchUp(
+  ordinary: FillBreakRequest,
+  catchUpMs: number,
+  hasInfomercialAt: EntryBreaksRequest["hasInfomercialAt"],
+): ReturnType<typeof fillBreak> | null {
+  const latestMs = catchUpMs + ON_TIME_MS;
+  for (const targetMs of [catchUpMs, latestMs]) {
+    const result = fillBreak({
+      ...ordinary,
+      planned: { offsetMs: null, targetMs },
+      hardLimitMs: Math.min(
+        ordinary.hardLimitMs ?? Infinity,
+        latestMs,
+        MOST_CATCH_UP_MS,
+      ),
+      mayRepeatClips: true,
+    });
+    if (hasInfomercialAt(ordinary.startsAt + breakLength(result.filled))) {
+      return result;
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether the break after a program may be the catch-up block: the program was
+ * airing when the infomercial window opened and has ended inside it, and the
+ * channel lines up with the clock. It is decided from these instants alone, so
+ * chunked generation cannot change it.
+ */
+function mayCatchUp(
+  { entry, nightAt }: EntryBreaksRequest,
+  { settings, hasCommercialsOrFiller }: AdTimeRequest,
+  programEndsAt: number,
+): boolean {
+  if (settings.clockAlignment === "never" || !hasCommercialsOrFiller) {
+    return false;
+  }
+  const night = nightAt(programEndsAt);
+  return (
+    night !== null &&
+    entry.startsAt < night.opensAt &&
+    night.opensAt < programEndsAt
+  );
+}
+
+/**
+ * The planned breaks, always ending with one after the program. One not planned
+ * aims for nothing until it makes up what those inside miss, or catches up.
  */
 function withBreakAfter(planned: readonly PlannedBreak[]): PlannedBreak[] {
   const last = planned.at(-1);
-  return last === undefined || last.offsetMs === null
+  return last?.offsetMs === null
     ? [...planned]
     : [...planned, { offsetMs: null, targetMs: 0 }];
 }
@@ -159,10 +253,17 @@ export function hasClips(buckets: ChannelBuckets): boolean {
 
 /** What break planning needs to know about the program an entry airs. */
 export function toProgram(
-  { mediaItemId, durationMs }: GeneratedScheduleEntry,
+  { mediaItemId, durationMs, infomercialProgress }: GeneratedScheduleEntry,
   { movieIds }: BreakInputs,
 ): UpcomingProgram {
-  return { durationMs, isMovie: movieIds.has(mediaItemId) };
+  // Only the infomercial window's entries carry its progress. A movie it airs
+  // lines up like the rest, so it takes no movie's amount.
+  const isInfomercial = infomercialProgress !== undefined;
+  return {
+    durationMs,
+    isMovie: !isInfomercial && movieIds.has(mediaItemId),
+    isInfomercial,
+  };
 }
 
 /** When an entry's program ends, without the break after it. */
