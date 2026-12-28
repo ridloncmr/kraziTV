@@ -5,6 +5,7 @@ import { addBreaks, hasClips, toProgram } from "../breaks/entry-breaks.js";
 import type {
   CollectionProgress,
   GeneratedScheduleEntry,
+  InfomercialProgress,
 } from "../schedule/contracts.js";
 import type { GeneratedBlock, LatestTurn } from "./contracts.js";
 import type {
@@ -18,6 +19,7 @@ interface RunSoFar {
   blocks: readonly GeneratedBlock[];
   entries: readonly GeneratedScheduleEntry[];
   progress: readonly CollectionProgress[];
+  infomercialProgress: InfomercialProgress | null;
 }
 
 /** How long a run's entries last beyond their media. */
@@ -102,6 +104,10 @@ function programsAhead(
       reservations: [],
       latestTurn: turnSoFar(options.latestTurn, soFar),
       progress: soFar.progress,
+      infomercials: options.infomercials && {
+        ...options.infomercials,
+        progress: soFar.infomercialProgress,
+      },
       startsAt: entry.endsAt + guess(toProgram(entry, breaks)),
       through: nearStartsAt ?? Infinity,
       maxEntries: Infinity,
