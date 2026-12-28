@@ -74,8 +74,11 @@ export class BreakScanService {
   #left: FilesLeft | undefined;
   /** Counts the times `lookAgain` was called. */
   #look = 0;
-  /** Counts the requests accepted, so choosing a file notices a new one. */
-  #requests = 0;
+  /**
+   * Counts what may give a request its turn, so choosing a file notices it: a
+   * request accepted, or a check ended whose file was asked for again.
+   */
+  #requestTurns = 0;
   #closing = false;
   /** Settles once every filling of free places so far has; never rejects. */
   #filled: Promise<void> = Promise.resolve();
@@ -89,7 +92,7 @@ export class BreakScanService {
   async request(mediaItemId: string): Promise<BreakCheckRequest> {
     const { breaks, now } = this.#options;
     const result = await breaks.request(mediaItemId, now(), () => {
-      this.#requests += 1;
+      this.#requestTurns += 1;
       const check = this.#running.get(mediaItemId);
       if (check !== undefined) check.isAskedAgain = true;
     });
@@ -188,22 +191,27 @@ export class BreakScanService {
    */
   async #findNext(): Promise<BreakCheckTarget | undefined> {
     const { breaks } = this.#options;
+    let searchedAt: number | undefined;
     while (this.#mayStart()) {
       // Read first, so a request accepted during any wait below is noticed.
-      const requests = this.#requests;
-      const requested = await breaks.findNextRequested([
-        ...this.#running.keys(),
-      ]);
-      if (requested !== undefined) return requested;
+      const turns = this.#requestTurns;
+      // Searching reads the whole catalog, so not before every file passed over.
+      if (searchedAt !== turns) {
+        const requested = await breaks.findNextRequested([
+          ...this.#running.keys(),
+        ]);
+        if (requested !== undefined) return requested;
+        searchedAt = turns;
+      }
 
       const left = await this.#findLeft();
       // One being checked stays listed, in case its file changes meanwhile.
       const index = left.mediaItemIds.findIndex((id) => !this.#running.has(id));
       const id = index < 0 ? undefined : left.mediaItemIds[index];
       const target = id === undefined ? undefined : await breaks.findLeft(id);
-      // Chosen only if the list still holds and no request came in meanwhile,
-      // which goes first. The file then keeps its place in the list.
-      if (left.look === this.#look && requests === this.#requests) {
+      // Chosen only if the list still holds and no request got its turn
+      // meanwhile, which goes first. The file then keeps its place in the list.
+      if (left.look === this.#look && turns === this.#requestTurns) {
         if (id === undefined) return undefined;
         left.mediaItemIds.splice(index, 1);
         if (target !== undefined) return target;
@@ -253,6 +261,7 @@ export class BreakScanService {
     try {
       await this.#check(check);
       this.#running.delete(mediaItemId);
+      if (check.isAskedAgain) this.#requestTurns += 1;
       this.#fillPlaces();
     } catch (err) {
       // Only storage can fail here. The place stays empty until the next look,

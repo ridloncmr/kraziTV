@@ -590,6 +590,56 @@ describe("BreakScanService, unasked", () => {
     expect(context.checked()).toEqual(["a", "d", "c"]);
   });
 
+  it("checks a file asked for again once its check ends, before passing over more", async () => {
+    const context = await setUpChannel(2);
+    const { service, detector, breaks, setItem, addToChannel } = context;
+    await addToChannel("c");
+    await addToChannel("d");
+    // Nothing to read first, so its check would show at once if it started.
+    await context.readChapters("d", []);
+    service.lookAgain();
+    await context.started(2);
+    const [a, b] = detector.started;
+    await service.request("a");
+    await setItem("c", { status: "missing" });
+    const barrier = createBarrier();
+    const findLeft = breaks.findLeft.bind(breaks);
+    vi.spyOn(breaks, "findLeft").mockImplementationOnce(async (id) => {
+      const target = await findLeft(id);
+      await barrier.wait();
+      return target;
+    });
+    b?.resolve(FOUND);
+    await barrier.reached;
+    // The request outlives the check only when the file changed under it.
+    await context.catalogNewVersion();
+    detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    a?.resolve(FOUND);
+    await vi.waitFor(async () =>
+      expect((await service.read("a"))?.request).toBe("waiting"),
+    );
+    barrier.release();
+
+    await context.checkAll();
+    expect(context.checked()).toEqual(["a", "b", "a", "d"]);
+  });
+
+  it("does not look for requests again before every file it passes over", async () => {
+    const context = await setUpChannel();
+    const { service, breaks, db, addToChannel } = context;
+    await addToChannel("c");
+    await addToChannel("d");
+    service.lookAgain();
+    const first = await context.started(1);
+    await db.updateTable("media_roots").set({ enabled: 0 }).execute();
+    const findLeft = vi.spyOn(breaks, "findLeft");
+    const findNextRequested = vi.spyOn(breaks, "findNextRequested");
+    first.resolve(FOUND);
+    await vi.waitFor(() => expect(findLeft).toHaveBeenCalledWith("d"));
+    await service.shutdown();
+    expect(findNextRequested).toHaveBeenCalledTimes(1);
+  });
+
   it("follows a change to the channel's shows and to the schedule", async () => {
     const context = await setUpChannel();
     const { service, clock, airs, addToChannel } = context;
