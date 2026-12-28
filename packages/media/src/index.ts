@@ -46,7 +46,6 @@ export {
 export { BreakPreviewer } from "./break-detection/previews/break-previewer.js";
 export { BREAK_RULES_VERSION } from "./break-detection/detection-thresholds.js";
 export { deriveBreakPoints } from "./break-detection/trust/derive-break-points.js";
-export { hasEnoughChapterMarks } from "./break-detection/trust/usable-chapter-marks.js";
 export { dropLoneSilences } from "./break-detection/trust/drop-lone-silences.js";
 export {
   hasEnoughChapterMarks,
