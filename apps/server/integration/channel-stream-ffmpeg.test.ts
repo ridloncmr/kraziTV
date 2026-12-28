@@ -265,11 +265,12 @@ describe("real FFmpeg channel stream", () => {
       // The broadcast is paced to the wall clock and decodes for each viewer.
       // The first process burst the media before the tune offset, up to the
       // join backlog (ADR 0018), so the first viewer received that on top.
-      const watchedMs = Date.now() - early.tunedAt;
+      // Tuned less than the backlog in, it received the file from its start, so
+      // what it holds is measured against the schedule itself, not the tune's
+      // answer, which comes later by however long the backlog took to encode.
+      const scheduledMs = Date.now() - first.starts_at;
       const decodedMs = decodedVideoMs(early.capture());
-      expect(Math.abs(decodedMs - offsetMs - watchedMs)).toBeLessThan(
-        DRIFT_CEILING_MS,
-      );
+      expect(Math.abs(decodedMs - scheduledMs)).toBeLessThan(DRIFT_CEILING_MS);
       expect(decodedVideoMs(late.capture())).toBeGreaterThan(0);
     },
     TEST_TIMEOUT_MS,

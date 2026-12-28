@@ -304,15 +304,23 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     await channel.until(ITEM_MS - 1_000);
     signalFfmpegFor(nextPath);
 
-    await channel.until(ITEM_MS + 2_000);
+    await channel.until(ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
       { kind: "program", scheduleEntryId: "next" },
     ]);
     expect(childrenMatching(STAND_IN_MARKER)).toHaveLength(1);
     const boundaryAt = channel.startsAt + ITEM_MS;
+    // Counted from the boundary: the episode was read ahead of its airtime, so
+    // the viewer already held all of it and delivery paused before then, as it
+    // does before every boundary (ADR 0016).
     expect(
-      longestGapMs(channel.arrivals, boundaryAt - 2_000, boundaryAt + 2_000),
+      longestGapMs(
+        [boundaryAt, ...channel.arrivals],
+        boundaryAt,
+        // Longer than the ceiling, so a late stand-in reads as a gap over it.
+        boundaryAt + 3_000,
+      ),
     ).toBeLessThan(RECOVERY_GAP_CEILING_MS);
 
     await channel.until(2 * ITEM_MS + 3_000);
