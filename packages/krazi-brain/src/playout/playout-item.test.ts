@@ -50,6 +50,7 @@ describe("buildPlayoutTimeline", () => {
         channelId: CHANNEL_ID,
         scheduleRevision: SCHEDULE_REVISION,
         scheduleEntryId: "entry_1",
+        position: 0,
         mediaItemId: entry.mediaItemId,
         mediaPath: entry.media.path,
         hasAudio: true,

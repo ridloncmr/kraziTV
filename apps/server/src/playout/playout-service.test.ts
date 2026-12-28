@@ -262,7 +262,7 @@ describe("PlayoutService.getFollowing", () => {
 
     const following = await playout.getFollowing(
       channelId,
-      { kind: "program", scheduleEntryId: "entry-001" },
+      { kind: "program", scheduleEntryId: "entry-001", position: 0 },
       2,
       log,
     );
@@ -282,7 +282,7 @@ describe("PlayoutService.getFollowing", () => {
     await expect(
       playout.getFollowing(
         channelId,
-        { kind: "program", scheduleEntryId: "entry-gone" },
+        { kind: "program", scheduleEntryId: "entry-gone", position: 0 },
         2,
         log,
       ),
@@ -294,7 +294,7 @@ describe("PlayoutService.getFollowing", () => {
 
     const following = await playout.getFollowing(
       channelId,
-      { kind: "program", scheduleEntryId: "entry-001" },
+      { kind: "program", scheduleEntryId: "entry-001", position: 0 },
       1,
       log,
     );
@@ -315,7 +315,7 @@ describe("PlayoutService.getFollowing", () => {
       await expect(
         playout.getFollowing(
           channelId,
-          { kind: "program", scheduleEntryId: "entry-001" },
+          { kind: "program", scheduleEntryId: "entry-001", position: 0 },
           count,
           log,
         ),
@@ -330,7 +330,7 @@ describe("PlayoutService.getFollowing", () => {
     await expect(
       playout.getFollowing(
         channelId,
-        { kind: "program", scheduleEntryId: "entry-001" },
+        { kind: "program", scheduleEntryId: "entry-001", position: 0 },
         1,
         log,
       ),

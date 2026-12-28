@@ -5,6 +5,7 @@ import type {
   PlayoutItem,
 } from "./contracts.js";
 import { cutAtReservations } from "./cuts.js";
+import { expandEntry } from "./expand-entry.js";
 import { findOffAirAt, type OffAirInputs } from "./off-air.js";
 import { itemStartingAt } from "./playout-item.js";
 
@@ -20,16 +21,17 @@ export function assertFollowingCount(count: number): void {
 }
 
 /**
- * Selects up to `count` playable items airing back to back after the
- * cursor, programs and planned off-air time alike, stopping at the first gap or
- * unplayable entry, because a worker can only transition into an item that
+ * Selects up to `count` items airing back to back after the cursor, programs,
+ * clips, and planned off-air time alike, stopping at the first gap or entry
+ * that airs nothing, because a worker can only transition into an item that
  * starts exactly when the previous one ends. Contiguity is judged by time,
  * never by sequence numbers, which regeneration never reuses.
  *
- * A program cursor is stale when its entry is gone; an off-air cursor when no
- * off-air time ends at its instant any more (ADR 0024). `entries` must be in
- * start order and hold the cursor's entry, or the program before an off-air
- * interval cursor, and the entries after it. They are read with their cuts.
+ * A program cursor is stale when its entry is gone or has no item at its
+ * position, as after a cut (ADR 0025); an off-air cursor when no off-air time
+ * ends at its instant any more (ADR 0024). `entries` must be in start order and
+ * hold the cursor's entry, or the program before an off-air interval cursor, and
+ * the entries after it. They are read with their cuts.
  */
 export function selectFollowingPlayout({
   cursor,
@@ -70,7 +72,18 @@ function cursorEnd(
   offAir: OffAirInputs,
 ): number | undefined {
   if (cursor.kind === "program") {
-    return entries.find((entry) => entry.id === cursor.scheduleEntryId)?.endsAt;
+    const entry = entries.find(({ id }) => id === cursor.scheduleEntryId);
+    // An entry with no breaks keeps its one position when its media stops being
+    // playable, so whoever is still airing it can continue.
+    if (entry?.breaks.length === 0 && cursor.position === 0) {
+      return entry.endsAt;
+    }
+    return (
+      entry &&
+      expandEntry(entry, offAir.channelId, offAir.scheduleRevision)[
+        cursor.position
+      ]?.endsAt
+    );
   }
   // An off-air interval is at least a millisecond long, so its last instant
   // names it.
