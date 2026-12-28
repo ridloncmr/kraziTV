@@ -186,10 +186,10 @@ describe("playout projection revision validation", () => {
   });
 });
 
-describe("planned filler projection", () => {
-  type SelectedFiller = Extract<SelectedPlayoutItem, { kind: "filler" }>;
-  const filler = (overrides: Partial<SelectedFiller> = {}): SelectedFiller => ({
-    kind: "filler",
+describe("planned off-air projection", () => {
+  type SelectedOffAir = Extract<SelectedPlayoutItem, { kind: "off_air" }>;
+  const offAir = (overrides: Partial<SelectedOffAir> = {}): SelectedOffAir => ({
+    kind: "off_air",
     channelId: "channel-1",
     scheduleRevision: 1,
     startsAt: 10_000,
@@ -199,7 +199,7 @@ describe("planned filler projection", () => {
   });
   const tunedAt = (
     evaluatedAt: number,
-    overrides: Partial<SelectedFiller> = {},
+    overrides: Partial<SelectedOffAir> = {},
   ): Extract<CurrentPlayoutResult, { status: "current" }> => ({
     status: "current",
     broadcastProfile: DEFAULT_BROADCAST_PROFILE,
@@ -207,7 +207,7 @@ describe("planned filler projection", () => {
     scheduleRevision: 1,
     evaluatedAt,
     mediaOffsetMs: evaluatedAt - 10_000,
-    item: filler(overrides),
+    item: offAir(overrides),
   });
   const selected = (item: SelectedPlayoutItem): FollowingPlayoutResult => ({
     status: "selected",
@@ -216,45 +216,45 @@ describe("planned filler projection", () => {
     items: [item],
   });
 
-  it("names a program by its entry and filler by its end", () => {
+  it("names a program by its entry and off-air time by its end", () => {
     expect(cursorOf(item(1))).toEqual({
       kind: "program",
       scheduleEntryId: "entry-1",
     });
-    expect(cursorOf(filler())).toEqual({ kind: "filler", endsAt: 15_000 });
+    expect(cursorOf(offAir())).toEqual({ kind: "off_air", endsAt: 15_000 });
   });
 
-  it("packages filler joined mid-way for only its remaining airtime", () => {
+  it("packages off-air time joined mid-way for only its remaining airtime", () => {
     expect(toSignalItem(tunedAt(12_000), "channel-1")).toEqual({
-      kind: "filler",
+      kind: "off_air",
       channelId: "channel-1",
       message: "Programming resumes at 8:00 PM",
       startsAt: 10_000,
       airtimeMs: 3_000,
     });
-    expect(toFollowingSignalItem(filler())).toMatchObject({ airtimeMs: 5_000 });
+    expect(toFollowingSignalItem(offAir())).toMatchObject({ airtimeMs: 5_000 });
   });
 
   it.each([
     { name: "at its end", current: tunedAt(15_000) },
     { name: "before its start", current: tunedAt(9_000) },
     { name: "with no message", current: tunedAt(12_000, { message: "" }) },
-  ])("refuses filler joined $name", ({ current }) => {
+  ])("refuses off-air time joined $name", ({ current }) => {
     expect(() => toSignalItem(current, "channel-1")).toThrow(
       expect.objectContaining({ code: "invalid_playout_item" }),
     );
   });
 
-  it("accepts following filler only when it starts at the boundary and has airtime", () => {
+  it("accepts following off-air time only when it starts at the boundary and has airtime", () => {
     expect(
-      selectContiguousFollowing(selected(filler()), "channel-1", 10_000),
-    ).toEqual(filler());
+      selectContiguousFollowing(selected(offAir()), "channel-1", 10_000),
+    ).toEqual(offAir());
     expect(
-      selectContiguousFollowing(selected(filler()), "channel-1", 9_000),
+      selectContiguousFollowing(selected(offAir()), "channel-1", 9_000),
     ).toBeUndefined();
     expect(
       selectContiguousFollowing(
-        selected(filler({ endsAt: 10_000 })),
+        selected(offAir({ endsAt: 10_000 })),
         "channel-1",
         10_000,
       ),

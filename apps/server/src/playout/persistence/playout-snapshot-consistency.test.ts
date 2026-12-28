@@ -28,10 +28,11 @@ const NOW = T0 + HOUR / 2;
 const AIRING_ENTRY_ID = "original-001";
 const FOLLOWING_COUNT = 3;
 
-// Names a playout item by its entry, or as filler, which this schedule never derives.
+// Names a playout item by its entry, or as off-air time, which this schedule
+// never derives.
 function itemId(item: PlayoutItem | null): string {
   if (item === null) return "none";
-  return item.type === "program" ? item.scheduleEntryId : "filler";
+  return item.type === "program" ? item.scheduleEntryId : "off_air";
 }
 
 // What a read observed, reduced to the revision and the entry IDs it paired with it.

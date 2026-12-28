@@ -1,5 +1,5 @@
-// Planned filler on the signal port (programming spec 0006, ADR 0014): the
-// adapter words it in the programming timezone, following selection walks
+// Planned off-air time on the signal port (programming spec 0006, ADR 0024):
+// the adapter words it in the programming timezone, following selection walks
 // through it, and the coordinator revalidates it by its end.
 import { DEFAULT_BROADCAST_PROFILE } from "@krazitv/signal";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,7 +37,7 @@ const CHANNEL_ID = channelFixture.id;
 const TIME_ZONE = "America/Chicago";
 const MESSAGE = "Programming resumes at 7:00 PM";
 
-// The episodes air 0-22 and 22-45; the third would end at 69, so filler
+// The episodes air 0-22 and 22-45; the third would end at 69, so off-air time
 // covers 45-60 before a 90-minute movie reserved at 60.
 async function reservedAtSixty() {
   const context = await startScheduleScenarioServer();
@@ -71,8 +71,8 @@ describe("resumeMessage", () => {
   });
 });
 
-describe("planned filler on the signal port", () => {
-  it("answers a tune during filler with the filler, its join offset, and its message", async () => {
+describe("planned off-air time on the signal port", () => {
+  it("answers a tune during off-air time with the off-air interval, its join offset, and its message", async () => {
     const { adapter, db } = await reservedAtSixty();
 
     const current = await adapter.getCurrent(CHANNEL_ID, at(50));
@@ -84,7 +84,7 @@ describe("planned filler on the signal port", () => {
       evaluatedAt: at(50),
       mediaOffsetMs: 5 * MINUTE,
       item: {
-        kind: "filler",
+        kind: "off_air",
         channelId: CHANNEL_ID,
         scheduleRevision: (await readOnlyScheduleState(db)).schedule_revision,
         startsAt: at(45),
@@ -95,7 +95,7 @@ describe("planned filler on the signal port", () => {
     });
   });
 
-  it("walks following selection from the program into filler and from filler into the reserved program", async () => {
+  it("walks following selection from the program into off-air time and from off-air time into the reserved program", async () => {
     const { adapter, db } = await reservedAtSixty();
     // Saving the reservation regenerated the second episode under a new ID.
     const second = (await readScheduleEntries(db, CHANNEL_ID)).find(
@@ -107,26 +107,26 @@ describe("planned filler on the signal port", () => {
       { kind: "program", scheduleEntryId: second?.id ?? "" },
       2,
     );
-    const afterFiller = await adapter.getFollowing(
+    const afterOffAir = await adapter.getFollowing(
       CHANNEL_ID,
-      { kind: "filler", endsAt: at(60) },
+      { kind: "off_air", endsAt: at(60) },
       1,
     );
 
     expect(afterProgram).toMatchObject({
       status: "selected",
       items: [
-        { kind: "filler", startsAt: at(45), endsAt: at(60) },
+        { kind: "off_air", startsAt: at(45), endsAt: at(60) },
         { kind: "program", mediaItemId: "movies-1", startsAt: at(60) },
       ],
     });
-    expect(afterFiller).toMatchObject({
+    expect(afterOffAir).toMatchObject({
       status: "selected",
       items: [{ kind: "program", mediaItemId: "movies-1", startsAt: at(60) }],
     });
   });
 
-  it("reports filler as current on the now route instead of a schedule gap", async () => {
+  it("reports off-air time as current on the now route instead of a schedule gap", async () => {
     const { server } = await reservedAtSixty();
 
     const now = await send(
@@ -137,7 +137,7 @@ describe("planned filler on the signal port", () => {
 
     expect(now.body).toMatchObject({
       currentItem: {
-        type: "filler",
+        type: "off_air",
         startsAt: iso(at(45)),
         endsAt: iso(at(60)),
         offsetMs: 5 * MINUTE,
@@ -147,7 +147,7 @@ describe("planned filler on the signal port", () => {
     expect(now.body.reason).toBeUndefined();
   });
 
-  it("commits a prepared filler at its boundary while it still ends where its cursor says", async () => {
+  it("commits a prepared off-air interval at its boundary while it still ends where its cursor says", async () => {
     const { coordinator, clock, db } = await reservedAtSixty();
     clock.set(at(45));
     const commit = vi.fn();
@@ -156,7 +156,7 @@ describe("planned filler on the signal port", () => {
       coordinator.commitPreparedTransition(
         {
           channelId: CHANNEL_ID,
-          cursor: { kind: "filler", endsAt: at(60) },
+          cursor: { kind: "off_air", endsAt: at(60) },
           scheduleRevision: (await readOnlyScheduleState(db)).schedule_revision,
         },
         commit,
@@ -165,15 +165,16 @@ describe("planned filler on the signal port", () => {
     expect(commit).toHaveBeenCalledOnce();
   });
 
-  it("reports a filler preparation stale after a reservation edit moves its end", async () => {
+  it("reports an off-air preparation stale after a reservation edit moves its end", async () => {
     const { coordinator, clock, db, server, reservationUrl } =
       await reservedAtSixty();
     const prepared = {
       channelId: CHANNEL_ID,
-      cursor: { kind: "filler" as const, endsAt: at(60) },
+      cursor: { kind: "off_air" as const, endsAt: at(60) },
       scheduleRevision: (await readOnlyScheduleState(db)).schedule_revision,
     };
-    // The worker prepared the filler; then the owner moved the movie to 75.
+    // The worker prepared the off-air interval; then the owner moved the movie
+    // to 75.
     await saveReservation(server, "PATCH", reservationUrl, {
       startsAt: iso(at(75)),
       source: { kind: "media_items", mediaItemIds: ["movies-1"] },
@@ -184,7 +185,7 @@ describe("planned filler on the signal port", () => {
     await expect(
       coordinator.commitPreparedTransition(prepared, commit),
     ).resolves.toBe("stale");
-    // Even under the new revision, no filler ends at 60 any more.
+    // Even under the new revision, no off-air interval ends at 60 any more.
     await expect(
       coordinator.commitPreparedTransition(
         {
@@ -198,8 +199,8 @@ describe("planned filler on the signal port", () => {
   });
 });
 
-describe("planned filler in playout reads", () => {
-  it("lists filler in timeline windows that start and end inside it, from the program before it", async () => {
+describe("planned off-air time in playout reads", () => {
+  it("lists off-air time in timeline windows that start and end inside it, from the program before it", async () => {
     const { dependencies } = await reservedAtSixty();
     const log = recordingLog();
 
@@ -218,19 +219,19 @@ describe("planned filler in playout reads", () => {
 
     expect(startsInside).toMatchObject({
       items: [
-        { type: "filler", startsAt: at(45), endsAt: at(60) },
+        { type: "off_air", startsAt: at(45), endsAt: at(60) },
         { type: "program", mediaItemId: "movies-1" },
       ],
     });
     expect(endsInside).toMatchObject({
       items: [
         { type: "program", endsAt: at(45) },
-        { type: "filler", startsAt: at(45), endsAt: at(60) },
+        { type: "off_air", startsAt: at(45), endsAt: at(60) },
       ],
     });
   });
 
-  it("walks several items through filler and reports a filler cursor no filler ends at as stale", async () => {
+  it("walks several items through off-air time and reports an off-air cursor no off-air interval ends at as stale", async () => {
     const { dependencies, db } = await reservedAtSixty();
     const log = recordingLog();
     const first = (await readScheduleEntries(db, CHANNEL_ID))[0];
@@ -243,7 +244,7 @@ describe("planned filler in playout reads", () => {
     );
     const stale = await dependencies.playout.getFollowing(
       CHANNEL_ID,
-      { kind: "filler", endsAt: at(55) },
+      { kind: "off_air", endsAt: at(55) },
       1,
       log,
     );
@@ -252,7 +253,7 @@ describe("planned filler in playout reads", () => {
       status: "selected",
       items: [
         { type: "program", startsAt: at(22) },
-        { type: "filler", startsAt: at(45), endsAt: at(60) },
+        { type: "off_air", startsAt: at(45), endsAt: at(60) },
         { type: "program", mediaItemId: "movies-1" },
       ],
     });
@@ -260,8 +261,8 @@ describe("planned filler in playout reads", () => {
   });
 });
 
-describe("planned filler in guide output", () => {
-  it("lists filler apart from schedule entries, with its resume time, and as an Off air XMLTV programme", async () => {
+describe("planned off-air time in guide output", () => {
+  it("lists off-air time apart from schedule entries, with its resume time, and as an Off air XMLTV programme", async () => {
     const { server } = await reservedAtSixty();
 
     const window = await send(
@@ -272,7 +273,7 @@ describe("planned filler in guide output", () => {
     const guide = await server.inject("/plex/xmltv.xml");
 
     // The scenario server evaluates in UTC, so programming resumes at 1:00 AM.
-    expect(window.body.fillerIntervals).toEqual([
+    expect(window.body.offAirIntervals).toEqual([
       { startsAt: iso(at(45)), endsAt: iso(at(60)), resumeTime: "1:00 AM" },
     ]);
     expect(
@@ -295,7 +296,7 @@ describe("planned filler in guide output", () => {
     );
   });
 
-  it("words filler's resume time on the now route", async () => {
+  it("words the off-air resume time on the now route", async () => {
     const { server } = await reservedAtSixty();
 
     const now = await send(
@@ -305,7 +306,7 @@ describe("planned filler in guide output", () => {
     );
 
     expect(now.body.currentItem).toMatchObject({
-      type: "filler",
+      type: "off_air",
       resumeTime: "1:00 AM",
     });
   });

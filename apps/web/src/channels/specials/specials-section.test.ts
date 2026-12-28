@@ -53,8 +53,8 @@ const planned = (overrides: Partial<SpecialPreview> = {}): SpecialPreview => ({
       estimated: false,
     },
   ],
-  fillerBefore: null,
-  fillerInside: null,
+  offAirBefore: null,
+  offAirInside: null,
   deferredProgram: null,
   resumesWith: { mediaItemId: "a", title: "Zulu", startsAt: END },
   ...overrides,
@@ -237,8 +237,8 @@ it("words the gaps around a special as Off air, as the guide does", async () => 
   const gapEnd = new Date("2099-06-01T20:30").toISOString();
   const { preview } = await previewSpecial(
     planned({
-      fillerBefore: { startsAt: gapStart, endsAt: START },
-      fillerInside: { startsAt: gapEnd, endsAt: END },
+      offAirBefore: { startsAt: gapStart, endsAt: START },
+      offAirInside: { startsAt: gapEnd, endsAt: END },
     }),
   );
 
@@ -252,7 +252,7 @@ it("words the gaps around a special as Off air, as the guide does", async () => 
       `Off air inside it: ${displayTimeRange(gapEnd, END)}.`,
     ),
   ).toBeTruthy();
-  expect(preview.textContent).not.toMatch(/filler/i);
+  expect(preview.textContent).not.toMatch(/off_air/i);
 });
 
 it("says the channel is off air for the whole range when no program fits", async () => {
@@ -263,7 +263,7 @@ it("says the channel is off air for the whole range when no program fits", async
       "No program fits; the channel is off air for the whole range.",
     ),
   ).toBeTruthy();
-  expect(preview.textContent).not.toMatch(/filler/i);
+  expect(preview.textContent).not.toMatch(/off_air/i);
 });
 
 it("says to add shows when the channel cannot air for want of any, never the server's sentence", async () => {

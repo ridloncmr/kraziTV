@@ -10,8 +10,8 @@ export function describeBroadcast(
 ): RunningBroadcast {
   return {
     item:
-      item.kind === "filler"
-        ? { kind: "filler", startsAt: item.startsAt }
+      item.kind === "off_air"
+        ? { kind: "off_air", startsAt: item.startsAt }
         : {
             kind: "program",
             scheduleEntryId: item.scheduleEntryId,

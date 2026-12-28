@@ -44,8 +44,8 @@ describe("specialWords", () => {
       /through its current end/,
     ],
     [
-      "airing_filler_conflict",
-      { fillerEndsAt: END },
+      "airing_off_air_conflict",
+      { offAirEndsAt: END },
       /off air until this special/,
     ],
     [

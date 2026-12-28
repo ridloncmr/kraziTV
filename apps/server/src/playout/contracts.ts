@@ -47,8 +47,8 @@ export interface PlayoutSnapshotOptions {
 
 /**
  * Reads the snapshot's playout rows through its transaction, given the
- * revision they belong to and the schedule anchor planned filler with no
- * earlier program starts at (ADR 0014).
+ * revision they belong to and the schedule anchor planned off-air time with no
+ * earlier program starts at (ADR 0024).
  */
 export type PlayoutSnapshotRead<T> = (
   trx: Kysely<DatabaseSchema>,

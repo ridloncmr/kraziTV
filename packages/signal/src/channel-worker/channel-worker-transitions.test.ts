@@ -843,15 +843,17 @@ describe("ChannelWorker following-item transitions", () => {
   });
 });
 
-describe("ChannelWorker planned filler", () => {
+describe("ChannelWorker planned off-air time", () => {
   const MESSAGE = "Programming resumes at 8:00 PM";
 
-  /** Planned filler from `startsAt` until programming resumes at `endsAt`. */
-  const filler = (
+  /**
+   * Planned off-air time from `startsAt` until programming resumes at `endsAt`.
+   */
+  const offAir = (
     startsAt: number,
     endsAt: number,
-  ): Extract<SelectedPlayoutItem, { kind: "filler" }> => ({
-    kind: "filler",
+  ): Extract<SelectedPlayoutItem, { kind: "off_air" }> => ({
+    kind: "off_air",
     channelId: CHANNEL,
     scheduleRevision: 7,
     startsAt,
@@ -859,14 +861,14 @@ describe("ChannelWorker planned filler", () => {
     message: MESSAGE,
   });
 
-  it("transmits a program, its filler, and the reserved program on one session", async () => {
+  it("transmits a program, its off-air interval, and the reserved program on one session", async () => {
     const setup = harness();
     setup.coordinator.setSchedule(CHANNEL, 7, [
       entry("entry-1", 0),
-      filler(10_000, 15_000),
+      offAir(10_000, 15_000),
       entry("reserved", 15_000),
     ]);
-    setup.provider.enqueueFollowing(following(filler(10_000, 15_000)));
+    setup.provider.enqueueFollowing(following(offAir(10_000, 15_000)));
     setup.provider.enqueueFollowing(following(entry("reserved", 15_000)));
     const { worker, session } = await startWorker(setup);
 
@@ -876,43 +878,44 @@ describe("ChannelWorker planned filler", () => {
     expect(setup.packager.sessions).toHaveLength(1);
     expect(committedEntries(session)).toEqual([
       "entry-1",
-      `filler(${MESSAGE}, 5000ms)`,
+      `off_air(${MESSAGE}, 5000ms)`,
       "reserved",
     ]);
-    // The filler is asked for by its end, the reserved program by its entry.
+    // The off-air interval is asked for by its end, the reserved program by its
+    // entry.
     expect(setup.provider.followingCalls.map((call) => call.after)).toEqual([
       { kind: "program", scheduleEntryId: "entry-1" },
-      { kind: "filler", endsAt: 15_000 },
+      { kind: "off_air", endsAt: 15_000 },
     ]);
     expect(
       setup.coordinator.calls.map((call) => call.candidate.cursor),
     ).toEqual([
-      { kind: "filler", endsAt: 15_000 },
+      { kind: "off_air", endsAt: 15_000 },
       { kind: "program", scheduleEntryId: "reserved" },
     ]);
 
     await worker.stop();
   });
 
-  it("starts mid-filler with only its remaining airtime, then reaches the reserved program", async () => {
+  it("starts mid-way through off-air time with only its remaining airtime, then reaches the reserved program", async () => {
     const clock = new FakeClock(12_000);
     const provider = new FakePlayoutProvider();
     const coordinator = new InMemoryTransitionCoordinator(clock);
     coordinator.setSchedule(CHANNEL, 7, [
-      filler(10_000, 15_000),
+      offAir(10_000, 15_000),
       entry("reserved", 15_000),
     ]);
-    const tunedDuringFiller: CurrentPlayoutResult = {
+    const tunedDuringOffAir: CurrentPlayoutResult = {
       status: "current",
       broadcastProfile: DEFAULT_BROADCAST_PROFILE,
       channelId: CHANNEL,
       scheduleRevision: 7,
       evaluatedAt: 12_000,
       mediaOffsetMs: 2_000,
-      item: filler(10_000, 15_000),
+      item: offAir(10_000, 15_000),
     };
-    provider.enqueueCurrent(tunedDuringFiller);
-    provider.enqueueCurrent(tunedDuringFiller);
+    provider.enqueueCurrent(tunedDuringOffAir);
+    provider.enqueueCurrent(tunedDuringOffAir);
     provider.enqueueFollowing(following(entry("reserved", 15_000)));
     const setup = {
       clock,
@@ -923,7 +926,7 @@ describe("ChannelWorker planned filler", () => {
     const { worker, session } = await startWorker(setup);
 
     expect(session.committedItems[0]).toEqual({
-      kind: "filler",
+      kind: "off_air",
       channelId: CHANNEL,
       message: MESSAGE,
       startsAt: 10_000,
@@ -931,19 +934,19 @@ describe("ChannelWorker planned filler", () => {
     });
     await advanceTo(clock, 15_000);
     expect(committedEntries(session)).toEqual([
-      `filler(${MESSAGE}, 3000ms)`,
+      `off_air(${MESSAGE}, 3000ms)`,
       "reserved",
     ]);
 
     await worker.stop();
   });
 
-  it("discards a filler preparation an edit made stale and recovers what airs now", async () => {
+  it("discards an off-air preparation an edit made stale and recovers what airs now", async () => {
     const setup = harness();
-    setup.provider.enqueueFollowing(following(filler(10_000, 15_000)));
+    setup.provider.enqueueFollowing(following(offAir(10_000, 15_000)));
     const { worker, session } = await startWorker(setup);
-    // An edit moved the reservation: no filler ends at 15s any more.
-    const shortened = { ...filler(10_000, 12_000), scheduleRevision: 8 };
+    // An edit moved the reservation: no off-air interval ends at 15s any more.
+    const shortened = { ...offAir(10_000, 12_000), scheduleRevision: 8 };
     const moved = { ...entry("reserved", 12_000), scheduleRevision: 8 };
     setup.coordinator.setSchedule(CHANNEL, 8, [
       entry("entry-1", 0),
@@ -963,11 +966,11 @@ describe("ChannelWorker planned filler", () => {
     await advanceTo(setup.clock, 10_000);
 
     expect(session.discardedItems.map(signalItemLabel)).toEqual([
-      `filler(${MESSAGE}, 5000ms)`,
+      `off_air(${MESSAGE}, 5000ms)`,
     ]);
     expect(committedEntries(session)).toEqual([
       "entry-1",
-      `filler(${MESSAGE}, 2000ms)`,
+      `off_air(${MESSAGE}, 2000ms)`,
     ]);
 
     await worker.stop();
@@ -1108,23 +1111,23 @@ describe("ChannelWorker schedule-change notices", () => {
     await worker.stop();
   });
 
-  it("rejoins a cut airing filler at its offset, so its card shows the new resume time", async () => {
+  it("rejoins a cut airing off-air interval at its offset, so its card shows the new resume time", async () => {
     const clock = new FakeClock(12_000);
     const provider = new FakePlayoutProvider();
     const coordinator = new InMemoryTransitionCoordinator(clock);
-    const filler = (
+    const offAir = (
       endsAt: number,
       scheduleRevision: number,
       message: string,
     ) => ({
-      kind: "filler" as const,
+      kind: "off_air" as const,
       channelId: CHANNEL,
       scheduleRevision,
       startsAt: 10_000,
       endsAt,
       message,
     });
-    const atFiller = (item: ReturnType<typeof filler>) => ({
+    const atOffAir = (item: ReturnType<typeof offAir>) => ({
       status: "current" as const,
       broadcastProfile: DEFAULT_BROADCAST_PROFILE,
       channelId: CHANNEL,
@@ -1133,10 +1136,10 @@ describe("ChannelWorker schedule-change notices", () => {
       mediaOffsetMs: 2_000,
       item,
     });
-    const before = filler(20_000, 7, "Programming resumes at 8:00 PM");
-    const cut = filler(15_000, 8, "Programming resumes at 7:45 PM");
-    provider.enqueueCurrent(atFiller(before));
-    provider.enqueueCurrent(atFiller(before));
+    const before = offAir(20_000, 7, "Programming resumes at 8:00 PM");
+    const cut = offAir(15_000, 8, "Programming resumes at 7:45 PM");
+    provider.enqueueCurrent(atOffAir(before));
+    provider.enqueueCurrent(atOffAir(before));
     const setup = {
       clock,
       provider,
@@ -1146,20 +1149,20 @@ describe("ChannelWorker schedule-change notices", () => {
     const { worker, session } = await startWorker(setup);
 
     coordinator.setSchedule(CHANNEL, 8, [cut, special(15_000)]);
-    provider.enqueueCurrent(atFiller(cut));
-    provider.enqueueCurrent(atFiller(cut));
+    provider.enqueueCurrent(atOffAir(cut));
+    provider.enqueueCurrent(atOffAir(cut));
     provider.enqueueFollowing(following(special(15_000)));
     worker.scheduleChanged();
     await settlePromises(5);
     await advanceTo(clock, 15_000);
 
     expect(committedEntries(session)).toEqual([
-      "filler(Programming resumes at 8:00 PM, 8000ms)",
-      "filler(Programming resumes at 7:45 PM, 3000ms)",
+      "off_air(Programming resumes at 8:00 PM, 8000ms)",
+      "off_air(Programming resumes at 7:45 PM, 3000ms)",
       "special",
     ]);
     expect(provider.followingCalls.map((call) => call.after)).toEqual([
-      { kind: "filler", endsAt: 15_000 },
+      { kind: "off_air", endsAt: 15_000 },
     ]);
 
     await worker.stop();

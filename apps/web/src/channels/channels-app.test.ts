@@ -548,7 +548,7 @@ it("shows what each enabled channel is airing now and next, and asks nothing of 
   api.reply("/channels/two/now", {
     evaluatedAt: "2026-10-05T15:00:00.000Z",
     currentItem: {
-      type: "filler",
+      type: "off_air",
       startsAt: "2026-10-05T14:45:00.000Z",
       endsAt: "2026-10-05T20:00:00.000Z",
       resumeTime: "8:00 PM",

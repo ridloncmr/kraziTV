@@ -57,7 +57,7 @@ it("passes a bare program through with no categories or date", () => {
   });
 });
 
-it("lists planned filler as Off air with when programming resumes, in the programming timezone", () => {
+it("lists planned off-air time as Off air with when programming resumes, in the programming timezone", () => {
   const startsAt = Date.parse("2026-10-05T00:45:00.000Z");
   const endsAt = Date.parse("2026-10-05T01:00:00.000Z");
 

@@ -139,10 +139,10 @@ function toApiChannelState(state: ChannelState, timeZone: string) {
 }
 
 // Converts one item's instants; durations and offsets stay in milliseconds.
-// Planned filler carries only its interval, whose end is the resume time,
+// Planned off-air time carries only its interval, whose end is the resume time,
 // also worded in the programming timezone for the Program Guide.
 function toApiPlayoutItem(item: PlayoutItem, timeZone: string) {
-  if (item.type === "filler") {
+  if (item.type === "off_air") {
     return {
       type: item.type,
       startsAt: toApiTimestamp(item.startsAt),

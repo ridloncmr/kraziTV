@@ -73,9 +73,9 @@ export class SchedulePreview {
 
   /**
    * Reads the channel's entries overlapping `[start, end)`, and the planned
-   * filler between them, in one deferred snapshot that reads the revision
+   * off-air time between them, in one deferred snapshot that reads the revision
    * first, so a reader never pairs new programming with an old revision.
-   * Filler is derived, never an entry (ADR 0014). Never writes; callers
+   * Off-air time is derived, never an entry (ADR 0024). Never writes; callers
    * ensure coverage first.
    */
   async readWindow(
@@ -102,8 +102,8 @@ export class SchedulePreview {
       return {
         scheduleRevision: state?.scheduleRevision ?? null,
         entries,
-        fillerIntervals: items.flatMap((item) =>
-          item.type === "filler"
+        offAirIntervals: items.flatMap((item) =>
+          item.type === "off_air"
             ? [{ startsAt: item.startsAt, endsAt: item.endsAt }]
             : [],
         ),

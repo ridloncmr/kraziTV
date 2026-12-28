@@ -5,7 +5,7 @@ import type {
   PlayoutItem,
 } from "./contracts.js";
 import { cutAtReservations } from "./cuts.js";
-import { findFillerAt, type FillerInputs } from "./filler.js";
+import { findOffAirAt, type OffAirInputs } from "./off-air.js";
 import { itemStartingAt } from "./playout-item.js";
 
 /**
@@ -21,33 +21,33 @@ export function assertFollowingCount(count: number): void {
 
 /**
  * Selects up to `count` playable items airing back to back after the
- * cursor, programs and planned filler alike, stopping at the first gap or
+ * cursor, programs and planned off-air time alike, stopping at the first gap or
  * unplayable entry, because a worker can only transition into an item that
  * starts exactly when the previous one ends. Contiguity is judged by time,
  * never by sequence numbers, which regeneration never reuses.
  *
- * A program cursor is stale when its entry is gone; a filler cursor when no
- * filler ends at its instant any more (ADR 0014). `entries` must be in
- * start order and hold the cursor's entry, or the program before a filler
- * cursor, and the entries after it. They are read with their cuts.
+ * A program cursor is stale when its entry is gone; an off-air cursor when no
+ * off-air time ends at its instant any more (ADR 0024). `entries` must be in
+ * start order and hold the cursor's entry, or the program before an off-air
+ * interval cursor, and the entries after it. They are read with their cuts.
  */
 export function selectFollowingPlayout({
   cursor,
   entries: stored,
   count,
-  ...filler
-}: FillerInputs & {
+  ...offAir
+}: OffAirInputs & {
   cursor: PlayoutCursor;
   entries: readonly PlayoutEntry[];
   count: number;
 }): FollowingPlayout {
   assertFollowingCount(count);
-  const entries = cutAtReservations(stored, filler.reservations);
+  const entries = cutAtReservations(stored, offAir.reservations);
   const base = {
-    channelId: filler.channelId,
-    scheduleRevision: filler.scheduleRevision,
+    channelId: offAir.channelId,
+    scheduleRevision: offAir.scheduleRevision,
   };
-  const from = cursorEnd(cursor, entries, filler);
+  const from = cursorEnd(cursor, entries, offAir);
   if (from === undefined) {
     return { ...base, status: "stale_entry", items: [] };
   }
@@ -55,7 +55,7 @@ export function selectFollowingPlayout({
   const items: PlayoutItem[] = [];
   let endsAt = from;
   while (items.length < count) {
-    const item = itemStartingAt(endsAt, entries, filler);
+    const item = itemStartingAt(endsAt, entries, offAir);
     if (item === null) break;
     items.push(item);
     endsAt = item.endsAt;
@@ -67,12 +67,13 @@ export function selectFollowingPlayout({
 function cursorEnd(
   cursor: PlayoutCursor,
   entries: readonly PlayoutEntry[],
-  filler: FillerInputs,
+  offAir: OffAirInputs,
 ): number | undefined {
   if (cursor.kind === "program") {
     return entries.find((entry) => entry.id === cursor.scheduleEntryId)?.endsAt;
   }
-  // A filler is at least a millisecond long, so its last instant names it.
-  const airing = findFillerAt(cursor.endsAt - 1, entries, filler);
+  // An off-air interval is at least a millisecond long, so its last instant
+  // names it.
+  const airing = findOffAirAt(cursor.endsAt - 1, entries, offAir);
   return airing?.endsAt === cursor.endsAt ? cursor.endsAt : undefined;
 }

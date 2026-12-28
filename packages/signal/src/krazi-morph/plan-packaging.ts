@@ -114,9 +114,9 @@ function planCrop(
 }
 
 /**
- * Picks the canvas and frame rate. Filler has no picture of its own, so it
- * takes both from the plan before it, and the player sees no change until the
- * next program.
+ * Picks the canvas and frame rate. Off-air time has no picture of its own, so
+ * it takes both from the plan before it, and the player sees no change until
+ * the next program.
  */
 function planFrame(
   item: SignalPlayoutItem,
@@ -125,7 +125,7 @@ function planFrame(
   previous: PackagingPlan | undefined,
   crop: Crop,
 ): Decision<{ canvas: Canvas; frameRate: FrameRate }> {
-  if (item.kind === "filler" && previous !== undefined) {
+  if (item.kind === "off_air" && previous !== undefined) {
     const { canvas, frameRate } = previous;
     return {
       value: { canvas, frameRate },
