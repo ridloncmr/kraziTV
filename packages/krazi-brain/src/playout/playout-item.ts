@@ -87,7 +87,7 @@ export function itemStartingAt(
 /**
  * Lists everything a channel transmits overlapping `window`, in order:
  * programs for playable entries and planned off-air time between them (ADR
- * 0014). Unplayable entries and unexplained gaps are omitted rather than
+ * 0024). Unplayable entries and unexplained gaps are omitted rather than
  * replaced, because the playout timeline never invents programming the
  * schedule does not list.
  *
