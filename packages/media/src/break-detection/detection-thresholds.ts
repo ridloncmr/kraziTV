@@ -7,7 +7,7 @@ import type { BreakTrust } from "./contracts.js";
  * Raise this with every change to anything in this file, or to how a break
  * point is found or judged, so results from older rules can be told apart.
  */
-export const BREAK_RULES_VERSION = 4;
+export const BREAK_RULES_VERSION = 5;
 
 /** Sound below this level counts as silence. */
 export const SILENCE_DB = -45;

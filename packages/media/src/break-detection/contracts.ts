@@ -25,7 +25,7 @@ export interface BreakCandidate {
   /** A dark moment if there is one, so the show leaves and returns in the dark. */
   instantMs: number;
   /**
-   * How long the picture stays black; zero when only the sound pauses. An
+   * How long the picture stays black; zero when only the sound is known to pause. An
    * upper bound when only keyframes were decoded, and a lower one when the
    * black outlasts the stretch decoded.
    */

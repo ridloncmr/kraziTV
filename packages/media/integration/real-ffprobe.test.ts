@@ -13,8 +13,8 @@ import {
   pngChunk,
   pngWithChunks,
 } from "../src/testing/png-chunks.js";
+import { ffmpegPath, runFfmpeg } from "../src/testing/run-ffmpeg.js";
 
-const ffmpegPath = process.env.FFMPEG_PATH || "ffmpeg";
 const ffprobePath = process.env.FFPROBE_PATH || "ffprobe";
 
 let fixtureDirectory: string;
@@ -37,7 +37,7 @@ beforeAll(async () => {
   // make the format duration exactly 2.500500 s. Both sources are bounded at
   // the input because an output frame limit would also cut the audio short.
   toneMediaPath = join(fixtureDirectory, "color-and-tone.mov");
-  generateMediaFile([
+  runFfmpeg([
     ...["-f", "lavfi", "-i", "color=c=blue:s=64x64:r=25:d=2"],
     ...[
       "-f",
@@ -51,7 +51,7 @@ beforeAll(async () => {
 
   // 75 frames at 30000/1001 fps last exactly 75075/30000 = 2.502500 s.
   silentMediaPath = join(fixtureDirectory, "color-only.mov");
-  generateMediaFile([
+  runFfmpeg([
     ...["-f", "lavfi", "-i", "color=c=red:s=64x64:r=30000/1001"],
     ...["-frames:v", "75", "-c:v", "mpeg4", silentMediaPath],
   ]);
@@ -59,7 +59,7 @@ beforeAll(async () => {
   // An audio file whose only picture is one frame of cover art. MP4 marks it
   // with the attached_pic disposition; Matroska would store an attachment.
   coverArtMediaPath = join(fixtureDirectory, "tone-with-cover.mp4");
-  generateMediaFile([
+  runFfmpeg([
     ...["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2"],
     ...["-f", "lavfi", "-i", "color=c=red:s=64x64:r=25:d=0.04"],
     ...["-map", "0:a:0", "-map", "1:v:0", "-c:a", "aac", "-c:v", "mjpeg"],
@@ -71,7 +71,7 @@ beforeAll(async () => {
   anamorphicMediaPath = join(fixtureDirectory, "anamorphic.mkv");
   const subtitlePath = join(fixtureDirectory, "subtitle.srt");
   await writeFile(subtitlePath, "1\n00:00:00,000 --> 00:00:01,000\nHello\n");
-  generateMediaFile([
+  runFfmpeg([
     ...["-f", "lavfi", "-i", "color=c=green:s=720x480:r=24000/1001:d=1"],
     ...["-f", "lavfi", "-i", "anullsrc=r=48000:cl=5.1:d=1"],
     ...["-i", subtitlePath],
@@ -91,7 +91,7 @@ beforeAll(async () => {
     [interlacedMediaPath, "50", "tinterlace=interleave_top,setfield=prog"],
     [progressiveMediaPath, "25", "setfield=prog"],
   ]) {
-    generateMediaFile([
+    runFfmpeg([
       ...[
         "-f",
         "lavfi",
@@ -107,7 +107,7 @@ beforeAll(async () => {
   // The interlaced picture first, then a larger progressive one, which FFmpeg
   // would pick by itself because it prefers the largest frame.
   twoPictureMediaPath = join(fixtureDirectory, "two-pictures.avi");
-  generateMediaFile([
+  runFfmpeg([
     ...["-i", interlacedMediaPath],
     ...["-f", "lavfi", "-i", "testsrc2=s=640x480:r=25,gblur=4,setfield=prog"],
     ...["-t", "4", "-map", "0:v:0", "-map", "1:v:0"],
@@ -128,7 +128,7 @@ beforeAll(async () => {
       "",
     ].join("\n"),
   );
-  generateMediaFile([
+  runFfmpeg([
     ...["-f", "lavfi", "-i", "color=c=blue:s=64x64:r=25:d=3"],
     ...["-f", "ffmetadata", "-i", chaptersPath],
     ...["-map", "0:v:0", "-map_chapters", "1", "-c:v", "mpeg4"],
@@ -298,7 +298,7 @@ describe(
     function writePng(name: string, size: string, output: string[]): string {
       const path = join(fixtureDirectory, name);
       const source = `color=red:s=${size}:r=5:d=1,format=rgb24`;
-      generateMediaFile(["-f", "lavfi", "-i", source, ...output, path]);
+      runFfmpeg(["-f", "lavfi", "-i", source, ...output, path]);
       return path;
     }
 
@@ -401,21 +401,6 @@ function requireExecutable(name: string, path: string, envName: string): void {
   if (result.error || result.status !== 0) {
     throw new Error(
       `${name} is required for test:ffprobe but "${path}" could not run. Install FFmpeg or set ${envName} to its executable.`,
-      { cause: result.error },
-    );
-  }
-}
-
-/** Writes one controlled fixture with FFmpeg, surfacing its stderr on failure. */
-function generateMediaFile(args: readonly string[]): void {
-  const result = spawnSync(
-    ffmpegPath,
-    ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", ...args],
-    { encoding: "utf8", shell: false, windowsHide: true },
-  );
-  if (result.error || result.status !== 0) {
-    throw new Error(
-      `FFmpeg could not generate a probe fixture: ${result.stderr?.trim() || result.error?.message}`,
       { cause: result.error },
     );
   }
