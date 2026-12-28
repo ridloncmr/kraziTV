@@ -46,9 +46,10 @@ logo, words, and music, and they air from the bucket like any other clip.
 | 3. The station bug  | BRAND-006 to BRAND-009 | The bug planned, drawn, given to programs only, and set on the tab.            |
 | 4. Generated clips  | BRAND-010 to BRAND-016 | Clips rendered, kept current, held by a bucket, chosen, aired, and asked for.  |
 | 5. Plex             | BRAND-018              | The logo as the channel's icon in the guide Plex reads.                        |
-| Acceptance          | BRAND-017              | Every acceptance criterion, on tests, real FFmpeg, and the demo library.       |
+| Acceptance          | BRAND-017              | Every acceptance criterion, on tests and real FFmpeg.                          |
 
-Phases 1 and 2's BRAND-003 can start at once. The first migration here waits
+BRAND-002 and BRAND-003 can start at once, and BRAND-001 once CLIP-001's
+rename has merged. The first migration here waits
 for INFO-005, the last migration before it, so nothing is stored until then.
 **No generated clip airs before BRAND-015**, which waits for CLOCK-015.
 
@@ -89,29 +90,29 @@ one. Each row names the first ticket that rests on it.
 
 ## Reconnaissance
 
-| Capability            | Current file                                                                                                                                                                                                                               | What changes                                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| Packaging plan        | `packages/signal/src/krazi-morph/contracts.ts` (`PackagingPlan`, `PlanReason`), `plan-packaging.ts` (358 lines)                                                                                                                            | The plan gains the bug in canvas pixels, and a reason for it.                                               |
-| What an item carries  | `packages/signal/src/signal-packager/contracts.ts` (`ProgramSignalItem`, with `sourceHints`), `packages/signal/src/playout/contracts.ts`                                                                                                   | A program item may carry the bug's file and settings.                                                       |
-| Video filters         | `packages/signal/src/ffmpeg/packaging/arguments/ffmpeg-arguments.ts` (`programVideoFilter`, the black tail), `video-encoder-arguments.ts`                                                                                                  | One `-vf` chain today. The bug is a second input, so a program with one needs a filter graph.               |
-| Hardware encoders     | `video-encoder-arguments.ts`: every filter runs in system memory, and VAAPI uploads last (`format=nv12,hwupload`); NVENC takes the same frames                                                                                             | The bug is already drawn before frames reach the chip. BRAND-001 measures what that costs.                  |
-| Drawn text            | `ffmpeg-arguments.ts` (`fillerArguments`, `escapeFilterValue`, `CARD_TEXT_FRACTION`), `default-filler-font.ts`, `apps/server/src/config/ffmpeg.ts`                                                                                         | Reused for a clip's words. `escapeFilterValue` moves where both can import it; no second escape is written. |
-| Cards                 | `ffmpeg-arguments.ts` (`fillerArguments`), `stand-in-card.ts`                                                                                                                                                                              | Unchanged, and never given a bug.                                                                           |
-| Software retry        | `packages/signal/src/ffmpeg/packaging/session/` ([ADR 0023](../../adrs/0023-software-retry-for-hardware-items.md))                                                                                                                         | The retry's plan keeps the bug. A test proves it.                                                           |
-| Real-FFmpeg suite     | `packages/signal/integration/` (`native-canvas.test.ts`, `captured-frames.ts`, `captured-sound.ts`, `real-ffmpeg.ts`, `vaapi/`)                                                                                                            | The spike, the bug's proof, and the render's proof are written here.                                        |
-| Playout snapshot      | `apps/server/src/playout/playout-service.ts` (reads `readBroadcastProfile` in the snapshot), `apps/server/src/channels/runtime/signal-playout-mapping.ts`                                                                                  | Reads the channel's branding in the same snapshot, and puts the bug on program items.                       |
-| A per-channel setting | `apps/server/src/broadcast-profiles/` (repository, routes), `database/schema/channel-broadcast-profile-table.ts`                                                                                                                           | The pattern for `channel_branding`: defaults with no row, and a save that never touches the schedule.       |
-| Data folder           | `apps/server/src/config/data-directory.ts` (`resolveDataDirectory`); only the database lives there today                                                                                                                                   | Gains `branding/`, one folder per channel. Deleting a channel deletes its folder.                           |
-| Uploads               | None. No route takes a file.                                                                                                                                                                                                               | The first two: a logo and a music file.                                                                     |
-| ffprobe               | `packages/media/src/probe/`, `create-media-prober.ts`                                                                                                                                                                                      | Reused to check an uploaded PNG and uploaded music. No second probe is written.                             |
-| Background work       | BRK-009's service wired in `apps/server/src/app.ts`, and its low-priority option in `packages/process`                                                                                                                                     | The pattern for the render queue, and the option it spawns with.                                            |
-| Diagnostics words     | `apps/web/src/live-monitor/broadcast/plan-reason-words.ts`, `apps/web/src/http/contracts/broadcast.ts`                                                                                                                                     | Live Monitor words the bug's reason.                                                                        |
-| Channel Properties    | `apps/web/src/channels/properties/channel-property-sheet.tsx` (`TABS`, `ChannelTab`), `channels/broadcast/` (`choice-field.tsx`)                                                                                                           | A **Branding** tab. Reuse the choice field.                                                                 |
-| A still frame         | BRK-015's frame route in `packages/media`                                                                                                                                                                                                  | The bug's preview shows the logo over one. The browser places the logo; no server composites it.            |
-| Built by other plans  | BKT-002's member rows and their `generated` source; BKT-004's resolver; BKT-005's bumper direction; CLOCK-005's clip choice; CLOCK-009's stored clips; CLOCK-010's clip items; CLOCK-013's typical loudness; CLOCK-015's generation inputs | All reused. This plan writes no second bucket reader, clip chooser, or loudness rule.                       |
-| Breaks tab            | `apps/web/src/channels/breaks/` (BKT-006), `apps/web/src/media-search/collection-or-item-search.tsx`                                                                                                                                       | Bumpers and Station IDs gain **Make them for me**. The background's library video uses the existing picker. |
-| Guide for Plex        | `packages/plex/src/xmltv/xmltv-document.ts` (a channel has two `display-name` lines and no icon), `apps/server/src/plex/plex-routes.ts`, `apps/server/src/auth/gate/public-routes.ts`                                                      | A channel with a logo gains an `icon`, and one public route serves the PNG.                                 |
-| License notices       | `THIRD_PARTY_NOTICES.md`, `scripts/third-party-notices/web-libraries.test.mjs`, `Dockerfile`                                                                                                                                               | Every built-in file is listed, a test checks the list and the 50 MB, and the image copies the files.        |
+| Capability            | Current file                                                                                                                                                                                                                               | What changes                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Packaging plan        | `packages/signal/src/krazi-morph/contracts.ts` (`PackagingPlan`, `PlanReason`), `plan-packaging.ts` (358 lines)                                                                                                                            | The plan gains the bug in canvas pixels, and a reason for it.                                                  |
+| What an item carries  | `packages/signal/src/signal-packager/contracts.ts` (`ProgramSignalItem`, with `sourceHints`), `packages/signal/src/playout/contracts.ts`                                                                                                   | A program item may carry the bug's file and settings.                                                          |
+| Video filters         | `packages/signal/src/ffmpeg/packaging/arguments/ffmpeg-arguments.ts` (`programVideoFilter`, the black tail), `video-encoder-arguments.ts`                                                                                                  | One `-vf` chain today. The bug is a second input, so a program with one needs a filter graph.                  |
+| Hardware encoders     | `video-encoder-arguments.ts`: every filter runs in system memory, and VAAPI uploads last (`format=nv12,hwupload`); NVENC takes the same frames                                                                                             | The bug is already drawn before frames reach the chip. BRAND-001 measures what that costs.                     |
+| Drawn text            | `ffmpeg-arguments.ts` (`fillerArguments`, `escapeFilterValue`, `CARD_TEXT_FRACTION`), `default-filler-font.ts`, `apps/server/src/config/ffmpeg.ts`                                                                                         | Reused for a clip's words. `escapeFilterValue` moves where both can import it; no second escape is written.    |
+| Cards                 | `ffmpeg-arguments.ts` (`fillerArguments`), `stand-in-card.ts`                                                                                                                                                                              | Unchanged, and never given a bug.                                                                              |
+| Software retry        | `packages/signal/src/ffmpeg/packaging/session/` ([ADR 0023](../../adrs/0023-software-retry-for-hardware-items.md))                                                                                                                         | The retry's plan keeps the bug. A test proves it.                                                              |
+| Real-FFmpeg suite     | `packages/signal/integration/` (`native-canvas.test.ts`, `captured-frames.ts`, `captured-sound.ts`, `real-ffmpeg.ts`, `vaapi/`)                                                                                                            | The spike, the bug's proof, and the render's proof are written here.                                           |
+| Playout snapshot      | `apps/server/src/playout/playout-service.ts` (reads `readBroadcastProfile` in the snapshot), `apps/server/src/channels/runtime/signal-playout-mapping.ts`                                                                                  | Reads the channel's branding in the same snapshot, and puts the bug on program items.                          |
+| A per-channel setting | `apps/server/src/broadcast-profiles/` (repository, routes), `database/schema/channel-broadcast-profile-table.ts`                                                                                                                           | The pattern for `channel_branding`: defaults with no row, and a save that never touches the schedule.          |
+| Data folder           | `apps/server/src/config/data-directory.ts` (`resolveDataDirectory`); only the database lives there today                                                                                                                                   | Gains `branding/`, one folder per channel. Deleting a channel deletes its folder.                              |
+| Uploads               | None. No route takes a file.                                                                                                                                                                                                               | The first two: a logo and a music file.                                                                        |
+| ffprobe               | `packages/media/src/probe/`, `create-media-prober.ts`                                                                                                                                                                                      | Reused to check an uploaded PNG and uploaded music. No second probe is written.                                |
+| Background work       | BRK-009's service wired in `apps/server/src/app.ts`, and its low-priority option in `packages/process`                                                                                                                                     | The pattern for the render queue, and the option it spawns with.                                               |
+| Diagnostics words     | `apps/web/src/live-monitor/broadcast/plan-reason-words.ts`, `apps/web/src/http/contracts/broadcast.ts`                                                                                                                                     | Live Monitor words the bug's reason.                                                                           |
+| Channel Properties    | `apps/web/src/channels/properties/channel-property-sheet.tsx` (`TABS`, `ChannelTab`), `channels/broadcast/` (`choice-field.tsx`)                                                                                                           | A **Branding** tab. Reuse the choice field.                                                                    |
+| A still frame         | BRK-015's frame route in `packages/media`                                                                                                                                                                                                  | The bug's preview shows the logo over one. The browser places the logo; no server composites it.               |
+| Built by other plans  | BKT-002's member rows and their `generated` source; BKT-004's resolver; BKT-005's bumper direction; CLOCK-005's clip choice; CLOCK-009's stored clips; CLOCK-010's clip items; CLOCK-013's typical loudness; CLOCK-015's generation inputs | All reused. This plan writes no second bucket reader, clip chooser, or loudness rule.                          |
+| Breaks tab            | `apps/web/src/channels/breaks/` (BKT-006), `apps/web/src/media-search/collection-or-item-search.tsx`                                                                                                                                       | Bumpers and Station IDs gain **Make them for me**. The background's library video uses the existing picker.    |
+| Guide for Plex        | `packages/plex/src/xmltv/xmltv-document.ts` (a channel has two `display-name` lines and no icon), `apps/server/src/plex/plex-routes.ts`, `apps/server/src/auth/gate/public-routes.ts`                                                      | A channel with a logo gains an `icon`, and one public route serves the PNG.                                    |
+| License notices       | `THIRD_PARTY_NOTICES.md`, `scripts/third-party-notices/web-libraries.test.mjs`, `Dockerfile`                                                                                                                                               | Every built-in file is listed, and a test checks the list and the 50 MB. The image already copies `packages/`. |
 
 Test helpers to reuse: `packages/signal/src/testing/` (`packaging-plan.ts`,
 `program-signal-item.ts`, `packager-harness.ts`);
@@ -131,7 +132,8 @@ planned.
 
 - On the reference machine, encode the same 1080p program with and without a
   logo drawn in a corner, through the arguments a session would use, in
-  software and on VAAPI. Repeat at 480p in software and 2160p on VAAPI.
+  software and on VAAPI. Repeat at 480p in software and 1440p on VAAPI, the
+  largest size the reference machine's chip is offered.
 - Measure encode speed against real time, processor use, and the time to
   first output, which a tune waits on.
 - Try two ways of supplying the logo: one picture scaled by the filter graph
@@ -145,7 +147,8 @@ planned.
 **Out of scope**: Product code. NVENC, which the reference machine cannot
 test; the result says so.
 
-**Blocking dependencies**: None.
+**Blocking dependencies**: CLIP-001, which renames in
+`packages/signal/integration/`.
 
 **Implementation notes**:
 
@@ -153,12 +156,17 @@ test; the result says so.
 - Write it in `packages/signal/integration/`, reusing `real-ffmpeg.ts` and
   `captured-frames.ts`. Keep what becomes BRAND-007's proof, and delete the
   rest.
-- See the run order's rules: ask the owner before each run, one process tree,
-  a memory cap, and the machine otherwise idle.
-- If no way keeps a 1080p software channel above real time with room to
-  spare, stop and ask the owner before BRAND-006 starts.
+- Run it under the run order's FFmpeg rule. This PC is the reference machine;
+  confirm with `lspci | grep -i vga`, which names a Radeon RX 480.
+- A way passes when, at 1080p in software, it costs no more than 10% of encode
+  speed and keeps the channel at 1.5 times real time or better, the encoder
+  check's own threshold. Choose the cheaper way that passes.
+- If neither way passes, choose the cheaper one, record the numbers and that
+  it missed, and complete the ticket. Nothing waits. The run order lists it
+  under **Left For The Owner**.
 
-**Verification**: The measurements, in this ticket's Status block.
+**Verification**: The measurements, the chosen way, and whether it met both
+thresholds, in this ticket's Status block.
 
 **Docs impact**: The spec's open question, resolved.
 
@@ -170,15 +178,18 @@ redistribute.
 **Scope**:
 
 - Four short, silent 1080p loops: ocean waves, clouds, rain on a window, and
-  city lights. Each loops without a visible jump.
+  city lights. Each loop's first and last frames match to an SSIM of 0.95 or
+  better, so it repeats without a visible jump.
 - Old TV static, generated by FFmpeg when a clip is rendered. It ships no
   file.
 - Two or three short, calm music beds.
-- A list naming each one's ID, the name the owner sees, and its file.
-- Every file's source, author, and license in `THIRD_PARTY_NOTICES.md`.
+- A list, exported from `packages/signal`, naming each one's ID, the name the
+  owner sees, its file, a small still for each background, and each bed's
+  measured loudness.
+- Every file's source address, author, and license in
+  `THIRD_PARTY_NOTICES.md`.
 - A test that every file is in the list and the notices, that nothing else is
-  in the folder, and that together they are at most 50 MB.
-- The Docker image copies the folder.
+  in the folder, and that together, stills included, they are at most 50 MB.
 
 **Out of scope**: Using them (BRAND-010).
 
@@ -186,16 +197,23 @@ redistribute.
 
 **Implementation notes**:
 
-- Owner: media-engineer for the files, docs-maintainer for the notices.
-- Take only public domain or CC0 material. Ask the owner before using any
-  other license; never use one that forbids changes or commercial use.
-- The owner approves each loop and bed before it is committed. Show them, and
-  record the approval in the Status block.
+- Owner: media-engineer, who also writes the notices.
+- Take only public domain or CC0 material, and nothing else. If a subject has
+  no such file, choose another calm subject and say so in the Status block.
+- Commit each file with its source address, author, and license recorded in
+  the notices and the Status block. Nothing waits for the owner: their look at
+  each loop and bed is in the run order's **Left For The Owner**, and a file
+  they reject is replaced then.
 - Encode each loop so it is as small as it can be and still look clean at
   1080p. Extend `scripts/third-party-notices/` for the test.
+- Measure each bed's loudness as CLOCK-008 measures a clip's, if it has
+  merged, and otherwise with FFmpeg's `ebur128` filter. Make each still from
+  its loop's first frame.
+- The `Dockerfile` already copies all of `packages/`, so it needs no change.
+- Run FFmpeg under the run order's FFmpeg rule.
 
-**Verification**: The test above. `docker build` output showing the image's
-growth.
+**Verification**: The test above. The SSIM of each loop's first and last
+frames, and the folder's byte total, in the Status block.
 
 **Docs impact**: `THIRD_PARTY_NOTICES.md`.
 
@@ -229,8 +247,9 @@ anything.
   treats external references and system fonts, turn off what it allows, and
   record its license in `THIRD_PARTY_NOTICES.md`. If it does not fit, say why
   in the Status block before choosing another.
-- Check it installs in the Docker build and on Windows, where kraziTV also
-  runs.
+- Confirm the package publishes prebuilt binaries for linux-x64-gnu,
+  linux-arm64-gnu, and win32-x64, and that `npm ci` needs no compiler for it.
+  Record this in the Status block.
 - New capability folder `packages/media/src/logo/`.
 
 **Verification**: Tests with an SVG holding a `script`, an event attribute, an
@@ -327,7 +346,8 @@ nothing or keeps the old logo; and that the tab is there for a channel with no
 shows.
 
 **Docs impact**: A new `wiki/Branding.md`, linked from `wiki/My-Channels.md`
-and `wiki/_Sidebar.md`. `wiki/images/` through the screenshot script.
+and `wiki/_Sidebar.md`, without a screenshot. Screenshots are refreshed once,
+at the end; see the run order's **Left For The Owner**.
 
 ### BRAND-006: Plan the bug
 
@@ -347,6 +367,9 @@ canvas.
 - A plan reason names the bug.
 - An item with no bug plans exactly as it does today. A card never has one.
 - A software retry's plan keeps the bug.
+- `escapeFilterValue` moves out of `ffmpeg-arguments.ts`, where it is private
+  today, to its own file in `arguments/`. BRAND-007 and BRAND-010 both import
+  it from there.
 
 **Out of scope**: FFmpeg arguments (BRAND-007). Which items carry a bug
 (BRAND-008).
@@ -360,11 +383,14 @@ kraziMorph and the argument builder.
 - `plan-packaging.ts` is at 358 lines before the CLOCK tickets. Put the bug's
   rule in its own file in `krazi-morph/`, as `plan-video.ts` is.
 - The three sizes, the margin, and the width bound are named constants with a
-  comment on each.
+  comment on each. Export them for the server, which returns them with the
+  branding read in BRAND-008.
 - kraziMorph must not learn why an item has a bug or what kind of program it
   is. It plans what the item carries.
 - If BRAND-001 chose a logo scaled before FFmpeg starts, the plan still only
   says the size; BRAND-007 makes the file.
+- BRAND-010 may run beside this ticket. If it merges first and has already
+  moved `escapeFilterValue`, leave it where it is.
 - See rows one, three, and four of **Choices The Spec Leaves Open**.
 
 **Verification**: Plan tests that the bug's height over the canvas height is
@@ -415,8 +441,9 @@ a black tail, and with no video. Integration tests with `captured-frames.ts`
 that the corner holds the logo and the opposite corner does not, at 480p and
 1080p with the same relative size; that the bug stays through a black tail;
 and that timestamps stay continuous across a splice from an item with a bug to
-a card and back. `npm run test:ffmpeg` and `npm run test:vaapi`, after asking
-the owner.
+a card and back. `npm run test:ffmpeg` and `npm run test:vaapi`, under the
+run order's FFmpeg rule. `test:vaapi` needs the reference machine, which this
+PC is; confirm with `lspci | grep -i vga`.
 
 **Docs impact**: None.
 
@@ -435,6 +462,8 @@ over nothing else.
 - A changed logo or bug setting shows from the next item prepared after the
   save. Nothing restarts, and the airing item is untouched.
 - Live Monitor's broadcast panel words the bug's plan reason.
+- The branding read returns each size's height fraction, the margin, and the
+  width bound, taken from the constants kraziMorph exports.
 - Public API responses never carry the logo's path.
 
 **Out of scope**: The tab's controls (BRAND-009).
@@ -444,7 +473,12 @@ items to the mapping.
 
 **Implementation notes**:
 
-- Owner: backend-engineer, with web-engineer for the reason's words.
+- Owner: backend-engineer, including the reason's words in `apps/web`: the
+  rule in `apps/web/src/http/contracts/broadcast.ts` and its sentence in
+  `plan-reason-words.ts`.
+- PROMO-011 edits `signal-packager/contracts.ts`, `packages/signal/src/testing/`,
+  `plan-reason-words.ts`, and `wiki/Live-Monitor.md` too. Whichever merges
+  second rebases.
 - Read the branding where `readBroadcastProfile` is read, but give it to every
   selected item, current and following, not only the one that starts a
   session.
@@ -456,7 +490,8 @@ items to the mapping.
 clip of its break does not; that an infomercial and a Special carry it; that
 off air does not; that with the bug off, or with no logo, no item does; that a
 save while a show airs changes the following item and not the airing one; and
-that no schedule or revision changes. A web test for the reason's words.
+that no schedule or revision changes. A route test that the fractions equal
+kraziMorph's constants. A web test for the reason's words.
 
 **Docs impact**: `wiki/Live-Monitor.md`, a sentence if it lists the reasons.
 
@@ -485,9 +520,9 @@ viewer does.
 - Owner: web-engineer. Reuse `choice-field.tsx`.
 - The preview is two pictures and CSS. Take the frame from the program airing
   now or next, a fifth of the way in.
-- The server returns the fractions with the settings, so the preview and
-  kraziMorph cannot disagree. Do not write the numbers a second time in the
-  web app.
+- BRAND-008's branding read returns the fractions with the settings, so the
+  preview and kraziMorph cannot disagree. Do not write the numbers a second
+  time in the web app.
 
 **Verification**: Web tests that the box is disabled with no logo; that each
 control sends its value; that the preview moves and resizes with them; that a
@@ -495,7 +530,7 @@ channel with no show gets the plain frame; and that a failed write restores
 the value and shows the error.
 
 **Docs impact**: `wiki/Branding.md`, a **Showing the logo in the corner**
-section. `wiki/images/` through the screenshot script.
+section, without a screenshot.
 
 ### BRAND-010: Render a generated clip
 
@@ -519,6 +554,7 @@ like any other.
   stereo sound stream, at the typical loudness, in a form a browser plays.
 - The render runs at low priority and can be cancelled. A cancelled or failed
   render leaves no file.
+- It exports the renderer version and the most characters a line may hold.
 
 **Out of scope**: Deciding what to render and when (BRAND-011, BRAND-012).
 
@@ -530,6 +566,12 @@ both move code in the argument builder. BRAND-002 for the built-in files.
 - Owner: media-engineer. Use the `tdd` skill.
 - This is not a signal session: no pacing, no MPEG-TS, no join backlog. Share
   only what is the same, such as `escapeFilterValue` and the font option.
+- `escapeFilterValue` is private in `ffmpeg-arguments.ts` today, and BRAND-006
+  moves it to its own file in `arguments/`. This ticket may run beside
+  BRAND-006: if that has not merged, make the same move here, and whichever
+  merges second rebases.
+- Keep the rule that shrinks and then cuts a line where PROMO-010 can import
+  it, beside `escapeFilterValue`.
 - Write to a temporary name and rename when done, so a reader never sees half
   a file.
 - Use BRK-009's low-priority option from `packages/process`.
@@ -541,7 +583,7 @@ logo and a name, and words holding every character FFmpeg's filter syntax
 treats specially. Integration tests that a rendered clip is the length asked
 to within a frame; that it has sound with a bed and silence with none; that a
 40-word line stays inside the frame; and that a cancelled render leaves
-nothing. `npm run test:ffmpeg`, after asking the owner.
+nothing. `npm run test:ffmpeg`, under the run order's FFmpeg rule.
 
 **Docs impact**: None.
 
@@ -558,7 +600,11 @@ knows which clips they call for.
   length).
 - New server domain `apps/server/src/generated-clips/`.
 - A read and a write of one bucket's choices, for Bumpers and Station IDs
-  only, with the spec's words and lengths when nothing is saved.
+  only. When nothing is saved it gives the spec's words and lengths, the first
+  built-in background, and the first built-in bed, since a generated clip has
+  music unless the owner turns it off.
+- A route listing the built-in backgrounds and beds by ID and name, and one
+  serving a background's still to a logged-in browser.
 - An upload of the owner's music as the request's body, checked with ffprobe
   for a sound stream, kept in the channel's branding folder. Over 20 MB is
   refused. A replaced file, or one uploaded and never saved, goes at the next
@@ -569,12 +615,15 @@ knows which clips they call for.
 - `{channel name}`, `{number}`, and `{show}` are filled in here. An unknown
   placeholder is refused when the choices are saved.
 - Refused: a length outside 3 to 15 seconds, an unknown background or bed, a
-  removed media item as background, and words too long to draw.
+  removed media item as background, and a line longer than the limit
+  BRAND-010 exports.
 
 **Out of scope**: Rendering (BRAND-012). The bucket member (BRAND-013).
 
 **Blocking dependencies**: BRAND-004, for the logo and for migration order.
-BRAND-002 for the built-in IDs. BKT-002 for the bucket names.
+BRAND-002 for the built-in IDs. BKT-002 for the bucket names. BRAND-010 for
+the renderer version and the longest line it draws. BRAND-014 for the series
+key.
 
 **Implementation notes**:
 
@@ -584,7 +633,8 @@ BRAND-002 for the built-in IDs. BKT-002 for the bucket names.
   BRAND-010's builder exports. A background file's size and modified time
   count, so a replaced file makes new clips.
 - "The series its lineup can air" is every series among the media items of the
-  channel's assignments, rule-only ones included. Read it in one query.
+  channel's assignments, rule-only ones included. Read it in one query. A
+  clip's series is the key BRAND-014's function gives.
 - `schedule_break_clips` already allows a generated source (CLOCK-009). Check
   what it stores for one and make `generated_clips` match it; do not change
   that table.
@@ -611,9 +661,10 @@ broadcast.
 
 - A service that compares what each channel needs (BRAND-011) with what it
   has, and renders what is missing, one clip at a time, at low priority.
-- It runs after a choices write, a logo change, a channel's rename or
-  renumber, and any change to the channel's lineup or its collections, and
-  once at startup.
+- It runs after a choices write, a bucket write that adds the member
+  (BRAND-013 makes that call), a logo change, a channel's rename or renumber,
+  and any change to the channel's lineup or its collections, and once at
+  startup.
 - It makes clips only for a bucket that holds **Make them for me**, or for a
   preview.
 - A clip is ready when its file exists. A failed render is marked and left
@@ -673,14 +724,15 @@ IDs buckets.
   bucket: each with its length, its loudness, its bumper direction, the series
   it is for, and the member's hours.
 - The read route counts them like any member's clips, and says how many are
-  still being made.
-- Removing the member stops the service making clips for that bucket. Its
-  choices stay, so adding it again brings the same clips back.
+  still being made, from BRAND-012's report. It keeps no second count.
+- Adding or removing the member runs BRAND-012's service for that channel.
+  Removing it stops the service making clips for that bucket. Its choices
+  stay, so adding it again brings the same clips back.
 
 **Out of scope**: Promos, which spec 0007 adds.
 
 **Blocking dependencies**: BRAND-011. BKT-005, the last ticket to edit the
-resolver's clip shape.
+resolver's clip shape. BRAND-012, whose service the bucket write wakes.
 
 **Implementation notes**: Owner: backend-engineer. Use the `tdd` skill. A
 generated clip is not a media item: it has no catalog row, never appears in
@@ -690,8 +742,10 @@ one resolver; do not add a second path beside it.
 **Verification**: Tests that the write accepts the member in the two buckets
 and refuses it in the other four and twice in one; that the resolver returns
 only ready clips, with the member's hours; that a coming-back clip carries its
-series and direction; that removing the member leaves the choices; and that a
-bucket holding only this member, with no clip ready, counts as empty.
+series and direction; that removing the member leaves the choices; that
+adding the member to a bucket whose choices were saved earlier renders its
+clips; and that a bucket holding only this member, with no clip ready, counts
+as empty.
 
 **Docs impact**: None.
 
@@ -726,8 +780,13 @@ cycle.
 - This is one more condition beside the hours check in CLOCK-005's chooser,
   not a new chooser. kraziBrain learns nothing about rendering, logos, or
   words: it sees an ID, a length, a direction, hours, and a series.
-- The server computes a clip's series and a program's series with the same
-  function, so they cannot disagree.
+- Export one series-key function from kraziBrain, built on `seriesTmdbId` in
+  `schedule/contracts.ts`. It gives a series its key and a movie, or an
+  episode matched to no series, none. The server uses it for a clip's series
+  and a program's series in BRAND-011 and BRAND-015, so they cannot disagree.
+- The promo plan's show key is a different thing: PROMO-008 builds it beside
+  this function, as the series key or else the file, so a movie is its own
+  show there.
 
 **Verification**: Tests that a coming-back clip for one series airs in that
 series' breaks and never in another's; that a going clip with no series airs
@@ -735,8 +794,9 @@ in every show's; that a show with no clip of its own gets the general one;
 that with fifty
 series and three of the owner's bumpers, each show's breaks air its own clip and
 those three once before any repeats, whatever other shows aired between; that
-regenerating restores every key's progress;
-and that the same inputs give the same clips.
+progress out of one run, passed in as progress, continues every key where it
+stopped; and that the same inputs give the same clips. The server's
+regeneration check is BRAND-015's.
 
 **Docs impact**: None.
 
@@ -779,7 +839,8 @@ ID airs between shows near the top of the hour; with it in Bumpers and
 commercials in theirs, a mid-show break opens with the going clip and closes
 with that show's coming-back clip; a clip still being made is not chosen;
 changing the logo while a break airs leaves that break's clips alone and
-gives later entries the new ones; regenerating twice gives the same clips; the
+gives later entries the new ones; regenerating twice gives the same clips and
+restores every series key's progress; the
 guide and XMLTV list no generated clip and leave no gap; and the preview's
 clips equal the clips then generated.
 
@@ -794,8 +855,8 @@ section.
 
 - **Make them for me** in the Bumpers and Station IDs buckets, beside
   **Add…**. It opens a window dialog.
-- A background: the built-in videos by name with a still of each, a video from
-  the library, or a color.
+- A background: the built-in videos by name with a still of each, from
+  BRAND-011's list and still routes, a video from the library, or a color.
 - Music: the built-in beds, **No music**, or **Use my own…**, which uploads a
   file. A file over 20 MB or with no sound is refused in place.
 - Words, filled in at first with the spec's. Bumpers shows **Going to a
@@ -831,42 +892,50 @@ count, its making state, and a failure with **Try again**; and that a failed
 save keeps the dialog open with its error.
 
 **Docs impact**: `wiki/Breaks.md`, a **Make them for me** section;
-`wiki/Branding.md` links to it. `wiki/images/` through the screenshot script.
+`wiki/Branding.md` links to it. No screenshot.
 
 ### BRAND-017: Accept the spec end to end
 
-**Goal**: Every acceptance criterion is shown, on tests, on real FFmpeg, and
-on the demo library.
+**Goal**: Every acceptance criterion is shown, on tests and on real FFmpeg.
 
 **Scope**:
 
 - Walk the spec's **Acceptance Criteria** and name, for each, the test that
   proves it. Add any missing test.
-- On the demo library, with no file supplied: add **Make them for me** to a
-  channel's Station IDs bucket and watch a station ID air on TV, with sound.
-- Upload a logo, turn the bug on, and watch it over a show, gone during a
-  break, and back after it. Change the logo while a show airs and watch the
-  next show.
-- On the reference machine, the same with hardware encoding on, at 480p and
-  1080p.
-- In Plex, refresh the guide and see the channel's logo in the channel list.
+- Name the server test in which a channel with **Make them for me** in Station
+  IDs, and no file supplied, airs a station ID, and the `captured-sound.ts`
+  test that proves it has sound.
+- Name the `captured-frames.ts` tests that show the bug over a show, gone
+  during a break, and back after it, at 480p and 1080p, and the server test
+  that a logo changed while a show airs shows from the next one.
+- Run `npm run test:ffmpeg` and `npm run test:vaapi` under the run order's
+  FFmpeg rule, and paste each summary. `test:vaapi` needs the reference
+  machine, which this PC is; confirm with `lspci | grep -i vga`.
 - Check the built-in files against `THIRD_PARTY_NOTICES.md` and the 50 MB.
-- Refresh the wiki screenshots and review `wiki/Branding.md` and
-  `wiki/Breaks.md` against the screens.
+- Review `wiki/Branding.md` and `wiki/Breaks.md` against the web tests'
+  rendered words.
 - Set the spec's `Status:` line.
+- List in the Status block what is left for the owner: watching the bug and a
+  generated station ID on TV with hardware encoding on, seeing the logo in
+  Plex's channel list, looking at each built-in loop and bed, and the wiki
+  screenshots.
 
 **Out of scope**: New behavior.
 
 **Blocking dependencies**: BRAND-002, BRAND-009, BRAND-015, BRAND-016,
 BRAND-018.
 
-**Implementation notes**: Owner: reviewer for the walk, in a separate session
-from the implementers; docs-maintainer for the wiki and screenshots. NVENC
-cannot be shown on the reference machine; say so in the Status block, as
-HWE-008 did.
+**Implementation notes**: Owner: backend-engineer, in a separate session from
+the implementers, who walks the criteria, adds any missing test, reviews the
+wiki words, and sets the status line. A separate reviewer session checks the
+walk. The ticket is complete when that is merged; nothing waits for the
+owner, and the run order's **Left For The Owner** lists their part. Never run
+the demo library or the screenshot script here. NVENC cannot be shown on the
+reference machine; say so in the Status block, as HWE-008 did.
 
 **Verification**: The criterion-by-criterion list, in this ticket's Status
-block or linked from it.
+block or linked from it, with the two suites' summaries and the list of what
+is left for the owner.
 
 **Docs impact**: The spec's status line; `wiki/Branding.md`; `wiki/Breaks.md`.
 
