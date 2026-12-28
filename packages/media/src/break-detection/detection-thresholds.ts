@@ -7,7 +7,7 @@ import type { BreakTrust } from "./contracts.js";
  * Raise this with every change to anything in this file, or to how a break
  * point is found or judged, so results from older rules can be told apart.
  */
-export const BREAK_RULES_VERSION = 1;
+export const BREAK_RULES_VERSION = 2;
 
 /** Sound below this level counts as silence. */
 export const SILENCE_DB = -45;
@@ -46,9 +46,10 @@ export const LONG_BLACK_MS = 500;
 
 /**
  * How much the gaps between chapter marks may differ and still count as even.
- * Tools that write a mark every few minutes snap it to a frame.
+ * Tools that write a mark every few minutes move it to a nearby
+ * keyframe. That leaves gaps 2 seconds apart, give or take a frame.
  */
-export const EVEN_GAP_TOLERANCE_MS = 100;
+export const EVEN_GAP_TOLERANCE_MS = 2_100;
 /** Fewer marks have at most one gap, which cannot show a pattern. */
 export const MIN_EVEN_MARKS = 3;
 /**

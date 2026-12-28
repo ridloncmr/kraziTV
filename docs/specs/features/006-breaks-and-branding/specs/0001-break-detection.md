@@ -242,6 +242,8 @@ has only the end of its opening titles marked, which would leave it one break.
 
 - A mark is usable when it is outside the first and last 3 minutes of a
   show, or 15 of a movie, and the file's marks are not evenly spaced.
+- Marks within 60 seconds of each other count as one, because they give one
+  break.
 - A movie's chapters mark scenes, and the end of a scene is a fair place for a
   break even without black. The accuracy test checks that.
 - A file cataloged before chapters were stored has them read first, with one
@@ -287,8 +289,11 @@ so the show leaves and returns in the dark.
 - Of two trusted points within 60 seconds, the one with the longer black wins.
   This is the only way a check can replace a chapter mark: with a better spot
   close by.
-- Chapters at perfectly even intervals, such as every 5 minutes, were made by a
-  tool. They count as no evidence.
+- Chapters at even intervals, such as every 5 minutes, were made by a tool. They
+  count as no evidence. Three or more marks are even when the gaps between them
+  are within about 2 seconds of each other, because tools move each mark to a
+  nearby frame. A shorter gap before the last mark is left out, as long as two
+  others remain.
 
 These numbers are the starting point for the accuracy test, not settled values.
 
