@@ -4,36 +4,15 @@ import type {
   BreakClip,
   BucketClip,
   ChannelBuckets,
+  ClipProgress,
   FilledBreak,
   PlannedBreak,
 } from "../contracts.js";
 import { clipsAllowedAt } from "./clip-hours.js";
-import {
-  SHUFFLE_START,
-  type ShuffleProgress,
-  takeNext,
-  type TurnVerdict,
-} from "./shuffle-cycle.js";
+import { SHUFFLE_START, takeNext, type TurnVerdict } from "./shuffle-cycle.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-
-/** What one break hands to the next. */
-interface ClipProgress {
-  /**
-   * Every clip of the last break that aired any, whichever bucket it came
-   * from. It is kept once, not by shuffle: a shuffle that sits out for many
-   * breaks would go on naming clips from one long past, and hold them back in
-   * every other bucket they are in.
-   */
-  lastBreakMediaItemIds: readonly string[];
-  /**
-   * How far each shuffle has played, by cycle key. A bucket has one key,
-   * except bumpers, which have one for each direction. A key that is absent
-   * has not started.
-   */
-  shuffles: Readonly<Record<string, ShuffleProgress>>;
-}
 
 /** What a channel's first break starts from. */
 export const CLIPS_START: ClipProgress = {

@@ -1,9 +1,12 @@
 import { offsetAt } from "../calendar/local-time.js";
 import {
+  adTimeBefore,
   type AdRange,
   ADS_PER_HOUR_MS,
+  airsOnlyAround,
   CLOCK_ADS_PER_HOUR_MS,
   LOOK_AHEAD_MS,
+  MOST_BESIDE_MOVIE_MS,
   MOVIE_FLEX,
   ON_TIME_MS,
 } from "./ad-amounts.js";
@@ -21,8 +24,9 @@ export interface AdTimeRequest {
   settings: BreakSettings;
   /**
    * The program to size, then those that would follow it if no reservation
-   * came. They cover the look-ahead, so a missing next program means the
-   * search cannot see that far, not that nothing follows.
+   * came. Their own lengths, without breaks, add up to at least the
+   * look-ahead, so a missing next program means the search cannot see that
+   * far, not that nothing follows.
    */
   programs: readonly UpcomingProgram[];
   /** When the next reservation starts, or null when none is ahead. */
@@ -32,10 +36,11 @@ export interface AdTimeRequest {
 }
 
 /**
- * Returns how many milliseconds of ads the first program gets. The search
- * looks ahead for a landing but keeps only this program's share, and runs
- * again before the next one, so nothing about a landing is ever stored and
- * chunked generation cannot change the answer.
+ * Returns how many milliseconds of ads air between the first program's start
+ * and the next one's, including what a movie next puts before itself. The
+ * search looks ahead for a landing but keeps only this program's share, and
+ * runs again before the next one, so nothing about a landing is ever stored
+ * and chunked generation cannot change the answer.
  */
 export function planAdTime(request: AdTimeRequest): number {
   const [first] = request.programs;
@@ -45,6 +50,26 @@ export function planAdTime(request: AdTimeRequest): number {
       ? planFreely(request, first)
       : planBeforeReservation(request, first, request.reservationStartsAt),
   );
+}
+
+/**
+ * The most the first program's breaks may last without pushing out a program
+ * that would air before the reservation, or null with no reservation ahead.
+ * Clips are whole, so breaks can run past the ad time they aim for. Past the
+ * look-ahead only the first program itself is certain to air.
+ */
+export function roomForBreaks({
+  startsAt,
+  programs,
+  reservationStartsAt,
+}: AdTimeRequest): number | null {
+  if (reservationStartsAt === null) return null;
+  const room = reservationStartsAt - startsAt;
+  const kept =
+    room > LOOK_AHEAD_MS
+      ? programs.slice(0, 1)
+      : programsThatFit(programs, room);
+  return spareAfter(kept, room);
 }
 
 /**
@@ -69,7 +94,8 @@ function planBeforeReservation(
     // this one can end at the reservation itself.
     const isLast =
       fitting.length === 1 &&
-      (programs.length > 1 || spare <= adRange(first, settings, true).most);
+      (programs.length > 1 ||
+        spare <= entryRange(first, undefined, settings, true).most);
     if (!isLast) {
       return Math.min(
         planFreely({ ...request, programs: fitting }, first),
@@ -92,11 +118,11 @@ function shareBeforeReservation(
   settings: BreakSettings,
   room: number,
 ): number {
-  const spare =
-    room - programs.reduce((sum, { durationMs }) => sum + durationMs, 0);
-  const steps = programs.map((program) => {
-    const own = adRange(program, settings, false);
-    const limit = adRange(program, settings, true).most;
+  const spare = spareAfter(programs, room);
+  const steps = programs.map((program, index) => {
+    const next = programs[index + 1];
+    const own = entryRange(program, next, settings, false);
+    const limit = entryRange(program, next, settings, true).most;
     return [own.least, own.preferred, own.most, limit] as const;
   });
   let share = 0;
@@ -118,7 +144,7 @@ function shareBeforeReservation(
 function planFreely(request: AdTimeRequest, first: UpcomingProgram): number {
   return (
     findLanding(request, halfHoursAhead(request, first)) ??
-    adRange(first, request.settings, false).preferred
+    entryRange(first, request.programs[1], request.settings, false).preferred
   );
 }
 
@@ -140,7 +166,8 @@ function findLanding(
   for (const [index, program] of programs.entries()) {
     length += program.durationMs;
     if (index > 0 && length > LOOK_AHEAD_MS + ON_TIME_MS) break;
-    const last = adRange(program, settings, true);
+    const next = programs[index + 1];
+    const last = entryRange(program, next, settings, true);
     const total = addRanges(before, last);
     firstRange ??= last;
     for (const instant of instants) {
@@ -156,7 +183,7 @@ function findLanding(
     // A movie moves only to end on time itself. Programs after it absorb
     // the rest, so a later landing never changes a movie that airs now.
     if (index === 0 && program.isMovie) break;
-    before = addRanges(before, adRange(program, settings, false));
+    before = addRanges(before, entryRange(program, next, settings, false));
   }
   return best?.share ?? null;
 }
@@ -171,6 +198,43 @@ function shareOf(range: AdRange, total: AdRange, reached: number): number {
   const width = total[limit] - total.preferred;
   const moved = width === 0 ? 0 : (reached - total.preferred) / width;
   return range.preferred + (range[limit] - range.preferred) * moved;
+}
+
+/**
+ * The ad time that may air between a program's start and the next one's. Of a
+ * movie's own amount on `before_and_after_only`, only the half after it counts,
+ * and the cap holds for that whole break. A movie next adds the half before it,
+ * which is settled by its length alone.
+ */
+function entryRange(
+  program: UpcomingProgram,
+  next: UpcomingProgram | undefined,
+  settings: BreakSettings,
+  mayMoveMovie: boolean,
+): AdRange {
+  const own = adRange(program, settings, mayMoveMovie);
+  const beforeNext = adTimeBefore(next, settings);
+  const splits = airsOnlyAround(program, settings);
+  const inEntry = (amount: number) =>
+    splits
+      ? Math.min(amount / 2 + beforeNext, MOST_BESIDE_MOVIE_MS)
+      : amount + beforeNext;
+  return {
+    least: inEntry(own.least),
+    preferred: inEntry(own.preferred),
+    most: inEntry(own.most),
+  };
+}
+
+/**
+ * The ad time a dry run guesses a program takes, so the programs after it
+ * start about when they will and the right rules choose them.
+ */
+export function guessAdTime(
+  program: UpcomingProgram,
+  settings: BreakSettings,
+): number {
+  return Math.round(adRange(program, settings, false).preferred);
 }
 
 /**
@@ -220,11 +284,12 @@ function addRanges(a: AdRange, b: AdRange): AdRange {
  * start holds across a DST change.
  */
 function halfHoursAhead(
-  { startsAt, timeZone, settings }: AdTimeRequest,
+  { startsAt, timeZone, settings, programs }: AdTimeRequest,
   first: UpcomingProgram,
 ): number[] {
   const offset = offsetAt(startsAt, timeZone);
-  const longest = first.durationMs + adRange(first, settings, true).most;
+  const longest =
+    first.durationMs + entryRange(first, programs[1], settings, true).most;
   const until = startsAt + Math.max(LOOK_AHEAD_MS, longest + ON_TIME_MS);
   const instants: number[] = [];
   let instant =
@@ -243,4 +308,12 @@ function programsThatFit(
     (program) => (length += program.durationMs) > room,
   );
   return misfit === -1 ? programs : programs.slice(0, misfit);
+}
+
+/** What is left of `room` once these programs air without breaks. */
+function spareAfter(
+  programs: readonly UpcomingProgram[],
+  room: number,
+): number {
+  return room - programs.reduce((sum, { durationMs }) => sum + durationMs, 0);
 }

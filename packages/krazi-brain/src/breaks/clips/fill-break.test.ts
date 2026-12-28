@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type {
-  BreakClip,
-  BucketClip,
-  BumperClip,
-  ChannelBuckets,
-} from "../contracts.js";
+import {
+  bucketClips as clips,
+  bumperClips as bumpers,
+  EMPTY_BUCKETS as EMPTY,
+} from "../../testing/channel-buckets.js";
+import type { BreakClip, BucketClip, ChannelBuckets } from "../contracts.js";
 import { CLIPS_START, fillBreak, type FillBreakRequest } from "./fill-break.js";
 
 const SECOND = 1000;
@@ -15,34 +15,6 @@ const CHICAGO = "America/Chicago";
 // Noon in Chicago, on a day clocks do not change.
 const NOON = Date.parse("2027-01-05T18:00:00Z");
 const NIGHT = { startMinute: 22 * 60, endMinute: 4 * 60 };
-
-const EMPTY: ChannelBuckets = {
-  commercials: [],
-  filler: [],
-  promos: [],
-  bumpers: [],
-  stationIds: [],
-};
-
-/** `count` clips of `seconds` each, named `<prefix>-0`, `<prefix>-1`, ... */
-const clips = (
-  prefix: string,
-  count: number,
-  seconds = 30,
-  hours: BucketClip["hours"] = null,
-): BucketClip[] =>
-  Array.from({ length: count }, (_, index) => ({
-    mediaItemId: `${prefix}-${index}`,
-    durationMs: seconds * SECOND,
-    hours,
-  }));
-
-const bumpers = (
-  prefix: string,
-  count: number,
-  direction: BumperClip["direction"],
-): BumperClip[] =>
-  clips(prefix, count, 5).map((clip) => ({ ...clip, direction }));
 
 const FULL: ChannelBuckets = {
   commercials: clips("ad", 20),

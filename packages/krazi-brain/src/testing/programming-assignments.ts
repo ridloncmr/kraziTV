@@ -10,6 +10,8 @@ import {
   generateProgramming,
   type GenerateProgrammingOptions,
 } from "../krazi-plan/generate-programming.js";
+import { CLIPS_START } from "../breaks/clips/fill-break.js";
+import { programEndsAt } from "../breaks/entry-breaks.js";
 import { progressKey } from "../schedule/regeneration.js";
 import type {
   CollectionProgress,
@@ -146,6 +148,10 @@ export function generateInChunks(
       latestTurn: latestTurn(persisted),
       progress: persisted.progress,
       nextSequenceNumber: persisted.entries.length,
+      breaks: options.breaks && {
+        ...options.breaks,
+        ...breaksFrom(persisted.entries.at(-1)),
+      },
       maxEntries: chunkSize,
     });
     if (result.kind !== "generated") {
@@ -174,6 +180,16 @@ export function generateInChunks(
       return persisted;
     }
   }
+}
+
+/** What a chunk's breaks continue from, read from the last stored entry alone. */
+function breaksFrom(last: GeneratedScheduleEntry | undefined) {
+  return last === undefined
+    ? {}
+    : {
+        progress: last.clipProgress ?? CLIPS_START,
+        previousProgramEndsAt: programEndsAt(last),
+      };
 }
 
 /** The latest persisted block with what its turn aired, as the server loads it. */

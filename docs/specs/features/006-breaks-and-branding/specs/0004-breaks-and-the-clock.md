@@ -109,7 +109,8 @@ minutes or more counts as one.
 - The break after a program is the only one between it and the next.
 - Inside a program, pick the trusted break points nearest to even spacing, at
   least 5 minutes apart in a show and 15 in a movie. Between two about equally
-  close, one with black or silence beats a chapter mark alone.
+  close, one the owner set beats a found one, and one with black or silence
+  beats a chapter mark alone.
 - With too few points, mid-show breaks grow to at most twice **Longest
   break**, and the rest airs after the show.
 - With no trusted point, or on **Between shows only**, it all airs after.
