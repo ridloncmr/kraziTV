@@ -129,7 +129,8 @@ export class BreakScanRepository {
    *
    * What was found counts only for the file the check started with, so a file a
    * scan cataloged anew meanwhile is recorded as changed. A scan that only
-   * learned a state unknown until then proves no change. If `isAskedAgain` says
+   * learned a state unknown until then proves no change, but a new length or
+   * sound does: the check measured with the old ones. If `isAskedAgain` says
    * the item was asked for since, the request stays for the new file instead.
    * It is read inside the transaction, so no request slips past it.
    */
@@ -139,7 +140,7 @@ export class BreakScanRepository {
     finishedAt: number,
     isAskedAgain: () => boolean,
   ): Promise<void> {
-    const { mediaItemId, fileSize, fileModifiedAt } = target;
+    const { mediaItemId, facts, fileSize, fileModifiedAt } = target;
     return runImmediateTransaction(this.#db, async (trx) => {
       const item = await trx
         .selectFrom("media_break_requests as requests")
@@ -147,12 +148,17 @@ export class BreakScanRepository {
         .select([
           "items.probed_file_size as fileSize",
           "items.probed_file_modified_at as fileModifiedAt",
+          "items.duration_ms",
+          "items.has_audio",
         ])
         .where("items.id", "=", mediaItemId)
         .executeTakeFirst();
       if (item === undefined) return;
       const isSameFile =
-        outcome.kind !== "file_changed" && !hasChanged(target, item);
+        outcome.kind !== "file_changed" &&
+        !hasChanged(target, item) &&
+        item.duration_ms === facts.durationMs &&
+        item.has_audio === toSqliteBoolean(facts.hasAudio);
       if (!isSameFile && isAskedAgain()) return;
 
       await trx

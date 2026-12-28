@@ -530,6 +530,48 @@ describe("BreakScanService", () => {
     await expect(context.candidates()).resolves.toEqual([]);
   });
 
+  it.each([
+    {
+      name: "the length, its state then learned",
+      before: { probed_file_size: null, probed_file_modified_at: null },
+      after: {
+        probed_file_size: 900,
+        probed_file_modified_at: 2_600,
+        duration_ms: 60 * MINUTE,
+      },
+    },
+    {
+      name: "the sound, its state then unreadable",
+      before: { has_audio: 0 },
+      after: {
+        probed_file_size: null,
+        probed_file_modified_at: null,
+        has_audio: 1,
+      },
+    },
+  ])(
+    "stores no result measured with another file's facts: $name",
+    async ({ before, after }) => {
+      const context = await setup();
+      const setItem = (values: typeof before | typeof after) =>
+        context.db
+          .updateTable("media_items")
+          .set(values)
+          .where("id", "=", "a")
+          .execute();
+      await setItem(before);
+      await context.service.request("a");
+      const check = await context.started(1);
+      await setItem(after);
+      check.resolve(FOUND);
+
+      await expect(context.settled("a")).resolves.toMatchObject({
+        state: "failed",
+      });
+      await expect(context.candidates()).resolves.toEqual([]);
+    },
+  );
+
   it("checks an unchanged file once when asked again during its check", async () => {
     const context = await setup();
     const { service } = context;
