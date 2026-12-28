@@ -533,7 +533,9 @@ kraziMorph and the argument builder.
 - That rule decides the logo's color only, never the show's. It guesses wrong for
   the few files tagged against their size, such as an SD file tagged BT.709. On
   FFmpeg 7.1 the logo is still right, because FFmpeg reads the tag; on 6.1 its red
-  is slightly off. That is accepted, so ffprobe is not asked for `color_space`.
+  is slightly off. On 6.1 it is also slightly off over an 8-bit full-range file
+  that airs full range, such as VP9 or FFV1; full-range H.264 and HEVC were
+  right. Both are accepted, so ffprobe is not asked for `color_space`.
 - BRAND-010 may run beside this ticket. If it merges first and has already
   moved `escapeFilterValue`, leave it where it is.
 - See rows one, three, and four of **Choices The Spec Leaves Open**.
@@ -612,7 +614,8 @@ software and on a graphics chip.
 - `packages/signal/integration/station-bug.test.ts` is BRAND-001's proof. It
   adds the bug to the arguments as FFmpeg is spawned; give the item a bug
   instead and delete `bugDrawingSpawner`. `airItems` in `aired-items.ts` airs
-  the same items on VAAPI.
+  the same items on VAAPI. The test still draws the chain BRAND-001 first chose,
+  over black programs, so its pass on 7.1 does not prove the chain above.
 
 **Verification**: Argument tests for each encoder with and without a bug, with a
 black tail, and with no video, and that the plan's matrix is the one written.
@@ -631,9 +634,12 @@ hides or fakes a difference. Cover an untagged and a BT.709 HD source, an untagg
 and a BT.601 SD source, and an SD source tagged BT.709. Run
 `station-bug.test.ts` on FFmpeg 6.1 and on the Docker image's 7.1, and paste both
 summaries into the PR. For 7.1, set `FFMPEG_PATH` to a small script outside the
-repository that runs the image's `ffmpeg` with `docker run --rm -i`, with `/tmp`
-and `/usr/share/fonts` mounted at the same paths, as the caller's user.
-BRAND-001's test passed on 7.1 that way.
+repository that runs the `ffmpeg` in `ghcr.io/ridloncmr/krazitv:v0.9.0-rc.5` with
+`docker run --rm -i --network none --memory 2g --memory-swap 2g`, with `/tmp` and
+`/usr/share/fonts` mounted at the same paths, as the caller's user. The container
+needs that cap of its own, because `systemd-run` does not cap a container.
+BRAND-001's test ran on 7.1 that way, which proves the script and not the new
+chain.
 
 `npm run test:ffmpeg` and `npm run test:vaapi`, under the run order's FFmpeg rule. `test:vaapi` needs the reference
 machine, which this PC is; confirm with `lspci | grep -i vga`.

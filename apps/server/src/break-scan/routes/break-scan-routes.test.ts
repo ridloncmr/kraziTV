@@ -23,7 +23,7 @@ afterEach(cleanUpTestEnvironment);
 
 const MARK = { startMs: 1_200_000, title: "Act Two" };
 
-/** Catalogs one file with a chapter mark and one the last scan did not find. */
+/** Catalogs one file with a chapter mark, one the last scan did not find, and one it could not probe. */
 async function seed(db: Kysely<DatabaseSchema>): Promise<void> {
   await db.insertInto("media_roots").values(rootFixture).execute();
   await db
@@ -31,6 +31,13 @@ async function seed(db: Kysely<DatabaseSchema>): Promise<void> {
     .values([
       { ...itemFixture, chapters_version: CHAPTERS_VERSION },
       titledItemFixture("gone", { status: "missing" }),
+      titledItemFixture("unprobed", {
+        status: "probe_failed",
+        probe_error: "ffprobe failed",
+        duration_ms: null,
+        has_audio: null,
+        has_video: null,
+      }),
     ])
     .execute();
   await db
@@ -77,6 +84,10 @@ describe("break scan routes", () => {
         finishedAt: null,
         failureReason: null,
         request: null,
+        noBreaks: false,
+        isEdited: false,
+        isFileChanged: false,
+        usesChapterMarks: false,
         breakPoints: [
           {
             instantMs: MARK.startMs,
@@ -118,6 +129,97 @@ describe("break scan routes", () => {
         ],
       }),
     );
+  });
+
+  it("answers each edit with the breaks it leaves", async () => {
+    const { server } = await setup();
+    const edit = (body: object) =>
+      send(server, "POST", `${BREAKS_URL}/edits`, body);
+    const added = 2_400_000;
+    const moved = 2_500_000;
+
+    for (const [body, instants] of [
+      [{ kind: "add", instantMs: added }, [MARK.startMs, added]],
+      [{ kind: "move", fromMs: added, toMs: moved }, [MARK.startMs, moved]],
+      [{ kind: "remove", instantMs: MARK.startMs }, [moved]],
+      [{ kind: "keep_whole", keepWhole: true }, []],
+      [{ kind: "keep_whole", keepWhole: false }, [moved]],
+      [{ kind: "undo_all" }, [MARK.startMs]],
+    ] as const) {
+      const answer = await edit(body);
+      expect(answer).toMatchObject({
+        status: 200,
+        body: {
+          isEdited: body.kind !== "undo_all",
+          noBreaks: body.kind === "keep_whole" && body.keepWhole,
+          breakPoints: instants.map((instantMs) => ({ instantMs })),
+        },
+      });
+      await expect(send(server, "GET", BREAKS_URL)).resolves.toEqual(answer);
+    }
+  });
+
+  it.each([
+    { kind: "add", instantMs: -1 },
+    { kind: "add", instantMs: 1.5 },
+    { kind: "move", fromMs: 1 },
+    { kind: "shuffle" },
+  ])("refuses the malformed edit %o", async (body) => {
+    const { server } = await setup();
+
+    const answer = await send(server, "POST", `${BREAKS_URL}/edits`, body);
+
+    expect(answer).toMatchObject({
+      status: 400,
+      body: { error: { code: "invalid_request" } },
+    });
+  });
+
+  it("refuses a break past the file's end, storing nothing", async () => {
+    const { server } = await setup();
+    const past = (itemFixture.duration_ms ?? 0) + 1;
+
+    for (const body of [
+      { kind: "add", instantMs: past },
+      { kind: "move", fromMs: MARK.startMs, toMs: past },
+    ]) {
+      const answer = await send(server, "POST", `${BREAKS_URL}/edits`, body);
+      expect(answer.status).toBe(400);
+      expectRefusal(answer.body, "break_point_past_end", {
+        mediaItemId: itemFixture.id,
+        durationMs: itemFixture.duration_ms,
+      });
+    }
+    expect((await send(server, "GET", BREAKS_URL)).body).toMatchObject({
+      isEdited: false,
+      breakPoints: [{ instantMs: MARK.startMs }],
+    });
+  });
+
+  it("refuses an edit of an unknown file, and a break in one never probed", async () => {
+    const { server } = await setup();
+    const add = { kind: "add", instantMs: 0 };
+
+    const unknown = await send(
+      server,
+      "POST",
+      "/media-items/unknown/breaks/edits",
+      add,
+    );
+    expect(unknown.status).toBe(404);
+    expectRefusal(unknown.body, "media_item_not_found", {
+      mediaItemId: "unknown",
+    });
+    const unprobed = await send(
+      server,
+      "POST",
+      "/media-items/unprobed/breaks/edits",
+      add,
+    );
+    expect(unprobed.status).toBe(409);
+    expectRefusal(unprobed.body, "media_item_unavailable", {
+      mediaItemId: "unprobed",
+    });
   });
 
   it.each([
