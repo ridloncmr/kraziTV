@@ -3,10 +3,21 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { NodeProcessSpawner, type SpawnedProcess } from "@krazitv/process";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type TestContext,
+  vi,
+} from "vitest";
 
+import { FakeProcess, FakeProcessSpawner } from "../testing/fake-process.js";
 import { pngDataUri, readPng } from "../testing/png-pixels.js";
 import type { LogoRefusal } from "./logo-refused-error.js";
 import { renderSvgLogo } from "./render-svg-logo.js";
@@ -16,6 +27,9 @@ const RED = [255, 0, 0, 255];
 const CLEAR = [0, 0, 0, 0];
 // Fills the left half of a 10 by 10 picture and leaves the right half clear.
 const LEFT_HALF = '<rect width="5" height="10" fill="lime"/>';
+
+// Above the renderer's own 10 s limit, so a slow machine reports that instead.
+const TEST_TIMEOUT_MS = 20_000;
 
 let folder: string;
 let redPng: Uint8Array;
@@ -41,7 +55,7 @@ beforeAll(async () => {
     server.listen(0, "127.0.0.1", () => resolve()),
   );
   address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
+}, TEST_TIMEOUT_MS);
 
 beforeEach(() => {
   requests = [];
@@ -74,8 +88,83 @@ async function expectRefusal(
   });
 }
 
-// Above the renderer's own 10 s limit, so a slow machine reports that instead.
-const TEST_TIMEOUT_MS = 20_000;
+// Starts real children and keeps each one, to look at after the call settles.
+function watchedSpawner() {
+  const spawner = new NodeProcessSpawner();
+  const spawn = vi.spyOn(spawner, "spawn");
+  const child = () => spawn.mock.results[0]?.value as SpawnedProcess;
+  return { spawner, spawn, child };
+}
+
+// Draws for hours unless something stops it.
+const ENDLESS = Buffer.from(
+  svg(
+    '<filter id="f"><feTurbulence baseFrequency="1" numOctaves="100000000"/></filter><rect width="10" height="10" filter="url(#f)"/>',
+  ),
+);
+
+const RENDERER_PATH = fileURLToPath(
+  new URL("./render-svg-child.js", import.meta.url),
+);
+const ANNOUNCE_DRAWING = new URL(
+  "../testing/announce-drawing.js",
+  import.meta.url,
+).href;
+
+// Starts the command it is given on its own input and output, and reports that
+// child's ID on stdout. When it is killed, the child keeps those pipes.
+const CALLER = `
+  const [command, ...args] = process.argv.slice(1);
+  const child = require("node:child_process").spawn(command, args, {
+    stdio: "inherit",
+  });
+  process.stdout.write(String(child.pid));
+`;
+
+/**
+ * Draws for hours in a real renderer that may live for `lifetimeMs`, and kills
+ * the renderer's caller once it says it is drawing. Settles when the renderer
+ * has ended, with whether it was drawing when its caller was killed.
+ */
+async function orphanWhileDrawing(
+  lifetimeMs: number,
+  onTestFinished: TestContext["onTestFinished"],
+): Promise<boolean> {
+  const caller = new NodeProcessSpawner().spawn({
+    command: process.execPath,
+    args: [
+      ...["-e", CALLER, process.execPath, "--import", ANNOUNCE_DRAWING],
+      ...[RENDERER_PATH, String(lifetimeMs)],
+    ],
+    input: ENDLESS,
+  });
+  let rendererId = "";
+  let announced = "";
+  let ended = false;
+  caller.stdout.on("data", (chunk: Buffer) => {
+    rendererId += chunk.toString();
+  });
+  caller.stderr.on("data", (chunk: Buffer) => {
+    announced += chunk.toString();
+    if (announced === "drawing") caller.terminate("SIGKILL");
+  });
+  // Only for a renderer that did not end by itself. It still holds its pipes,
+  // so its ID is still its own. Any ID but a whole one above 1 could name this
+  // test's own process group, or every process there is.
+  onTestFinished(() => {
+    if (ended) return;
+    caller.terminate("SIGKILL");
+    const id = /^\d+$/.test(rendererId) ? Number(rendererId) : 0;
+    if (Number.isSafeInteger(id) && id > 1) process.kill(id, "SIGKILL");
+  });
+
+  // Settles once the pipes are closed, which only the renderer's end does.
+  const exit = await caller.exited;
+  ended = true;
+  expect(["", "drawing"]).toContain(announced);
+  // A caller that was not killed ended because its renderer already had.
+  return exit.signal === "SIGKILL";
+}
 
 describe("renderSvgLogo", { timeout: TEST_TIMEOUT_MS }, () => {
   it("draws a plain logo with its transparency", async () => {
@@ -259,13 +348,158 @@ describe("renderSvgLogo", { timeout: TEST_TIMEOUT_MS }, () => {
     await expectRefusal(render(content), "too_complex");
   });
 
-  it("stops an SVG that would draw for hours", async () => {
-    const content =
-      '<filter id="f"><feTurbulence baseFrequency="1" numOctaves="100000000"/></filter><rect width="10" height="10" filter="url(#f)"/>';
+  it("stops an SVG that would draw for hours, leaving no child", async () => {
+    const { spawner, child } = watchedSpawner();
 
     await expectRefusal(
-      renderSvgLogo(Buffer.from(svg(content)), { timeoutMs: 1_000 }),
+      renderSvgLogo(ENDLESS, { timeoutMs: 1_000, spawner }),
       "too_complex",
     );
+    // False only for a child that has ended.
+    expect(child().terminate("SIGKILL")).toBe(false);
+  });
+
+  it(
+    "ends by itself, even while drawing, when its caller was killed",
+    { timeout: 120_000 },
+    async ({ onTestFinished, signal }) => {
+      // A renderer whose time was up before its caller was killed proves
+      // nothing, so a machine too slow for one lifetime gets a longer one.
+      let lifetimeMs = 2_000;
+      while (!(await orphanWhileDrawing(lifetimeMs, onTestFinished))) {
+        signal.throwIfAborted();
+        lifetimeMs *= 2;
+      }
+    },
+  );
+
+  it("lets the renderer live longer than its caller waits for it", async () => {
+    const spawner = new FakeProcessSpawner();
+    const child = new FakeProcess();
+    spawner.enqueue(child);
+    const drawing = renderSvgLogo(ENDLESS, { timeoutMs: 1_000, spawner });
+    child.stdout.write(JSON.stringify({ refusal: "too_complex" }));
+    child.exit({ code: 0, signal: null });
+
+    await expectRefusal(drawing, "too_complex");
+    expect(spawner.spawnCalls[0]?.args).toEqual([RENDERER_PATH, "6000"]);
+  });
+
+  it("stops a cancelled drawing, leaving no child", async () => {
+    const { spawner, child } = watchedSpawner();
+    const cancel = new AbortController();
+    const drawing = renderSvgLogo(ENDLESS, { signal: cancel.signal, spawner });
+    cancel.abort(new Error("The upload was cancelled"));
+
+    await expect(drawing).rejects.toThrow("The upload was cancelled");
+    expect(child().terminate("SIGKILL")).toBe(false);
+  });
+
+  it("starts nothing for a drawing cancelled beforehand", async () => {
+    const { spawner, spawn } = watchedSpawner();
+
+    await expect(
+      renderSvgLogo(ENDLESS, { signal: AbortSignal.abort(), spawner }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it(
+    "outlives a renderer that kills itself, and draws the next SVG",
+    { timeout: 120_000 },
+    async () => {
+      const { spawner, spawn } = watchedSpawner();
+      // So large a file is slow to draw on a busy machine.
+      const timeoutMs = 60_000;
+      // Far more than a pipe holds, so writing to the dead child fails as well.
+      const large = Buffer.from(svg(LEFT_HALF + " ".repeat(4 * 1024 * 1024)));
+      spawn.mockImplementationOnce((request) =>
+        new NodeProcessSpawner().spawn({
+          ...request,
+          args: ["-e", "process.kill(process.pid, 'SIGKILL')"],
+        }),
+      );
+
+      await expect(
+        renderSvgLogo(large, { timeoutMs, spawner }),
+      ).rejects.toThrow("The SVG renderer was terminated by SIGKILL");
+      const png = await readPng(
+        await renderSvgLogo(large, { timeoutMs, spawner }),
+      );
+      expect(png.at(0.25, 0.5)).toEqual(LIME);
+    },
+  );
+
+  it.each([
+    [
+      "an illegal instruction",
+      { code: null, signal: "SIGILL" },
+      "The SVG renderer was terminated by SIGILL",
+    ],
+    [
+      "an error of its own",
+      { code: 1, signal: null },
+      "The SVG renderer exited with code 1: no WebAssembly",
+    ],
+  ] as const)(
+    "reports a renderer ended by %s as a failure, not a bad file",
+    async (_name, exit, message) => {
+      const spawner = new FakeProcessSpawner();
+      const child = new FakeProcess();
+      spawner.enqueue(child);
+      const drawing = renderSvgLogo(Buffer.from(svg(LEFT_HALF)), { spawner });
+      // Even with a whole answer written, a crashed child is not believed.
+      child.stdout.write(JSON.stringify({ png: "" }));
+      if (exit.code !== null) child.stderr.write("no WebAssembly\n");
+      child.exit(exit);
+
+      await expect(drawing).rejects.toMatchObject({ name: "Error", message });
+    },
+  );
+
+  it("stops a renderer that writes too much", async () => {
+    const spawner = new FakeProcessSpawner();
+    const child = new FakeProcess();
+    spawner.enqueue(child);
+    const drawing = renderSvgLogo(Buffer.from(svg(LEFT_HALF)), { spawner });
+    child.stdout.write(Buffer.alloc(8 * 1024 * 1024 + 1));
+    await vi.waitFor(() =>
+      expect(child.terminationSignals).toEqual(["SIGTERM"]),
+    );
+    child.exit({ code: null, signal: "SIGTERM" });
+
+    await expect(drawing).rejects.toMatchObject({
+      name: "Error",
+      message: "The SVG renderer wrote too much",
+    });
+  });
+
+  it.each([
+    ["nothing", "", "SyntaxError"],
+    ["half an answer", '{"png":"', "SyntaxError"],
+    ["an answer without a picture", "{}", "TypeError"],
+  ])(
+    "reports a renderer that wrote %s as a failure, not a bad file",
+    async (_name, answer, name) => {
+      const spawner = new FakeProcessSpawner();
+      const child = new FakeProcess();
+      spawner.enqueue(child);
+      const drawing = renderSvgLogo(Buffer.from(svg(LEFT_HALF)), { spawner });
+      child.stdout.write(answer);
+      child.exit({ code: 0, signal: null });
+
+      await expect(drawing).rejects.toMatchObject({ name });
+    },
+  );
+
+  it("draws a picture that hardly compresses", async () => {
+    const noise =
+      '<filter id="f"><feTurbulence baseFrequency="0.9"/></filter><rect width="10" height="10" filter="url(#f)"/>';
+
+    const png = await render(
+      noise,
+      'width="1024" height="1024" viewBox="0 0 10 10"',
+    );
+    expect(png.length).toBeGreaterThan(1024 * 1024);
   });
 });

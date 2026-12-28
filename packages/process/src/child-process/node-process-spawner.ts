@@ -29,13 +29,17 @@ export class NodeProcessSpawner implements ProcessSpawner {
     const { spawnChild = spawn, lowPriority } = this.options;
     const child = spawnChild(request.command, [...request.args], {
       shell: false,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [request.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       windowsHide: true,
     });
 
     if (child.stdout === null || child.stderr === null) {
       throw new Error("Spawned process did not expose piped output streams");
     }
+
+    // A child may end before it has read everything; its exit says how it went.
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(request.input);
 
     // A child that never started has no pid, and no pid means this process.
     if (lowPriority !== undefined && child.pid !== undefined) {

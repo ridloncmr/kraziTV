@@ -56,6 +56,37 @@ describe("NodeProcessSpawner", () => {
     );
   });
 
+  it("gives the child its input and then the end of it", async () => {
+    const child = new NodeProcessSpawner().spawn({
+      command: process.execPath,
+      args: ["-e", "process.stdin.pipe(process.stdout)"],
+      input: Buffer.from("picture"),
+    });
+    const stdout: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+
+    await expect(child.exited).resolves.toEqual({ code: 0, signal: null });
+    expect(collect(stdout)).toBe("picture");
+  });
+
+  it("reports the exit of a child that never reads its input", async () => {
+    // Far more than a pipe holds, so writing the rest fails.
+    const input = Buffer.alloc(4 * 1024 * 1024);
+    const child = new NodeProcessSpawner().spawn({
+      command: process.execPath,
+      args: ["-e", "process.exit(3)"],
+      input,
+    });
+    await expect(child.exited).resolves.toEqual({ code: 3, signal: null });
+
+    const missing = new NodeProcessSpawner().spawn({
+      command: `missing-krazitv-executable-${process.pid}`,
+      args: [],
+      input,
+    });
+    await expect(missing.exited).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("rejects the exit promise when the executable cannot be spawned", async () => {
     const child = new NodeProcessSpawner().spawn({
       command: `missing-krazitv-executable-${process.pid}`,
