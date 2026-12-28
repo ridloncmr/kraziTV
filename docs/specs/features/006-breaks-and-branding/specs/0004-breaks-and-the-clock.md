@@ -117,6 +117,8 @@ minutes or more counts as one.
 
 ### What
 
+- A clip shorter than 3 seconds never airs, because what follows it could not be
+  ready in time.
 - Clips play whole. A break is as long as the clips in it, so it may miss its
   target by a few seconds; the next search absorbs that.
 - Each bucket plays in shuffle cycles, as random collections do, so every clip
@@ -143,8 +145,7 @@ minutes or more counts as one.
 
 ### Transmission
 
-This is the proposal for the ADR named in the
-[feature README](../README.md#settled-before-implementation):
+[ADR 0025](../../../../adrs/0025-breaks-inside-a-schedule-entry.md) decides this and holds the detail:
 
 - **Breaks are persisted with the entry that owns them**, clips included, when
   the entry is generated. Deriving them on demand would let an edited bucket
@@ -154,8 +155,8 @@ This is the proposal for the ADR named in the
 - The playout cursor gains a position within the entry. Join offsets, cuts, and
   the regeneration boundary work on the entry as a whole, so an airing show
   keeps its remaining breaks.
-- SignalPackager receives each item as it does today and never learns why it
-  was chosen.
+- SignalPackager receives each item as it does today, one FFmpeg process per
+  clip, and never learns why it was chosen.
 - **Clips air on the canvas of the show their break belongs to**, scaled to fit
   with bars, the break after a show included. This is an exception to native canvas. Without it a break
   changes the picture size several times a minute.
@@ -192,9 +193,8 @@ This is the proposal for the ADR named in the
 
 ## Open Questions
 
-- Can one FFmpeg process per clip keep up with 15-second clips? Only one item
-  is prepared ahead ([ADR 0016](../../../../adrs/0016-prepared-ffmpeg-process.md)).
-  The spike should compare that with one process per whole break.
+- None. [ADR 0025](../../../../adrs/0025-breaks-inside-a-schedule-entry.md) answers whether each clip can be its own
+  FFmpeg process: it can. The owner's Plex watch at the end may reopen it.
 
 ## Acceptance Criteria
 

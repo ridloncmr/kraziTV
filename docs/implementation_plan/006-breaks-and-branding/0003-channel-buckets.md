@@ -258,6 +258,12 @@ reports how many.
   on any one of them means any time.
 - A clip must be playable. The duration floor does not apply. A missing,
   failed, or removed clip is left out and stays in its collection.
+- A clip shorter than the prepare lead, 3 s, is left out too, because the item
+  after it could not be ready in time
+  ([ADR 0025](../../adrs/0025-breaks-inside-a-schedule-entry.md)). Read
+  `PREPARE_LEAD_MS`, now private to
+  `apps/server/src/channels/runtime/channel-stream-composition.ts`; move it to a
+  file of its own there and write no second number.
 - The read route adds, to each bucket, how many different clips it can air and
   their total length; and to each member, its name, what it is, how many
   items it holds, and how many of those it gives as clips.
@@ -280,8 +286,8 @@ passing clips to kraziBrain. Both are spec 0004's.
 
 **Verification**: Tests that a clip in two collections of one bucket counts
 once and carries both members' hours; that a clip in one member with hours and
-one without airs any time; that a 5-second bumper under the duration floor is
-kept; that a missing clip is left out and its collection still holds it; that a
+one without airs any time; that a 3-second bumper is kept and a 2-second one is
+left out and not counted; that a missing clip is left out and its collection still holds it; that a
 TV episode put in Commercials counts; that a member holding three items, one
 of them missing, reports three held and two given; and that the counts on the
 route equal the resolver's.

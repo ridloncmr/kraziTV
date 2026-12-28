@@ -16,6 +16,12 @@ revalidation rules, and the matching revalidation wording in
 [ADR 0008](0008-shared-active-channel-stream-workers.md) and the "applies
 unchanged" note in [ADR 0009](0009-programming-blocks.md).
 
+Amended on 2026-12-28: a program's end includes its breaks; the program cursor
+gains a position within its entry; the regeneration boundary is the end of the
+airing entry or off-air interval; and a new schedule revision alone no longer
+makes the airing entry's next item stale. Off-air time is unchanged. See
+[ADR 0025](0025-breaks-inside-a-schedule-entry.md).
+
 ## Context
 
 [Programming spec 0006](../specs/features/002-programming/specs/0006-clock-anchored-blocks.md)

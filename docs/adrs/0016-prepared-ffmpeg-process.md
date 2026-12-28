@@ -17,6 +17,11 @@ Amended on 2026-10-28: splices also shift each process's PTS, DTS, and PCR
 onto one forward timeline, not only its continuity counters. See
 [ADR 0021](0021-continuous-splice-timestamps.md).
 
+Amended on 2026-12-28: a schedule entry's program segments and clips are each a
+playout item with its own process, still one prepared at a time. Each lasts at
+least the prepare lead unless a cut shortens it, so the process after it gets
+its full lead. See [ADR 0025](0025-breaks-inside-a-schedule-entry.md).
+
 ## Context
 
 A signal session serves one channel's broadcast from successive FFmpeg
