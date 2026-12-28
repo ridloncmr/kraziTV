@@ -76,7 +76,8 @@ export class SignalPlayoutAdapter
   ): Promise<FollowingPlayoutResult> {
     const following = await this.#playout.getFollowing(
       channelId,
-      after,
+      // The signal cursor names no position yet; every entry is one item.
+      after.kind === "program" ? { ...after, position: 0 } : after,
       count,
       this.#log,
     );

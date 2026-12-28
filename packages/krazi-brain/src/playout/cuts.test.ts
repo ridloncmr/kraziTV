@@ -107,6 +107,7 @@ describe("cuts at reservation boundaries (ADR 0015)", () => {
     const following = followingAfter({
       kind: "program",
       scheduleEntryId: "episode",
+      position: 0,
     });
     expect(following.items.map((item) => item.startsAt)).toEqual([at(15)]);
     expect(following.items[0]).toMatchObject({
@@ -155,7 +156,7 @@ describe("cuts at reservation boundaries (ADR 0015)", () => {
     });
     expect(
       followingAfter(
-        { kind: "program", scheduleEntryId: "special-1" },
+        { kind: "program", scheduleEntryId: "special-1", position: 0 },
         entries,
         ended,
       ).items[0],
