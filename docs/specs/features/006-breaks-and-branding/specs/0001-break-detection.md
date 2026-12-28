@@ -272,16 +272,19 @@ so the show leaves and returns in the dark.
 
 ### Trusting a candidate
 
-| Evidence                              | Shows    | Movies                      |
-| ------------------------------------- | -------- | --------------------------- |
-| Set by the owner                      | Trusted  | Trusted                     |
-| Black and silence together            | Trusted  | Trusted from 0.5 s of black |
-| Chapter with black or silence near it | Trusted  | Trusted                     |
-| Chapter alone                         | Trusted  | Trusted                     |
-| Black alone                           | Possible | Possible                    |
-| Silence alone                         | Dropped  | Dropped                     |
+| Evidence                              | Shows    | Movies   |
+| ------------------------------------- | -------- | -------- |
+| Set by the owner                      | Trusted  | Trusted  |
+| Silence with 0.5 s of black or more   | Trusted  | Trusted  |
+| Silence with shorter black            | Possible | Possible |
+| Chapter with black or silence near it | Trusted  | Trusted  |
+| Chapter alone                         | Trusted  | Trusted  |
+| Black alone                           | Possible | Possible |
+| Silence alone                         | Dropped  | Dropped  |
 
 - "Near" is within 3 seconds.
+- Black means 98% of the picture is below 5% brightness. FFmpeg's own 10% takes
+  a dim room for black.
 - Nothing in the first or last 3 minutes of a show is trusted, or 15 minutes
   of a movie.
 - [Spec 0004](0004-breaks-and-the-clock.md#where) says which trusted point a
@@ -306,7 +309,9 @@ so the show leaves and returns in the dark.
     than 3 seconds apart. Counting marks within 60 seconds as one would catch
     that pattern, but miss marks a tool wrote every minute.
 
-These numbers are the starting point for the accuracy test, not settled values.
+These numbers are the ones the [accuracy test](#against-chapter-marks) ended
+with, rules version 7. The owner's verdict on the short video may still change
+them.
 
 ### Accuracy
 
