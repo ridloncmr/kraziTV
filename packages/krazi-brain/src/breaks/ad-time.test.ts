@@ -1,0 +1,345 @@
+import { describe, expect, it } from "vitest";
+
+import { type AdTimeRequest, planAdTime } from "./ad-time.js";
+import type {
+  AdAmount,
+  BreakSettings,
+  ClockAlignment,
+  UpcomingProgram,
+} from "./contracts.js";
+
+const MINUTE = 60_000;
+const EIGHT = Date.UTC(2027, 0, 5, 20);
+const CLOCKS: readonly ClockAlignment[] = [
+  "every_couple_of_hours",
+  "every_show",
+  "never",
+];
+
+const defaults: BreakSettings = {
+  clockAlignment: "every_couple_of_hours",
+  commercialsAir: "during_and_between_shows",
+  adsInShows: "light",
+  adsInMovies: "light",
+  movieBreaks: "throughout",
+  longestBreakMinutes: 3,
+};
+
+const show = (minutes: number): UpcomingProgram => ({
+  durationMs: minutes * MINUTE,
+  isMovie: false,
+});
+const movie = (minutes: number): UpcomingProgram => ({
+  durationMs: minutes * MINUTE,
+  isMovie: true,
+});
+const shows = (count: number, minutes = 22) =>
+  Array.from({ length: count }, () => show(minutes));
+
+// Ad minutes for the first of `programs`, starting `late` minutes after 8:00
+// with `room` minutes until a reservation.
+function adMinutes(
+  programs: readonly UpcomingProgram[],
+  settings: Partial<BreakSettings> = {},
+  {
+    late = 0,
+    room,
+    ...rest
+  }: Partial<AdTimeRequest> & { late?: number; room?: number } = {},
+): number {
+  const startsAt = EIGHT + late * MINUTE;
+  return (
+    planAdTime({
+      startsAt,
+      timeZone: "UTC",
+      settings: { ...defaults, ...settings },
+      programs,
+      reservationStartsAt: room === undefined ? null : startsAt + room * MINUTE,
+      hasCommercialsOrFiller: true,
+      ...rest,
+    }) / MINUTE
+  );
+}
+
+// Minutes after 8:00 at which each of `count` programs ends, searching again
+// before every one as generation does.
+function endsOf(
+  programs: readonly UpcomingProgram[],
+  count: number,
+  settings: Partial<BreakSettings>,
+  late = 0,
+  reservation?: number,
+): number[] {
+  let clock = late;
+  return programs.slice(0, count).map((program, index) => {
+    const ads = adMinutes(programs.slice(index), settings, {
+      late: clock,
+      ...(reservation === undefined ? {} : { room: reservation - clock }),
+    });
+    clock += program.durationMs / MINUTE + ads;
+    return clock;
+  });
+}
+
+describe("ad time from the clock", () => {
+  it("lands five 22-minute episodes at 10:00 on every couple of hours", () => {
+    const ends = endsOf(shows(16), 5, {});
+
+    expect(ends[0]).toBeCloseTo(24, 3);
+    expect(ends[4]).toBeCloseTo(120, 3);
+  });
+
+  it("gives a 22-minute episode 8 minutes on every show", () => {
+    expect(adMinutes(shows(9), { clockAlignment: "every_show" })).toBe(8);
+  });
+
+  it("takes the soonest program end on every show, not the gentlest rate", () => {
+    // One episode reaches 8:30 at 13.6 an hour; three reach 9:30 at 10.9,
+    // nearer the preferred 10.
+    expect(
+      adMinutes(
+        [show(22), show(22), show(22)],
+        {
+          clockAlignment: "every_show",
+        },
+        { late: 3 },
+      ),
+    ).toBeCloseTo(5, 3);
+  });
+
+  it("puts a channel 10 minutes late back on the half hour within two episodes on every show", () => {
+    const ends = endsOf(shows(12), 2, { clockAlignment: "every_show" }, 10);
+
+    expect(ends[1]).toBeCloseTo(60, 3);
+  });
+
+  it.each([
+    // 8:30 needs exactly the named ads per hour of a program this long.
+    ["every_couple_of_hours", 28, 2],
+    ["every_couple_of_hours", 26, 4],
+    ["every_show", 21.5, 8.5],
+  ] as const)("on %s airs %s minutes with %s of ads", (clock, length, ads) => {
+    expect(adMinutes([show(length)], { clockAlignment: clock })).toBeCloseTo(
+      ads,
+      3,
+    );
+  });
+
+  it.each([
+    // Below the least and above the most rate: 5 or 10 minutes an hour instead.
+    ["every_couple_of_hours", 60, 5],
+    ["every_couple_of_hours", 24, 2],
+    ["every_show", 18, 3],
+  ] as const)(
+    "on %s airs %s minutes at the preferred rate when nothing lands",
+    (clock, length, ads) => {
+      expect(adMinutes([show(length)], { clockAlignment: clock })).toBeCloseTo(
+        ads,
+        3,
+      );
+    },
+  );
+
+  it("shares a landing's ad time in proportion to length", () => {
+    // Only the pair lands: 110 minutes and 10 of ads by 10:00.
+    expect(adMinutes([show(66), show(44)])).toBeCloseTo(6, 3);
+  });
+
+  it("counts a program that ends within 30 seconds of the half hour as on time", () => {
+    const every = { clockAlignment: "every_show" } as const;
+
+    expect(adMinutes([show(30.4)], every)).toBe(0);
+    expect(adMinutes([show(30.6)], every)).toBeCloseTo(5.1, 3);
+  });
+
+  it("looks past three hours only for the first program's own end", () => {
+    // 210 minutes takes 30 of ads to reach midnight.
+    expect(adMinutes([show(210), show(22)])).toBeCloseTo(30, 3);
+    // Together these would reach 11:30 at 5.1 an hour, but it is too far.
+    expect(adMinutes([show(37), show(156.5)])).toBeCloseTo((37 * 5) / 60, 3);
+  });
+
+  it("uses the owner's amount for shows only on never", () => {
+    const amount = (adsInShows: AdAmount, clockAlignment: ClockAlignment) =>
+      adMinutes(shows(9), { adsInShows, clockAlignment });
+
+    expect(amount("light", "never")).toBeCloseTo((22 * 4) / 60, 3);
+    expect(amount("normal", "never")).toBeCloseTo((22 * 10) / 60, 3);
+    expect(amount("heavy", "never")).toBeCloseTo((22 * 16) / 60, 3);
+    expect(amount("heavy", "every_show")).toBe(8);
+  });
+
+  it("gives no ad time to a channel with no commercials and no filler", () => {
+    for (const clockAlignment of CLOCKS) {
+      expect(
+        adMinutes(
+          [movie(85), show(22)],
+          { clockAlignment },
+          { hasCommercialsOrFiller: false },
+        ),
+      ).toBe(0);
+    }
+  });
+});
+
+describe("the programming timezone's half hours", () => {
+  it("lands on local half hours where the offset is 45 minutes", () => {
+    // 20:00 UTC is 1:45 AM in Kathmandu, so 2:00 there is 15 minutes away.
+    expect(
+      adMinutes(
+        [show(12)],
+        { clockAlignment: "every_show" },
+        { timeZone: "Asia/Kathmandu" },
+      ),
+    ).toBeCloseTo(3, 3);
+  });
+
+  it.each([
+    ["spring", Date.UTC(2027, 2, 14, 6, 30)],
+    ["fall", Date.UTC(2027, 10, 7, 5, 30)],
+  ])("lands on the half hour across the %s DST change", (_, startsAt) => {
+    // 1:30 AM in New York, half an hour before the clocks change; the
+    // landing five episodes on is two hours of real time later.
+    expect(
+      adMinutes(shows(9), {}, { startsAt, timeZone: "America/New_York" }),
+    ).toBeCloseTo(2, 3);
+  });
+});
+
+describe("ad time in movies", () => {
+  it.each([
+    ["light", 5],
+    ["normal", (85 * 10) / 60],
+    ["heavy", (85 * 16) / 60],
+  ] as const)(
+    "gives an 85-minute movie on %s its own amount",
+    (amount, ads) => {
+      for (const clockAlignment of [
+        "every_couple_of_hours",
+        "every_show",
+      ] as const) {
+        expect(
+          adMinutes([movie(85), ...shows(8)], {
+            clockAlignment,
+            adsInMovies: amount,
+          }),
+        ).toBeCloseTo(ads, 3);
+      }
+    },
+  );
+
+  it("leaves a movie at its own amount on never", () => {
+    expect(adMinutes([movie(85)], { clockAlignment: "never" })).toBeCloseTo(
+      (85 * 4) / 60,
+      3,
+    );
+  });
+
+  it("moves a movie by no more than a quarter", () => {
+    // Light is 6 minutes for 90, so 4.5 to 7.5 may reach a half hour.
+    expect(adMinutes([movie(90)], {}, { late: 23 })).toBeCloseTo(7, 3);
+    expect(adMinutes([movie(90)], {}, { late: 21 })).toBeCloseTo(6, 3);
+  });
+
+  it("lets the shows after a movie absorb where it ends", () => {
+    const ends = endsOf([movie(85), ...shows(20)], 12, {
+      adsInMovies: "normal",
+    });
+
+    expect(ends[0]).toBeCloseTo(99.167, 2);
+    const offClock = ends.map((end) =>
+      Math.abs(end - Math.round(end / 30) * 30),
+    );
+    expect(offClock[0]).toBeGreaterThan(9);
+    expect(Math.min(...offClock.slice(1))).toBeCloseTo(0, 3);
+  });
+
+  it("keeps a movie's own amount out of the shows' rate", () => {
+    // Reaching 10:00 takes 13 minutes of ads, but the movie gives at most 7.1
+    // and the show 3.7, so the show airs at its preferred rate.
+    expect(adMinutes([show(22), movie(85)])).toBeCloseTo((22 * 5) / 60, 3);
+  });
+});
+
+describe("ad time before a reservation", () => {
+  it.each(CLOCKS)("shrinks to what fits on %s", (clockAlignment) => {
+    const settings = { clockAlignment, adsInShows: "heavy" } as const;
+
+    expect(adMinutes(shows(9), settings, { room: 23 })).toBeCloseTo(1, 3);
+    expect(adMinutes(shows(9), settings, { room: 22 })).toBe(0);
+    expect(adMinutes(shows(9), settings, { room: 21 })).toBe(0);
+    expect(
+      adMinutes([movie(85), show(22)], settings, { room: 86 }),
+    ).toBeCloseTo(1, 3);
+  });
+
+  it.each(CLOCKS)(
+    "shrinks two programs' breaks so both still air on %s",
+    (clockAlignment) => {
+      const settings = { clockAlignment, adsInShows: "normal" } as const;
+      const ends = endsOf(shows(9), 2, settings, 0, 44.4);
+
+      expect(ends[1]).toBeCloseTo(44.4, 3);
+      expect(ends[0]).toBeCloseTo(22.2, 3);
+    },
+  );
+
+  it("keeps a movie from growing into the show that must follow it", () => {
+    // Reaching 9:30 would take 7 minutes; the show then fits with only 6.
+    const ends = endsOf(
+      [movie(90), ...shows(3)],
+      2,
+      { clockAlignment: "every_show" },
+      23,
+      23 + 90 + 6 + 22,
+    );
+
+    expect(ends[1]).toBeLessThanOrEqual(141);
+  });
+
+  it("lands on a reservation over a half hour it prefers", () => {
+    // 10:00 is 5.5 an hour. A reservation at 9:56 is 3.3, still allowed.
+    const ends = endsOf(shows(9), 5, {}, 0, 116);
+
+    expect(ends[0]).toBeCloseTo(23.2, 3);
+    expect(ends[4]).toBeCloseTo(116, 3);
+  });
+
+  it("stays on the half hour before a reservation on every show", () => {
+    expect(
+      adMinutes(shows(9), { clockAlignment: "every_show" }, { room: 120 }),
+    ).toBeCloseTo(8, 3);
+  });
+
+  it("grows the last program to its limit when no rate reaches the reservation", () => {
+    const last = (clockAlignment: ClockAlignment) =>
+      adMinutes(
+        shows(9),
+        { clockAlignment, adsInShows: "light" },
+        { room: 40 },
+      );
+
+    expect(last("every_couple_of_hours")).toBeCloseTo((22 * 10) / 60, 3);
+    expect(last("every_show")).toBeCloseTo((22 * 25) / 60, 3);
+    expect(last("never")).toBeCloseTo((22 * 4) / 60, 3);
+  });
+
+  it("ignores a reservation past the look-ahead", () => {
+    expect(adMinutes(shows(9), {}, { room: 200 })).toBe(adMinutes(shows(9)));
+  });
+
+  it("never runs a program past a reservation", () => {
+    for (const clockAlignment of CLOCKS) {
+      for (let room = 22; room < 200; room += 0.7) {
+        const programs = [show(22), movie(85), ...shows(6, 44)];
+        const ads = adMinutes(
+          programs,
+          { clockAlignment, adsInShows: "heavy", adsInMovies: "heavy" },
+          { room },
+        );
+        expect(ads).toBeGreaterThanOrEqual(0);
+        expect(22 + ads).toBeLessThanOrEqual(room + 1e-6);
+      }
+    }
+  });
+});
