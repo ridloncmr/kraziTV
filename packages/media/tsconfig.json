@@ -3,7 +3,9 @@
   "compilerOptions": {
     "rootDir": ".",
     "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "integration/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.js", "integration/**/*.ts"]
 }

@@ -67,8 +67,11 @@ the run; see **Left For The Owner** in the run order.
 **If CLOCK-001 finds a visible fault both ways**, it records the fault and
 recommends the way with the smaller one. CLOCK-002 chooses that way and names
 the fault as a known limit, and the fault is listed for the owner. No ticket
-stops. The fault it found is in today's code and has its own ticket, FIX-001,
-so CLOCK-002 names no limit for it.
+stops. The fault it found is in today's code: a process that was not started
+ahead of its boundary cuts off the end of what it airs. FIX-001, a pull request
+of its own outside this plan, fixes it after a cold tune before CLOCK-014, so
+CLOCK-002 names no limit for that case. An unprepared recovery loses 1.98 s the
+same way, and CLOCK-002 names that as a known limit unless FIX-001 fixes it.
 
 ### Choices The Spec Leaves Open
 
@@ -153,10 +156,11 @@ Complete on 2026-12-27. One FFmpeg process per clip is recommended
 cleanly in Chromium and Firefox, but one unreadable clip costs one process per
 break the whole break, a viewer who tunes in during a break gets no backlog from
 it, and one process per clip reuses today's stand-in, retry and join offset. The
-spike also found that today's code cuts 2.0 to 2.7 s off the program before the
+spike also found that today's code cuts 2.0 to 2.9 s off the program before the
 first boundary after a cold tune. It has a known cause and a candidate fix, so it
-is not recorded as a known limit: ticket FIX-001 fixes it before CLOCK-014. Plex
-is left for the owner.
+is not recorded as a known limit: FIX-001, a separate pull request, fixes it
+before CLOCK-014. Unprepared recoveries lose 1.98 s and stay a known limit unless
+FIX-001 fixes them too. Plex is left for the owner.
 
 **Goal**: Know, from real FFmpeg and real browsers, how a break of short clips
 must be transmitted.
@@ -218,6 +222,11 @@ any code depends on it.
   breaks, the one after the show included, air on that show's canvas; a clip's volume is matched;
   and whether a break is one FFmpeg process or one per clip.
 - It records the first six rows of **Choices The Spec Leaves Open**.
+- It names one known limit from CLOCK-001: a process started at or after its
+  boundary, as in an unprepared recovery, loses the end of what it airs, 1.98 s in
+  the one run that measured it.
+  Read FIX-001's pull request first, and leave the limit out if it fixed that
+  too. Describe the fault; nothing in the repository defines FIX-001.
 - It states the rule for a cut written into an entry with breaks: the write
   sets the entry's end only, the media length stays, and break and clip rows
   that start at or after the cut are deleted (CLOCK-009).
