@@ -29,13 +29,18 @@ import type { CatalogCandidate, RootRejection } from "../contracts.js";
 import { admitRoot } from "../root-admission.js";
 import { writeMetadataMatches } from "./write-metadata-matches.js";
 
-/** A fully staged scan of one root, ready to replace that root's catalog state. */
+/** A fully staged scan of one root, ready to become that root's catalog state. */
 interface CatalogGeneration {
   rootId: string;
-  /** Final scan timestamp: `lastSeenAt` for every item and the root's `lastScannedAt`. */
+  /** Final scan timestamp: `lastSeenAt` for every candidate and, after a full scan, the root's `lastScannedAt`. */
   scannedAt: number;
-  /** Every discovered file, in path-identity order. */
+  /** Every file the scan probed: for a full scan, every file it listed. */
   candidates: readonly CatalogCandidate[];
+  /**
+   * Given only by a new-files scan: the path keys it listed but did not probe.
+   * Their items stay exactly as they are and never become missing.
+   */
+  seenPathKeys?: readonly string[];
   /** Enrichment's records for some candidates; a scan without lookups has none. */
   metadataMatches?: readonly MetadataMatchRecord[];
 }
@@ -63,10 +68,9 @@ export class CatalogScanWriter {
   }
 
   /**
-   * Upserts candidates and their metadata matches, marks unseen items
-   * missing, records the scan time, and deletes the root's saved probes,
-   * which the catalog now holds, and its deleted files, which a full scan
-   * brings back when they are still on the drive.
+   * Upserts candidates and their metadata matches and marks unseen items
+   * missing. A full scan is also recorded on the root; a new-files scan is
+   * not, since it says nothing about the files it left alone.
    * The root is re-read inside the transaction so a root disabled, deleted,
    * or removed during the scan can never receive a late generation; a removed
    * root reads as not found.
@@ -79,19 +83,9 @@ export class CatalogScanWriter {
       }
 
       const missingCount = await this.#applyGeneration(trx, generation);
-      await trx
-        .updateTable("media_roots")
-        .set({ last_scanned_at: generation.scannedAt })
-        .where("id", "=", generation.rootId)
-        .execute();
-      await trx
-        .deleteFrom("saved_probes")
-        .where("media_root_id", "=", generation.rootId)
-        .execute();
-      await trx
-        .deleteFrom("deleted_media_files")
-        .where("media_root_id", "=", generation.rootId)
-        .execute();
+      if (generation.seenPathKeys === undefined) {
+        await recordFullScan(trx, generation);
+      }
       return { kind: "committed", missingCount };
     });
   }
@@ -152,7 +146,13 @@ export class CatalogScanWriter {
    */
   async #applyGeneration(
     trx: Transaction<DatabaseSchema>,
-    { rootId, scannedAt, candidates, metadataMatches = [] }: CatalogGeneration,
+    {
+      rootId,
+      scannedAt,
+      candidates,
+      seenPathKeys = [],
+      metadataMatches = [],
+    }: CatalogGeneration,
   ): Promise<number> {
     const existing = await trx
       .selectFrom("media_items")
@@ -185,6 +185,7 @@ export class CatalogScanWriter {
       rediscoveredIds,
     );
 
+    for (const pathKey of seenPathKeys) existingByKey.delete(pathKey);
     // Whatever remains was not discovered; metadata stays for history.
     const newlyMissing = [...existingByKey.values()]
       .filter((item) => item.status !== "missing" && item.removed_at === null)
@@ -199,6 +200,33 @@ export class CatalogScanWriter {
     }
     return newlyMissing.length;
   }
+}
+
+/**
+ * Records a full scan on its root: the scan time, and the end of the saved
+ * probes, which the catalog now holds, and of the deleted files, which the
+ * scan brought back when they are still on the drive. A scan that listed no
+ * files keeps the deleted ones, since an unmounted drive looks the same and
+ * says nothing about them.
+ */
+async function recordFullScan(
+  trx: Transaction<DatabaseSchema>,
+  { rootId, scannedAt, candidates }: CatalogGeneration,
+): Promise<void> {
+  await trx
+    .updateTable("media_roots")
+    .set({ last_scanned_at: scannedAt })
+    .where("id", "=", rootId)
+    .execute();
+  await trx
+    .deleteFrom("saved_probes")
+    .where("media_root_id", "=", rootId)
+    .execute();
+  if (candidates.length === 0) return;
+  await trx
+    .deleteFrom("deleted_media_files")
+    .where("media_root_id", "=", rootId)
+    .execute();
 }
 
 /**

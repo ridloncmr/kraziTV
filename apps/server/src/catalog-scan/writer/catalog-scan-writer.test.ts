@@ -525,6 +525,57 @@ describe("CatalogScanWriter", () => {
     expect(await rootsWithDeletedFiles()).toEqual([animeRootFixture.id]);
   });
 
+  it("keeps the deleted files after a full scan that listed no files", async () => {
+    const { db, writer } = await setup();
+    const entry = { media_root_id: rootFixture.id, path_key: "/deleted.mkv" };
+    await db.insertInto("deleted_media_files").values(entry).execute();
+
+    await writer.commit({
+      rootId: rootFixture.id,
+      scannedAt: SCANNED_AT,
+      candidates: [],
+    });
+
+    await expect(
+      db.selectFrom("deleted_media_files").selectAll().execute(),
+    ).resolves.toEqual([entry]);
+    expect(await lastScannedAt(db)).toBe(SCANNED_AT);
+  });
+
+  it("commits a new-files scan without touching seen items or recording a full scan", async () => {
+    const { db, writer } = await setup();
+    const saved = new SavedProbeRepository(db);
+    await saved.save(rootFixture.id, [
+      { pathKey: "/unfinished.mkv", result: PROBE_RESULT },
+    ]);
+    const entry = { media_root_id: rootFixture.id, path_key: "/deleted.mkv" };
+    await db.insertInto("deleted_media_files").values(entry).execute();
+    const commit = (seenPathKeys: string[]) =>
+      writer.commit({
+        rootId: rootFixture.id,
+        scannedAt: SCANNED_AT,
+        candidates: [available("new")],
+        seenPathKeys,
+      });
+
+    await expect(commit([itemFixture.path_key])).resolves.toEqual({
+      kind: "committed",
+      missingCount: 0,
+    });
+    expect(await items(db)).toContainEqual(itemFixture);
+    // An item the listing no longer has becomes missing, as in a full scan.
+    await expect(commit([])).resolves.toEqual({
+      kind: "committed",
+      missingCount: 1,
+    });
+
+    expect(await lastScannedAt(db)).toBeNull();
+    expect((await saved.find(rootFixture.id)).size).toBe(1);
+    await expect(
+      db.selectFrom("deleted_media_files").selectAll().execute(),
+    ).resolves.toEqual([entry]);
+  });
+
   it("refuses to commit for a root removed before finalization", async () => {
     const { db, writer } = await setup();
     await db

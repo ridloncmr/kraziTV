@@ -5,7 +5,10 @@ export interface ScanSummary {
   rootId: string;
   startedAt: number;
   completedAt: number;
+  /** Files listed; for a `new_files` job, only the new and changed ones. */
   discoveredCount: number;
+  /** New or changed files a `new_files` job left, since they may still be copying. */
+  recentCount: number;
   probedCount: number;
   probeFailedCount: number;
   /** Items that became `missing` in this scan. */
@@ -30,11 +33,12 @@ export interface ScanStatus {
   id: string;
   rootId: string;
   /**
-   * A `scan` runs every phase; a `retry` repeats lookups for cataloged items
-   * through `enriching -> committing` only, so its discovery and probe counts
-   * stay zero.
+   * A `scan` runs every phase over every file. A `new_files` job runs every
+   * phase too, but probes and looks up only new and changed files. A `retry`
+   * repeats lookups for cataloged items through `enriching -> committing`
+   * only, so its discovery and probe counts stay zero.
    */
-  kind: "scan" | "retry";
+  kind: "scan" | "new_files" | "retry";
   phase:
     | "discovering"
     | "probing"
@@ -45,8 +49,16 @@ export interface ScanStatus {
     | "cancelled";
   startedAt: number;
   finishedAt: number | null;
-  /** Grows during discovery; final once probing starts. */
+  /**
+   * Grows during a full scan's discovery; final once probing starts. A
+   * `new_files` job sets it then, to its new and changed files.
+   */
   discoveredCount: number;
+  /**
+   * New or changed files a `new_files` job left because they were written too
+   * recently; set once probing starts and zero for the other kinds.
+   */
+  recentCount: number;
   /** Probes that settled, whether they succeeded or failed. */
   settledCount: number;
   probeFailedCount: number;
