@@ -793,6 +793,64 @@ describe("generation with breaks: clips that miss their target", () => {
   );
 });
 
+describe("a show's own bumper", () => {
+  const seriesKeys = new Map(
+    ["a", "b"].flatMap((prefix) =>
+      numberedMedia(prefix, 7, 22).map(({ id }) => [id, `tmdb:${prefix}`]),
+    ),
+  );
+  /** Shows with a bumper of their own, one without, and one of no series. */
+  const lineup = (): Partial<GenerateProgrammingOptions> => ({
+    ...busy,
+    createBlockId: sequentialBlockIds(),
+    breaks: breakInputs({
+      settings: { clockAlignment: "never", adsInShows: "heavy" },
+      buckets: {
+        ...ADS,
+        bumpers: [
+          ...bumperClips("going", 2, "out"),
+          ...bumperClips("back-a", 1, "in", { seriesKey: "tmdb:a" }),
+          ...bumperClips("back-c", 1, "in", { seriesKey: "tmdb:c" }),
+          ...bumperClips("back-any", 1, "in", { seriesKey: null }),
+        ],
+      },
+      breakPoints: pointsIn(
+        [...seriesKeys.keys(), "film", "late1", "late2"],
+        [6, 12, 18],
+      ),
+      seriesKeys,
+    }),
+  });
+
+  it("brings back that show alone, and the general one every other", () => {
+    const { entries } = generate(lineup());
+    const seen = new Set<string>();
+
+    for (const { mediaItemId, breaks = [] } of entries) {
+      for (const { offsetMs, clips } of breaks) {
+        if (offsetMs === null) continue;
+        expect(clips[0]?.mediaItemId).toMatch(/^going/);
+        expect(clips.at(-1)?.mediaItemId).toBe(
+          mediaItemId.startsWith("a") ? "back-a-0" : "back-any-0",
+        );
+        seen.add(mediaItemId.slice(0, 1));
+      }
+    }
+    expect([...seen].sort()).toEqual(["a", "b", "f", "l"]);
+  });
+
+  it("generates the same in chunks, with every show's progress", () => {
+    const run = (chunkSize: number) =>
+      generateInChunks(options(lineup()), chunkSize);
+    const inOne = run(10_000);
+
+    expect(run(1)).toEqual(inOne);
+    expect(
+      Object.keys(inOne.entries.at(-1)?.clipProgress?.shuffles ?? {}).sort(),
+    ).toEqual(["bumper:in", "bumper:in:tmdb:a", "bumper:out", "commercial"]);
+  });
+});
+
 describe("generation with breaks: the same answer every time", () => {
   it("gives the entries generated before when every bucket is empty", () => {
     const plain = generate({ ...busy, breaks: undefined });

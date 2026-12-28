@@ -8,6 +8,7 @@ import type {
   FilledBreak,
   PlannedBreak,
 } from "../contracts.js";
+import { bumpersFor } from "./bumpers-for.js";
 import { clipsAllowedAt } from "./clip-hours.js";
 import { SHUFFLE_START, takeNext, type TurnVerdict } from "./shuffle-cycle.js";
 
@@ -29,6 +30,8 @@ export interface FillBreakRequest {
   timeZone: string;
   /** The channel's persisted seed, which every shuffle's order comes from. */
   channelSeed: number;
+  /** The series of the program the break belongs to, or null when it has none. */
+  programSeriesKey: string | null;
   buckets: ChannelBuckets;
   progress: ClipProgress;
   longestBreakMinutes: number;
@@ -100,7 +103,11 @@ function chooseClips(
   const limitMs = request.hardLimitMs ?? Infinity;
   const isAllowed = clipsAllowedAt(startsAt, timeZone);
   const lastBreak = new Set(request.progress.lastBreakMediaItemIds);
-  let { shuffles } = request.progress;
+  /**
+   * Only the shuffles this break has played from. A channel can have hundreds,
+   * one for each series, too many to copy with every clip.
+   */
+  let played: ClipProgress["shuffles"] = {};
   let placed: ReadonlySet<string> = new Set();
   let lengthMs = 0;
   /** Null until the filler that goes ahead of them is in. */
@@ -122,7 +129,7 @@ function chooseClips(
     const next = takeNext(
       clips,
       hash32(`clips:${channelSeed}:${cycleKey}`),
-      shuffles[cycleKey] ?? SHUFFLE_START,
+      played[cycleKey] ?? request.progress.shuffles[cycleKey] ?? SHUFFLE_START,
       (clip) => {
         if (!isAllowed(clip)) return "lose_turn";
         return placed.has(clip.mediaItemId) ? "hold" : judge(clip);
@@ -131,7 +138,7 @@ function chooseClips(
     );
     if (next === null) return [];
     const { mediaItemId, durationMs } = next.item;
-    shuffles = { ...shuffles, [cycleKey]: next.progress };
+    played = { ...played, [cycleKey]: next.progress };
     placed = new Set([...placed, mediaItemId]);
     lengthMs += durationMs;
     return [{ mediaItemId, kind, durationMs }];
@@ -201,10 +208,10 @@ function chooseClips(
    */
   function missWithoutFiller(): number {
     if (commercials !== null) return leftMs();
-    const before = { shuffles, placed, lengthMs };
+    const before = { played, placed, lengthMs };
     placeCommercials();
     const missMs = Math.abs(leftMs());
-    ({ shuffles, placed, lengthMs } = before);
+    ({ played, placed, lengthMs } = before);
     return missMs;
   }
 
@@ -235,21 +242,20 @@ function chooseClips(
     return [...filler, ...(commercials ?? [])];
   }
 
-  /** Places a bumper from the shuffle of those that can face this way. */
+  /** Places a bumper from the shuffle of those that can serve this break. */
   function placeBumper(direction: "out" | "in"): BreakClip[] {
-    return place(
-      "bumper",
-      `bumper:${direction}`,
-      buckets.bumpers.filter(
-        (bumper) => bumper.direction === null || bumper.direction === direction,
-      ),
+    const { cycleKey, clips } = bumpersFor(
+      buckets.bumpers,
+      direction,
+      request.programSeriesKey,
     );
+    return place("bumper", cycleKey, clips);
   }
 
   const isMidShow = planned.offsetMs !== null;
   // Between shows a bumper airs only where nothing else could fill the break.
-  const hasTimeFillers = buckets.commercials.length + buckets.filler.length > 0;
-  const goingOut = isMidShow || !hasTimeFillers ? placeBumper("out") : [];
+  const goingOut =
+    isMidShow || !hasCommercialsOrFiller(buckets) ? placeBumper("out") : [];
   const comingBack = isMidShow ? placeBumper("in") : [];
   const promo = place("promo", "promo", buckets.promos);
   const stationId = airsStationId
@@ -291,9 +297,20 @@ function chooseClips(
         placed.size > 0
           ? [...new Set([...earlier, ...placed])]
           : request.progress.lastBreakMediaItemIds,
-      shuffles,
+      shuffles: { ...request.progress.shuffles, ...played },
     },
   };
+}
+
+/**
+ * Whether a channel has anything to fill a break's time with. Its other clips
+ * air once a break at most, so without these no break has a length to reach.
+ */
+export function hasCommercialsOrFiller({
+  commercials,
+  filler,
+}: ChannelBuckets): boolean {
+  return commercials.length > 0 || filler.length > 0;
 }
 
 /** How long a break lasts: exactly as long as its clips. */

@@ -731,9 +731,11 @@ entry, and goes when the entry goes.
   progress CLOCK-006 put on it, per bucket and cycle key, and the one list of
   what the last break aired. The key is text, so BRAND-014 adds keys with no
   migration. The held clips in it can be most of a bucket: 449 of 500 in a test
-  whose filler was nearly all 22-minute cartoons. A clip row keeps the media
-  item, kind, and length it was chosen with. Its source check allows a generated
-  clip, which no ticket here writes.
+  whose filler was nearly all 22-minute cartoons. A series with a bumper of its
+  own has a key for each direction, about 260 bytes as JSON, so 500 such series
+  come to about 260 KB if every entry stores every key. A clip row
+  keeps the media item, kind, and length it was chosen with. Its source check
+  allows a generated clip, which no ticket here writes.
 - Writing a chunk writes its entries' breaks, clips, and progress in the same
   transaction.
 - Regeneration deletes the breaks of the entries it deletes and restores each
