@@ -55,8 +55,8 @@ the existing schedule preview.
   included, as a cable guide does.
 
 A channel with only promos, bumpers, or station IDs airs at most one of each kind
-per break between shows, the station ID only in the break nearest an hour, and does not line up with the clock: those are too short to fill the
-time. Lining up needs commercials or filler.
+per break between shows, the station ID only in the break nearest an hour, and
+does not line up with the clock: those are too short to fill the time. Lining up needs commercials or filler.
 
 ## Technical Behavior
 
@@ -128,15 +128,18 @@ minutes or more counts as one.
   target by a few seconds; the next search absorbs that.
 - Each bucket plays in shuffle cycles, as random collections do, so every clip
   airs before one repeats. One whose turn comes outside its hours loses that turn
-  until the next cycle, so night-only ads never hold up the day's. A clip never airs twice in one break,
-  nor in two breaks running while another could air, whichever buckets it is in. One too long for the breaks
-  that come keeps its claim until one can take it, however many cycles pass.
+  until the next cycle, so night-only ads never hold up the day's. A clip never
+  airs twice in one break, nor in two breaks running while another could air,
+  whichever buckets it is in. One too long for the breaks that come keeps its
+  claim until one can take it, however many cycles pass.
   Bumpers going to a break and coming back have separate cycles, and a **Coming
   back** bumper never airs between shows.
-- Filler airs only between shows, when the time left is longer than **Longest
-  break**, or when there are no commercials left that this break can take. One
-  that would run past the break's target stays out when commercials would end the
-  break nearer to it.
+- Filler airs only between shows: while the time left is longer than **Longest
+  break**, and again once commercials stop, whether they ran out or the next is
+  too long for the time left. That commercial keeps its turn. Filler goes on in
+  shuffle order while each clip brings the break closer to its target; one that
+  would run past the target stays out when commercials would end the break nearer
+  to it.
 - One promo per break. One station ID in the between-shows break nearest each
   hour.
 - Newly found break points are used only as the schedule extends. They never
@@ -189,9 +192,8 @@ minutes or more counts as one.
 - `schedule_entries.ends_at` now includes breaks; `duration_ms` keeps the
   media's length.
 - Shuffle progress per bucket and cycle key, and what the last break aired,
-  stored with each entry as it stood
-  after that entry's breaks, so regeneration restores it from the last kept entry.
-  Clip rows cannot rebuild it.
+  stored with each entry as it stood after that entry's breaks, so regeneration
+  restores it from the last kept entry. Clip rows cannot rebuild it.
 - A measured loudness per media item.
 
 ## Architecture Boundaries

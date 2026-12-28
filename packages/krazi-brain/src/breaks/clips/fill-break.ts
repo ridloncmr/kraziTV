@@ -81,6 +81,8 @@ export function fillBreak(request: FillBreakRequest): {
   let { shuffles } = request.progress;
   let placed: ReadonlySet<string> = new Set();
   let lengthMs = 0;
+  /** Null until the filler that goes ahead of them is in. */
+  let commercials: BreakClip[] | null = null;
 
   /**
    * Places the next clip of one shuffle that `judge` lets play, within its
@@ -114,31 +116,28 @@ export function fillBreak(request: FillBreakRequest): {
   }
 
   /**
-   * Places clips while more than `leaveMs` is left and the next one brings the
-   * break closer to its target than `missWithout` would. The shuffle does not
-   * skip ahead for a better fit, with one exception: a clip that would not
-   * help, or would pass the hard limit, even before any of these is placed is
-   * held for another break, or it would block its bucket for good.
+   * Returns a function that places the next clip of one bucket when it brings
+   * the break closer to its target than `missWithout` would, and otherwise
+   * nothing. The shuffle does not skip ahead for a better fit, so the clip
+   * that would not help keeps its turn and stops the search. One that could not
+   * help, or was too long for the hard limit, even when the first of these was
+   * asked for is held for another break instead, or it would block its bucket
+   * for good.
    */
-  function placeWhileCloser(
+  function whileCloser(
     kind: BreakClip["kind"],
     clips: readonly BucketClip[],
-    leaveMs: number,
-    missWithout: () => number = leftMs,
-  ): BreakClip[] {
-    const chosen: BreakClip[] = [];
-    let helpsAtFirst: ((clip: BucketClip) => boolean) | undefined;
-    while (leftMs() > leaveMs) {
+    missWithout: () => number,
+  ): () => BreakClip[] {
+    let helpedFirst: ((clip: BucketClip) => boolean) | null = null;
+    return () => {
       const helpsNow = helps(missWithout());
-      const helpsFirst = (helpsAtFirst ??= helpsNow);
-      const next = place(kind, kind, clips, (clip) => {
-        if (!helpsFirst(clip)) return "hold";
-        return helpsNow(clip) ? "play" : "stop";
+      const couldHelp = (helpedFirst ??= helpsNow);
+      return place(kind, kind, clips, (clip) => {
+        if (helpsNow(clip)) return "play";
+        return couldHelp(clip) ? "stop" : "hold";
       });
-      if (next.length === 0) break;
-      chosen.push(...next);
-    }
-    return chosen;
+    };
   }
 
   /** Takes the first clip that fits, and holds any before it. */
@@ -163,16 +162,22 @@ export function fillBreak(request: FillBreakRequest): {
     return planned.targetMs - lengthMs;
   }
 
-  /** Places commercials in all the time that is left. */
+  /** Places commercials until the next would not bring the break closer. */
   function placeCommercials(): BreakClip[] {
-    return placeWhileCloser("commercial", buckets.commercials, 0);
+    const placeNext = whileCloser("commercial", buckets.commercials, leftMs);
+    const chosen: BreakClip[] = [];
+    for (let next = placeNext(); next.length > 0; next = placeNext()) {
+      chosen.push(...next);
+    }
+    return chosen;
   }
 
   /**
-   * How far from its target the break would end with commercials alone from
-   * here. They are placed to find out, then taken back.
+   * How far from its target the break would end with no more filler. Before
+   * the commercials are in, they are placed to find out, then taken back.
    */
-  function missWithCommercials(): number {
+  function missWithoutFiller(): number {
+    if (commercials !== null) return leftMs();
     const before = { shuffles, placed, lengthMs };
     placeCommercials();
     const missMs = Math.abs(leftMs());
@@ -202,23 +207,19 @@ export function fillBreak(request: FillBreakRequest): {
       ? place("station_id", "station_id", buckets.stationIds)
       : [];
 
-  const filler = isMidShow
-    ? []
-    : placeWhileCloser(
-        "filler",
-        buckets.filler,
-        request.longestBreakMinutes * MINUTE_MS,
-        missWithCommercials,
-      );
-  const helpsAtFirst = helps(leftMs());
-  const commercials = placeCommercials();
-  const hasCommercialLeft = buckets.commercials.some(
-    (clip) =>
-      isAllowed(clip) && !placed.has(clip.mediaItemId) && helpsAtFirst(clip),
-  );
-  // With no commercial left that this break can take, filler airs instead.
-  if (!isMidShow && !hasCommercialLeft) {
-    filler.push(...placeWhileCloser("filler", buckets.filler, 0));
+  // Between shows the next place is filler's while more than the longest break
+  // is left, and again once the commercials have stopped, for whatever reason.
+  const longestMs = request.longestBreakMinutes * MINUTE_MS;
+  const placeFiller = whileCloser("filler", buckets.filler, missWithoutFiller);
+  const filler: BreakClip[] = [];
+  while (leftMs() > 0) {
+    const isFillersPlace =
+      !isMidShow && (commercials !== null || leftMs() > longestMs);
+    const next = isFillersPlace ? placeFiller() : [];
+    filler.push(...next);
+    if (next.length > 0) continue;
+    if (commercials !== null) break;
+    commercials = placeCommercials();
   }
 
   return {
@@ -227,7 +228,7 @@ export function fillBreak(request: FillBreakRequest): {
       clips: [
         ...goingOut,
         ...filler,
-        ...commercials,
+        ...(commercials ?? []),
         ...promo,
         ...comingBack,
         ...stationId,

@@ -56,8 +56,9 @@ interface Taken<Item> {
  * Finds the next item to play after `progress`, or null when none may. Every
  * item that can be placed plays once in a cycle before any plays again, and
  * the last to play is held until no other may. Anything in `avoid`, for what
- * the caller aired more recently from elsewhere, is held even longer. Turns are used up only when something
- * plays: a search that ends in null leaves the caller's progress as it stands.
+ * the caller aired more recently from elsewhere, is held even longer. Turns are
+ * used up only when something plays: a search that ends in null leaves the
+ * caller's progress as it stands.
  */
 export function takeNext<Item extends ShuffleItem>(
   items: readonly Item[],

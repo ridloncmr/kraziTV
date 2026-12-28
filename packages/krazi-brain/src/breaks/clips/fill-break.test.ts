@@ -481,17 +481,37 @@ describe("a hard limit", () => {
     ["promos", MID_SHOW],
     ["bumpers", MID_SHOW],
     ["stationIds", BETWEEN],
-  ] as const)("passes over %s too long for it", (bucket, planned) => {
-    const mixed = [...clips("long", 2, 20), ...clips("short", 1, 10)];
-    for (let channelSeed = 0; channelSeed < 20; channelSeed += 1) {
-      const { clips: chosen } = fill(
-        { [bucket]: mixed.map((clip) => ({ ...clip, direction: "out" })) },
-        { channelSeed, ...limited(15, planned) },
-      ).filled;
+  ] as const)(
+    "passes over %s too long for it, and keeps their turns",
+    (bucket, planned) => {
+      const mixed = [...clips("long", 2, 20), ...clips("short", 1, 10)];
+      let passedOver = 0;
+      for (let channelSeed = 0; channelSeed < 20; channelSeed += 1) {
+        const set = mixed.map((clip) => ({
+          ...clip,
+          direction: "out" as const,
+        }));
+        const order = idsOf(
+          fillEach(
+            { [bucket]: set },
+            repeat(3, { channelSeed, planned: { ...planned, targetMs: 0 } }),
+          ).flat(),
+        );
+        const [short = [], ...rest] = fillEach({ [bucket]: set }, [
+          { channelSeed, ...limited(15, planned) },
+          ...repeat(2, { channelSeed, planned: { ...planned, targetMs: 0 } }),
+        ]);
 
-      expect(idsOf(chosen)).toEqual(["short-0"]);
-    }
-  });
+        expect(idsOf(short)).toEqual(["short-0"]);
+        // Those passed over kept their turns, so they air next and in order.
+        expect(idsOf(rest.flat())).toEqual(
+          order.filter((id) => id !== "short-0"),
+        );
+        if (order[0] !== "short-0") passedOver += 1;
+      }
+      expect(passedOver).toBeGreaterThan(0);
+    },
+  );
 });
 
 /** Every rule that passes a clip over, and how a clip comes under it. */
@@ -807,14 +827,97 @@ describe("filler", () => {
     }
   });
 
-  it("stays out while a commercial that could air keeps its turn", () => {
-    const planned = { offsetMs: null, targetMs: 150 * SECOND };
+  it("tops up a break the next commercial is too long for", () => {
+    const buckets = {
+      commercials: clips("ad", 5, 120),
+      filler: clips("short", 5, 30),
+    };
+    for (const hardLimitMs of [null, 180 * SECOND]) {
+      const [first = [], second = []] = fillEach(
+        buckets,
+        repeat(2, { planned: BETWEEN, hardLimitMs }),
+      );
+      expect(first.map((clip) => clip.kind)).toEqual([
+        "filler",
+        "filler",
+        "commercial",
+      ]);
+      expect(lengthOf(first)).toBe(BETWEEN.targetMs);
+
+      // The commercial that did not fit kept its turn, so it is the next one.
+      const midShow = fillEach(
+        buckets,
+        repeat(2, { planned: { offsetMs: 1, targetMs: 2 * MINUTE } }),
+      ).flat();
+      expect(
+        idsOf([...first, ...second].filter(({ kind }) => kind !== "filler")),
+      ).toEqual(idsOf(midShow));
+    }
+  });
+
+  it("leaves no break more than half a clip short, whatever the ads", () => {
+    const filler = clips("short", 60);
+    const lengths = [15, 45, 60, 120, 240, 600];
+    const commercials = clips("ad", 12).map((clip, index) => ({
+      ...clip,
+      durationMs: (lengths[index % lengths.length] ?? 0) * SECOND,
+    }));
+    const targets = [90, 180, 200, 330, 480];
+    for (let channelSeed = 0; channelSeed < 40; channelSeed += 1) {
+      const requests = repeat(30, { channelSeed }).map((request, index) => ({
+        ...request,
+        planned: {
+          offsetMs: null,
+          targetMs: (targets[index % targets.length] ?? 0) * SECOND,
+        },
+      }));
+      const breaks = fillEach({ commercials, filler }, requests);
+      for (const [index, { planned }] of requests.entries()) {
+        const short = planned.targetMs - lengthOf(breaks[index] ?? []);
+        expect(short).toBeLessThanOrEqual(15 * SECOND);
+      }
+    }
+  });
+
+  it("stops topping up when its next clip would not end the break closer", () => {
     const { clips: chosen } = fill(
-      { commercials: clips("ad", 5, 120), filler: clips("short", 5, 30) },
-      { planned },
+      { commercials: clips("ad", 5, 120), filler: clips("short", 5, 45) },
+      { planned: BETWEEN },
     ).filled;
 
-    expect(kindsOf(chosen)).toEqual(["commercial"]);
+    // 45 s leaves 15 s, and another would end 30 s past the target.
+    expect(kindsOf(chosen)).toEqual(["filler", "commercial"]);
+    expect(lengthOf(chosen)).toBe(165 * SECOND);
+  });
+
+  it("never skips ahead to a shorter clip that would fit better", () => {
+    const even = [...clips("short", 8, 120), ...clips("cartoon", 3, 120)];
+    const filler = even.map((clip) =>
+      clip.mediaItemId.startsWith("cartoon")
+        ? { ...clip, durationMs: 10 * MINUTE }
+        : clip,
+    );
+    let stopped = 0;
+    for (let channelSeed = 0; channelSeed < 100; channelSeed += 1) {
+      const first = (bucket: BucketClip[], minutes: number) =>
+        idsOf(
+          fill(
+            { filler: bucket },
+            {
+              channelSeed,
+              planned: { offsetMs: null, targetMs: minutes * MINUTE },
+            },
+          ).filled.clips,
+        );
+      const order = first(even, 22);
+      expect(order).toHaveLength(11);
+
+      // Ten minutes would help an empty break of seven, so no turn is passed.
+      const chosen = first(filler, 7);
+      expect(chosen).toEqual(order.slice(0, chosen.length));
+      if (order[chosen.length]?.startsWith("cartoon")) stopped += 1;
+    }
+    expect(stopped).toBeGreaterThan(0);
   });
 
   it("too long for the break leaves it to commercials", () => {
