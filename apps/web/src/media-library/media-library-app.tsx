@@ -29,6 +29,7 @@ import {
 import { RootMatches } from "./media-roots/root-matches.js";
 import { RootNewFiles } from "./media-roots/root-new-files.js";
 import { ScanProgressDialog } from "./scan-progress/scan-progress-dialog.js";
+import { useReturnToRoot } from "./scan-progress/use-return-to-root.js";
 import { useScanJob } from "./scan-progress/use-scan-job.js";
 
 const PAGE_SIZE = 50;
@@ -81,6 +82,8 @@ export function MediaLibraryApp({
   // silently, but these change what the lists below will show.
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<MediaLibraryDialog>({ kind: "none" });
+  const rootList = useRef<HTMLFieldSetElement>(null);
+  useReturnToRoot(rootList, scan.followed, roots.data, dialog.kind !== "none");
   // Selection is transient desktop shell state; it survives paging and search.
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const range = useRangeToggle(
@@ -174,7 +177,11 @@ export function MediaLibraryApp({
         }
         message={lastRequest === "scan" ? undefined : notice}
       />
-      <fieldset disabled={mutation.pending || scan.starting}>
+      <fieldset
+        ref={rootList}
+        tabIndex={-1}
+        disabled={mutation.pending || scan.starting}
+      >
         <legend>Media roots</legend>
         {roots.data?.length === 0 && (
           <div className="empty-state">
@@ -200,7 +207,7 @@ export function MediaLibraryApp({
               </thead>
               <tbody>
                 {roots.data.map((root) => (
-                  <tr key={root.id}>
+                  <tr key={root.id} data-media-root={root.id}>
                     <td className="path-cell">
                       {root.path}
                       {!root.enabled && (
