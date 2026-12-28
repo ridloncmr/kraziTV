@@ -116,8 +116,8 @@ export function fillBreak(request: FillBreakRequest): {
   }
 
   /**
-   * Returns a function that places the next clip of one bucket when it brings
-   * the break closer to its target than `missWithout` would, and otherwise
+   * Returns a function that places the next clip of one bucket when it ends by
+   * the target, or runs past it by less than `missWithout`, and otherwise
    * nothing. The shuffle does not skip ahead for a better fit, so the clip
    * that would not help keeps its turn and stops the search. One that could not
    * help, or was too long for the hard limit, even when the first of these was
@@ -154,7 +154,8 @@ export function fillBreak(request: FillBreakRequest): {
   function helps(missMs: number): (clip: BucketClip) => boolean {
     const [toTargetMs, toLimitMs] = [leftMs(), limitMs - lengthMs];
     return ({ durationMs }) =>
-      durationMs <= toLimitMs && durationMs - toTargetMs < missMs;
+      durationMs <= toLimitMs &&
+      (durationMs <= toTargetMs || durationMs - toTargetMs < missMs);
   }
 
   /** How much of the target is still to fill. */

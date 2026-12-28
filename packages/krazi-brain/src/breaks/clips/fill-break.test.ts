@@ -796,6 +796,34 @@ describe("filler", () => {
     ).toEqual(["filler"]);
   });
 
+  it("that overshoots airs when commercials would overshoot by more", () => {
+    const planned = { offsetMs: null, targetMs: 200 * SECOND };
+    // Seven ads would end 10 seconds over; the filler ends 5 over.
+    const { clips: chosen } = fill(
+      { commercials: clips("ad", 20), filler: clips("cartoon", 1, 205) },
+      { planned },
+    ).filled;
+
+    expect(idsOf(chosen)).toEqual(["cartoon-0"]);
+  });
+
+  it("exactly as long as the time left airs, though commercials fit too", () => {
+    const planned = { offsetMs: null, targetMs: 5 * MINUTE };
+    const commercials = clips("ad", 20);
+    // Ten ads would also end on the target, so only a longer filler stays out.
+    for (const [seconds, kinds] of [
+      [300, ["filler"]],
+      [301, ["commercial"]],
+    ] as const) {
+      const { clips: chosen } = fill(
+        { commercials, filler: clips("cartoon", 1, seconds) },
+        { planned },
+      ).filled;
+      expect(kindsOf(chosen)).toEqual(kinds);
+      expect(lengthOf(chosen)).toBe(planned.targetMs);
+    }
+  });
+
   it("that overshoots does not hold up shorter filler behind it", () => {
     const filler = [...clips("cartoon", 1, 390), ...clips("short", 5, 60)];
     const breaks = fillEach(

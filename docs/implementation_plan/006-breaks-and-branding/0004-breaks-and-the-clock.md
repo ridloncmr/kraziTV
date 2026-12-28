@@ -486,8 +486,9 @@ way every time.
   empty, each has aired in the break or is outside its hours, or the next one is
   too long for the time left. That one keeps its turn.
 - Filler airs in shuffle order while each clip brings the break closer to its
-  target than it would end without it, by commercials alone while they are still
-  to come. The next one that would not ends the filler; it is never skipped for
+  target. One that ends by the target always airs. One that would run past it
+  airs only when it ends nearer the target than the break would without it, by
+  commercials alone while they are still to come. The next one that would not ends the filler; it is never skipped for
   a shorter one behind it, except by the choices table's rule for a clip too
   long from the start.
 - One promo per break. A station ID by the choices table's rule.
