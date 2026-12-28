@@ -109,7 +109,12 @@ export function toSignalItem(
   const airtimeMs = current.item.endsAt - current.evaluatedAt;
   const item =
     current.item.kind === "program"
-      ? toPackagedProgram(current.item, current.mediaOffsetMs, airtimeMs)
+      ? toPackagedProgram(
+          current.item,
+          current.evaluatedAt,
+          current.mediaOffsetMs,
+          airtimeMs,
+        )
       : toPackagedOffAir(current.item, airtimeMs);
   // An off-air interval joined before its start, or with nothing to say, would
   // air time or text kraziBrain never chose; a program's offset checks the
@@ -167,18 +172,19 @@ export function toFollowingSignalItem(
 ): SignalPlayoutItem {
   const airtimeMs = item.endsAt - item.startsAt;
   return item.kind === "program"
-    ? toPackagedProgram(item, item.startOffsetMs, airtimeMs)
+    ? toPackagedProgram(item, item.startsAt, item.startOffsetMs, airtimeMs)
     : toPackagedOffAir(item, airtimeMs);
 }
 
 /**
- * Builds the packaging input for a program airing from `mediaOffsetMs` for
- * `airtimeMs`. Media plays for as much of the airtime as it covers and a black
- * tail fills the rest, so short media never leaves the signal quiet before
- * the boundary.
+ * Builds the packaging input for a program airing at `airsAt`, from
+ * `mediaOffsetMs` for `airtimeMs`. Media plays for as much of the airtime as
+ * it covers and a black tail fills the rest, so short media never leaves the
+ * signal quiet before the boundary.
  */
 function toPackagedProgram(
   item: SelectedProgram,
+  airsAt: TimestampMs,
   mediaOffsetMs: number,
   airtimeMs: number,
 ): SignalPlayoutItem {
@@ -195,6 +201,7 @@ function toPackagedProgram(
     sourceHints: item.sourceHints,
     startsAt: item.startsAt,
     mediaOffsetMs,
+    airsAt,
     playDurationMs,
     blackTailMs: airtimeMs - playDurationMs,
   };

@@ -17,6 +17,11 @@ Amended on 2026-10-28: splices also shift each process's PTS, DTS, and PCR
 onto one forward timeline, not only its continuity counters. See
 [ADR 0021](0021-continuous-splice-timestamps.md).
 
+Amended on 2026-12-27: a process started less than a lead before its boundary
+still pauses delivery for its startup, but no longer loses that time from the
+end of its own item. See
+[ADR 0018](0018-join-backlog.md#amendment-2026-12-27-reading-ahead-by-the-startup).
+
 Amended on 2026-12-28: a schedule entry's program segments and clips are each a
 playout item with its own process, still one prepared at a time. Each clip, and
 each segment of a program with a break inside it, lasts at least the prepare

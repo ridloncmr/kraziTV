@@ -61,8 +61,10 @@ What ADR 0020 decided and this keeps:
 - An item the graphics chip cannot start airs in software instead of as a
   card. A corrupt or missing file still airs the card, after one more failed
   attempt when hardware was tried first.
-- A first item retried this way runs late by the failed attempt. The next
-  commit still lands on time and cuts its last moments.
+- A first item retried this way starts late by the failed attempt. The next
+  commit still lands on time. Since 2026-12-27 the retry reads ahead by that
+  time, so the commit no longer cuts its last moments
+  ([ADR 0018](0018-join-backlog.md#amendment-2026-12-27-reading-ahead-by-the-startup)).
 - A session's first process otherwise has no readiness timeout of its own,
   only the worker's startup timeout, which fails the tune. A first hardware
   process that hangs can be retried only if the session times it out early

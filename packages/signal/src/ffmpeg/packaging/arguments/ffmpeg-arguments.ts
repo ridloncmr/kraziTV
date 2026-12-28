@@ -20,6 +20,20 @@ const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 // fits at every size: 64 pixels at 1920.
 const CARD_TEXT_FRACTION = 1 / 30;
 
+// How far ahead of its airtime a program must be read so its last frames are
+// encoded before the boundary cuts it. FFmpeg's start and x264's lookahead took
+// about 2 s on the reference machine. This is what a prepared process gets, the
+// server's 3 s lead and FFmpeg's own half-second burst, so a program airs the
+// same either way. It must stay under the session's five-second stall limit, or
+// a program that finishes early is taken for a stalled one (ADR 0018).
+const READ_AHEAD_MS = 3_500;
+// The same with x264's lookahead off, where only its frame threads hold frames
+// back: 0.9 s on the reference machine. Kept short, because a program cut late
+// airs past the cut by however far it is ahead, and 2 s took that over a second.
+const ZERO_LATENCY_READ_AHEAD_MS = 1_500;
+// What FFmpeg reads at once under `-re` unless told otherwise.
+const FFMPEG_DEFAULT_BURST_MS = 500;
+
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type OffAirItem = Extract<SignalPlayoutItem, { kind: "off_air" }>;
 
@@ -36,12 +50,19 @@ interface FfmpegArgumentOptions {
    * gets the backlog later joiners replay (ADR 0018) while the live edge
    * stays on schedule. A burst reads its input at once, so x264's frame
    * lookahead costs it nothing and its plan's preset sets how long the tune
-   * waits. A first process with nothing to burst drops x264's lookahead: under
-   * `-re` pacing, it held first output for about 1.8 s. A prepared process
-   * keeps the lookahead and no burst, because its lead hides the startup and
+   * waits. A first process with no backlog drops x264's lookahead: under `-re`
+   * pacing, it held first output for about 1.8 s. A prepared process keeps the
+   * lookahead and starts at its offset, because its lead hides the startup and
    * the retained signal already holds the backlog (ADR 0016).
    */
   startsSession?: boolean;
+  /**
+   * How long before its item airs the process starts: negative when the item
+   * is already due, as at a tune. What this falls short of a full lead is
+   * burst, or the boundary would cut the item's end by its startup. Unset is a
+   * full lead.
+   */
+  leadMs?: number;
 }
 
 /**
@@ -70,11 +91,32 @@ export function sessionBacklogMs(item: SignalPlayoutItem): number {
   return Math.min(JOIN_BACKLOG_MS, item.mediaOffsetMs);
 }
 
+/**
+ * How much media a program's process reads at once before `-re` paces it: the
+ * backlog its first viewer joins with, and what its lead does not cover of its
+ * own startup and encoder delay. `-re` never makes up for either, so without
+ * this the process stays behind the schedule and the boundary cuts the
+ * program's last seconds (ADR 0018). A black tail's real-time filter would
+ * undo a burst; its tail absorbs the delay instead.
+ */
+function initialBurstMs(
+  item: ProgramItem,
+  {
+    backlogMs,
+    leadMs,
+    zeroLatency,
+  }: { backlogMs: number; leadMs: number; zeroLatency: boolean },
+): number {
+  if (item.blackTailMs > 0) return 0;
+  const readAheadMs = zeroLatency ? ZERO_LATENCY_READ_AHEAD_MS : READ_AHEAD_MS;
+  return backlogMs + Math.max(0, readAheadMs - leadMs);
+}
+
 /** Packages a program from its media, generating any stream it lacks. */
 function programArguments(
   item: ProgramItem,
   plan: PackagingPlan,
-  { startsSession = false }: FfmpegArgumentOptions,
+  { startsSession = false, leadMs = READ_AHEAD_MS }: FfmpegArgumentOptions,
 ): readonly string[] {
   const invalidField = findInvalidField(item);
   if (invalidField !== undefined) {
@@ -97,6 +139,8 @@ function programArguments(
   const videoStream = item.hasVideo ? "0:v:0" : `${inputIndex(blackVideo)}:v:0`;
   const hasBlackTail = item.blackTailMs > 0;
   const backlogMs = startsSession ? sessionBacklogMs(item) : 0;
+  const zeroLatency = (startsSession && backlogMs === 0) || hasBlackTail;
+  const burstMs = initialBurstMs(item, { backlogMs, leadMs, zeroLatency });
   const pictureFilter = programVideoFilter(item, plan);
 
   return [
@@ -106,8 +150,8 @@ function programArguments(
     "warning",
     ...videoDeviceArguments(plan.video),
     "-re",
-    ...(backlogMs > 0
-      ? ["-readrate_initial_burst", millisecondsToDecimalSeconds(backlogMs)]
+    ...(burstMs > FFMPEG_DEFAULT_BURST_MS
+      ? ["-readrate_initial_burst", millisecondsToDecimalSeconds(burstMs)]
       : []),
     "-ss",
     millisecondsToDecimalSeconds(item.mediaOffsetMs - backlogMs),
@@ -127,7 +171,7 @@ function programArguments(
     "-map",
     audioStream,
     ...encodedOutput(plan, {
-      zeroLatency: (startsSession && backlogMs === 0) || hasBlackTail,
+      zeroLatency,
       videoFilter: hasBlackTail
         ? `${pictureFilter},${BLACK_TAIL_VIDEO_FILTER}`
         : pictureFilter,

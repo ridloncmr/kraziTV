@@ -56,6 +56,7 @@ const CARTOON = {
   sourceHints: null,
   startsAt: 0,
   mediaOffsetMs: 0,
+  airsAt: 0,
   playDurationMs: 1_200_000,
   blackTailMs: 0,
 } satisfies SignalPlayoutItem;
