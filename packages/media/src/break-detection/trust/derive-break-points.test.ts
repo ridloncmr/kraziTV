@@ -147,52 +147,258 @@ describe("deriveBreakPoints", () => {
     ]);
   });
 
-  describe("a chapter mark with evidence near it", () => {
-    const chapter = mark(AT_MS);
+  // Every mix of evidence near one mark, then near two marks crowding each other.
+  // A moment is its offset from the first mark, its black, and its silence.
+  describe("chapter marks with evidence near them", () => {
+    type Placed = [offsetMs: number, blackMs: number, silenceMs: number | null];
+    const place = ([offsetMs, blackMs, silenceMs]: Placed): BreakCandidate => ({
+      instantMs: AT_MS + offsetMs,
+      blackMs,
+      silenceMs,
+    });
+    // A show and a movie weigh a mark's evidence the same way.
+    const deriveBoth = (near: Placed[], markOffsets: number[]) => {
+      const evidence = {
+        candidates: near.map(place),
+        chapters: markOffsets.map((offset) => mark(AT_MS + offset)),
+      };
+      const points = derive(evidence, SHOW);
+      expect(derive(evidence, MOVIE)).toEqual(points);
+      return points.map(({ instantMs, blackMs, silenceMs, origin, trust }) => ({
+        at: [instantMs - AT_MS, blackMs, silenceMs],
+        is: `${trust} ${origin}`,
+      }));
+    };
+    const chapterAt = (...at: Placed) => ({ at, is: "trusted chapter" });
+    const possibleAt = (...at: Placed) => ({ at, is: "possible found" });
 
-    it("moves to a moment both black and silent", () => {
-      const fade = candidate(AT_MS + 2_900, { blackMs: 100 });
-
-      expect(derive({ candidates: [fade], chapters: [chapter] })).toEqual([
-        { ...fade, chapter, origin: "chapter", trust: "trusted" },
-      ]);
+    it.each<{
+      name: string;
+      near: Placed[];
+      points: ReturnType<typeof deriveBoth>;
+    }>([
+      { name: "nothing", near: [], points: [chapterAt(0, 0, null)] },
+      {
+        name: "silence",
+        near: [[2_900, 0, 500]],
+        points: [chapterAt(0, 0, 500)],
+      },
+      {
+        name: "black",
+        near: [[2_900, 900, null]],
+        points: [chapterAt(0, 900, null)],
+      },
+      {
+        name: "a silent fade",
+        near: [[2_900, 100, 500]],
+        points: [chapterAt(2_900, 100, 500)],
+      },
+      {
+        name: "black, and silence closer",
+        near: [
+          [1_400, 900, null],
+          [400, 0, 350],
+        ],
+        points: [chapterAt(0, 900, null)],
+      },
+      {
+        name: "silence, and black closer",
+        near: [
+          [400, 900, null],
+          [1_400, 0, 350],
+        ],
+        points: [chapterAt(0, 900, null)],
+      },
+      {
+        name: "a silent fade, and silence closer",
+        near: [
+          [2_900, 100, 500],
+          [400, 0, 900],
+        ],
+        points: [chapterAt(2_900, 100, 500)],
+      },
+      {
+        name: "a silent fade, and longer black closer",
+        near: [
+          [2_900, 100, 500],
+          [0, 900, null],
+        ],
+        points: [possibleAt(0, 900, null), chapterAt(2_900, 100, 500)],
+      },
+      {
+        name: "a silent fade, black, and silence",
+        near: [
+          [-1_000, 0, 900],
+          [0, 800, 900],
+          [2_900, 900, null],
+        ],
+        points: [chapterAt(0, 800, 900), possibleAt(2_900, 900, null)],
+      },
+      {
+        name: "two silences, the shorter closer",
+        near: [
+          [400, 0, 350],
+          [-2_000, 0, 800],
+        ],
+        points: [chapterAt(0, 0, 800)],
+      },
+      {
+        name: "two blacks, the shorter closer",
+        near: [
+          [400, 100, null],
+          [-2_000, 900, null],
+        ],
+        points: [chapterAt(0, 900, null)],
+      },
+      {
+        name: "two silent fades, the shorter closer",
+        near: [
+          [400, 100, 900],
+          [-2_000, 900, 400],
+        ],
+        points: [chapterAt(-2_000, 900, 400)],
+      },
+    ])("weighs one mark near $name", ({ near, points }) => {
+      expect(deriveBoth(near, [0])).toEqual(points);
+      expect(deriveBoth(near.toReversed(), [0])).toEqual(points);
     });
 
-    it.each([
-      { name: "silence", evidence: { blackMs: 0, silenceMs: 500 } },
-      { name: "black", evidence: { blackMs: 900, silenceMs: null } },
-    ])("stays put beside $name alone, and keeps it", ({ evidence }) => {
-      expect(
-        derive({
-          candidates: [candidate(AT_MS + 2_900, evidence)],
-          chapters: [chapter],
-        }),
-      ).toEqual([
-        {
-          instantMs: AT_MS,
-          ...evidence,
-          chapter,
-          origin: "chapter",
-          trust: "trusted",
-        },
-      ]);
+    // The second mark is 40 seconds after the first.
+    it.each<{
+      name: string;
+      near: Placed[];
+      points: ReturnType<typeof deriveBoth>;
+    }>([
+      {
+        name: "nothing near either",
+        near: [],
+        points: [chapterAt(0, 0, null)],
+      },
+      {
+        name: "silence near one",
+        near: [[40_400, 0, 350]],
+        points: [chapterAt(40_000, 0, 350)],
+      },
+      {
+        name: "longer silence near the second",
+        near: [
+          [400, 0, 350],
+          [40_400, 0, 500],
+        ],
+        points: [chapterAt(40_000, 0, 500)],
+      },
+      {
+        name: "silence near one and black near the other",
+        near: [
+          [400, 0, 900],
+          [41_000, 100, null],
+        ],
+        points: [chapterAt(40_000, 100, null)],
+      },
+      {
+        name: "silence near one and a silent fade near the other",
+        near: [
+          [400, 0, 900],
+          [41_000, 100, 350],
+        ],
+        points: [chapterAt(41_000, 100, 350)],
+      },
+      {
+        name: "longer black near the second",
+        near: [
+          [400, 100, null],
+          [41_000, 200, null],
+        ],
+        points: [chapterAt(40_000, 200, null)],
+      },
+      {
+        name: "black near one and a shorter silent fade near the other",
+        near: [
+          [1_400, 900, null],
+          [40_000, 200, 500],
+        ],
+        points: [chapterAt(0, 900, null)],
+      },
+      {
+        name: "black near one and a longer silent fade near the other",
+        near: [
+          [1_400, 100, null],
+          [40_000, 200, 500],
+        ],
+        points: [chapterAt(40_000, 200, 500)],
+      },
+      {
+        name: "equal black, silent near the second only",
+        near: [
+          [1_400, 200, null],
+          [400, 0, 900],
+          [40_000, 200, 500],
+        ],
+        points: [chapterAt(40_000, 200, 500)],
+      },
+      {
+        name: "black behind closer silence, and a shorter silent fade",
+        near: [
+          [1_400, 900, null],
+          [400, 0, 350],
+          [40_000, 200, 500],
+        ],
+        points: [chapterAt(0, 900, null)],
+      },
+      {
+        name: "black behind closer, shorter black, and a silent fade",
+        near: [
+          [1_400, 900, null],
+          [400, 100, null],
+          [40_000, 200, 500],
+        ],
+        points: [chapterAt(0, 900, null)],
+      },
+      {
+        name: "a longer silent fade near the second",
+        near: [
+          [400, 100, 900],
+          [41_000, 200, 350],
+        ],
+        points: [chapterAt(41_000, 200, 350)],
+      },
+      {
+        name: "a silent fade with longer black beside it, and a longer fade",
+        near: [
+          [0, 200, 500],
+          [2_900, 900, null],
+          [40_000, 300, 500],
+        ],
+        points: [possibleAt(2_900, 900, null), chapterAt(40_000, 300, 500)],
+      },
+    ])("weighs two crowded marks with $name", ({ near, points }) => {
+      expect(deriveBoth(near, [0, 40_000])).toEqual(points);
+      expect(deriveBoth(near.toReversed(), [40_000, 0])).toEqual(points);
     });
 
-    it("lends no trust to longer black with sound once it has a silent fade", () => {
-      expect(
-        summary(
-          derive({
-            candidates: [
-              candidate(AT_MS, { blackMs: 800, silenceMs: 900 }),
-              candidate(AT_MS + 2_900, { blackMs: 900, silenceMs: null }),
-            ],
-            chapters: [chapter],
-          }),
-        ),
-      ).toEqual([
-        [AT_MS, "chapter", "trusted"],
-        [AT_MS + 2_900, "found", "possible"],
-      ]);
+    // Four seconds apart, so evidence between them is near both.
+    it.each<{
+      name: string;
+      near: Placed[];
+      points: ReturnType<typeof deriveBoth>;
+    }>([
+      {
+        name: "black",
+        near: [[2_000, 900, null]],
+        points: [chapterAt(0, 900, null)],
+      },
+      {
+        name: "silence",
+        near: [[2_000, 0, 500]],
+        points: [chapterAt(0, 0, 500)],
+      },
+      {
+        name: "a silent fade",
+        near: [[2_000, 100, 500]],
+        points: [chapterAt(2_000, 100, 500)],
+      },
+    ])("makes one point of two marks sharing $name", ({ near, points }) => {
+      expect(deriveBoth(near, [0, 4_000])).toEqual(points);
     });
   });
 
@@ -220,17 +426,25 @@ describe("deriveBreakPoints", () => {
     ]);
   });
 
-  it("keeps a chapter whose only black falls in the ignored start", () => {
+  it("keeps a chapter in place with black from just inside the ignored start", () => {
     const edgeMs = 3 * MINUTE_MS;
+    const dark = candidate(edgeMs - 1_000, { blackMs: 900 });
+    const chapter = mark(edgeMs + 1_000);
 
     expect(
-      summary(
-        derive({
-          candidates: [candidate(edgeMs - 1_000)],
-          chapters: [mark(edgeMs + 1_000)],
-        }),
-      ),
-    ).toEqual([[edgeMs + 1_000, "chapter", "trusted"]]);
+      derive({
+        candidates: [dark, candidate(edgeMs + 40_000, { blackMs: 200 })],
+        chapters: [chapter],
+      }),
+    ).toEqual([
+      {
+        ...dark,
+        instantMs: chapter.startMs,
+        chapter,
+        origin: "chapter",
+        trust: "trusted",
+      },
+    ]);
   });
 
   it("takes evenly spaced chapters as no evidence", () => {
@@ -317,18 +531,22 @@ describe("deriveBreakPoints", () => {
       ]);
     });
 
-    it("gives an added point nearby evidence without moving or repeating it", () => {
-      const dark = candidate(AT_MS + 2_000, { silenceMs: null });
+    it("gives an added point its best nearby evidence without moving or repeating it", () => {
+      const fade = candidate(AT_MS - 2_500);
 
       expect(
         derive({
-          candidates: [candidate(AT_MS - 2_500), dark],
+          candidates: [
+            fade,
+            candidate(AT_MS + 1_000, { blackMs: 0 }),
+            candidate(AT_MS + 2_000, { blackMs: 500, silenceMs: null }),
+          ],
           chapters: [mark(AT_MS + 1_000)],
           edits: { addedMs: [AT_MS] },
         }),
       ).toEqual([
         {
-          ...dark,
+          ...fade,
           instantMs: AT_MS,
           chapter: mark(AT_MS + 1_000),
           origin: "owner",

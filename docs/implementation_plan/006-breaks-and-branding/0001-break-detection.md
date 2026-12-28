@@ -267,11 +267,12 @@ is the skip rule. Every number and the trust table are in
 `detection-thresholds.ts`, with `BREAK_RULES_VERSION`. Decided without the owner:
 a chapter mark moves only to a candidate near it that is both black and silent,
 and stays a chapter point; black alone or silence alone near a mark is kept as
-its evidence and never moves it; a trusted point that gives way within 60
-seconds is dropped, not kept as possible; the owner's points never give way;
-and marks count as evenly spaced from three up, within 0.1 s. A candidate with
-no black stands for silence alone, which `findCandidates` does not return;
-BRK-005 adds it.
+its evidence and never moves it, and where several moments are near, the longest
+black describes the mark, then the longest silence; a trusted point that gives
+way within 60 seconds is dropped, not kept as possible; the owner's points never
+give way; and marks count as evenly spaced from three up, within 0.1 s. A
+candidate with no black stands for silence alone, which `findCandidates` does
+not return; BRK-005 adds it.
 
 **Goal**: One pure function turns evidence into break points, each trusted,
 possible, or dropped.
@@ -505,9 +506,13 @@ can be read back.
   `catalog-scanner.ts` is per root, so this adds one method that answers for
   every root.
 - Of the candidates with `blackMs` 0, it stores only those near (BRK-004's 3 s)
-  one of the item's stored chapter marks. The rules always drop the rest, and an
-  episode can have 282 silences. `detectBreaks` cannot filter them, since it
-  never reads chapters.
+  one of the item's stored chapter marks, because an episode can have 282
+  silences. When the item's chapters were never stored (BRK-008's read says so),
+  it stores them all: the marks arrive on a later scan, and an unchanged file is
+  not checked again by itself. `detectBreaks` cannot filter them, since it never
+  reads chapters.
+- The silences left out could only have described a point the owner adds there.
+  That point is trusted anyway, so BRK-010 does not expect them.
 - `POST` a check for one item; `GET` an item's break points, derived through
   BRK-004 from stored candidates and chapters, with its scan state.
 - The earlier candidates stay until the new ones commit, and stay if it fails.
@@ -536,10 +541,11 @@ pause, owner edits.
   `app.ts` too. If it is still open, the second to merge rebases.
 
 **Verification**: With a fake detector: a check stores candidates and the scan
-row atomically; silence alone is stored near a chapter mark and nowhere else; a
-failed check keeps the old ones; a check requested during a catalog scan starts
-only after it ends; shutdown mid-check leaves no row half written; the `GET`
-reflects a raised rules version without a decode.
+row atomically; silence alone is stored near a chapter mark and nowhere else, or
+everywhere when the item's chapters were never stored; a failed check keeps the
+old ones; a check requested during a catalog scan starts only after it ends;
+shutdown mid-check leaves no row half written; the `GET` reflects a raised rules
+version without a decode.
 
 **Docs impact**: None.
 

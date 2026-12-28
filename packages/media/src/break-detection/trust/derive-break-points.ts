@@ -42,9 +42,9 @@ export function deriveBreakPoints(
   const settled = [...edits.addedMs, ...edits.removedMs];
   const isOpen = (instantMs: number) =>
     !settled.some((other) => isWithin(NEAR_MS, instantMs, other));
-  const found = candidates.filter(
-    ({ instantMs }) =>
-      isOpen(instantMs) && isPastIgnoredEdges(instantMs, facts),
+  const open = candidates.filter(({ instantMs }) => isOpen(instantMs));
+  const found = open.filter(({ instantMs }) =>
+    isPastIgnoredEdges(instantMs, facts),
   );
   const openMarks = marks.filter(({ startMs }) => isOpen(startMs));
   // Only a moment both dark and silent is a better instant than a mark's own.
@@ -61,7 +61,8 @@ export function deriveBreakPoints(
       chapter: nearestMark(openMarks, pause.instantMs),
     })),
     ...unmoved.map((chapter) => ({
-      ...evidenceNear(weaker, chapter.startMs),
+      // No break may move into an ignored end, but black there is still near.
+      ...evidenceNear(open, chapter.startMs),
       chapter,
     })),
     // Evidence near an unmoved mark describes that mark. The rest stands alone,
@@ -102,21 +103,16 @@ function verdict({ blackMs, silenceMs, chapter }: Moment) {
 }
 
 /**
- * Keeps the best of trusted points crowded together: the longest black, then
- * the longest silence, then the earliest. The owner's points all stay, and
- * others give way to them. A point gives way only to one that is itself kept.
+ * Keeps the best of trusted points crowded together. The owner's points all
+ * stay, and others give way to them. A point gives way only to one that is
+ * itself kept.
  */
 function thinCrowded(
   owned: readonly BreakPoint[],
   trusted: readonly BreakPoint[],
 ): BreakPoint[] {
   const kept = [...owned];
-  for (const point of trusted.toSorted(
-    (a, b) =>
-      b.blackMs - a.blackMs ||
-      (b.silenceMs ?? 0) - (a.silenceMs ?? 0) ||
-      a.instantMs - b.instantMs,
-  )) {
+  for (const point of trusted.toSorted(byBestEvidence)) {
     const isCrowded = kept.some(({ instantMs }) =>
       isWithin(CROWDED_MS, instantMs, point.instantMs),
     );
@@ -125,34 +121,37 @@ function thinCrowded(
   return kept;
 }
 
+/** Puts the longest black first, then the longest silence, then the earliest. */
+function byBestEvidence(a: BreakCandidate, b: BreakCandidate): number {
+  return (
+    b.blackMs - a.blackMs ||
+    (b.silenceMs ?? 0) - (a.silenceMs ?? 0) ||
+    a.instantMs - b.instantMs
+  );
+}
+
 /** Whether a moment has both signs of a real pause, not just one. */
 function isDarkAndSilent({ blackMs, silenceMs }: BreakCandidate): boolean {
   return blackMs > 0 && silenceMs !== null;
 }
 
-/** Describes a fixed instant by the closest evidence near it, never moving it. */
+/**
+ * Describes a fixed instant by the best evidence near it, never moving it. The
+ * closest would let a pause in the dialogue hide the black that `thinCrowded`
+ * weighs. One moment's evidence only: black and silence from two are no fade.
+ */
 function evidenceNear(
   candidates: readonly BreakCandidate[],
   instantMs: number,
 ): BreakCandidate {
-  const candidate = nearest(candidates, instantMs, (each) => each.instantMs);
+  const [best] = candidates
+    .filter((candidate) => isWithin(NEAR_MS, candidate.instantMs, instantMs))
+    .sort(byBestEvidence);
   return {
     instantMs,
-    blackMs: candidate?.blackMs ?? 0,
-    silenceMs: candidate?.silenceMs ?? null,
+    blackMs: best?.blackMs ?? 0,
+    silenceMs: best?.silenceMs ?? null,
   };
-}
-
-/** The closest item that is near an instant, or undefined when none is. */
-function nearest<Item>(
-  items: readonly Item[],
-  instantMs: number,
-  instantOf: (item: Item) => number,
-): Item | undefined {
-  const distance = (item: Item) => Math.abs(instantOf(item) - instantMs);
-  return items
-    .filter((item) => isWithin(NEAR_MS, instantOf(item), instantMs))
-    .sort((a, b) => distance(a) - distance(b))[0];
 }
 
 /** The closest chapter mark that is near an instant, or null when none is. */
@@ -160,7 +159,11 @@ function nearestMark(
   marks: readonly ChapterMark[],
   instantMs: number,
 ): ChapterMark | null {
-  return nearest(marks, instantMs, ({ startMs }) => startMs) ?? null;
+  const distance = ({ startMs }: ChapterMark) => Math.abs(startMs - instantMs);
+  const [closest] = marks
+    .filter(({ startMs }) => isWithin(NEAR_MS, startMs, instantMs))
+    .sort((a, b) => distance(a) - distance(b));
+  return closest ?? null;
 }
 
 /** Whether two instants are at most a distance apart. */
