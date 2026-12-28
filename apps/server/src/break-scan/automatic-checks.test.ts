@@ -537,6 +537,59 @@ describe("BreakScanService, unasked", () => {
     expect(context.checked()).toEqual(["a", "d", "b"]);
   });
 
+  it.each([
+    ["the order is worked out", "findFilesLeft"],
+    ["the next file is read", "findLeft"],
+  ] as const)(
+    "checks a file requested while %s before the one being chosen",
+    async (_, read) => {
+      const context = await setUpChannel();
+      const { service, breaks } = context;
+      const barrier = createBarrier();
+      const answer = breaks[read].bind(breaks) as (
+        ...given: unknown[]
+      ) => Promise<never>;
+      vi.spyOn(breaks, read).mockImplementationOnce(
+        async (...given: unknown[]) => {
+          const answered = await answer(...given);
+          await barrier.wait();
+          return answered;
+        },
+      );
+      service.lookAgain();
+      await barrier.reached;
+      await expect(service.request("d")).resolves.toBe("requested");
+      barrier.release();
+
+      await context.checkAll();
+      expect(context.checked()).toEqual(["d", "a", "b"]);
+    },
+  );
+
+  it("checks a file requested while others are passed over first", async () => {
+    const context = await setUpChannel();
+    const { service, breaks, setItem, addToChannel } = context;
+    await addToChannel("c");
+    service.lookAgain();
+    const first = await context.started(1);
+    await setItem("b", { status: "missing" });
+    const barrier = createBarrier();
+    const findLeft = breaks.findLeft.bind(breaks);
+    vi.spyOn(breaks, "findLeft").mockImplementationOnce(async (id) => {
+      const target = await findLeft(id);
+      await barrier.wait();
+      return target;
+    });
+    first.resolve(FOUND);
+    await barrier.reached;
+    await service.request("d");
+    barrier.release();
+
+    await context.started(2);
+    await context.checkAll();
+    expect(context.checked()).toEqual(["a", "d", "c"]);
+  });
+
   it("follows a change to the channel's shows and to the schedule", async () => {
     const context = await setUpChannel();
     const { service, clock, airs, addToChannel } = context;

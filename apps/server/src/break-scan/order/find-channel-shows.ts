@@ -4,6 +4,7 @@ import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
+import { selectMemberIds } from "../../media-collections/persistence/collection-rows.js";
 import { readReservations } from "../../reservations/persistence/reservation-rows.js";
 
 type ShowSource = { mediaCollectionId: string } | { mediaItemIds: string[] };
@@ -40,13 +41,8 @@ export async function findChannelShows(
     if (readCollections.has(source.mediaCollectionId)) continue;
     readCollections.add(source.mediaCollectionId);
     await yieldToEventLoop();
-    const members = await db
-      .selectFrom("media_collection_items")
-      .select("media_item_id")
-      .where("media_collection_id", "=", source.mediaCollectionId)
-      .orderBy("position")
-      .execute();
-    for (const { media_item_id } of members) found.add(media_item_id);
+    const memberIds = await selectMemberIds(db, source.mediaCollectionId);
+    for (const id of memberIds) found.add(id);
   }
   return [...found];
 }

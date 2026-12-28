@@ -7,6 +7,7 @@ import { matchMembership } from "../criteria/match-criterion.js";
 import type { AutomaticEditResult, MatchableItem } from "../contracts.js";
 import { readExcludedIds } from "../exclusions/excluded-items.js";
 import { findChannelsUsingCollection } from "../persistence/channels-using-collection.js";
+import { selectMemberIds } from "../persistence/collection-rows.js";
 import { replaceCollectionMembers } from "../persistence/replace-collection-members.js";
 
 const UNREADABLE_CRITERION =
@@ -36,7 +37,7 @@ export async function reconcileCollection(
     await recordError(trx, collection.id, UNREADABLE_CRITERION);
     return [];
   }
-  const current = await memberIds(trx, collection.id);
+  const current = await selectMemberIds(trx, collection.id);
   const { members, incomplete } = matchMembership(
     criterion,
     items,
@@ -94,20 +95,6 @@ async function recordError(
     .set({ maintenance_error: message })
     .where("id", "=", id)
     .execute();
-}
-
-// A collection's current member IDs in position order.
-async function memberIds(
-  trx: Kysely<DatabaseSchema>,
-  id: string,
-): Promise<string[]> {
-  const rows = await trx
-    .selectFrom("media_collection_items")
-    .select("media_item_id")
-    .where("media_collection_id", "=", id)
-    .orderBy("position")
-    .execute();
-  return rows.map((row) => row.media_item_id);
 }
 
 // Whether two ordered ID lists hold the same IDs in the same order.
