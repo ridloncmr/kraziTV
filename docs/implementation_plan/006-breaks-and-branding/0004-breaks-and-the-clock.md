@@ -545,12 +545,13 @@ when the program before it ends; breaks never push out a program that would air
 before a reservation within three hours, even when clips run past their target
 or a rule starts or stops in between, so a rule starting then can start later
 than it would with more ads; the break after a program makes up what the breaks
-inside it missed; and the program end predicted for a station ID counts the
+inside it missed, and is added for that when none was planned; and the program end predicted for a station ID counts the
 clips really chosen but leaves out breaks inside the next program.
 
 Known limits, all accepted: an hour can go without a station ID when breaks
 inside the next program carry its end past the hour, and one could get two if a
-rule change makes the next program another than predicted. A break beside a
+rule change makes the next program another than predicted, or if a Special that
+airs nothing comes between two programs near the hour. A break beside a
 movie on **Before and after only** stops at 5 minutes with the show's own ads
 included, so the show before the movie often misses its half hour. Breaks
 before a reservation more than three hours away can still cost a show.
@@ -1076,6 +1077,11 @@ two browsers, in this ticket's Status block.
   (`DEFAULT_OUTPUT_STALL_TIMEOUT_MS`), so a healthy channel could get a
   stand-in. The limit is a tenth of that, for slower hosts. The implementation
   notes have the timings and the callers that hold longest.
+- No one transaction that generates lasts longer than 1 s on the development
+  machine, however often it yields. The server has one SQLite connection, so
+  every playout read waits for the whole transaction. A worker asks for its
+  next item 3 s ahead (`PREPARE_LEAD_MS`), so a longer one could make it miss a
+  program boundary. The limit is a third of that, for slower hosts.
 
 **Out of scope**: Screens.
 
@@ -1117,6 +1123,10 @@ direction.
     `applyInputChange`.
 - Awaiting SQLite does not let a stream run; only a real turn of the event loop
   does. Smaller chunks, and a yield between channels and chunks, bound a hold.
+  A yield inside `applyInputChange`'s one transaction lets streams write but
+  still blocks every playout read, so that transaction must also become shorter
+  or split. If it is split, a channel not yet regenerated must not be left on
+  its old schedule by a failure or restart in between.
   To cut the time itself, start with the clip shuffle (`breaks/clips/`) and with
   the dry run before every program (`krazi-plan/entry-timing.ts`), which also
   decides the rules again each time.
@@ -1144,8 +1154,9 @@ and no rules, so a clip's hours move with it; and a channel with neither rules
 nor anything in a bucket is left untouched. A timed check, its numbers on the
 PR: with the clips and lengths of the table above, an input change that
 regenerates 20 channels, a timezone change, and a preview of 4-minute programs
-each run while a channel streams, no hold passes 500 ms, and the stream gets no
-stand-in. The clamp near a program's ends and
+each run while a channel streams, no hold passes 500 ms, no transaction passes
+1 s, and the stream gets no stand-in. The channel crosses a program boundary
+during the 20-channel regeneration, and its next program starts on time. The clamp near a program's ends and
 the rule for programs under 6 s are tested here, because placeBreaks uses points
 at or past an end as given.
 

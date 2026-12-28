@@ -81,7 +81,7 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       : (previous.clipProgress ?? CLIPS_START);
   let breaksMs = 0;
   let missedMs = 0;
-  for (const place of planned) {
+  for (const place of withBreakAfter(planned)) {
     const plan =
       place.offsetMs === null
         ? withMissed(place, missedMs, nextMovieShareMs > 0)
@@ -118,6 +118,17 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       ? { clipProgress: progress }
       : {}),
   };
+}
+
+/**
+ * The planned breaks, always ending with one after the program when any go
+ * inside it. That one aims for nothing until it makes up what they miss.
+ */
+function withBreakAfter(planned: readonly PlannedBreak[]): PlannedBreak[] {
+  const last = planned.at(-1);
+  return last === undefined || last.offsetMs === null
+    ? [...planned]
+    : [...planned, { offsetMs: null, targetMs: 0 }];
 }
 
 /**

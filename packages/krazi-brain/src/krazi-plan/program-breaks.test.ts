@@ -681,6 +681,56 @@ describe("generation with breaks: clips that miss their target", () => {
     expect(minutesPast(entries[0]?.endsAt ?? 0)).toBeCloseTo(30, 0);
   });
 
+  it.each([
+    { name: "one ad", commercials: bucketClips("ad", 1), inside: [14] },
+    {
+      name: "night-only ads",
+      commercials: bucketClips("ad", 40, 30, [
+        { startMinute: 2 * 60, endMinute: 4 * 60 },
+      ]),
+      inside: [],
+    },
+  ])(
+    "makes up what a program's only break missed, with $name",
+    ({ commercials, inside }) => {
+      const { entries } = generate({
+        maxEntries: 1,
+        assignments: [episodes(28)],
+        breaks: breakInputs({
+          settings: { clockAlignment: "every_show" },
+          buckets: {
+            ...EMPTY_BUCKETS,
+            commercials,
+            filler: bucketClips("cartoon", 40, 10),
+          },
+          breakPoints: pointsIn(["e1"], [14]),
+        }),
+      });
+
+      expect(entries[0]?.breaks?.map(({ offsetMs }) => offsetMs)).toEqual([
+        ...inside.map((minutes) => minutes * MINUTE),
+        null,
+      ]);
+      expect(minutesPast(entries[0]?.endsAt ?? 0)).toBeCloseTo(30, 0);
+    },
+  );
+
+  it("airs nothing after a program whose only break missed nothing", () => {
+    const { entries } = generate({
+      maxEntries: 1,
+      assignments: [episodes(28)],
+      breaks: breakInputs({
+        settings: { clockAlignment: "every_show" },
+        breakPoints: pointsIn(["e1"], [14]),
+      }),
+    });
+
+    expect(entries[0]?.breaks?.map(({ offsetMs }) => offsetMs)).toEqual([
+      14 * MINUTE,
+    ]);
+    expect(entries[0]?.endsAt).toBe(at(30));
+  });
+
   it("keeps the break before a movie within five minutes all the same", () => {
     const { entries } = generate({
       maxEntries: 1,
