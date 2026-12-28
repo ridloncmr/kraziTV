@@ -100,7 +100,8 @@ many it left; try again in a few minutes. If there was nothing to add, it says
 Use **Scan** instead when:
 
 - something looks wrong and you want every file read again;
-- a file marked **Could not be read** should be tried again; or
+- a file marked **Could not be read** should be tried again;
+- files show under the **Needs rescan** filter; or
 - you want back a file you deleted from kraziTV. **Scan new files** skips it.
   It also skips a new file saved with the same name in the same folder as one
   you deleted, and a full **Scan** picks that up too.
@@ -249,8 +250,8 @@ Four sections go by the picture and the age of what you have:
 For a channel of old cartoons, tick a genre, **4:3**, and **1980s**.
 
 A file kraziTV has not read the picture of yet matches none of the first
-three. Tick **Needs rescan** under **Details** to see those files, then scan
-their root again. A file with no release year is in no decade.
+three. Tick **Needs rescan** under **Details** to see those files, then run a
+full **Scan** of their root. A file with no release year is in no decade.
 
 ## Deleting media
 
