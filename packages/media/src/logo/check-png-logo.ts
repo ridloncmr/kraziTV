@@ -2,9 +2,9 @@ import { readFile } from "node:fs/promises";
 
 import { NodeProcessSpawner, type ProcessSpawner } from "@krazitv/process";
 
+import type { StopReason } from "../child-process/run-child-process.js";
 import { runFfprobe } from "../probe/ffprobe/run-ffprobe.js";
 import { MediaProbeError } from "../probe/media-probe-error.js";
-import type { StopReason } from "../probe/run-probe-process.js";
 import { holdsOversizedData } from "./holds-oversized-data.js";
 import { LogoRefusedError } from "./logo-refused-error.js";
 

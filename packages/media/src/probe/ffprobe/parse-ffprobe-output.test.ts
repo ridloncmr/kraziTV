@@ -31,6 +31,7 @@ describe("parseFfprobeOutput", () => {
       video: null,
       audio: null,
       subtitleTracks: [],
+      chapters: [],
     });
   });
 
@@ -99,6 +100,7 @@ describe("parseFfprobeOutput", () => {
     });
     expect(Object.keys(parseFfprobeOutput(stdout)).sort()).toEqual([
       "audio",
+      "chapters",
       "durationMs",
       "hasAudio",
       "hasVideo",
@@ -131,6 +133,58 @@ describe("parseFfprobeOutput", () => {
     ],
   ])("rejects %s as invalid metadata", (_case, stdout) => {
     expect(parseError(stdout).code).toBe("invalid_metadata");
+  });
+
+  describe("chapters", () => {
+    // Parses a playable file whose chapter list is exactly this value.
+    const parseChapters = (chapters: unknown) =>
+      parseFfprobeOutput(
+        JSON.stringify({ format: { duration: "1320.042000" }, chapters }),
+      ).chapters;
+
+    it("reads each chapter's instant and title in file order", () => {
+      expect(
+        parseChapters([
+          { start_time: "0.000000", tags: { title: "Cold Open" } },
+          { start_time: "431.014500", tags: { title: "Act One" } },
+          { start_time: "902.5" },
+        ]),
+      ).toEqual([
+        { startMs: 0, title: "Cold Open" },
+        { startMs: 431_015, title: "Act One" },
+        { startMs: 902_500, title: null },
+      ]);
+    });
+
+    it.each([
+      ["an absent list", undefined],
+      ["an empty list", []],
+      ["a list that is not an array", {}],
+    ])("reads %s as no chapters", (_case, chapters) => {
+      expect(parseChapters(chapters)).toEqual([]);
+    });
+
+    it.each([
+      ["no start", { tags: { title: "Lost" } }],
+      ["a start that is not a time", { start_time: "N/A" }],
+      ["a negative start", { start_time: "-0.021000" }],
+      ["a numeric rather than decimal-string start", { start_time: 60 }],
+      ["an unsafe-integer start", { start_time: "9007199254740.992" }],
+      ["no object at all", null],
+    ])("drops a chapter with %s and keeps the rest", (_case, malformed) => {
+      expect(parseChapters([malformed, { start_time: "60.000000" }])).toEqual([
+        { startMs: 60_000, title: null },
+      ]);
+    });
+
+    it.each([
+      ["empty", { title: "" }],
+      ["not text", { title: 3 }],
+    ])("keeps a chapter whose title is %s", (_case, tags) => {
+      expect(parseChapters([{ start_time: "60.000000", tags }])).toEqual([
+        { startMs: 60_000, title: null },
+      ]);
+    });
   });
 
   describe("source facts", () => {

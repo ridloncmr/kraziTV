@@ -48,6 +48,7 @@ import { sourceHintsMigration } from "./040-source-hints.js";
 import { videoEncoderMigration } from "./041-video-encoder.js";
 import { broadcastSoundMigration } from "./042-broadcast-sound.js";
 import { savedProbesMigration } from "./043-saved-probes.js";
+import { quickLookMigration } from "./044-quick-look.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 
 const migrations: Readonly<Record<string, Migration>> = Object.freeze({
@@ -94,6 +95,7 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "041_video_encoder": videoEncoderMigration,
   "042_broadcast_sound": broadcastSoundMigration,
   "043_saved_probes": savedProbesMigration,
+  "044_quick_look": quickLookMigration,
 });
 
 class CommittedMigrationProvider implements MigrationProvider {

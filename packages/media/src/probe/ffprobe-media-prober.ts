@@ -5,6 +5,7 @@ import {
   type ProcessSpawner,
 } from "@krazitv/process";
 
+import type { StopReason } from "../child-process/run-child-process.js";
 import type {
   FileStamp,
   MediaProbeOptions,
@@ -16,7 +17,6 @@ import { buildFfprobeArguments } from "./ffprobe/ffprobe-arguments.js";
 import { parseFfprobeOutput } from "./ffprobe/parse-ffprobe-output.js";
 import { runFfprobe, stopError } from "./ffprobe/run-ffprobe.js";
 import { detectFieldOrder } from "./interlacing/detect-field-order.js";
-import type { StopReason } from "./run-probe-process.js";
 
 export interface FfprobeMediaProberOptions {
   /** Executable to spawn; the server resolves `FFPROBE_PATH` before this point. */

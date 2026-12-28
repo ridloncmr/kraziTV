@@ -10,6 +10,7 @@ import { RecordingCollectionMaintenance } from "../testing/recording-collection-
 import { CatalogScanner } from "../catalog-scan/scanner/catalog-scanner.js";
 import { SavedProbeRepository } from "../catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
+import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { iso, send, waitForScan } from "../testing/api-requests.js";
 import { FIXTURE_TIME, rootFixture } from "../testing/catalog-fixtures.js";
@@ -30,6 +31,7 @@ import {
   startTestServer,
 } from "../testing/test-environment.js";
 import { findStoredDetections } from "../media-items/persistence/stored-detections.js";
+import { purgeRemovedMedia } from "./purge/purge-removed-media.js";
 import { withoutTmdbKey } from "../testing/scan-metadata.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -78,6 +80,33 @@ describe("catalog removal of a media root", () => {
         body: { error: { code: "media_root_not_found" } },
       });
     }
+  });
+
+  it("remembers none of the root's files, and forgets earlier ones when the root is purged", async () => {
+    const { server, db, clock } = await startScheduleScenarioServer();
+    const deletedFiles = () =>
+      db.selectFrom("deleted_media_files").select("path_key").execute();
+    clock.advance(5 * MINUTE);
+    await send(server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: ["item-003"] },
+    });
+    const earlier = await deletedFiles();
+    expect(earlier).toHaveLength(1);
+
+    // The airing item holds the root's row, so what removal wrote still shows.
+    await send(server, "POST", "/catalog-removals", {
+      ...ROOT_TARGET,
+      allowUnschedulable: true,
+    });
+    await expect(deletedFiles()).resolves.toEqual(earlier);
+
+    await runImmediateTransaction(db, (trx) =>
+      purgeRemovedMedia(trx, T0 + 22 * MINUTE),
+    );
+    await expect(
+      db.selectFrom("media_roots").select("id").execute(),
+    ).resolves.toEqual([]);
+    await expect(deletedFiles()).resolves.toEqual([]);
   });
 
   it.each(["/catalog-removals", "/catalog-removals/preview"])(

@@ -1,3 +1,5 @@
+import type { Readable } from "node:stream";
+
 import {
   OutputTail,
   STDERR_TAIL_LIMIT_BYTES,
@@ -10,11 +12,11 @@ import {
 const STDOUT_LIMIT_BYTES = 1024 * 1024;
 const TERMINATION_GRACE_MS = 5_000;
 
-/** Why a probe stopped its child; the reason its `AbortController` aborts with. */
+/** Why this package stopped a child; the reason its `AbortController` aborts with. */
 export type StopReason = "timed_out" | "cancelled" | "output_limit_exceeded";
 
 /** What one closed child left behind. */
-interface ProbeProcessOutput {
+interface ChildProcessOutput {
   exit: ProcessExit;
   stdout: Buffer;
   /** The newest stderr bytes, bounded. */
@@ -22,17 +24,21 @@ interface ProbeProcessOutput {
 }
 
 /**
- * Runs one child of a probe with bounded output and settles only once it has
- * closed. Aborting `stop`, which must not have happened yet, terminates the
- * child, and so does too much stdout, by aborting `stop` itself. An abort keeps
- * its first reason, so later triggers never restart or relabel the stop.
+ * Runs one child with bounded output and settles only once it has closed.
+ * Aborting `stop`, which must not have happened yet, terminates the child, and
+ * so does too much stdout, by aborting `stop` itself. An abort keeps its first
+ * reason, so later triggers never restart or relabel the stop.
  * Rejects only when the child could not be started.
+ *
+ * `onStderrLine` receives every complete or final line as it arrives, for a
+ * report too long for the retained tail. Lines are Latin-1, so match only ASCII.
  */
-export async function runProbeProcess(
+export async function runChildProcess(
   spawner: ProcessSpawner,
   request: ProcessSpawnRequest,
   stop: AbortController,
-): Promise<ProbeProcessOutput> {
+  onStderrLine?: (line: string) => void,
+): Promise<ChildProcessOutput> {
   const child = spawner.spawn(request);
 
   const stdoutChunks: Buffer[] = [];
@@ -50,6 +56,7 @@ export async function runProbeProcess(
     stdoutChunks.push(chunk);
   });
   child.stderr.on("data", (chunk: Buffer) => stderrTail.append(chunk));
+  if (onStderrLine !== undefined) forEachLine(child.stderr, onStderrLine);
 
   // Closure is awaited below, so the termination result is not needed.
   const terminate = (): void => {
@@ -66,4 +73,17 @@ export async function runProbeProcess(
   } finally {
     stop.signal.removeEventListener("abort", terminate);
   }
+}
+
+/** Splits a stream into lines; one byte per character, so no chunk can split one. */
+function forEachLine(stream: Readable, onLine: (line: string) => void): void {
+  let unfinished = "";
+  stream.on("data", (chunk: Buffer) => {
+    const lines = (unfinished + chunk.toString("latin1")).split(/\r?\n/);
+    unfinished = lines.pop() ?? "";
+    lines.forEach(onLine);
+  });
+  stream.on("end", () => {
+    if (unfinished !== "") onLine(unfinished);
+  });
 }

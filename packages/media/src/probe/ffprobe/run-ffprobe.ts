@@ -1,11 +1,11 @@
-import {
-  summarizeStderr,
-  type ProcessExit,
-  type ProcessSpawner,
-} from "@krazitv/process";
+import type { ProcessExit, ProcessSpawner } from "@krazitv/process";
 
+import { describeFailedExit } from "../../child-process/describe-failed-exit.js";
+import {
+  runChildProcess,
+  type StopReason,
+} from "../../child-process/run-child-process.js";
 import { MediaProbeError } from "../media-probe-error.js";
-import { runProbeProcess, type StopReason } from "../run-probe-process.js";
 
 /** What one ffprobe run needs. */
 interface FfprobeTools {
@@ -28,7 +28,7 @@ export async function runFfprobe(
   if (stop.signal.aborted) {
     throw stopError(stop.signal.reason as StopReason, timeoutMs);
   }
-  const { exit, stdout, stderrTail } = await runProbeProcess(
+  const { exit, stdout, stderrTail } = await runChildProcess(
     spawner,
     { command: ffprobePath, args },
     stop,
@@ -53,25 +53,12 @@ function exitFailure(
   timeoutMs: number,
 ): MediaProbeError | undefined {
   if (stop.aborted) return stopError(stop.reason as StopReason, timeoutMs);
-  if (exit.signal !== null) {
-    return new MediaProbeError(
-      "terminated_by_signal",
-      withStderrSummary(`ffprobe was terminated by ${exit.signal}`, stderrTail),
-    );
-  }
-  if (exit.code !== 0) {
-    return new MediaProbeError(
-      "exited_with_error",
-      withStderrSummary(`ffprobe exited with code ${exit.code}`, stderrTail),
-    );
-  }
-  return undefined;
-}
-
-/** Appends ffprobe's last meaningful diagnostic line; the error bounds its length. */
-function withStderrSummary(message: string, stderrTail: Buffer): string {
-  const summary = summarizeStderr(stderrTail);
-  return summary === undefined ? message : `${message}: ${summary}`;
+  const failure = describeFailedExit("ffprobe", exit, stderrTail);
+  if (failure === undefined) return undefined;
+  return new MediaProbeError(
+    exit.signal === null ? "exited_with_error" : "terminated_by_signal",
+    failure,
+  );
 }
 
 /** Describes why an ffprobe run this package stopped did not produce metadata. */

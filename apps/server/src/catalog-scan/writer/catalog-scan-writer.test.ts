@@ -473,6 +473,58 @@ describe("CatalogScanWriter", () => {
     expect((await saved.find(animeRootFixture.id)).size).toBe(1);
   });
 
+  it("forgets only its own root's deleted files, and none when it fails or is refused", async () => {
+    const { db, writer } = await setup();
+    await db.insertInto("media_roots").values(animeRootFixture).execute();
+    await db
+      .insertInto("deleted_media_files")
+      .values(
+        [rootFixture.id, animeRootFixture.id].map((id) => ({
+          media_root_id: id,
+          path_key: "/deleted.mkv",
+        })),
+      )
+      .execute();
+    const rootsWithDeletedFiles = async () =>
+      (
+        await db
+          .selectFrom("deleted_media_files")
+          .select("media_root_id")
+          .orderBy("media_root_id")
+          .execute()
+      ).map((row) => row.media_root_id);
+    const setEnabled = (enabled: number) =>
+      db
+        .updateTable("media_roots")
+        .set({ enabled })
+        .where("id", "=", rootFixture.id)
+        .execute();
+    const commit = () =>
+      writer.commit({
+        rootId: rootFixture.id,
+        scannedAt: SCANNED_AT,
+        candidates: [available("new")],
+      });
+    const both = [rootFixture.id, animeRootFixture.id];
+
+    await setEnabled(0);
+    await expect(commit()).resolves.toEqual({ kind: "root_disabled" });
+    expect(await rootsWithDeletedFiles()).toEqual(both);
+    await setEnabled(1);
+
+    // Fails after the entries are deleted, so only a rollback restores them.
+    await sql`
+      create trigger fail_commit after delete on deleted_media_files
+      begin select raise(abort, 'simulated commit failure'); end
+    `.execute(db);
+    await expect(commit()).rejects.toThrow(/simulated commit failure/);
+    expect(await rootsWithDeletedFiles()).toEqual(both);
+
+    await sql`drop trigger fail_commit`.execute(db);
+    await commit();
+    expect(await rootsWithDeletedFiles()).toEqual([animeRootFixture.id]);
+  });
+
   it("refuses to commit for a root removed before finalization", async () => {
     const { db, writer } = await setup();
     await db
@@ -602,8 +654,9 @@ describe("CatalogScanWriter", () => {
 
       expect(result).toEqual({ kind: "committed", missingCount: 1 });
       // Root re-check, existing-row read, one upsert per chunk, one missing
-      // update, the root's scan time, and its saved probes' deletion.
-      expect(counter.count()).toBe(2 + CHUNK_COUNT + 1 + 1 + 1);
+      // update, the root's scan time, and the deletion of its saved probes and
+      // of its deleted files.
+      expect(counter.count()).toBe(2 + CHUNK_COUNT + 1 + 1 + 1 + 1);
     });
 
     it("updates existing rows in place across chunks and keeps metadata when a probe fails", async () => {
