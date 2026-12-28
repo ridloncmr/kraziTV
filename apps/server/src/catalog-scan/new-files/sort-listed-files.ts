@@ -11,6 +11,12 @@ export interface ListedFile {
   state: FileState;
 }
 
+/** When a listing's states were read, in epoch milliseconds. */
+interface ReadTimes {
+  startedAt: number;
+  endedAt: number;
+}
+
 /** A root's listing sorted against the catalog, each part in listing order. */
 export interface SortedFiles {
   newFiles: DiscoveredMediaFile[];
@@ -29,7 +35,7 @@ export interface SortedFiles {
 export function sortListedFiles(
   listed: readonly ListedFile[],
   catalog: CatalogedFiles,
-  now: number,
+  reads: ReadTimes,
 ): SortedFiles {
   const sorted: SortedFiles = {
     newFiles: [],
@@ -39,7 +45,7 @@ export function sortListedFiles(
   };
   for (const { file, state } of listed) {
     const difference = compareWithCatalog(file.pathKey, state, catalog);
-    const recent = mayBeCopying(state, now);
+    const recent = mayBeCopying(state, reads);
     if (difference === "none" || recent) {
       sorted.seenPathKeys.push(file.pathKey);
       if (difference !== "none") sorted.recentCount += 1;
@@ -75,12 +81,19 @@ function compareWithCatalog(
 
 /**
  * True when a file was written too recently to trust, or its state is
- * unknown. The window reaches as far ahead of the clock as behind it, so a
- * network drive whose clock runs a little fast is still covered while a file
- * dated years ahead is not held back forever.
+ * unknown. The window covers the whole time the reads took, because a file may
+ * be written during them and its own read may hang. It reaches as far past
+ * their end as before their start, so a network drive whose clock runs a little
+ * fast is still covered while a file dated years ahead is not held back forever.
  */
-function mayBeCopying({ stamp, changedAt }: FileState, now: number): boolean {
+function mayBeCopying(
+  { stamp, changedAt }: FileState,
+  { startedAt, endedAt }: ReadTimes,
+): boolean {
   return [stamp.fileModifiedAt, changedAt].some(
-    (time) => time === null || Math.abs(now - time) < COPYING_WINDOW_MS,
+    (time) =>
+      time === null ||
+      (time > startedAt - COPYING_WINDOW_MS &&
+        time < endedAt + COPYING_WINDOW_MS),
   );
 }

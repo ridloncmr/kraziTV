@@ -63,11 +63,12 @@ export async function findNewFiles(
     if (signal.aborted || !(error instanceof MediaDiscoveryError)) throw error;
     return { kind: "unavailable", message: error.message };
   }
-  // Taken before the reads, so a file written just before a slow drive answers
-  // never looks older than it was. The catalog is read last, so whatever the
-  // owner deleted meanwhile counts.
-  const readAt = now();
+  // Timed on both sides, since a slow drive can take longer than a copy is
+  // given to finish. The catalog is read last, so whatever the owner deleted
+  // meanwhile counts.
+  const startedAt = now();
   const listed = await readStates(files, signal, readState);
+  const reads = { startedAt, endedAt: now() };
   const catalog = await readCatalogedFiles(db, root.id);
   signal.throwIfAborted();
   if (files.length === 0 && catalog.cataloged.size > 0) {
@@ -76,7 +77,7 @@ export async function findNewFiles(
       message: `Media root lists no files but the catalog has some: ${root.path}`,
     };
   }
-  return { kind: "found", ...sortListedFiles(listed, catalog, readAt) };
+  return { kind: "found", ...sortListedFiles(listed, catalog, reads) };
 }
 
 /** Reads every file's state a few at a time, keeping the listing's order. */

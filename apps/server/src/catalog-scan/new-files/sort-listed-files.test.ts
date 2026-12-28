@@ -6,6 +6,7 @@ import { sortListedFiles, type ListedFile } from "./sort-listed-files.js";
 
 const NOW = 1_704_067_200_000;
 const MINUTE = 60_000;
+const READS = { startedAt: NOW, endedAt: NOW };
 const LONG_AGO = NOW - 100 * MINUTE;
 const [FILE] = discoveredFiles("Episode");
 
@@ -102,7 +103,7 @@ describe("sortListedFiles", () => {
     ],
     ["a file the owner deleted is left out", {}, DELETED, SEEN],
   ])("%s", (_name, state, catalog, expected) => {
-    expect(sortListedFiles([listed(state)], catalog, NOW)).toEqual(expected);
+    expect(sortListedFiles([listed(state)], catalog, READS)).toEqual(expected);
   });
 
   describe("files that may still be copying", () => {
@@ -135,7 +136,9 @@ describe("sortListedFiles", () => {
         HELD_BACK,
       ],
     ])("holds back and counts %s", (_name, state, catalog, expected) => {
-      expect(sortListedFiles([listed(state)], catalog, NOW)).toEqual(expected);
+      expect(sortListedFiles([listed(state)], catalog, READS)).toEqual(
+        expected,
+      );
     });
 
     it.each([
@@ -151,7 +154,7 @@ describe("sortListedFiles", () => {
         catalogWith(),
       ],
     ])("keeps %s without counting it", (_name, state, catalog) => {
-      expect(sortListedFiles([listed(state)], catalog, NOW)).toEqual(SEEN);
+      expect(sortListedFiles([listed(state)], catalog, READS)).toEqual(SEEN);
     });
 
     it.each([
@@ -162,7 +165,7 @@ describe("sortListedFiles", () => {
         sortListedFiles(
           [listed({ modified: time, changed: time })],
           EMPTY,
-          NOW,
+          READS,
         ),
       ).toEqual(NEW);
     });
@@ -184,7 +187,7 @@ describe("sortListedFiles", () => {
       sortListedFiles(
         [listed({}, b), listed({}, old), listed({}, a)],
         catalog,
-        NOW,
+        READS,
       ),
     ).toEqual({
       newFiles: [b, a],

@@ -193,6 +193,48 @@ describe("findNewFiles", () => {
     ).resolves.toMatchObject({ newFiles: [], recentCount: 1 });
   });
 
+  it("holds back a file written while slow reads were running", async () => {
+    const { find } = await setup();
+    const clock = manualClock(NOW);
+
+    await expect(
+      find(["old", "copying"], {
+        now: clock.now,
+        readState: (path) => {
+          if (path.endsWith("old.mkv")) {
+            clock.advance(16 * 60_000);
+            return Promise.resolve(stateOfSize(700));
+          }
+          return Promise.resolve({
+            stamp: { fileSize: 700, fileModifiedAt: clock.now() },
+            changedAt: clock.now(),
+          });
+        },
+      }),
+    ).resolves.toMatchObject({
+      newFiles: discoveredFiles("old"),
+      recentCount: 1,
+    });
+  });
+
+  it("holds back a file written while its own read hung", async () => {
+    const { find } = await setup();
+    const clock = manualClock(NOW);
+
+    await expect(
+      find(["copying"], {
+        now: clock.now,
+        readState: () => {
+          clock.advance(16 * 60_000);
+          return Promise.resolve({
+            stamp: { fileSize: 700, fileModifiedAt: clock.now() },
+            changedAt: clock.now(),
+          });
+        },
+      }),
+    ).resolves.toMatchObject({ newFiles: [], recentCount: 1 });
+  });
+
   it("reads a few files at a time and keeps the listing's order", async () => {
     const { find } = await setup();
     const names = Array.from({ length: 20 }, (_, index) => `file-${index}`);
