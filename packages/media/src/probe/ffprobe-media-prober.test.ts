@@ -118,6 +118,7 @@ describe("FfprobeMediaProber", () => {
         video: null,
         audio: null,
         subtitleTracks: [],
+        chapters: [],
         fileSize: 734_003_200,
         fileModifiedAt: 1_704_067_200_123,
       });
@@ -678,6 +679,7 @@ describe("FfprobeMediaProber", () => {
       video: null,
       audio: null,
       subtitleTracks: [],
+      chapters: [],
       fileSize: 734_003_200,
       fileModifiedAt: 1_704_067_200_123,
     };

@@ -56,6 +56,13 @@ export interface SubtitleTrack {
   default: boolean;
 }
 
+/** A chapter mark as written in the file, before anything judges its use. */
+export interface ChapterMark {
+  /** Whole milliseconds from the start of the file, rounded once. */
+  startMs: number;
+  title: string | null;
+}
+
 /**
  * The file's state just before it was probed, so a later scan can tell whether
  * it changed. Both are null when the file's state could not be read, or when
@@ -77,6 +84,8 @@ export interface MediaProbeResult extends SourceFacts, FileStamp {
   hasVideo: boolean;
   /** Every subtitle track in stream order. */
   subtitleTracks: SubtitleTrack[];
+  /** Every readable chapter mark in file order; empty when there are none. */
+  chapters: ChapterMark[];
 }
 
 /**
