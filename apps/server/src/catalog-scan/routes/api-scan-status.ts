@@ -31,6 +31,7 @@ function toApiScanSummary(summary: ScanSummary): ApiScanStatus["summary"] {
     startedAt: toApiTimestamp(summary.startedAt),
     completedAt: toApiTimestamp(summary.completedAt),
     discoveredCount: summary.discoveredCount,
+    recentCount: summary.recentCount,
     probedCount: summary.probedCount,
     probeFailedCount: summary.probeFailedCount,
     missingCount: summary.missingCount,

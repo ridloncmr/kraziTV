@@ -13,7 +13,8 @@ export interface SavedProbe {
 /**
  * Keeps an unfinished scan's probe results, so the root's next scan reuses
  * them after a cancel, a failure, or a crash. The catalog never reads them.
- * The scan writer deletes them in the commit that makes them redundant.
+ * The scan writer deletes them in the commit that makes them redundant: a full
+ * scan's deletes all of the root's, a new-files scan's only its own files'.
  */
 export class SavedProbeRepository {
   readonly #db: Kysely<DatabaseSchema>;

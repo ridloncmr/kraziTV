@@ -30,6 +30,7 @@ import {
   scriptedTmdb,
   withScriptedTmdb,
 } from "./scan-metadata.js";
+import { findNewFiles } from "../catalog-scan/new-files/find-new-files.js";
 import { findStoredDetections } from "../media-items/persistence/stored-detections.js";
 import { openTestDatabase, startTestServer } from "./test-environment.js";
 
@@ -210,6 +211,7 @@ function enrichmentScanner(
   return new CatalogScanner({
     roots: new MediaRootRepository(db),
     prober,
+    findNewFiles: (root, options) => findNewFiles(root, { db, ...options }),
     findStoredDetections: (rootId) => findStoredDetections(db, rootId),
     savedProbes: new SavedProbeRepository(db),
     writer: new CatalogScanWriter(db),

@@ -30,6 +30,7 @@ import {
   cleanUpTestEnvironment,
   startTestServer,
 } from "../testing/test-environment.js";
+import { findNewFiles } from "../catalog-scan/new-files/find-new-files.js";
 import { findStoredDetections } from "../media-items/persistence/stored-detections.js";
 import { purgeRemovedMedia } from "./purge/purge-removed-media.js";
 import { withoutTmdbKey } from "../testing/scan-metadata.js";
@@ -136,6 +137,8 @@ describe("catalog removal of a media root", () => {
           metadata: withoutTmdbKey(),
           roots: mediaRoots,
           prober,
+          findNewFiles: (root, options) =>
+            findNewFiles(root, { db, ...options }),
           findStoredDetections: (rootId) => findStoredDetections(db, rootId),
           savedProbes: new SavedProbeRepository(db),
           writer: new CatalogScanWriter(db),

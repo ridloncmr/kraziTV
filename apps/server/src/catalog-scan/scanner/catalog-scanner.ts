@@ -32,6 +32,10 @@ import {
   countLookups,
   enrichCandidates,
 } from "../enrichment/enrich-candidates.js";
+import type {
+  FindNewFilesOptions,
+  NewFilesResult,
+} from "../new-files/find-new-files.js";
 import { ProbeSaver } from "../progress/probe-saver.js";
 import type { SavedProbeRepository } from "../progress/saved-probe-repository.js";
 import type { CatalogScanWriter } from "../writer/catalog-scan-writer.js";
@@ -63,6 +67,11 @@ interface CatalogScannerOptions {
   roots: Pick<MediaRootRepository, "findById" | "list">;
   /** Must be the process-wide concurrency-limited prober. */
   prober: MediaProber;
+  /** Finds what a new-files scan probes, with this scanner's listing and clock. */
+  findNewFiles: (
+    root: MediaRoot,
+    options: Omit<FindNewFilesOptions, "db">,
+  ) => Promise<NewFilesResult>;
   /** What earlier scans of a root detected, by path key; read once per scan. */
   findStoredDetections: (
     rootId: string,
@@ -106,8 +115,9 @@ interface CatalogScannerOptions {
 
 /**
  * Runs each root's scan as a background scan job: discover -> probe ->
- * candidate -> enrich -> validate -> commit -> schedule pass. A lookup retry
- * is a job of the same root that runs only enrich -> commit. Discovery,
+ * candidate -> enrich -> validate -> commit -> schedule pass. A new-files scan
+ * runs the same stages over only the new and changed files. A lookup retry is
+ * a job of the same root that runs only enrich -> commit. Discovery,
  * probing, and TMDB lookups never touch the catalog; only the writer does,
  * once, after every probe and lookup has settled. Probing saves its results
  * apart from the catalog, so the next scan of a stopped one resumes. Holds at
@@ -117,6 +127,7 @@ interface CatalogScannerOptions {
 export class CatalogScanner {
   readonly #roots: CatalogScannerOptions["roots"];
   readonly #prober: MediaProber;
+  readonly #findNewFiles: CatalogScannerOptions["findNewFiles"];
   readonly #findStoredDetections: CatalogScannerOptions["findStoredDetections"];
   readonly #savedProbes: CatalogScannerOptions["savedProbes"];
   readonly #writer: CatalogScannerOptions["writer"];
@@ -136,6 +147,7 @@ export class CatalogScanner {
   constructor(options: CatalogScannerOptions) {
     this.#roots = options.roots;
     this.#prober = options.prober;
+    this.#findNewFiles = options.findNewFiles;
     this.#findStoredDetections = options.findStoredDetections;
     this.#savedProbes = options.savedProbes;
     this.#writer = options.writer;
@@ -150,11 +162,15 @@ export class CatalogScanner {
   }
 
   /**
-   * Starts a scan job for one root and returns its first status without
-   * waiting for it. Refuses disabled or unknown roots, a root with a running
-   * job, and every root once shutdown has begun.
+   * Starts a scan job for one root, over every file or only the new and
+   * changed ones, and returns its first status without waiting for it.
+   * Refuses disabled or unknown roots, a root with a running job, and every
+   * root once shutdown has begun.
    */
-  async start(rootId: string): Promise<ScanStart> {
+  async start(
+    rootId: string,
+    kind: Exclude<ScanStatus["kind"], "retry"> = "scan",
+  ): Promise<ScanStart> {
     const admission = this.#refuseScan(
       rootId,
       await this.#roots.findById(rootId),
@@ -163,7 +179,11 @@ export class CatalogScanner {
       return admission;
     }
     const { root } = admission;
-    return this.#register(root, "scan", (job) => this.#executeScan(job, root));
+    return this.#register(root, kind, (job) =>
+      kind === "scan"
+        ? this.#executeScan(job, root)
+        : this.#executeNewFilesScan(job, root),
+    );
   }
 
   /**
@@ -353,7 +373,7 @@ export class CatalogScanner {
     this.#metadataRefresh.checkNow();
   }
 
-  // Runs every stage in order, recording progress; each stage before the commit observes the job's signal.
+  // Lists every file, counting them as they are found, and catalogs them all.
   async #executeScan(job: ScanJob, root: MediaRoot): Promise<ScanOutcome> {
     const { status } = job;
     const { signal } = job.controller;
@@ -375,6 +395,56 @@ export class CatalogScanner {
       }
       throw error;
     }
+    return this.#catalogFiles(job, root, files);
+  }
+
+  /**
+   * Catalogs only the root's new and changed files. The listing is still
+   * complete, so files that are gone become missing as in a full scan, but a
+   * root that says nothing reliable fails the job before anything is written.
+   */
+  async #executeNewFilesScan(
+    job: ScanJob,
+    root: MediaRoot,
+  ): Promise<ScanOutcome> {
+    const { signal } = job.controller;
+    let found: NewFilesResult;
+    try {
+      found = await this.#findNewFiles(root, {
+        signal,
+        now: this.#now,
+        discover: this.#discover,
+      });
+    } catch (error) {
+      if (signal.aborted) return { phase: "cancelled" };
+      throw error;
+    }
+    if (found.kind === "unavailable") {
+      return failed("media_root_unavailable", found.message);
+    }
+    job.status.recentCount = found.recentCount;
+    return this.#catalogFiles(
+      job,
+      root,
+      [...found.newFiles, ...found.changedFiles],
+      found.seenPathKeys,
+    );
+  }
+
+  /**
+   * Runs every stage after a scan's file list is known, recording progress;
+   * each stage before the commit observes the job's signal. `seenPathKeys`
+   * names the files a new-files scan listed but leaves alone; a full scan
+   * leaves none and passes nothing.
+   */
+  async #catalogFiles(
+    job: ScanJob,
+    root: MediaRoot,
+    files: readonly DiscoveredMediaFile[],
+    seenPathKeys?: readonly string[],
+  ): Promise<ScanOutcome> {
+    const { status } = job;
+    const { signal } = job.controller;
     status.discoveredCount = files.length;
     status.phase = "probing";
 
@@ -424,6 +494,7 @@ export class CatalogScanner {
       rootId: root.id,
       scannedAt: completedAt,
       candidates,
+      seenPathKeys,
       metadataMatches,
     });
     if (commit.kind !== "committed") return rootRejected(commit);
@@ -440,6 +511,7 @@ export class CatalogScanner {
         startedAt: status.startedAt,
         completedAt,
         discoveredCount: files.length,
+        recentCount: status.recentCount,
         probedCount: files.length - status.probeFailedCount,
         probeFailedCount: status.probeFailedCount,
         missingCount: commit.missingCount,
@@ -504,6 +576,7 @@ export class CatalogScanner {
         startedAt: status.startedAt,
         completedAt: this.#now(),
         discoveredCount: 0,
+        recentCount: 0,
         probedCount: 0,
         probeFailedCount: 0,
         missingCount: 0,
