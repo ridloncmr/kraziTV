@@ -4,6 +4,7 @@ This folder stores research notes, references, useful commands, and operational 
 
 ## Notes
 
+- [Break splice spike](break-splice-spike.md)
 - [Child process and stream safety](child-process-stream-safety.md)
 - [FFmpeg off-air text](ffmpeg-off-air-text.md)
 - [FFmpeg real-time startup](ffmpeg-real-time-startup.md)
