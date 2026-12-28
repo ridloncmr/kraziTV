@@ -51,7 +51,8 @@ export type MediaFilterKey =
   | "pictureSize"
   | "shape"
   | "fieldOrder"
-  | "decade";
+  | "decade"
+  | "breaks";
 /**
  * What the list keeps: an item matching any value of each listed key, and
  * every key at once. An absent or empty key keeps every item.

@@ -223,7 +223,8 @@ export function isBelowFolder(
 
 /**
  * One condition per non-empty filter field, each matching any of its values.
- * `folder` is left to the caller, since finding its key reads its media root.
+ * `folder` and `breaks` are left to the caller: finding a folder's key reads
+ * its media root, and no SQL condition can say which break points are trusted.
  * Series identity follows effectiveContentIdentity: an episode whose series
  * the owner corrected to another name belongs to no TMDB series, so these
  * filters keep what the same collection criterion matches.

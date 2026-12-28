@@ -151,6 +151,14 @@ export type PictureSizeFilter = "4k" | "1080p" | "720p" | "sd";
 export type ShapeFilter = "widescreen" | "4:3";
 
 /**
+ * What is known of a file's breaks: it has one good enough to use, a check
+ * found none, its chapter marks serve in place of a check, or no check of it as
+ * it is now has succeeded and it has too few marks to do without.
+ */
+export type BreaksFilter =
+  "has_breaks" | "none_found" | "uses_chapter_marks" | "not_checked";
+
+/**
  * What a list keeps: an item matching any value of each non-empty field,
  * and every field at once. An absent or empty field keeps every item. An item
  * whose source facts or release date are unknown matches no value of the
@@ -175,6 +183,7 @@ export interface CatalogFilter {
   fieldOrders?: readonly NonNullable<MediaItemTable["video_field_order"]>[];
   /** Each decade by its first year, such as 1990. */
   decades?: readonly number[];
+  breaks?: readonly BreaksFilter[];
 }
 
 /** One decade the catalog holds items from, by its first year. */

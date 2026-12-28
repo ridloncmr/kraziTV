@@ -94,6 +94,16 @@ const FIXED_SECTIONS: {
       { value: "progressive", label: "Progressive" },
     ],
   },
+  {
+    key: "breaks",
+    legend: "Breaks",
+    options: [
+      { value: "has_breaks", label: "Has breaks" },
+      { value: "none_found", label: "None found" },
+      { value: "uses_chapter_marks", label: "Uses chapter marks" },
+      { value: "not_checked", label: "Not checked" },
+    ],
+  },
 ];
 
 /**
@@ -141,15 +151,15 @@ const CATALOG_SECTIONS: {
 
 /**
  * The dialog's panels in reading order, three to a row: how the catalog
- * treats an item, then its picture and age, then what it was matched to, then
- * media roots and tags across a wide last row. A panel is one section or a
+ * treats an item, then its picture, breaks, and age, then what it was matched
+ * to, then media roots and tags across a wide last row. A panel is one section or a
  * stack of two short ones.
  */
 const PANELS: { keys: MediaFilterKey[]; wide?: boolean }[] = [
   { keys: ["matchState"] },
   { keys: ["contentType", "status"] },
   { keys: ["detail", "collection"] },
-  { keys: ["pictureSize"] },
+  { keys: ["pictureSize", "breaks"] },
   { keys: ["shape", "fieldOrder"] },
   { keys: ["decade"] },
   { keys: ["seriesTmdbId"] },
