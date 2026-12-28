@@ -168,6 +168,7 @@ function selectPlayoutEntries(
       "schedule_entries.title",
       "schedule_entries.starts_at",
       "schedule_entries.ends_at",
+      "schedule_entries.duration_ms as entry_duration_ms",
       "schedule_entries.sequence_number",
       "schedule_entries.created_at",
       "schedule_entries.updated_at",
@@ -209,6 +210,9 @@ function toPlayoutEntry(row: PlayoutRow): PlayoutEntry {
     title: row.title,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
+    durationMs: row.entry_duration_ms,
+    // Breaks are not read yet, so an entry is one item.
+    breaks: [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     media: {
