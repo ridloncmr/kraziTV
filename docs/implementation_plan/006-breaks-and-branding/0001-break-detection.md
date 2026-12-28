@@ -792,10 +792,11 @@ clip format is fragmented MP4 (H.264 and stereo AAC) in a plain `<video>`:
 Chromium and Firefox both played one to its end and again, so mpegts.js is not
 used. Decided without the owner: a clip is at most 30 seconds and is sent once it
 is whole, so a paused player never holds an FFmpeg; two previews run at once, at
-the lowest priority, and each is stopped after a minute; and an instant after
-the picture's last frame is an error. The routes answer no byte ranges, so
-Chromium jumps back to the start when asked to seek inside a clip. A dialog that
-needs seeking there should load the clip as a blob.
+the lowest priority, and each is stopped after a minute; and a frame from after
+the picture's last one is an error, as is a clip with neither picture nor sound
+left, while a clip where only the sound goes on plays that sound. The routes
+answer no byte ranges, so Chromium jumps back to the start when asked to seek
+inside a clip. A dialog that needs seeking there should load the clip as a blob.
 
 **Goal**: The browser can show the frames around a break and play across it.
 

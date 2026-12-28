@@ -93,6 +93,7 @@ export class BreakPreviewer {
           `The preview was stopped: ${stop.signal.reason}`,
         );
       }
+      // Only a frame can be empty here; FFmpeg itself fails an empty clip.
       if (preview.length === 0) {
         throw new BreakDetectionError("The file has no picture there");
       }

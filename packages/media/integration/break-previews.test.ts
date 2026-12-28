@@ -46,6 +46,10 @@ beforeAll(async () => {
       fixture(name),
     ]);
   }
+  runFfmpeg([
+    ...["-t", "10", "-i", fixture("show.mkv"), "-i", fixture("show.mkv")],
+    ...["-map", "0:v", "-map", "1:a", "-c", "copy", fixture("sound-on.mkv")],
+  ]);
 }, 120_000);
 
 afterAll(async () => {
@@ -100,6 +104,26 @@ describe("BreakPreviewer on real FFmpeg", { timeout: TEST_TIMEOUT_MS }, () => {
 
     expect(Math.abs((await lengthMs(clip)) - 3_000)).toBeLessThan(200);
     expect(await report(clip, /Stream #/)).toHaveLength(1);
+  });
+
+  it.each([
+    // After the last frame, but still within the file's length.
+    ["silent.mkv", LENGTH_MS - 50],
+    ["show.ts", LENGTH_MS + 1_000],
+  ])(
+    "refuses a clip of %s with nothing left at %i ms",
+    async (name, fromMs) => {
+      await expect(makeClip(name, fromMs, fromMs + 5_000)).rejects.toThrow(
+        "Output file is empty",
+      );
+    },
+  );
+
+  it("plays the sound that goes on after the picture ends", async () => {
+    const clip = await makeClip("sound-on.mkv", CHANGE_MS, CHANGE_MS + 5_000);
+
+    // FFmpeg cannot decode the picture's stream, which has no frames.
+    expect(Math.abs((await lengthMs(clip, "0:a")) - 5_000)).toBeLessThan(200);
   });
 
   it("leaves no FFmpeg process when its viewer leaves", async () => {
@@ -175,10 +199,11 @@ async function brightness(path: string): Promise<number | undefined> {
   return pixel?.[0];
 }
 
-/** How long a file plays for, as FFmpeg counts it by decoding all of it. */
-async function lengthMs(path: string): Promise<number> {
+/** How long some streams play for, as FFmpeg counts it by decoding them. */
+async function lengthMs(path: string, streams = "0"): Promise<number> {
   const progress = await decode([
-    ...["-i", path, "-progress", "pipe:1", "-f", "null", "-"],
+    ...["-i", path, "-map", streams],
+    ...["-progress", "pipe:1", "-f", "null", "-"],
   ]);
   return Number(/.*out_time_us=(\d+)/s.exec(String(progress))?.[1]) / 1_000;
 }

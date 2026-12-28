@@ -47,6 +47,9 @@ export function buildFrameArguments(path: string, atMs: number): string[] {
  * B-frames because an index written first cannot make up for the delay they add
  * to the picture. The bit rate is capped so that a clip's size follows from its
  * length.
+ *
+ * FFmpeg fails when the stretch has neither picture nor sound. It would
+ * otherwise succeed with an MP4 that has a header and nothing to play.
  */
 export function buildClipArguments(path: string, stretch: TimeSpan): string[] {
   const { inputOptions, trim } = seekStretch(path, stretch);
@@ -63,6 +66,7 @@ export function buildClipArguments(path: string, stretch: TimeSpan): string[] {
   ];
   return [
     ...["-nostdin", "-nostats", "-v", "error", ...FILE_TIMES],
+    ...["-abort_on", "empty_output"],
     ...[...inputOptions, "-i", path, "-map", "0:V:0", "-map", "0:a:0?"],
     ...["-vf", picture.join(","), "-c:v", "libx264", "-preset", "veryfast"],
     ...["-bf", "0", "-crf", "26", "-maxrate", "2M", "-bufsize", "4M"],
