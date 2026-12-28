@@ -62,7 +62,7 @@ function decodeAround(path, markMs) {
       ...["-i", path, "-map", "0:V:0", "-map", "0:a:0"],
       ...[
         "-vf",
-        "scale=320:-2,tpad=stop=1:color=white,blackdetect=d=0.1:pic_th=0.98",
+        "scale=320:-2,tpad=stop=1:color=white,blackdetect=d=0.1:pic_th=0.98:pix_th=0.05",
       ],
       "-af",
       `aresample=${SAMPLE_RATE},asetnsamples=${(SAMPLE_RATE * LEVEL_MS) / 1_000},astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.Peak_level`,

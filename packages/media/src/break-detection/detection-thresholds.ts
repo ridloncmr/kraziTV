@@ -7,7 +7,7 @@ import type { BreakTrust } from "./contracts.js";
  * Raise this with every change to anything in this file, or to how a break
  * point is found or judged, so results from older rules can be told apart.
  */
-export const BREAK_RULES_VERSION = 6;
+export const BREAK_RULES_VERSION = 7;
 
 /** Sound below this level counts as silence. */
 export const SILENCE_DB = -45;
@@ -23,6 +23,11 @@ export const MIN_DEEP_SILENCE_MS = 100;
 export const SHOW_IGNORED_EDGE_MS = 3 * 60_000;
 export const MOVIE_IGNORED_EDGE_MS = 15 * 60_000;
 
+/**
+ * How bright a dark part of the picture may be, from 0 to 1. FFmpeg's own 0.1
+ * takes a dim room or a night sky for black.
+ */
+export const BLACK_LEVEL = 0.05;
 /** How much of the picture must be dark for a frame to count as black. */
 export const BLACK_PICTURE_SHARE = 0.98;
 /** Shorter black is a flicker or a cut, not a pause. */

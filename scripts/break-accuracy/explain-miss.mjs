@@ -6,6 +6,8 @@ const CROWDED_MS = 60_000;
 /** The detector's silence: every sample below this level, held for this long. */
 const SILENCE_DB = -45;
 const MIN_SILENCE_MS = 300;
+/** Quieter than any sound a file can hold. */
+const DIGITAL_SILENCE_DB = -200;
 
 /** How long each level the report prints covers. */
 export const LEVEL_MS = 50;
@@ -58,8 +60,8 @@ function readLevels(report) {
     if (time !== null) startMs = time[1] * 1_000;
     const level = LEVEL.exec(line);
     if (level === null || startMs === null) continue;
-    // FFmpeg prints `-inf` for digital silence.
-    const db = level[1] === "-inf" ? -Infinity : Number(level[1]);
+    // FFmpeg prints `-inf` for digital silence, which JSON cannot hold.
+    const db = level[1] === "-inf" ? DIGITAL_SILENCE_DB : Number(level[1]);
     levels.push({ startMs, endMs: startMs + LEVEL_MS, db });
   }
   return levels;
