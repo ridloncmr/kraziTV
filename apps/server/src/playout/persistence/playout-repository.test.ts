@@ -118,6 +118,8 @@ describe("playout queries", () => {
       title: "Entry 0",
       startsAt: T0,
       endsAt: T0 + 22 * MINUTE,
+      durationMs: 22 * MINUTE,
+      breaks: [],
       createdAt: T0,
       updatedAt: T0,
       media: {

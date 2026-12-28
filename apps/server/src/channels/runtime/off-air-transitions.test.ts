@@ -238,7 +238,7 @@ describe("planned off-air time in playout reads", () => {
 
     const chain = await dependencies.playout.getFollowing(
       CHANNEL_ID,
-      { kind: "program", scheduleEntryId: first?.id ?? "" },
+      { kind: "program", scheduleEntryId: first?.id ?? "", position: 0 },
       3,
       log,
     );

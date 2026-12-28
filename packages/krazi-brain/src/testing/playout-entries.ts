@@ -1,4 +1,8 @@
-import type { PlayoutEntry, PlayoutMedia } from "../playout/contracts.js";
+import type {
+  PlayoutClip,
+  PlayoutEntry,
+  PlayoutMedia,
+} from "../playout/contracts.js";
 
 // 2026-01-01T00:00:00.000Z as a UTC millisecond default start.
 const DEFAULT_STARTS_AT = 1_767_225_600_000;
@@ -23,19 +27,40 @@ export function playoutEntry(
     title: `Title ${id}`,
     startsAt: DEFAULT_STARTS_AT,
     endsAt: DEFAULT_STARTS_AT + DEFAULT_DURATION_MS,
+    durationMs: media?.durationMs ?? DEFAULT_DURATION_MS,
+    breaks: [],
     createdAt: DEFAULT_STARTS_AT,
     updatedAt: DEFAULT_STARTS_AT,
     ...entry,
-    media: {
-      path: `/media/${id}.mkv`,
-      status: "available",
-      durationMs: DEFAULT_DURATION_MS,
-      hasAudio: true,
-      hasVideo: true,
-      sourceFacts: null,
-      sourceHints: null,
-      ...media,
-    },
+    media: { ...playableMedia(id, DEFAULT_DURATION_MS), ...media },
+  };
+}
+
+/** Builds a clip whose media is playable and as long as the clip was stored. */
+export function playoutClip(
+  id: string,
+  kind: PlayoutClip["kind"],
+  durationMs: number,
+): PlayoutClip {
+  return {
+    mediaItemId: `media-${id}`,
+    title: `Title ${id}`,
+    kind,
+    durationMs,
+    media: playableMedia(id, durationMs),
+  };
+}
+
+// Media kraziBrain can air, with nothing for packaging to act on.
+function playableMedia(id: string, durationMs: number): PlayoutMedia {
+  return {
+    path: `/media/${id}.mkv`,
+    status: "available",
+    durationMs,
+    hasAudio: true,
+    hasVideo: true,
+    sourceFacts: null,
+    sourceHints: null,
   };
 }
 
