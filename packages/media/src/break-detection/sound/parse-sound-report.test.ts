@@ -68,9 +68,23 @@ describe("parseSoundReport", () => {
         { startMs: 300_000, endMs: 300_300, deepMs: 100 },
         { startMs: 900_000, endMs: 901_000, deepMs: 0 },
       ],
-      loudnessLufs: -19.5,
+      loudnessLufs: null,
     });
   });
+
+  it.each([
+    { parts: ["-21.8", "-42.3"], loudnessLufs: null },
+    { parts: ["-21.8", "-70.0"], loudnessLufs: -21.8 },
+    { parts: ["-70.0", "-21.8"], loudnessLufs: -21.8 },
+    { parts: ["-70.0", "nan"], loudnessLufs: null },
+  ])(
+    "gives $loudnessLufs for parts measured at $parts",
+    ({ parts, loudnessLufs }) => {
+      const report = parts.map((lufs) => soundReport([], [], lufs)).join("");
+
+      expect(parse(report).loudnessLufs).toBe(loudnessLufs);
+    },
+  );
 
   it("reads a silence that starts just before zero or in exponent form", () => {
     const report = soundReport([[-0.021, 0.5]], [[2.08333e-5, 0.5]], "-20.0");

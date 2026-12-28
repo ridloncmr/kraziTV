@@ -22,7 +22,7 @@ interface Stretch {
 /** What one sound decode learned about a file. */
 export interface SoundFacts {
   silences: Silence[];
-  /** Integrated loudness, or null when there was no sound to measure. */
+  /** The whole file's integrated loudness, or null when no one figure is known. */
   loudnessLufs: number | null;
 }
 
@@ -37,8 +37,9 @@ export function isSoundReportLine(line: string): boolean {
  * that outlasts the sound, so that one ends with the file.
  *
  * When the channel layout changes mid-file, FFmpeg closes its filters and
- * starts new ones, printing a loudness for each. The last loudness stands, and
- * a silence the change cut off counts only for the time that was proven.
+ * starts new ones, printing a loudness for each part. One part's loudness never
+ * stands for a file with several measured parts, and a silence the change cut
+ * off counts only for the time that was proven.
  */
 export function parseSoundReport(
   lines: readonly string[],
@@ -70,13 +71,15 @@ export function parseSoundReport(
       endMs: endMs ?? (graph < lastGraph ? startMs + provenMs : durationMs),
     }));
   const deep = close(stretches.deep, MIN_DEEP_SILENCE_MS);
-  const loudnessLufs = loudnesses.at(-1) ?? UNMEASURED_LUFS;
+  const [measured, another] = loudnesses.filter(
+    (lufs) => lufs > UNMEASURED_LUFS,
+  );
   return {
     silences: close(stretches.quiet, MIN_SILENCE_MS).map((silence) => ({
       ...silence,
       deepMs: overlapMs(silence, deep),
     })),
-    loudnessLufs: loudnessLufs > UNMEASURED_LUFS ? loudnessLufs : null,
+    loudnessLufs: another === undefined ? (measured ?? null) : null,
   };
 }
 
