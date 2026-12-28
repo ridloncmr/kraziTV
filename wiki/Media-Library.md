@@ -23,11 +23,14 @@ you do.
 
 Each root's row shows when it was last scanned and how many of its files
 were matched on TMDB, followed by what is still open, such as "12 need your
-choice", "312 not looked up", or "3 failed lookups". The row menu holds the
-rest:
+choice", "312 not looked up", or "3 failed lookups". A line such as "12 new
+files" under the last scan means files are waiting to be added; see
+[New files](#new-files). The row menu holds the rest:
 
 - **Scan** reads the folder again and picks up new, changed, and missing
   files.
+- **Scan new files** reads only the files that are new or changed. It is there
+  once an enabled root has been scanned.
 - **Look up on TMDB** looks up the root's files that were never looked up,
   and asks again about the ones whose lookup failed, in a **Looking up
   files on TMDB** dialog. It needs a TMDB key and is greyed out when the
@@ -76,6 +79,31 @@ disappeared is marked **Missing** and stops airing until it returns. A file
 kraziTV cannot open is marked **Could not be read**, and a file shorter than
 a second counts as too short; neither airs. A file that moved or was renamed counts as a new
 file.
+
+## New files
+
+Once a day, kraziTV looks through each enabled root that has been scanned and
+compares what is there with the catalog. It opens no files and changes nothing.
+When something is waiting, the root's row says so: "12 new files", or "12 new
+or changed files" when some are files you already had that are now different.
+The count goes away once the root is scanned.
+
+Choose **Scan new files** in the root's menu to add them. It works whether or
+not a count shows, so you can use it right after adding an episode. It marks
+files that are gone as **Missing**, as a full scan does.
+
+A file written in the last 15 minutes may still be copying, so the daily look
+and **Scan new files** both leave it for later. The progress dialog says how
+many it left; try again in a few minutes. If there was nothing to add, it says
+"No new or changed files were found."
+
+Use **Scan** instead when:
+
+- something looks wrong and you want every file read again;
+- a file marked **Could not be read** should be tried again; or
+- you want back a file you deleted from kraziTV. **Scan new files** skips it.
+  It also skips a new file saved with the same name in the same folder as one
+  you deleted, and a full **Scan** picks that up too.
 
 ## Matching on TMDB
 
@@ -235,8 +263,8 @@ to let it finish or stop it now. If a channel would be left with nothing to
 play, it says so before you confirm. A file that a show plays directly, or
 that a special uses, cannot be deleted until you change that first.
 
-A deleted file whose path still exists comes back on the next scan of its
-root. To keep files out for good, move them out of the root.
+A deleted file whose path still exists comes back on the next full **Scan** of
+its root; **Scan new files** leaves it out. To keep files out for good, move them out of the root.
 
 ## Keeping TMDB data fresh
 
