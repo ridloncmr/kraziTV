@@ -90,6 +90,9 @@ export class FfprobeMediaProber implements MediaProber {
       // Unreadable is not a failure here: ffprobe gives a better reason.
       const { stamp: fileStamp } = await readFileState(path, {
         signal: stop.signal,
+        // Dead drives must not fail a healthy drive's files, so when they hold
+        // every place this leaves ffprobe most of the budget.
+        maxWaitMs: this.timeoutMs / 3,
         stat: this.stat,
       });
       const { savedResult } = options;

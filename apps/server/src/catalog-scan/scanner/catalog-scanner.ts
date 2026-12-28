@@ -33,10 +33,7 @@ import {
   countLookups,
   enrichCandidates,
 } from "../enrichment/enrich-candidates.js";
-import type {
-  FindNewFilesOptions,
-  NewFilesResult,
-} from "../new-files/find-new-files.js";
+import type { FindNewFilesOptions } from "../new-files/find-new-files.js";
 import { ProbeSaver } from "../progress/probe-saver.js";
 import type { SavedProbeRepository } from "../progress/saved-probe-repository.js";
 import type { CatalogScanWriter } from "../writer/catalog-scan-writer.js";
@@ -47,6 +44,7 @@ import type {
 import { admitRoot } from "../root-admission.js";
 import type {
   EveryRootRetryStart,
+  NewFilesResult,
   RetryStart,
   ScanStart,
   ScanStatus,

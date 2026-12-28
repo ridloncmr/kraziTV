@@ -1,5 +1,7 @@
 import type { EpisodeHints, MediaProbeResult, PathHints } from "@krazitv/media";
 
+import type { SortedFiles } from "./new-files/sort-listed-files.js";
+
 /** The facts a completed scan reports; the summary of a `completed` scan job. */
 export interface ScanSummary {
   rootId: string;
@@ -83,6 +85,10 @@ export interface ScanStatus {
     message: string;
   } | null;
 }
+
+/** A root's sorted listing, or why the root says nothing reliable now. */
+export type NewFilesResult =
+  ({ kind: "found" } & SortedFiles) | { kind: "unavailable"; message: string };
 
 /** Whether a scan job started, or why it did not. */
 export type ScanStart =

@@ -44,6 +44,27 @@ describe("readFileState", () => {
     await expect(read).resolves.toEqual(UNKNOWN);
   });
 
+  it("waits out a read under way when asked, even once stopped", async () => {
+    const controller = new AbortController();
+    let answer = () => {};
+    let settled = false;
+    const read = readFileState(PATH, {
+      signal: controller.signal,
+      waitOutRead: true,
+      stat: () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ size: 700, mtimeMs: 1, ctimeMs: 1 });
+        }),
+    }).finally(() => (settled = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    controller.abort();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(settled).toBe(false);
+
+    answer();
+    await read;
+  });
+
   it("reads nothing once stopped", async () => {
     let reads = 0;
     await expect(
