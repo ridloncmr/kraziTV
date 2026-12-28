@@ -42,7 +42,8 @@ export interface StoredItemBreaks {
   isFileChanged: boolean;
   /**
    * Whether its chapter marks are breaks enough that kraziTV never checks it
-   * unasked. False once a check has succeeded, since what it found counts too.
+   * unasked. False once a check of this version of the file has succeeded,
+   * since what it found counts too.
    */
   usesChapterMarks: boolean;
   /** In file order; includes chapter marks even before the first check. */

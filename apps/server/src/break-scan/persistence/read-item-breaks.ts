@@ -6,6 +6,7 @@ import {
 } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
+import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaBreakEditTable } from "../../database/schema/media-break-edit-table.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
@@ -35,7 +36,11 @@ export async function readItemBreaks(
     items.map((item) => {
       const marks = chapters.get(item.id) ?? [];
       const own = edits.get(item.id) ?? [];
-      const noBreaks = item.no_breaks === 1;
+      const noBreaks = fromNullableSqliteBoolean(item.no_breaks) ?? false;
+      const catalogStamp = {
+        fileSize: item.probed_file_size,
+        fileModifiedAt: item.probed_file_modified_at,
+      };
       const stored = {
         state: item.state ?? "unchecked",
         finishedAt: item.finished_at,
@@ -52,10 +57,7 @@ export async function readItemBreaks(
               fileSize: item.edited_file_size,
               fileModifiedAt: item.edited_file_modified_at,
             },
-            {
-              fileSize: item.probed_file_size,
-              fileModifiedAt: item.probed_file_modified_at,
-            },
+            catalogStamp,
           ),
       };
       // Never probed, so there is no telling where its ends are.
@@ -69,8 +71,21 @@ export async function readItemBreaks(
         durationMs: item.duration_ms,
         isMovie: item.content_type === "movie",
       };
+      const isResultOfThisFile =
+        item.rules_version !== null &&
+        !hasChanged(
+          {
+            fileSize: item.checked_file_size,
+            fileModifiedAt: item.checked_file_modified_at,
+          },
+          catalogStamp,
+        );
+      const usesChapterMarks =
+        !isResultOfThisFile && hasEnoughChapterMarks(marks, facts);
       const evidence = {
-        candidates: candidates.get(item.id) ?? [],
+        // Its marks replace what was found in an earlier version of the file,
+        // which no unasked check would ever clear.
+        candidates: usesChapterMarks ? [] : (candidates.get(item.id) ?? []),
         chapters: marks,
         edits: {
           addedMs: instantsOf(own, "added"),
@@ -82,8 +97,7 @@ export async function readItemBreaks(
         item.id,
         {
           ...stored,
-          usesChapterMarks:
-            item.rules_version === null && hasEnoughChapterMarks(marks, facts),
+          usesChapterMarks,
           breakPoints: deriveBreakPoints(evidence, facts),
         },
       ];
@@ -134,6 +148,8 @@ function findItems(trx: Kysely<DatabaseSchema>, ids: readonly string[]) {
       "scans.finished_at",
       "scans.failure_reason",
       "scans.rules_version",
+      "scans.probed_file_size as checked_file_size",
+      "scans.probed_file_modified_at as checked_file_modified_at",
       "scans.no_breaks",
       "scans.edited_file_size",
       "scans.edited_file_modified_at",

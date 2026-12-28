@@ -157,7 +157,7 @@ BRK-013 waits for BRK-010 only for this order.
 | ------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 045    | BRK-008   | `media_chapters`                                                                                                                                                          |
 | 046    | BRK-009   | `media_break_scans`, `media_break_candidates`, `media_break_requests`                                                                                                     |
-| 047    | BRK-010   | `media_break_edits`                                                                                                                                                       |
+| 047    | BRK-010   | `media_break_edits`, and the file's size and modified time at the last edit on `media_break_scans`                                                                        |
 | 048    | BRK-013   | The paused setting on `server_settings`                                                                                                                                   |
 | 049    | CLIP-005  | `media_folder_types`, and the own and effective clip type on `media_items`                                                                                                |
 | 050    | CLIP-010  | `clip_type_suggestion_decisions`                                                                                                                                          |

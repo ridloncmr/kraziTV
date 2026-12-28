@@ -171,7 +171,7 @@ export class BreakScanRepository {
       const columns = {
         ...(await saveOutcome(
           trx,
-          mediaItemId,
+          target,
           isSameFile ? outcome : { kind: "file_changed" },
         )),
         finished_at: finishedAt,
@@ -205,7 +205,9 @@ export class BreakScanRepository {
 /**
  * Replaces the item's evidence if the check found any, and returns the scan
  * columns its outcome sets. A failure sets few, so it keeps what the last
- * successful check stored.
+ * successful check stored. If that check was of an earlier version of the file,
+ * its rules version goes: the row is about to name the new version, which no
+ * check has succeeded on.
  *
  * Silences no chapter mark could use are left out, unless the marks are still
  * to be read: they arrive with a later scan, which does not check the file
@@ -213,11 +215,21 @@ export class BreakScanRepository {
  */
 async function saveOutcome(
   trx: Kysely<DatabaseSchema>,
-  mediaItemId: string,
+  target: BreakCheckTarget,
   outcome: BreakCheckOutcome,
 ) {
+  const { mediaItemId } = target;
   if (outcome.kind !== "found") {
+    const last = await trx
+      .selectFrom("media_break_scans")
+      .select([
+        "probed_file_size as fileSize",
+        "probed_file_modified_at as fileModifiedAt",
+      ])
+      .where("media_item_id", "=", mediaItemId)
+      .executeTakeFirst();
     return {
+      ...(last && hasChanged(last, target) && { rules_version: null }),
       state: "failed" as const,
       failure_reason:
         outcome.kind === "failed" ? outcome.reason : FILE_CHANGED_REASON,

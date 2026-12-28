@@ -8,7 +8,10 @@ export interface MediaBreakScanTable {
   /** The catalog's size and modified time for the file last checked, even if that failed. */
   probed_file_size: number | null;
   probed_file_modified_at: number | null;
-  /** The rules that gathered the stored candidates; null when none ever were. */
+  /**
+   * The rules of the last check that succeeded; null when none has for the
+   * version of the file last checked, though candidates of an earlier one stay.
+   */
   rules_version: number | null;
   /** From the last check that succeeded; null when it gave no one figure. */
   loudness_lufs: number | null;

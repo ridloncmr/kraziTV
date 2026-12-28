@@ -601,7 +601,8 @@ file-changed mark is worked out from them on each read, so a catalog scan writes
 nothing for it; keeping a file whole hides that mark without settling it; a
 break added to a file kept whole is stored and shows once the file no longer is;
 a point past the file's end is refused; and an item uses its chapter marks when
-they are enough and no check of it has succeeded. A file whose size and time were
+they are enough and no check of its current version has succeeded, which also
+leaves out what was found in an earlier one. A file whose size and time were
 unknown when it was edited is never marked until it is edited again.
 
 **Goal**: The owner can add, move, and remove break points, and no scan undoes

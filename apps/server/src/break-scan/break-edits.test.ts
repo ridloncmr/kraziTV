@@ -1,3 +1,4 @@
+import { BreakDetectionError } from "@krazitv/media";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { removeFromCatalog } from "../catalog-removal/writes/remove-from-catalog.js";
@@ -245,6 +246,94 @@ describe("the file-changed mark", () => {
     await expect(context.service.read("a")).resolves.toMatchObject({
       isFileChanged: true,
     });
+  });
+});
+
+describe("a file with enough chapter marks", () => {
+  const SECOND_MARK = { startMs: 70 * MINUTE, title: "Act Three" };
+  const MARKS_ONLY = {
+    usesChapterMarks: true,
+    breakPoints: [
+      { instantMs: MARK.startMs, origin: "chapter" },
+      { instantMs: SECOND_MARK.startMs, origin: "chapter" },
+    ],
+  };
+  const WITH_FOUND = {
+    usesChapterMarks: false,
+    breakPoints: [
+      { instantMs: FADE.instantMs, origin: "found", trust: "trusted" },
+      ...MARKS_ONLY.breakPoints,
+    ],
+  };
+
+  /** Starts the service with enough marks on "a", and a call that fails a check. */
+  async function setUpMarked() {
+    const context = await setUpBreakScans();
+    const { service, detector } = context;
+    await context.readChapters("a", [MARK, SECOND_MARK]);
+    const start = async () => {
+      const count = detector.started.length + 1;
+      await service.request("a");
+      return context.started(count);
+    };
+    const check = async () => {
+      (await start()).resolve(FOUND);
+      return context.settled("a");
+    };
+    const failCheck = async () => {
+      (await start()).reject(new BreakDetectionError("FFmpeg failed"));
+      return context.settled("a");
+    };
+    /** Replaces "a" on disk and in the catalog. */
+    const replaceFile = async () => {
+      detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+      await context.catalogNewVersion();
+    };
+    return { ...context, check, failCheck, replaceFile };
+  }
+
+  it("uses them until a check succeeds, and a later failure changes nothing", async () => {
+    const { check, failCheck } = await setUpMarked();
+
+    await expect(failCheck()).resolves.toMatchObject(MARKS_ONLY);
+    await expect(check()).resolves.toMatchObject(WITH_FOUND);
+    await expect(failCheck()).resolves.toMatchObject(WITH_FOUND);
+  });
+
+  it("uses only them once the checked file is replaced, until the new one is checked", async () => {
+    const { db, service, check, failCheck, replaceFile } = await setUpMarked();
+    await check();
+
+    await replaceFile();
+
+    await expect(service.read("a")).resolves.toMatchObject(MARKS_ONLY);
+    expect((await summarizeBreaks(db, ["a"])).get("a")).toEqual({
+      trustedCount: 2,
+      usesChapterMarks: true,
+    });
+    // The failure is of the new file, so the old result still does not count.
+    await expect(failCheck()).resolves.toMatchObject(MARKS_ONLY);
+    await expect(check()).resolves.toMatchObject(WITH_FOUND);
+  });
+});
+
+describe("a replaced file without enough chapter marks", () => {
+  it("keeps the breaks found before until a check of it succeeds", async () => {
+    const context = await setup();
+    await context.check([FADE]);
+    const before = await context.points();
+    await context.catalogNewVersion();
+    await expect(context.points()).resolves.toEqual(before);
+
+    context.detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    await context.service.request("a");
+    (await context.started(2)).reject(new BreakDetectionError("FFmpeg failed"));
+
+    await expect(context.settled("a")).resolves.toMatchObject({
+      state: "failed",
+      usesChapterMarks: false,
+    });
+    await expect(context.points()).resolves.toEqual(before);
   });
 });
 
