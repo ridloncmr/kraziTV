@@ -1,0 +1,128 @@
+import { posix, win32 } from "node:path";
+
+import type { PathHints } from "../path-hints/contracts.js";
+import { mediaPathSegments, type PathPlatform } from "../paths/media-path.js";
+import type { ClipType } from "./clip-type.js";
+import { clipTypeOfFolderName } from "./type-folder-names.js";
+
+/** The longest file taken for a commercial by its length alone. */
+const LONGEST_COMMERCIAL_MS = 3 * 60_000;
+
+/** What the catalog knows about a file that hints at what it is for. */
+interface SuggestibleFile {
+  /** The file's media root, normalized as `path` is. */
+  rootPath: string;
+  path: string;
+  hints: PathHints;
+  /** Null when unknown, which is never taken for short. */
+  durationMs: number | null;
+  /**
+   * An extra by its folder, or a disc track the owner skipped, which path
+   * hints alone cannot tell.
+   */
+  extra: boolean;
+  hasAcceptedMatch: boolean;
+}
+
+/** Why a type was suggested, for the owner to judge it by. */
+type ClipTypeEvidence =
+  /** `folder` is the path of the closest folder named for the type. */
+  | { kind: "folder_name"; folder: string }
+  | { kind: "extra" }
+  | { kind: "short" }
+  | { kind: "season_zero" }
+  | { kind: "no_episode_number" };
+
+/** A type the owner may accept for a file; never applied by itself. */
+interface ClipTypeSuggestion {
+  clipType: ClipType;
+  evidence: ClipTypeEvidence;
+  /** False where the file may well be a real episode, so the owner opts in. */
+  startsTicked: boolean;
+}
+
+/**
+ * Says what a file probably is, or undefined when nothing suggests it is
+ * anything but a show. The strongest evidence wins: a folder's name, then
+ * being an extra, then length, then its place in a series. Whether to ask the
+ * owner about the file at all is the caller's decision.
+ */
+export function suggestClipType(
+  file: SuggestibleFile,
+  platform: PathPlatform,
+): ClipTypeSuggestion | undefined {
+  const named = closestTypeFolder(file.rootPath, file.path, platform);
+  if (named !== undefined) {
+    return {
+      clipType: named.clipType,
+      evidence: { kind: "folder_name", folder: named.folder },
+      startsTicked: true,
+    };
+  }
+  if (file.extra) {
+    return {
+      clipType: "filler",
+      evidence: { kind: "extra" },
+      startsTicked: true,
+    };
+  }
+
+  const unnumbered = unnumberedEvidence(file);
+  if (isShortAndUnidentified(file)) {
+    return {
+      clipType: "commercial",
+      evidence: { kind: "short" },
+      startsTicked: unnumbered === undefined,
+    };
+  }
+  return (
+    unnumbered && {
+      clipType: "filler",
+      evidence: unnumbered,
+      startsTicked: false,
+    }
+  );
+}
+
+// Walks up from the file to its media root, whose own name counts because the
+// owner can type a root too. Folders above the root are not kraziTV's to read.
+function closestTypeFolder(
+  rootPath: string,
+  path: string,
+  platform: PathPlatform,
+): { clipType: ClipType; folder: string } | undefined {
+  const paths = platform === "win32" ? win32 : posix;
+  const segments = mediaPathSegments(rootPath, path, platform) ?? [];
+  let folder = path;
+  for (let level = 0; level < segments.length; level += 1) {
+    folder = paths.dirname(folder);
+    const clipType = clipTypeOfFolderName(paths.basename(folder));
+    if (clipType !== undefined) return { clipType, folder };
+  }
+  return undefined;
+}
+
+// Length alone would call every short cartoon an ad, so an episode number or an
+// accepted match, either of which says the file is a program, rules it out.
+function isShortAndUnidentified(file: SuggestibleFile): boolean {
+  return (
+    file.durationMs !== null &&
+    file.durationMs <= LONGEST_COMMERCIAL_MS &&
+    file.hints.episode === undefined &&
+    !file.hasAcceptedMatch
+  );
+}
+
+// Finds a series' file that is none of its regular episodes. Only episodic
+// files have a season or series hint. A disc track never has an episode number
+// in its name, so an accepted match stands in for one once the owner maps it.
+function unnumberedEvidence({
+  hints,
+  hasAcceptedMatch,
+}: SuggestibleFile): ClipTypeEvidence | undefined {
+  if (hints.season === 0) return { kind: "season_zero" };
+  const inSeries = hints.season !== undefined || hints.series !== undefined;
+  return inSeries && hints.episode === undefined && !hasAcceptedMatch
+    ? { kind: "no_episode_number" }
+    : undefined;
+}
