@@ -127,31 +127,43 @@ bucket fixtures the CLOCK and BKT tickets add.
 
 **Status**
 
-Complete on 2026-12-28. The bug costs next to nothing if FFmpeg scales the logo
-once. The filter graph opens the logo itself with the `movie` filter, scales it
-once, and draws it over every frame, before the upload to the graphics chip.
-This meets both thresholds at 1080p in software, and so do both ways the ticket
-named.
+Complete on 2026-12-28. The bug costs little if FFmpeg scales the logo once. The
+filter graph opens the logo itself with the `movie` filter, scales it once, and
+draws it over every frame, before the upload to the graphics chip. This meets
+both thresholds at 1080p in software, with every round counted and in the quiet
+rounds alone.
 
 Speeds are times real time, with processor seconds per second aired in brackets.
-A **Large** logo, 1024 by 512 pixels at 70%, on 30 seconds of real programs:
+A **Large** logo, 1024 by 512 pixels at 70%, on 30 seconds of real programs.
+Each figure is a median:
 
-| Program and encoder                | No bug       | Scaled on every frame | Scaled before FFmpeg | Scaled once (chosen) |
-| ---------------------------------- | ------------ | --------------------- | -------------------- | -------------------- |
-| 1080p at 23.976 fps, software      | 2.19 (4.77)  | 2.04 (5.08)           | 2.17 (4.82)          | 2.19 (4.76)          |
-| 1080p at 29.97 fps, software       | 1.71 (5.73)  | 1.62 (6.11)           | 1.69 (5.82)          | 1.71 (5.75)          |
-| 480p at 23.976 fps, software       | 12.16 (0.59) | 6.86 (0.90)           | 9.89 (0.61)          | 11.30 (0.59)         |
-| 1080p at 23.976 fps, VAAPI         | 3.77 (0.64)  | 3.66 (1.06)           | 3.72 (0.69)          | 3.76 (0.65)          |
-| 1440p at 29.97 fps, VAAPI          | 1.74 (1.11)  | 1.71 (1.70)           | 1.72 (1.27)          | 1.74 (1.14)          |
-| 3840x1600 HEVC aired at 1440 VAAPI | 2.75 (2.25)  | 2.55 (2.66)           | 2.72 (2.33)          | 2.75 (2.25)          |
+| Program and encoder, rounds counted        | No bug       | Scaled on every frame | Scaled before FFmpeg, looped | Scaled once (chosen) |
+| ------------------------------------------ | ------------ | --------------------- | ---------------------------- | -------------------- |
+| 1080p at 23.976 fps, software, all 11      | 1.99 (4.93)  | 1.76 (5.25)           | 1.88 (4.99)                  | 1.91 (4.92)          |
+| 1080p at 23.976 fps, software, the 4 quiet | 2.19 (4.77)  | 2.04 (5.08)           | 2.17 (4.82)                  | 2.19 (4.76)          |
+| 1080p at 29.97 fps, software, all 8        | 1.56 (5.86)  | 1.53 (6.20)           | 1.51 (6.00)                  | 1.56 (5.89)          |
+| 1080p at 29.97 fps, software, the 3 quiet  | 1.71 (5.73)  | 1.62 (6.11)           | 1.69 (5.82)                  | 1.71 (5.75)          |
+| 480p at 23.976 fps, software, all 5        | 12.09 (0.60) | 6.69 (0.90)           | 9.86 (0.62)                  | 11.12 (0.60)         |
+| 1080p at 23.976 fps, VAAPI, all 5          | 3.76 (0.64)  | 3.66 (1.06)           | 3.70 (0.68)                  | 3.75 (0.65)          |
+| 1440p at 29.97 fps, VAAPI, all 5           | 1.73 (1.11)  | 1.71 (1.73)           | 1.72 (1.27)                  | 1.74 (1.14)          |
+| 3840x1600 HEVC aired at 1440 VAAPI, all 5  | 2.74 (2.31)  | 2.49 (2.72)           | 2.69 (2.41)                  | 2.75 (2.32)          |
 
-- The two 1080p software rows are medians of the four and three rounds in which
-  nothing else ran. The rest are medians of four rounds, some beside other work,
-  which lowers every column. Eight earlier 1080p software rounds, and four
-  taken beside other work, are left out for the same reason.
+- **Quiet** rounds are those in which nothing else was recorded running. Of the
+  other 12 rounds at 1080p in software, four ran beside other work. The first
+  eight came before other work was recorded, so what ran beside them is unknown.
+- **Against the thresholds**, with every round counted: the chosen way costs 4%
+  at 23.976 fps and under 1% at 29.97 fps, and stays over 1.5. Scaling on every
+  frame costs 12% at 23.976 fps, so it passes only in the quiet rounds. A logo
+  scaled before FFmpeg and looped costs 5% and 3%, and passes both ways.
+- **The chosen way's worst rounds against no bug** are among the eight: 1.32
+  against 1.96 at 23.976 fps, and 1.38 against 1.47 at 29.97 fps.
+- **A fourth way was level with the chosen one**: a logo scaled before FFmpeg and
+  opened with `movie`. Over the six rounds at 23.976 fps that ran both, it made
+  1.74 and the chosen way 1.72. So the looped column is slower because it loops
+  its input, not because it scales ahead.
 - **The ceiling is the encoder's, not the bug's.** 1440p at 29.97 fps on the chip
   and 1080p at 29.97 fps in software leave little room with or without a bug.
-  Beside one to three cores of other work, the latter fell to 1.15 to 1.56 with
+  Beside one to three cores of other work, the latter fell to 1.15 to 1.57 with
   no bug, so under 1.5 at times. Nothing measured fell below real time.
 - **First output**, two runs each: a software tune's FFmpeg process, joining a
   1080p program partway, had its ten-second backlog out in 2.80 s with no bug,
@@ -159,14 +171,14 @@ A **Large** logo, 1024 by 512 pixels at 70%, on 30 seconds of real programs:
   it took 2.91 s either way. At 1440p it took 6.2 s either way, already near the
   7 s a first hardware process is held. A prepared process answered in 2.03 s either way.
 - A 4096-pixel PNG, the largest upload allowed, delayed that tune by 0.3 s with
-  the chosen way, and by 4.9 s scaled on every frame.
+  the chosen way, by 4.9 s scaled on every frame, and not at all when scaled
+  before FFmpeg and opened with `movie`.
 - **Size and splices**: `station-bug.test.ts` airs a 480p program with a bug, a
   card, and a 1080p program with a bug and a black tail through one signal
   session. The bug is the same relative size in both, stays through the tail,
   and timestamps never run backward. The same run passed once on VAAPI.
 
-What BRAND-007 must know, all seen on FFmpeg 6.1 and, but for the color, on the
-Docker image's 7.1:
+What BRAND-007 must know, all seen on FFmpeg 6.1 and on the Docker image's 7.1:
 
 - A logo given as a one-frame input vanishes when a file changes size partway.
   The `movie` filter and a looped input both keep it.
@@ -174,13 +186,19 @@ Docker image's 7.1:
   drawn after. The ticket had said before.
 - FFmpeg exits if the logo is missing, so the file must be checked first.
 - A path with every character the filter syntax treats specially opens once
-  `escapeFilterValue` has escaped it.
-- Pure red decoded as 255, 23, 0 on HD video until the logo's color matrix was
-  named.
+  `escapeFilterValue` has escaped it. That is not enough for a folder named like
+  `100%d`: FFmpeg reads `%d` in a `.png` path as a frame number and exits.
+  `movie=<logo>:format_name=png_pipe` opens it.
+- A red logo can decode as 255, 23, 0 on HD video. Naming the matrix in the
+  `scale` that sizes the logo does not cure it, because `format=rgba` follows
+  and FFmpeg converts again before `overlay`. A second `scale` after the opacity
+  does, if its matrix matches the picture's: `bt709` gave 254, 0, 0 at 1080p, but
+  made a 480p picture's red 232, 0, 1, where `smpte170m` gave 253, 0, 0.
+  The speeds above were measured without it; it runs once, on the one logo frame.
 
-Decided without the owner: a third way, scaled once by the graph, because it is
-the cheapest and needs no file made ahead. NVENC is untested: this machine has
-no NVIDIA chip.
+Decided without the owner: a third way, scaled once by the graph, over the
+ticket's two. It costs no more than a logo scaled ahead, and there is no file to
+make or keep current. NVENC is untested: this machine has no NVIDIA chip.
 
 **Goal**: The spec's open question has a measured answer before the bug is
 planned.
@@ -402,10 +420,11 @@ BRAND-011.
   routes only, with the limit on the route.
 - Write the new file beside the old one and swap the row, so a failed upload
   keeps the old logo. Never delete the old file then, or on removal: the airing
-  FFmpeg process and the prepared one may still read it, and losing it would bring
-  in a stand-in. Delete files no row names once at startup, before any channel can
-  air. Give each upload a new file name, so a browser never
-  shows a stale one.
+  FFmpeg process and the prepared one may still read it, and losing it would
+  bring in a stand-in. FFmpeg opens the logo again when a program's file changes
+  size partway, so it needs the file for the whole program. Delete files no row
+  names once at startup, before any channel can air. Give each upload a new file
+  name, so a browser never shows a stale one.
 - Serve the PNG with its type and `nosniff`. The uploaded SVG is never
   written to disk or served.
 - The logo route is not a public route. Check that the auth gate covers it.
@@ -493,17 +512,20 @@ kraziMorph and the argument builder.
   branding read in BRAND-008.
 - kraziMorph must not learn why an item has a bug or what kind of program it
   is. It plans what the item carries.
-- If BRAND-001 chose a logo scaled before FFmpeg starts, the plan still only
-  says the size; BRAND-007 makes the file.
+- BRAND-001 chose a logo scaled once by the filter graph, so the plan only says
+  the size and no scaled file is made.
+- Keep each side of the box at least 2 pixels. A logo may be 4096 pixels by 1,
+  and FFmpeg 6.1 exits when a side rounds to 0.
 - BRAND-010 may run beside this ticket. If it merges first and has already
   moved `escapeFilterValue`, leave it where it is.
 - See rows one, three, and four of **Choices The Spec Leaves Open**.
 
-**Verification**: Plan tests that the bug's height over the canvas height is
-the same at 480p, 720p, and 1080p for each size; that each corner gives the
-right offset; that a 4:3 canvas and a fixed 16:9 canvas each place it in their
-own corner; that a wide logo is bounded; that an item without a bug gives a
-plan equal to today's; and that a card's plan has none.
+**Verification**: Plan tests that the bug's height over the canvas height is the
+same at 480p, 720p, and 1080p for each size; that each corner gives the right
+offset; that a 4:3 canvas and a fixed 16:9 canvas each place it in their own
+corner; that a wide logo is bounded; that a 4096 by 1 and a 1 by 4096 logo keep
+both sides at 2 pixels or more; that an item without a bug gives a plan equal to
+today's; and that a card's plan has none.
 
 **Docs impact**: `GLOSSARY.md`: **Packaging plan** names the bug.
 
@@ -533,31 +555,47 @@ software and on a graphics chip.
 
 - Owner: media-engineer. Use the `tdd` skill.
 - The logo stays inside the one `-vf` value, so it needs no second input and no
-  change to `-map`: `movie=<logo>,<scale and opacity>[bug];[in]<today's
-chain>[picture];[picture][bug]overlay=...[out]`. On VAAPI `overlay` goes
-  before `format=nv12,hwupload`.
+  change to `-map`. With today's chain, black tail included, as `<picture>`:
+
+  ```text
+  movie=<logo>:format_name=png_pipe,<scale to the plan's size>,format=rgba,
+  colorchannelmixer=aa=<opacity>,scale=out_color_matrix=<matrix>,
+  format=yuva420p[bug];[in]<picture>[picture];[picture][bug]overlay=<offset>
+  ```
+
+- Leave the end unlabeled. On VAAPI `videoFilterArguments` appends
+  `,format=nv12,hwupload`, and FFmpeg refuses a filter after an `[out]` label.
 - Do not give the logo as a one-frame input instead. BRAND-001 found it vanishes
   when a file changes size partway, because FFmpeg rebuilds the graph then.
-- Name the matrix the logo is converted with (`scale`'s `out_color_matrix`), or
-  its colors shift slightly on HD: BRAND-001 saw pure red decode as 255, 23, 0.
-- The logo's path is escaped as any path in a filter is. Use
-  `escapeFilterValue`.
+- `<matrix>` must match the picture's, or the logo's colors shift. Name it in the
+  second `scale`, after the opacity; BRAND-001 found that naming it in the first
+  does not correct it. Source facts do not record a matrix, so go by the
+  source's stored frame: `bt709` when it is at least 1280 wide or over 576 high,
+  otherwise `smpte170m`. Width counts because a 1280x536 film is HD. Use the
+  source and not the canvas, because scaling down does not change the matrix.
+  With no video facts, go by the canvas.
+- Escape the logo's path with `escapeFilterValue`, and keep
+  `format_name=png_pipe`: without it a data folder named like `100%d` makes
+  every program with a bug fail to start.
 - Check the missing file in `media-check.ts`'s way, before the process
-  starts; do not find out from FFmpeg's exit.
-
+  starts; do not find out from FFmpeg's exit. An empty or cut-short PNG makes
+  FFmpeg exit too, but BRAND-004 names a file only once it is checked and whole.
 - `packages/signal/integration/station-bug.test.ts` is BRAND-001's proof. It
   adds the bug to the arguments as FFmpeg is spawned; give the item a bug
   instead and delete `bugDrawingSpawner`. `airItems` in `aired-items.ts` airs
   the same items on VAAPI.
 
-**Verification**: Argument tests for each encoder with and without a bug, with
-a black tail, and with no video. Integration tests with `captured-frames.ts`
-that the corner holds the logo and the opposite corner does not, at 480p and
-1080p with the same relative size; that the bug stays through a black tail;
-and that timestamps stay continuous across a splice from an item with a bug to
-a card and back. `npm run test:ffmpeg` and `npm run test:vaapi`, under the
-run order's FFmpeg rule. `test:vaapi` needs the reference machine, which this
-PC is; confirm with `lspci | grep -i vga`.
+**Verification**: Argument tests for each encoder with and without a bug, with a
+black tail, and with no video, and for the matrix of a 480p, a 1280x536, and a
+1080p source, and of a 1080p source aired at 480p. Integration tests with
+`captured-frames.ts` that the corner holds the logo and the opposite corner does
+not, at 480p and 1080p with the same relative size; that the bug stays through a
+black tail; that it stays when a file changes size partway; that a red logo
+decodes as red on a 480p and on a 1080p picture; that a logo in a folder named
+`100%d` is drawn; and that timestamps stay continuous across a splice from an
+item with a bug to a card and back. `npm run test:ffmpeg` and `npm run
+test:vaapi`, under the run order's FFmpeg rule. `test:vaapi` needs the reference
+machine, which this PC is; confirm with `lspci | grep -i vga`.
 
 **Docs impact**: None.
 
@@ -684,6 +722,10 @@ both move code in the argument builder. BRAND-002 for the built-in files.
   moves it to its own file in `arguments/`. This ticket may run beside
   BRAND-006: if that has not merged, make the same move here, and whichever
   merges second rebases.
+- Open the logo as BRAND-007 does: `movie` with `format_name=png_pipe`, its path
+  escaped, and its color matrix named in a second `scale` after any opacity. The
+  matrix must match the picture under it: `bt709` for a frame in BT.709, which a
+  background from an SD file is not unless the render converts it.
 - Keep the rule that shrinks and then cuts a line where PROMO-010 can import
   it, beside `escapeFilterValue`.
 - Write to a temporary name and rename when done, so a reader never sees half
@@ -692,12 +734,13 @@ both move code in the argument builder. BRAND-002 for the built-in files.
 - Export only what the server imports.
 - See rows sixteen and seventeen of **Choices The Spec Leaves Open**.
 
-**Verification**: Argument tests for each background, each music choice, a
-logo and a name, and words holding every character FFmpeg's filter syntax
-treats specially. Integration tests that a rendered clip is the length asked
-to within a frame; that it has sound with a bed and silence with none; that a
-40-word line stays inside the frame; and that a cancelled render leaves
-nothing. `npm run test:ffmpeg`, under the run order's FFmpeg rule.
+**Verification**: Argument tests for each background, each music choice, a logo
+and a name, and words holding every character FFmpeg's filter syntax treats
+specially. Integration tests that a rendered clip is the length asked to within
+a frame; that it has sound with a bed and silence with none; that a 40-word line
+stays inside the frame; that a red logo decodes as red, over an HD and an SD
+background; that a logo in a folder named `100%d` is drawn; and that a cancelled
+render leaves nothing. `npm run test:ffmpeg`, under the run order's FFmpeg rule.
 
 **Docs impact**: None.
 
