@@ -31,7 +31,11 @@ export interface PromoCandidate extends PromoFile {
    */
   airingClass:
     "reservation_start" | "movie" | "first_episode" | "later_episode";
-  /** Whether the owner lets its show be promoted. Ignored for `reservation_start`. */
+  /**
+   * Whether the owner lets its show be promoted. Ignored for
+   * `reservation_start`, and always true for a reservation's other programs,
+   * because the owner's choice is about shows and not reservations.
+   */
   mayBePromoted: boolean;
 }
 

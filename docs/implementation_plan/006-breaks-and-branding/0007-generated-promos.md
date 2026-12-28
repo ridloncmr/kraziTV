@@ -432,8 +432,9 @@ moves nothing.
   window, each with its class, show key, name, length, whether its show may be
   promoted, whether its file is playable and has a picture, and its file's
   trusted points between 10% and 40%.
-- A Special's first program is always promotable. An entry in the infomercial
-  window is never a candidate.
+- Every program of a Special is promotable whatever **Promote this show** says,
+  so the read passes `mayBePromoted: true` for it, a later movie included. An
+  entry in the infomercial window is never a candidate.
 - The last three shows promoted are read from the spots before it, the airing
   entry's included.
 - The lineup's other promotable shows, for the choice with no time, are read only
@@ -473,8 +474,9 @@ keys, two episodes of one series share one, and an episode matched to no
 series is keyed by its file. Server tests on a seeded channel with a fixed
 clock, with spots passed in through fixtures: after coverage is ensured, every spot in the
 next 24 hours is filled and none past 2 days short of coverage is; the choice
-follows the classes; no spot advertises its own show; four spots in a row
-advertise four shows when four are there; filling changes no entry's start or
+follows the classes; no spot advertises its own show; a Special's later movie is
+advertised when the same file is in a show with **Promote this show** unticked;
+four spots in a row advertise four shows when four are there; filling changes no entry's start or
 end and no clip's place; generating in one chunk and in many gives the same
 promos; regenerating twice gives the same promos; a channel whose window holds
 only its own show gets the lineup choice with no time; unticking a show empties
