@@ -60,6 +60,11 @@ export interface StoredItemBreaks {
    * since what it found counts too.
    */
   usesChapterMarks: boolean;
+  /**
+   * Whether a check of this version of the file has succeeded. Unlike `state`,
+   * it stays true when a later check fails, and is false once the file changed.
+   */
+  isChecked: boolean;
   /** In file order; includes chapter marks even before the first check. */
   breakPoints: BreakPoint[];
 }
@@ -67,7 +72,7 @@ export interface StoredItemBreaks {
 /** What a list or filter of many media items needs to know of each one's breaks. */
 export interface BreakSummary extends Pick<
   StoredItemBreaks,
-  "usesChapterMarks"
+  "usesChapterMarks" | "isChecked"
 > {
   /** Break points good enough to use, the owner's edits included. */
   trustedCount: number;

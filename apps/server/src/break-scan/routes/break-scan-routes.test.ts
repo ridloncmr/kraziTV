@@ -91,6 +91,7 @@ describe("break scan routes", () => {
         isEdited: false,
         isFileChanged: false,
         usesChapterMarks: false,
+        isChecked: false,
         breakPoints: [
           {
             instantMs: MARK.startMs,

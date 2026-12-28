@@ -310,6 +310,7 @@ describe("a file with enough chapter marks", () => {
     expect((await summarizeBreaks(db, ["a"])).get("a")).toEqual({
       trustedCount: 2,
       usesChapterMarks: true,
+      isChecked: false,
     });
     // The failure is of the new file, so the old result still does not count.
     await expect(failCheck()).resolves.toMatchObject(MARKS_ONLY);
@@ -388,14 +389,18 @@ describe("summarizeBreaks", () => {
     const summaries = await summarizeBreaks(db, [...ids, "removed", "unknown"]);
 
     expect(Object.fromEntries(summaries)).toEqual({
-      a: { trustedCount: 2, usesChapterMarks: false },
-      b: { trustedCount: 0, usesChapterMarks: false },
-      marked: { trustedCount: 2, usesChapterMarks: true },
-      "marks-removed": { trustedCount: 0, usesChapterMarks: true },
-      whole: { trustedCount: 0, usesChapterMarks: true },
-      movie: { trustedCount: 2, usesChapterMarks: true },
-      bare: { trustedCount: 1, usesChapterMarks: false },
-      unprobed: { trustedCount: 0, usesChapterMarks: false },
+      a: { trustedCount: 2, usesChapterMarks: false, isChecked: true },
+      b: { trustedCount: 0, usesChapterMarks: false, isChecked: false },
+      marked: { trustedCount: 2, usesChapterMarks: true, isChecked: false },
+      "marks-removed": {
+        trustedCount: 0,
+        usesChapterMarks: true,
+        isChecked: false,
+      },
+      whole: { trustedCount: 0, usesChapterMarks: true, isChecked: false },
+      movie: { trustedCount: 2, usesChapterMarks: true, isChecked: false },
+      bare: { trustedCount: 1, usesChapterMarks: false, isChecked: false },
+      unprobed: { trustedCount: 0, usesChapterMarks: false, isChecked: false },
     });
     for (const id of ids) {
       const breaks = await service.read(id);
@@ -404,6 +409,7 @@ describe("summarizeBreaks", () => {
           ({ trust }) => trust === "trusted",
         ).length,
         usesChapterMarks: breaks?.usesChapterMarks,
+        isChecked: breaks?.isChecked,
       });
     }
   });

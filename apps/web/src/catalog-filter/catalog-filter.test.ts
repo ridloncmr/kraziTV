@@ -112,6 +112,10 @@ it.each([
   ["Interlacing", "Interlaced", { fieldOrder: ["interlaced"] }],
   ["Interlacing", "Progressive", { fieldOrder: ["progressive"] }],
   ["Decade", /^1990s\s*\(1,204\)$/, { decade: ["1990"] }],
+  ["Breaks", "Has breaks", { breaks: ["has_breaks"] }],
+  ["Breaks", "None found", { breaks: ["none_found"] }],
+  ["Breaks", "Uses chapter marks", { breaks: ["uses_chapter_marks"] }],
+  ["Breaks", "Not checked", { breaks: ["not_checked"] }],
   ["Details", "Needs rescan", { detail: ["needs_rescan"] }],
   ["Details", "Playback hints by you", { detail: ["hinted"] }],
 ])("sends the field %s: %s names", async (legend, tick, sent) => {

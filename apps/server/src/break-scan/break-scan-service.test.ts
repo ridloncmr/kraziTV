@@ -57,6 +57,7 @@ describe("BreakScanService", () => {
       isEdited: false,
       isFileChanged: false,
       usesChapterMarks: false,
+      isChecked: true,
       breakPoints: [
         { ...FADE, chapter: null, origin: "found", trust: "trusted" },
       ],
