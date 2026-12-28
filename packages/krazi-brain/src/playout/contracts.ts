@@ -1,4 +1,5 @@
 import type { BreakClip } from "../breaks/contracts.js";
+import type { FilledPromoClip, HeldPromoClip } from "../promos/contracts.js";
 import type { ScheduleMediaStatus } from "../schedule/contracts.js";
 
 /**
@@ -42,11 +43,26 @@ export interface PlayoutMedia {
   sourceHints: SourceHints | null;
 }
 
-/** One clip as its entry stored it, with its media as the catalog has it now. */
-export interface PlayoutClip extends BreakClip {
+/** A catalog clip as its entry stored it, with its media as it is now. */
+interface PlayoutCatalogClip extends BreakClip {
   title: string;
   media: PlayoutMedia;
 }
+
+/** A filled promo as its entry stored it, with its media as it is now. */
+interface PlayoutPromoClip extends FilledPromoClip {
+  /** The advertised file. */
+  media: PlayoutMedia;
+  /**
+   * Whether the channel still has an entry for the advertised file at the
+   * advertised start, read in the entry's own snapshot. Regeneration can move
+   * or drop the airing after the promo is chosen.
+   */
+  isStillScheduled: boolean;
+}
+
+/** One clip of an entry's stored break. */
+export type PlayoutClip = PlayoutCatalogClip | PlayoutPromoClip | HeldPromoClip;
 
 /** One of an entry's stored breaks. */
 interface PlayoutBreak {
@@ -99,9 +115,6 @@ interface EntryPlayoutItem {
   scheduleEntryId: string;
   /** Its index in the entry's expansion, from 0. */
   position: number;
-  mediaItemId: string;
-  /** Internal packaging input; public responses omit it. */
-  mediaPath: string;
   /** Internal packaging input; public responses omit it. */
   hasAudio: boolean;
   /** Internal packaging input: false means packaging renders black video. */
@@ -115,7 +128,8 @@ interface EntryPlayoutItem {
   endsAt: number;
   /**
    * The whole media's length, which can differ from the item's airtime. In an
-   * entry with breaks it is the length the entry was generated with.
+   * entry with breaks it is the length the entry was generated with. A filled
+   * promo gives where its excerpt ends instead, and a held one its own length.
    */
   durationMs: number;
   /** Where in its media the item starts. */
@@ -127,11 +141,37 @@ interface EntryPlayoutItem {
 /** A program, or one segment of it between breaks. */
 interface ProgramPlayoutItem extends EntryPlayoutItem {
   type: "program";
+  mediaItemId: string;
+  /** Internal packaging input; public responses omit it. */
+  mediaPath: string;
+}
+
+/** What a promo says about the show it advertises, before it is worded. */
+interface PlayoutPromo {
+  showName: string;
+  /**
+   * The airing it advertises, or null when it claims no time, because none was
+   * chosen or the schedule no longer has it.
+   */
+  airing: {
+    startsAt: number;
+    /** Whether it starts as the promo's own entry ends. */
+    isNext: boolean;
+  } | null;
 }
 
 /** One clip in a program's break. */
 interface ClipPlayoutItem extends EntryPlayoutItem {
   type: "clip";
+  /** Null for a promo still held when it airs, which has no file. */
+  mediaItemId: string | null;
+  /**
+   * Internal packaging input; public responses omit it. Null for a held promo,
+   * over which the stand-in airs.
+   */
+  mediaPath: string | null;
+  /** Null for every clip but a filled promo. */
+  promo: PlayoutPromo | null;
   clipKind: BreakClip["kind"];
   /**
    * The facts about the program its break belongs to, whose canvas it airs on,
@@ -154,7 +194,8 @@ export interface OffAirPlayoutItem {
 
 /**
  * One thing on a channel's playout timeline: a program or one segment of it, a
- * clip in one of its breaks, or planned off-air time.
+ * clip in one of its breaks, which may be a promo's excerpt of a show, or
+ * planned off-air time.
  */
 export type PlayoutItem =
   ProgramPlayoutItem | ClipPlayoutItem | OffAirPlayoutItem;

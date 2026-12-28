@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { findRegenerationBoundary } from "../schedule/regeneration.js";
-import { playoutClip, playoutEntry } from "../testing/playout-entries.js";
+import {
+  HELD_PROMO,
+  playoutClip,
+  playoutEntry,
+  playoutPromo,
+} from "../testing/playout-entries.js";
 import { deriveChannelState, findAiringAt } from "./channel-state.js";
 import type {
+  PlayoutClip,
   PlayoutCursor,
   PlayoutEntry,
   PlayoutItem,
@@ -330,12 +336,14 @@ describe("an entry with breaks", () => {
           ...each,
           clips: each.clips.map((clip) => ({
             ...clip,
-            media: {
-              ...clip.media,
-              status: "missing" as const,
-              durationMs: 1,
-              hasAudio: null,
-            },
+            ...("media" in clip && {
+              media: {
+                ...clip.media,
+                status: "missing" as const,
+                durationMs: 1,
+                hasAudio: null,
+              },
+            }),
           })),
         })),
       };
@@ -355,6 +363,176 @@ describe("an entry with breaks", () => {
       endsAt: SHOW.endsAt,
     });
     expect(findRegenerationBoundary(airing, at(210))).toBe(SHOW.endsAt);
+  });
+});
+
+describe("a promo in a break", () => {
+  const EXCERPT_START_MS = 300 * SECOND_MS;
+  const LATER = at(7200);
+
+  // The show with a promo in its first break, between its two clips.
+  function showWith(promo: PlayoutClip): PlayoutEntry {
+    const [first, ...rest] = SHOW.breaks;
+    const [bumper, ad] = first?.clips ?? [];
+    if (first === undefined || bumper === undefined || ad === undefined) {
+      throw new Error("The show's first break has two clips");
+    }
+    return {
+      ...SHOW,
+      endsAt: SHOW.endsAt + 15 * SECOND_MS,
+      breaks: [{ ...first, clips: [bumper, promo, ad] }, ...rest],
+    };
+  }
+
+  // Everything the show with this promo airs.
+  function itemsWith(promo: PlayoutClip): PlayoutItem[] {
+    const entry = showWith(promo);
+    return timeline([entry], [], { start: at(0), end: entry.endsAt });
+  }
+
+  // The promo's own item.
+  const promoItem = (promo: PlayoutClip) => itemsWith(promo)[2];
+
+  const filled = playoutPromo("office", { startsAt: LATER });
+
+  it("airs its excerpt of the advertised file, and names the show", () => {
+    expect(promoItem(filled)).toMatchObject({
+      type: "clip",
+      clipKind: "promo",
+      scheduleEntryId: "show",
+      position: 2,
+      mediaItemId: "media-office",
+      mediaPath: "/media/office.mkv",
+      title: "Show office",
+      startsAt: at(205),
+      endsAt: at(220),
+      startOffsetMs: EXCERPT_START_MS,
+      durationMs: EXCERPT_START_MS + 15 * SECOND_MS,
+      show: SHOW_FACTS,
+      promo: {
+        showName: "Show office",
+        airing: { startsAt: LATER, isNext: false },
+      },
+    });
+  });
+
+  it.each([
+    ["filled", filled, ["media-office", EXCERPT_START_MS]],
+    ["held", HELD_PROMO, [null, 0]],
+  ] as const)(
+    "moves nothing but what follows it, by 15 seconds, when %s",
+    (_case, promo, [mediaItemId, startOffsetMs]) => {
+      expect(shape(itemsWith(promo))).toEqual([
+        ...SHOW_ITEMS.slice(0, 2),
+        [mediaItemId, at(205), at(220), startOffsetMs],
+        ...SHOW_ITEMS.slice(2).map(([id, startsAt, endsAt, offsetMs]) => [
+          id,
+          startsAt + 15 * SECOND_MS,
+          endsAt + 15 * SECOND_MS,
+          offsetMs,
+        ]),
+      ]);
+    },
+  );
+
+  it("claims no time once its airing has moved or gone, and changes nothing else", () => {
+    const moved = playoutPromo("office", {
+      startsAt: LATER,
+      isStillScheduled: false,
+    });
+
+    expect(promoItem(moved)).toEqual({
+      ...promoItem(filled),
+      promo: { showName: "Show office", airing: null },
+    });
+  });
+
+  it("claims no time when none was chosen", () => {
+    const timeless = playoutPromo("office", { startsAt: null });
+
+    expect(promoItem(timeless)).toMatchObject({
+      promo: { showName: "Show office", airing: null },
+    });
+  });
+
+  it.each([
+    [-1, false],
+    [0, true],
+    [1, false],
+  ])(
+    "is next when its airing starts %i ms from its entry's end: %s",
+    (fromEndMs, isNext) => {
+      const startsAt = SHOW.endsAt + 15 * SECOND_MS + fromEndMs;
+
+      expect(promoItem(playoutPromo("office", { startsAt }))).toMatchObject({
+        promo: { airing: { startsAt, isNext } },
+      });
+    },
+  );
+
+  it("is next when a cut ends its entry as the airing starts", () => {
+    const entry = showWith(playoutPromo("office", { startsAt: at(500) }));
+    const cut = [{ startsAt: at(500), endsAt: at(900) }];
+
+    expect(
+      timeline([entry], cut, { start: at(0), end: at(500) })[2],
+    ).toMatchObject({
+      promo: { airing: { startsAt: at(500), isNext: true } },
+    });
+  });
+
+  it("is joined as far past its excerpt's start as it has aired", () => {
+    expect(stateAt(at(211), [showWith(filled)])).toMatchObject({
+      kind: "current",
+      currentItem: {
+        mediaItemId: "media-office",
+        position: 2,
+        offsetMs: EXCERPT_START_MS + 6 * SECOND_MS,
+      },
+      nextItem: { mediaItemId: "media-ad-1", startsAt: at(220) },
+    });
+  });
+
+  it("holds its place with no file while nothing fills it", () => {
+    expect(promoItem(HELD_PROMO)).toMatchObject({
+      type: "clip",
+      clipKind: "promo",
+      mediaItemId: null,
+      mediaPath: null,
+      durationMs: 15 * SECOND_MS,
+      promo: null,
+    });
+    expect(stateAt(at(211), [showWith(HELD_PROMO)])).toMatchObject({
+      kind: "current",
+      currentItem: { position: 2, offsetMs: 6 * SECOND_MS },
+      nextItem: { mediaItemId: "media-ad-1" },
+    });
+  });
+
+  it("keeps its item when its file is gone or found shorter than its excerpt", () => {
+    for (const media of [
+      { status: "missing" as const },
+      { status: "probe_failed" as const, durationMs: null },
+      { durationMs: 1000 },
+    ]) {
+      const changed = playoutPromo("office", { startsAt: LATER, media });
+
+      expect(itemsWith(changed)).toEqual(itemsWith(filled));
+      expect(stateAt(at(219), [showWith(changed)])).toEqual(
+        stateAt(at(219), [showWith(filled)]),
+      );
+    }
+  });
+
+  it("says nothing of a promo for a clip from the owner's bucket", () => {
+    const owners = playoutClip("own", "promo", 15 * SECOND_MS);
+
+    expect(promoItem(owners)).toMatchObject({
+      clipKind: "promo",
+      mediaItemId: "media-own",
+      startOffsetMs: 0,
+      promo: null,
+    });
   });
 });
 

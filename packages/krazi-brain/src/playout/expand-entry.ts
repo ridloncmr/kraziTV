@@ -91,7 +91,7 @@ export function expandEntry(
     }
     return {
       ...base,
-      ...toMediaFields(part.clip),
+      ...toClipFields(part.clip, entry.endsAt),
       ...times,
       type: "clip" as const,
       clipKind: part.clip.kind,
@@ -99,8 +99,6 @@ export function expandEntry(
         sourceFacts: entry.media.sourceFacts,
         sourceHints: entry.media.sourceHints,
       },
-      durationMs: part.clip.durationMs,
-      startOffsetMs: 0,
     };
   });
 }
@@ -142,6 +140,54 @@ function listParts({ breaks, durationMs }: PlayoutEntry): EntryPart[] {
     }
   }
   return parts;
+}
+
+/** What a held promo is called, having no show to name. */
+const HELD_PROMO_TITLE = "Promo";
+
+/**
+ * What a clip airs: its whole file, or a promo's excerpt of the show it
+ * advertises. A held promo has no file, so the stand-in airs over it, as over a
+ * clip whose file is gone.
+ */
+function toClipFields(clip: PlayoutClip, entryEndsAt: number) {
+  if (clip.mediaItemId !== null) {
+    return {
+      ...toMediaFields(clip),
+      durationMs: clip.durationMs,
+      startOffsetMs: 0,
+      promo: null,
+    };
+  }
+  if (clip.promo === null) {
+    return {
+      mediaItemId: null,
+      title: HELD_PROMO_TITLE,
+      mediaPath: null,
+      hasAudio: true,
+      hasVideo: true,
+      sourceFacts: null,
+      sourceHints: null,
+      durationMs: clip.durationMs,
+      startOffsetMs: 0,
+      promo: null,
+    };
+  }
+  const { mediaItemId, showName, startsAt, excerptStartMs } = clip.promo;
+  return {
+    ...toMediaFields({ mediaItemId, title: showName, media: clip.media }),
+    // The excerpt's end, not the file's: a file since found shorter must not
+    // change what the entry airs.
+    durationMs: excerptStartMs + clip.durationMs,
+    startOffsetMs: excerptStartMs,
+    promo: {
+      showName,
+      airing:
+        startsAt !== null && clip.isStillScheduled
+          ? { startsAt, isNext: startsAt === entryEndsAt }
+          : null,
+    },
+  };
 }
 
 /**

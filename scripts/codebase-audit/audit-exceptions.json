@@ -366,12 +366,6 @@
       "symbol": "BUILT_IN_MUSIC",
       "reason": "The list of built-in music ships before the server reads it: BRAND-011 offers it to the owner. Remove this exception then; the audit reports it as stale.",
       "source": "docs/implementation_plan/006-breaks-and-branding/0006-station-branding.md (BRAND-002: \"A list, exported from packages/signal\")"
-    },
-    {
-      "rule": "unused-export",
-      "files": ["packages/krazi-brain/src/promos/contracts.ts"],
-      "reason": "HeldPromoClip and FilledPromoClip are the clip shapes the promo tickets share. PROMO-003 adds them to a break's shapes and removes this exception.",
-      "source": "docs/implementation_plan/006-breaks-and-branding/0007-generated-promos.md"
     }
   ]
 }

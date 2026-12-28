@@ -3,6 +3,11 @@ import type {
   PlayoutEntry,
   PlayoutMedia,
 } from "../playout/contracts.js";
+import {
+  type HeldPromoClip,
+  PROMO_LENGTH_MS,
+  type PromoChoice,
+} from "../promos/contracts.js";
 
 // 2026-01-01T00:00:00.000Z as a UTC millisecond default start.
 const DEFAULT_STARTS_AT = 1_767_225_600_000;
@@ -41,14 +46,55 @@ export function playoutClip(
   id: string,
   kind: PlayoutClip["kind"],
   durationMs: number,
-): PlayoutClip {
+) {
   return {
     mediaItemId: `media-${id}`,
     title: `Title ${id}`,
     kind,
     durationMs,
     media: playableMedia(id, durationMs),
-  };
+  } satisfies PlayoutClip;
+}
+
+/** A promo's place in a break that nothing was chosen for. */
+export const HELD_PROMO: HeldPromoClip = {
+  mediaItemId: null,
+  kind: "promo",
+  durationMs: PROMO_LENGTH_MS,
+  promo: null,
+};
+
+/**
+ * Builds a promo for an airing still on the schedule, showing 15 seconds from
+ * five minutes into a playable half-hour file, unless a test overrides it.
+ */
+export function playoutPromo(
+  id: string,
+  {
+    startsAt,
+    isStillScheduled = true,
+    media,
+  }: {
+    startsAt: PromoChoice["startsAt"];
+    isStillScheduled?: boolean;
+    media?: Partial<PlayoutMedia>;
+  },
+) {
+  return {
+    mediaItemId: null,
+    kind: "promo",
+    durationMs: PROMO_LENGTH_MS,
+    promo: {
+      mediaItemId: `media-${id}`,
+      startsAt,
+      showKey: `show-${id}`,
+      showName: `Show ${id}`,
+      assignmentId: `assignment-${id}`,
+      excerptStartMs: 5 * 60 * 1000,
+    },
+    isStillScheduled,
+    media: { ...playableMedia(id, DEFAULT_DURATION_MS), ...media },
+  } satisfies PlayoutClip;
 }
 
 // Media kraziBrain can air, with nothing for packaging to act on.
