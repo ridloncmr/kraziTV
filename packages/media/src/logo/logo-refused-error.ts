@@ -11,6 +11,8 @@ const MESSAGES = {
   animated: "This PNG is animated. A logo has to be a still picture.",
   too_large:
     "This PNG is too large. A logo can be at most 4096 pixels on each side.",
+  oversized_data:
+    "This PNG holds too much besides its picture. Export it again without extra information.",
 };
 
 export type LogoRefusal = keyof typeof MESSAGES;

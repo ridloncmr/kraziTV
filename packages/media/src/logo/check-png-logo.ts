@@ -1,11 +1,16 @@
+import { readFile } from "node:fs/promises";
+
 import { NodeProcessSpawner, type ProcessSpawner } from "@krazitv/process";
 
 import { runFfprobe } from "../probe/ffprobe/run-ffprobe.js";
 import { MediaProbeError } from "../probe/media-probe-error.js";
 import type { StopReason } from "../probe/run-probe-process.js";
+import { holdsOversizedData } from "./holds-oversized-data.js";
 import { LogoRefusedError } from "./logo-refused-error.js";
 
 const LONGEST_SIDE = 4096;
+// Twice the largest picture's pixels, at four 16-bit colors each.
+const LARGEST_ALLOCATION_BYTES = 256 * 1024 * 1024;
 
 interface PngLogoCheckOptions {
   /** Validated ffprobe executable, e.g. the server's resolved `FFPROBE_PATH`. */
@@ -28,8 +33,10 @@ interface PngReport {
 
 /**
  * Checks that an uploaded file is one still PNG of at most 4096 pixels on a
- * side. Rejects with a `LogoRefusedError` when it is not, and with a
- * `MediaProbeError` when ffprobe itself could not do its work.
+ * side, and safe for FFmpeg to open again later. Rejects with a
+ * `LogoRefusedError` when it is not, and with a `MediaProbeError` when ffprobe
+ * itself could not do its work. Reads the whole file into memory, so the caller
+ * bounds the upload's size.
  */
 export async function checkPngLogo(
   path: string,
@@ -50,6 +57,10 @@ export async function checkPngLogo(
       JSON.parse(stdout.toString("utf8")) as PngReport,
       stderrTail.toString("utf8"),
     );
+    // ffprobe accepts a picture whose text it could not expand.
+    if (await holdsOversizedData(await readFile(path))) {
+      throw new LogoRefusedError("oversized_data");
+    }
   } catch (error) {
     if (
       error instanceof MediaProbeError &&
@@ -67,13 +78,15 @@ export async function checkPngLogo(
  * Builds the check. The upload is untrusted and named by nothing but its
  * bytes, so only the PNG formats may open it: a playlist would otherwise have
  * ffprobe fetch the addresses it lists. The pixel limit stops an enormous
- * picture before memory is taken for it.
+ * picture before memory is taken for it, and the allocation limit stops text
+ * or a color profile that expands to gigabytes.
  */
 function buildArguments(path: string): string[] {
   return [
     ...["-v", "error", "-print_format", "json"],
     ...["-format_whitelist", "png_pipe,apng", "-protocol_whitelist", "file"],
-    ...["-max_pixels", String(LONGEST_SIDE ** 2), "-count_frames"],
+    ...["-max_pixels", String(LONGEST_SIDE ** 2)],
+    ...["-max_alloc", String(LARGEST_ALLOCATION_BYTES), "-count_frames"],
     ...["-show_entries", "stream=codec_name,width,height,nb_read_frames"],
     ...["-i", path],
   ];

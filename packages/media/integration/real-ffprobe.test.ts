@@ -8,6 +8,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createMediaProber } from "../src/index.js";
 import { checkPngLogo } from "../src/logo/check-png-logo.js";
 import { renderSvgLogo } from "../src/logo/render-svg-logo.js";
+import {
+  compressedZeros,
+  pngChunk,
+  pngWithChunks,
+} from "../src/testing/png-chunks.js";
 
 const ffmpegPath = process.env.FFMPEG_PATH || "ffmpeg";
 const ffprobePath = process.env.FFPROBE_PATH || "ffprobe";
@@ -240,7 +245,10 @@ describe(
     }
 
     it("accepts a still PNG up to the size limit, and one made from an SVG", async () => {
-      const largest = writePng("largest.png", "4096x4096", ["-frames:v", "1"]);
+      // The deepest colors take the most memory a picture this size can.
+      const largest = writePng("largest.png", "4096x4096", [
+        ...["-frames:v", "1", "-pix_fmt", "rgba64be"],
+      ]);
       await expect(check(largest)).resolves.toBeUndefined();
 
       const rendered = join(fixtureDirectory, "rendered.png");
@@ -259,6 +267,21 @@ describe(
       for (const size of ["4097x10", "6000x6000"]) {
         const path = writePng(`${size}.png`, size, ["-frames:v", "1"]);
         await expect(check(path)).rejects.toMatchObject({ code: "too_large" });
+      }
+    });
+
+    it("refuses a small PNG that expands to more memory than ffprobe may take", async () => {
+      const zeros = await compressedZeros(300);
+      // Stopped by the limit, ffprobe drops the text but gives up on a picture
+      // with a broken profile, so that one is refused before the text check.
+      for (const [type, code] of [
+        ["zTXt", "oversized_data"],
+        ["iCCP", "not_png"],
+      ] as const) {
+        const path = join(fixtureDirectory, `${type}.png`);
+        const content = Buffer.concat([Buffer.from("name\0\0"), zeros]);
+        await writeFile(path, pngWithChunks(pngChunk(type, content)));
+        await expect(check(path)).rejects.toMatchObject({ code });
       }
     });
 

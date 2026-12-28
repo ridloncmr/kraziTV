@@ -15,6 +15,7 @@ const LONGEST_SIDE = 1024;
 const MEMORY_LIMIT_PAGES = 8192; // 64 KiB each, 512 MiB in all.
 const WASM_HEADER_BYTES = 8;
 const WASM_MEMORY_SECTION = 5;
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 
 const wasmPath = createRequire(import.meta.url).resolve(
   "@resvg/resvg-wasm/index_bg.wasm",
@@ -73,9 +74,9 @@ function refusalFor(error) {
 }
 
 /**
- * Whether the root element gives a size or a view box. Without either, resvg
- * invents a size from what is drawn. The SVG has already been parsed, so its
- * comments are closed and its first `svg` tag is the root.
+ * Whether the root element gives a usable size or view box. Without either,
+ * resvg invents a size from what is drawn. The SVG has already been parsed, so
+ * its comments are closed and its first `svg` tag is the root.
  *
  * @param {string} svg
  */
@@ -90,10 +91,29 @@ function statesSize(svg) {
       ),
     ].map(([, name, double, single]) => [name, double ?? single]),
   );
+  const viewBox = (attributes.get("viewBox") ?? "").trim().split(/[\s,]+/);
   /** @param {string} side */
   const isLength = (side) =>
-    attributes.has(side) && !attributes.get(side)?.trim().endsWith("%");
-  return attributes.has("viewBox") || (isLength("width") && isLength("height"));
+    isPositive(
+      (attributes.get(side) ?? "")
+        .trim()
+        .replace(/(?:em|ex|px|in|cm|mm|pt|pc)$/, ""),
+    );
+  return (
+    (viewBox.length === 4 &&
+      viewBox.every((number) => NUMBER.test(number)) &&
+      viewBox.slice(2).every(isPositive)) ||
+    (isLength("width") && isLength("height"))
+  );
+}
+
+/**
+ * Whether an attribute holds a number a picture can be sized by.
+ *
+ * @param {string} text
+ */
+function isPositive(text) {
+  return NUMBER.test(text) && Number(text) > 0;
 }
 
 /**

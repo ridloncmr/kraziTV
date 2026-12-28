@@ -213,6 +213,11 @@ describe("renderSvgLogo", { timeout: TEST_TIMEOUT_MS }, () => {
     ["only a width", 'width="10"'],
     ["a size relative to a page", 'width="100%" height="100%"'],
     ["a height of zero", 'width="10" height="0"'],
+    ["a width that is not a number", 'width="abc" height="10"'],
+    ["a view box that is not numbers", 'viewBox="junk"'],
+    ["a view box holding something else", 'viewBox="0 0 NaN 10"'],
+    ["a view box of three numbers", 'viewBox="0 0 10"'],
+    ["an empty view box", 'viewBox="0 0 0 0"'],
   ])("refuses an SVG with %s", async (_name, size) => {
     await expectRefusal(render(LEFT_HALF, size), "no_size");
   });
