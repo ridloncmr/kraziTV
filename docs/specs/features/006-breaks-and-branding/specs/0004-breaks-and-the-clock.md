@@ -114,9 +114,16 @@ minutes or more counts as one.
   break**, and the rest airs after the show.
 - With no trusted point, or on **Between shows only**, it all airs after.
 - A single break airs inside the show when it has a point for it.
+- A break point the owner set is never dropped for being too near an end. One
+  within 3 seconds of the start or end of its program stays where the owner put
+  it in Break Finder, and its break airs at the nearest instant that works, 3
+  seconds in from that end. A program under 6 seconds has no such instant, so
+  its break airs after it. A point kraziTV found that close is not used.
 
 ### What
 
+- A clip shorter than 3 seconds never airs, because what follows it could not be
+  ready in time.
 - Clips play whole. A break is as long as the clips in it, so it may miss its
   target by a few seconds; the next search absorbs that.
 - Each bucket plays in shuffle cycles, as random collections do, so every clip
@@ -143,8 +150,7 @@ minutes or more counts as one.
 
 ### Transmission
 
-This is the proposal for the ADR named in the
-[feature README](../README.md#settled-before-implementation):
+[ADR 0025](../../../../adrs/0025-breaks-inside-a-schedule-entry.md) decides this and holds the detail:
 
 - **Breaks are persisted with the entry that owns them**, clips included, when
   the entry is generated. Deriving them on demand would let an edited bucket
@@ -154,8 +160,8 @@ This is the proposal for the ADR named in the
 - The playout cursor gains a position within the entry. Join offsets, cuts, and
   the regeneration boundary work on the entry as a whole, so an airing show
   keeps its remaining breaks.
-- SignalPackager receives each item as it does today and never learns why it
-  was chosen.
+- SignalPackager receives each item as it does today, one FFmpeg process per
+  clip, and never learns why it was chosen.
 - **Clips air on the canvas of the show their break belongs to**, scaled to fit
   with bars, the break after a show included. This is an exception to native canvas. Without it a break
   changes the picture size several times a minute.
@@ -165,7 +171,9 @@ This is the proposal for the ADR named in the
   measured too. One not yet measured is assumed typical. A show or movie skipped for its
   [chapter marks](0001-break-detection.md#skipping-files-with-chapter-marks) has
   no measurement, so a typical loudness is assumed.
-- A missing or failing clip gets the ordinary stand-in.
+- A missing or failing clip gets the ordinary stand-in. So does each part of a
+  show whose file goes missing or turns out shorter while it airs: the breaks
+  still air and the channel stays on.
 
 ## Data Model Impact
 
@@ -192,9 +200,8 @@ This is the proposal for the ADR named in the
 
 ## Open Questions
 
-- Can one FFmpeg process per clip keep up with 15-second clips? Only one item
-  is prepared ahead ([ADR 0016](../../../../adrs/0016-prepared-ffmpeg-process.md)).
-  The spike should compare that with one process per whole break.
+- None. [ADR 0025](../../../../adrs/0025-breaks-inside-a-schedule-entry.md) answers whether each clip can be its own
+  FFmpeg process: it can. The owner's Plex watch at the end may reopen it.
 
 ## Acceptance Criteria
 
@@ -216,6 +223,8 @@ This is the proposal for the ADR named in the
 - The same inputs generate the same breaks and clips.
 - Finishing a break scan changes no entry already generated.
 - Editing a bucket never changes the entry airing, its remaining breaks included.
+- A show marked missing while it airs plays on wherever its file can still be
+  read, its breaks still air, and nobody watching is disconnected.
 - Tuning in during a break joins the clip at the right offset, and the show
   resumes at the frame it left.
 - The guide and XMLTV list no clip and leave no gap where one airs.

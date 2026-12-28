@@ -22,6 +22,12 @@ still pauses delivery for its startup, but no longer loses that time from the
 end of its own item. See
 [ADR 0018](0018-join-backlog.md#amendment-2026-12-27-reading-ahead-by-the-startup).
 
+Amended on 2026-12-28: a schedule entry's program segments and clips are each a
+playout item with its own process, still one prepared at a time. Each clip, and
+each segment of a program with a break inside it, lasts at least the prepare
+lead unless a cut shortens it, so the process after it gets its full lead. See
+[ADR 0025](0025-breaks-inside-a-schedule-entry.md).
+
 ## Context
 
 A signal session serves one channel's broadcast from successive FFmpeg
