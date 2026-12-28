@@ -22,14 +22,34 @@ const FIRST_AFTER_NEW = 5;
 const MOST_AFTER_NEW = 99;
 
 /**
+ * The reminder the icon carries: the one whose balloon is open, so nothing
+ * closes a balloon the owner is reading while it still applies; else the
+ * first due, so an answered reminder never silences a later one; else the
+ * first that shows, so the icon is never lost.
+ */
+function leadingReminder(
+  reminders: readonly TrayReminder[],
+  openKey: string | undefined,
+): TrayReminder | undefined {
+  const showing = reminders.filter((reminder) => reminder.shows);
+  return (
+    showing.find(({ storageKey }) => storageKey === openKey) ??
+    showing.find(({ storageKey, count }) =>
+      isReminderDue(storageKey, Date.now(), count),
+    ) ??
+    showing[0]
+  );
+}
+
+/**
  * The system tray's one reminder icon, Gregg's head, and the one balloon it
- * opens (spec 0006, Tray reminders). The first reminder that shows leads:
+ * opens (spec 0006, Tray reminders). One reminder leads (`leadingReminder`):
  * the icon carries its title and opens its balloon. A reminder's balloon
  * opens by itself at most once per desktop start, the first time it leads
  * with its condition holding and its stored choice due, which may be
  * mid-session. It never blocks a window and never takes focus by itself.
- * A reminder with a count also offers **Remind me after** a number of new
- * ones, counted from the fewest it has been seen with since. While no
+ * A reminder may also offer **Remind me after** a number of new ones,
+ * counted from the fewest it has been seen with since. While no
  * reminder shows, a `status` such as running lookups takes the
  * icon: its balloon opens only when asked and has only ✕, with nothing to
  * answer or store.
@@ -43,10 +63,10 @@ export function TrayReminders({
   /** Work under way the owner can read about, or undefined when there is none. */
   status?: TrayStatusWords | undefined;
 }) {
-  const lead = reminders.find((reminder) => reminder.shows);
   // The open balloon's reminder, or the status, and whether the owner asked
   // for it, so only a balloon they opened moves focus into itself.
   const [opened, setOpened] = useState<{ key: string; focus: boolean }>();
+  const lead = leadingReminder(reminders, opened?.key);
   // Reminders that have had their one automatic open this desktop start.
   const openedBySelf = useRef(new Set<string>());
   // The button a balloon the owner opened focuses: its main action, or a
@@ -77,8 +97,8 @@ export function TrayReminders({
     ),
   );
   useEffect(() => {
-    // Lowers each Remind me after answer's fewest seen whether or not its
-    // reminder shows, since everything decided is when it falls furthest.
+    // Lowers each answer's stored count whether or not its reminder shows,
+    // since everything decided or scanned is when it falls furthest.
     for (const [storageKey, count] of JSON.parse(counts) as [string, number][])
       recordCountSeen(storageKey, count);
   }, [counts]);
@@ -87,8 +107,8 @@ export function TrayReminders({
   // status's key is fixed, so its balloon stays open as its count moves.
   const shownKey = lead ? leadKey : status && STATUS_KEY;
   const words = lead?.words ?? status;
-  // A balloon whose reminder no longer leads closes unrecorded, so if it
-  // leads again later only the icon returns.
+  // A balloon whose reminder stops showing closes unrecorded, so if it leads
+  // again later only the icon returns.
   if (opened && opened.key !== shownKey) setOpened(undefined);
   if (shownKey === undefined || !words) return null;
 
@@ -169,7 +189,7 @@ export function TrayReminders({
               </button>
             </div>
           )}
-          {lead && leadCount !== undefined && (
+          {lead?.offersAfterNew && leadCount !== undefined && (
             <RemindAfterNew
               choose={(afterNew) =>
                 close(() =>

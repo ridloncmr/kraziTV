@@ -415,3 +415,23 @@ it.each([
   expect(localStorage.getItem("krazitv.tmdbReminder")).toBeNull();
   expect(localStorage.getItem("krazitv.notLookedUpReminder")).toBeNull();
 });
+
+it("counts new ones from the fewest seen since Remind me later, so one found after deciding the rest is due", async () => {
+  const snoozed = { remindAfter: 0, answeredCount: 17 };
+  answered(snoozed);
+  await settleTray({
+    ...SETTLED_LIBRARY,
+    recommendations: severalRecommendations("series", 2),
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(storedReminder(STORAGE_KEY)).toEqual({ ...snoozed, answeredCount: 2 });
+
+  cleanup();
+  await settleTray({
+    ...SETTLED_LIBRARY,
+    recommendations: severalRecommendations("series", 3),
+  });
+  expect(
+    screen.getByRole("dialog", { name: "kraziTV found 3 shows" }),
+  ).toBeTruthy();
+});
