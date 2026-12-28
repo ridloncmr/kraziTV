@@ -60,7 +60,7 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
   const clock = manualClock(Date.now() + 60 * 60_000);
   const { server, db } = await startTestServer({
     dataDirectory,
-    overrides: (db, { mediaRoots, schedules, catalogRemovals }) => ({
+    overrides: (db, { mediaRoots, schedules, catalogRemovals, quickLook }) => ({
       scanner: new CatalogScanner({
         roots: mediaRoots,
         prober: new ConcurrencyLimitedProber(prober, 4),
@@ -71,6 +71,7 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
         schedules,
         removals: catalogRemovals,
         metadataRefresh: new IdleMetadataRefresh(),
+        quickLook,
         collections: new RecordingCollectionMaintenance(),
         metadata: withoutTmdbKey(),
         log: recordingLog(),

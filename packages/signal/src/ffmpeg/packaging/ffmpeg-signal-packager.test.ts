@@ -568,7 +568,10 @@ describe("FfmpegSignalPackager", () => {
     });
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
 
-    await session.prepare(initialItem({ scheduleEntryId: "entry-2" }));
+    // Known a full lead ahead, on a clock that starts at zero.
+    await session.prepare(
+      initialItem({ scheduleEntryId: "entry-2", airsAt: 3_000 }),
+    );
 
     // A tune request waits on the first process; a prepared one has its lead.
     expect(spawner.spawnCalls[0]?.args).toContain("veryfast");

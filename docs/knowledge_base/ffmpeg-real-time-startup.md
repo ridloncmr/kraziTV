@@ -76,7 +76,11 @@ than about 0.2 s of media ahead of wall-clock time. Measured on FFmpeg 6.1.1:
 
 - `-readrate_initial_burst` works together with `-re`: the burst span is
   read at once, then pacing resumes, and the live edge lands where it would
-  have without the burst.
+  have without the burst: behind the schedule by FFmpeg's startup and encoder
+  delay, about 0.8 to 2 s, unless the burst covers that too
+  ([ADR 0018](../adrs/0018-join-backlog.md#amendment-2026-12-27-reading-ahead-by-the-startup)).
+- Without the option, `-re` still reads the first 0.5 s at once, so a smaller
+  value reads less ahead than none.
 - The burst is delivered only as fast as FFmpeg encodes, and x264 is the
   limit: decoding 10 s of the 1080p HEVC test episode took 0.84 s. With
   `-tune zerolatency`, whose sliced threading replaces frame threading, the

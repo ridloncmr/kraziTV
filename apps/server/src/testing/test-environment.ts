@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { TmdbClient } from "@krazitv/media";
+import { SystemRuntime } from "@krazitv/signal";
 import type {
   FastifyInstance,
   FastifyServerOptions,
@@ -37,6 +38,7 @@ import { PlayoutService } from "../playout/playout-service.js";
 import { SchedulePreview } from "../schedules/preview/schedule-preview.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { CollectionMaintenance } from "../media-collections/maintenance/collection-maintenance.js";
+import { QuickLookService } from "../quick-look/quick-look-service.js";
 import { MediaCollectionRepository } from "../media-collections/persistence/media-collection-repository.js";
 import { MediaItemRepository } from "../media-items/persistence/media-item-repository.js";
 import { MediaRootRepository } from "../media-roots/media-root-repository.js";
@@ -132,6 +134,9 @@ export async function startTestServer(
   const removals: Pick<CatalogRemovalService, "purge"> = {
     purge: async (log) => wired.dependencies?.catalogRemovals.purge(log),
   };
+  const quickLookPort: Pick<QuickLookService, "forget"> = {
+    forget: (rootId) => wired.dependencies?.quickLook.forget(rootId),
+  };
   // Writers ask the final maintenance service, so an override is followed.
   const collections: Pick<CollectionMaintenance, "request"> = {
     request: () =>
@@ -167,6 +172,7 @@ export async function startTestServer(
       schedules: scheduleService,
       removals,
       metadataRefresh: new IdleMetadataRefresh(),
+      quickLook: quickLookPort,
       collections,
       metadata,
       log: pino({ level: "silent" }),
@@ -211,6 +217,18 @@ export async function startTestServer(
     // No background TMDB pass races what a suite asserts; refresh suites
     // drive the real service directly.
     metadataRefresh: new IdleMetadataRefresh(),
+    // Real, but its first pass waits 5 minutes after the server listens, so
+    // no suite meets one it did not ask for.
+    quickLook: new QuickLookService({
+      db: database.db,
+      roots: mediaRoots,
+      findNewFiles: (root, options) =>
+        findNewFiles(root, { db: database.db, ...options }),
+      isScanning,
+      timers: new SystemRuntime(),
+      now: Date.now,
+      log: pino({ level: "silent" }),
+    }),
     mediaRoots,
     scanner: defaultScanner(mediaRoots, schedules),
     mediaItems: new MediaItemRepository(database.db),

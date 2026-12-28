@@ -12,6 +12,16 @@ export interface MediaRoot {
   scan: ScanStatus | null;
   /** The root's match counts; only `GET /media-roots` carries them. */
   matchCounts: RootMatchCounts;
+  /**
+   * What the daily look last found waiting on the root, or null before its
+   * first look, after a scan, or while the look is off. Only
+   * `GET /media-roots` carries it.
+   */
+  newFiles: {
+    newCount: number;
+    changedCount: number;
+    lookedAt: string;
+  } | null;
 }
 /**
  * One root's cataloged items, extras included, and how many are matched,
