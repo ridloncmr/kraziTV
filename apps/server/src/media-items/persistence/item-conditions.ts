@@ -201,7 +201,29 @@ function hasShape(shape: ShapeFilter): Expression<SqlBool> {
 }
 
 /**
+ * True for an item at any level below a folder, given the folder's key prefix
+ * from `mediaFolderKey`. A key range rather than a pattern, so SQLite reads
+ * only the folder's part of the root's path-key index: the prefix ends in the
+ * separator, so every key below the folder sorts before the prefix with that
+ * separator raised by one.
+ */
+export function isBelowFolder(
+  eb: ExpressionBuilder<DatabaseSchema, "media_items">,
+  folder: { mediaRootId: string; keyPrefix: string },
+): Expression<SqlBool> {
+  const { mediaRootId, keyPrefix } = folder;
+  const separator = keyPrefix.charCodeAt(keyPrefix.length - 1);
+  const end = keyPrefix.slice(0, -1) + String.fromCharCode(separator + 1);
+  return eb.and([
+    eb("media_items.media_root_id", "=", mediaRootId),
+    eb("media_items.path_key", ">=", keyPrefix),
+    eb("media_items.path_key", "<", end),
+  ]);
+}
+
+/**
  * One condition per non-empty filter field, each matching any of its values.
+ * `folder` is left to the caller, since finding its key reads its media root.
  * Series identity follows effectiveContentIdentity: an episode whose series
  * the owner corrected to another name belongs to no TMDB series, so these
  * filters keep what the same collection criterion matches.

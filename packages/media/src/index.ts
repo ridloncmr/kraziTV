@@ -1,8 +1,10 @@
 export {
   currentPathPlatform,
+  mediaFolderKey,
   mediaPathSegments,
   normalizeMediaPath,
   type NormalizedMediaPath,
+  type PathPlatform,
 } from "./paths/media-path.js";
 export { derivePathHints } from "./path-hints/derive-path-hints.js";
 export type { PathHints } from "./path-hints/contracts.js";
@@ -37,6 +39,7 @@ export type {
   SourceFacts,
   StoredDetection,
 } from "./probe/contracts.js";
+export { readFileState, type FileState } from "./probe/read-file-state.js";
 export { MediaProbeError } from "./probe/media-probe-error.js";
 export {
   KEY_REJECTED_FAILURE,
