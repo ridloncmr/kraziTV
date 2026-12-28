@@ -84,8 +84,12 @@ export interface MediaProbeResult extends SourceFacts, FileStamp {
   hasVideo: boolean;
   /** Every subtitle track in stream order. */
   subtitleTracks: SubtitleTrack[];
-  /** Every readable chapter mark in file order; empty when there are none. */
-  chapters: ChapterMark[];
+  /**
+   * Every readable chapter mark in file order; empty when there are none. Null
+   * only in a `savedResult` from before chapters were read, never from a fresh
+   * probe.
+   */
+  chapters: ChapterMark[] | null;
 }
 
 /**

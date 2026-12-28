@@ -33,6 +33,7 @@ import { flushMicrotasks } from "../../testing/flush-microtasks.js";
 import { recordingLog } from "../../testing/recording-log.js";
 import { createBarrier } from "../../testing/test-barrier.js";
 import { findNewFiles } from "../new-files/find-new-files.js";
+import { SOURCE_FACTS_VERSION } from "../../media-items/persistence/source-fact-columns.js";
 import { findStoredDetections } from "../../media-items/persistence/stored-detections.js";
 import { withoutTmdbKey } from "../../testing/scan-metadata.js";
 
@@ -358,6 +359,40 @@ describe("CatalogScanner", () => {
     }
     expect(await finished(scanner)).toMatchObject({ phase: "completed" });
     await expect(saved.find(rootFixture.id)).resolves.toEqual(new Map());
+  });
+
+  it("leaves an item's chapters not read yet when it resumes from a probe saved without them", async () => {
+    const { db, scanner, prober } = await setup();
+    const { chapters: _, ...older } = PROBE_RESULT;
+    await db
+      .insertInto("saved_probes")
+      .values({
+        media_root_id: rootFixture.id,
+        path_key: path("a"),
+        source_facts_version: SOURCE_FACTS_VERSION,
+        result: JSON.stringify(older),
+      })
+      .execute();
+
+    await start(scanner);
+    await prober.waitForStarted(3);
+    for (const probe of prober.started) {
+      probe.resolve(probe.savedResult ?? PROBE_RESULT);
+    }
+    expect(await finished(scanner)).toMatchObject({ phase: "completed" });
+
+    await expect(
+      db
+        .selectFrom("media_items")
+        .select(["path_key", "chapters_version"])
+        .where("path_key", "in", [path("a"), path("b"), path("c")])
+        .orderBy("path_key")
+        .execute(),
+    ).resolves.toEqual([
+      { path_key: path("a"), chapters_version: null },
+      { path_key: path("b"), chapters_version: 1 },
+      { path_key: path("c"), chapters_version: 1 },
+    ]);
   });
 
   it("leaves a stopped full scan's saved probes after a new-files scan", async () => {
