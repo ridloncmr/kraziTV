@@ -126,6 +126,36 @@ describe("removeFromCatalog", () => {
     ).resolves.toEqual([{ media_item_id: "c" }]);
   });
 
+  it("drops the removed items' chapters and marks them not read, keeping the rest", async () => {
+    const db = await setup();
+    await db.updateTable("media_items").set({ chapters_version: 1 }).execute();
+    await db
+      .insertInto("media_chapters")
+      .values(
+        ["a", "c"].map((id) => ({
+          media_item_id: id,
+          position: 0,
+          start_ms: 60_000,
+        })),
+      )
+      .execute();
+
+    await runImmediateTransaction(db, (trx) =>
+      removeFromCatalog(trx, { mediaItemIds: ["a"] }, LATER),
+    );
+
+    await expect(
+      db.selectFrom("media_chapters").select("media_item_id").execute(),
+    ).resolves.toEqual([{ media_item_id: "c" }]);
+    await expect(
+      db
+        .selectFrom("media_items")
+        .select("id")
+        .where("chapters_version", "is", null)
+        .execute(),
+    ).resolves.toEqual([{ id: "a" }]);
+  });
+
   it("keeps one entry when a file it already remembers is deleted again", async () => {
     const db = await setup();
     const removeA = () =>
