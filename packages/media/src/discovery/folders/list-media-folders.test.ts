@@ -2,8 +2,13 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  MAX_DRIVE_CALLS,
+  mediaDriveCalls,
+} from "../../drive-calls/drive-call-limit.js";
+import { TypedFolderReader } from "../files/typed-folder-reader.js";
 import { listMediaFolders } from "./list-media-folders.js";
 
 const isWindows = process.platform === "win32";
@@ -15,6 +20,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await rm(sandbox, { recursive: true, force: true });
 });
 
@@ -123,5 +129,25 @@ describe("listMediaFolders", () => {
     await expect(
       listMediaFolders(join(sandbox, "episode.mkv")),
     ).rejects.toMatchObject({ code: "root_not_directory" });
+  });
+
+  it("gives up on a silent drive, whose listings keep their places until it answers", async () => {
+    const answers: (() => void)[] = [];
+    vi.spyOn(TypedFolderReader.prototype, "read").mockImplementation(
+      () => new Promise((resolve) => answers.push(() => resolve([]))),
+    );
+    const close = vi.spyOn(TypedFolderReader.prototype, "close");
+
+    for (let again = 0; again < MAX_DRIVE_CALLS + 1; again += 1) {
+      await expect(listMediaFolders(sandbox, 10)).rejects.toMatchObject({
+        code: "no_answer",
+      });
+    }
+    expect(answers).toHaveLength(MAX_DRIVE_CALLS);
+    expect(close).not.toHaveBeenCalled();
+
+    for (const answer of answers) answer();
+    await mediaDriveCalls.run(() => Promise.resolve());
+    expect(close).toHaveBeenCalledTimes(MAX_DRIVE_CALLS);
   });
 });
