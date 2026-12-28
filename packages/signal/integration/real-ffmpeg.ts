@@ -9,7 +9,7 @@ import {
   createChannelStreamManager,
   createFfmpegSignalPackager,
   DEFAULT_BROADCAST_PROFILE,
-  defaultFillerFontFile,
+  defaultOffAirFontFile,
   SystemRuntime,
   type BroadcastProfile,
   type ChannelStreamManagerContract,
@@ -38,7 +38,7 @@ export const ffmpegPath = process.env.FFMPEG_PATH || "ffmpeg";
 /** The font production draws cards in: `FFMPEG_FONT_FILE`, else the platform's. */
 export const fontFile =
   process.env.FFMPEG_FONT_FILE ||
-  defaultFillerFontFile(process.platform, process.env.WINDIR);
+  defaultOffAirFontFile(process.platform, process.env.WINDIR);
 
 /** The one channel the broadcast suites tune. */
 export const CHANNEL = "69";
@@ -260,7 +260,7 @@ export function startManager(
       clock: runtime,
       terminationGraceMs: 5_000,
       itemReadinessTimeoutMs: 15_000,
-      fillerFontFile: fontFile,
+      offAirFontFile: fontFile,
     }),
     clock: runtime,
     timers: runtime,

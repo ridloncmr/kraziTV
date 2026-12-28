@@ -30,7 +30,7 @@ export class SignalPlayoutAdapter
   readonly #programmingTimezone: string;
 
   // The log is fixed here because worker calls carry no request logger; the
-  // timezone words filler's resume time.
+  // timezone words the off-air resume time.
   constructor(
     playout: PlayoutService,
     channels: Pick<ChannelRepository, "findById">,

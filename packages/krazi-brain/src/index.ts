@@ -12,7 +12,7 @@ export {
   findAiringAt,
 } from "./playout/channel-state.js";
 export { cutAtReservations } from "./playout/cuts.js";
-export { listPlannedFiller } from "./playout/filler.js";
+export { listPlannedOffAir } from "./playout/off-air.js";
 export {
   assertFollowingCount,
   selectFollowingPlayout,

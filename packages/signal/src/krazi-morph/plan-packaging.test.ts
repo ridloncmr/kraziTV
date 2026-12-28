@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SourceFacts, SourceHints } from "../playout/contracts.js";
 import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
-import { fillerSignalItem } from "../testing/filler-signal-item.js";
+import { offAirSignalItem } from "../testing/off-air-signal-item.js";
 import { programSignalItem } from "../testing/program-signal-item.js";
 import {
   SOFTWARE_ENCODER,
@@ -42,7 +42,7 @@ const programOf = (facts: VideoFacts, mediaOffsetMs = 0): SignalPlayoutItem =>
     mediaOffsetMs,
   });
 
-const filler = fillerSignalItem();
+const offAir = offAirSignalItem();
 
 /** Plans an item prepared during a session, where no startup rule applies. */
 const plan = (
@@ -452,7 +452,7 @@ describe("planPackaging frame rate", () => {
   });
 });
 
-describe("planPackaging filler", () => {
+describe("planPackaging off-air time", () => {
   const cartoon = video(640, 480, {
     fieldOrder: "interlaced",
     frameRate: { num: 15, den: 1 },
@@ -465,7 +465,7 @@ describe("planPackaging filler", () => {
       video: { preset: "veryfast" },
     });
 
-    expect(plan(filler, { deinterlace: "always" }, joined)).toEqual({
+    expect(plan(offAir, { deinterlace: "always" }, joined)).toEqual({
       canvas: { width: 640, height: 480 },
       frameRate: { num: 15, den: 1 },
       crop: null,
@@ -476,10 +476,10 @@ describe("planPackaging filler", () => {
     });
   });
 
-  it("passes that canvas on to filler after it, but not to a program", () => {
-    const first = plan(filler, {}, plan(programOf(cartoon)));
+  it("passes that canvas on to off-air time after it, but not to a program", () => {
+    const first = plan(offAir, {}, plan(programOf(cartoon)));
 
-    expect(sizeOf(plan(filler, {}, first))).toBe("640x480");
+    expect(sizeOf(plan(offAir, {}, first))).toBe("640x480");
     expect(sizeOf(plan(programOf(video(1280, 720)), {}, first))).toBe(
       "1280x720",
     );
@@ -493,14 +493,14 @@ describe("planPackaging filler", () => {
       vaapiUpTo(1440),
     );
 
-    expect(plan(filler, { ceiling: 1440 }, before)).toMatchObject({
+    expect(plan(offAir, { ceiling: 1440 }, before)).toMatchObject({
       canvas: { width: 2560, height: 1440 },
       reasons: [{ rule: "previous_item" }, ...CARD_DEFAULTS],
     });
   });
 
   it("gets the ceiling's frame at 30 fps when it starts a session", () => {
-    expect(planFirst(filler, { ceiling: 720 })).toEqual({
+    expect(planFirst(offAir, { ceiling: 720 })).toEqual({
       canvas: { width: 1280, height: 720 },
       frameRate: { num: 30, den: 1 },
       crop: null,
@@ -708,10 +708,10 @@ describe("planPackaging source hints", () => {
     });
   });
 
-  it("gives filler the cropped canvas of the item before it, with no crop", () => {
+  it("gives off-air time the cropped canvas of the item before it, with no crop", () => {
     const before = plan(hinted(video(1920, 1080), { shape: "4:3" }));
 
-    expect(plan(filler, {}, before)).toMatchObject({
+    expect(plan(offAir, {}, before)).toMatchObject({
       canvas: { width: 1440, height: 1080 },
       crop: null,
     });
@@ -740,7 +740,7 @@ describe("planPackaging sound", () => {
         sourceHints: { interlaced: null, shape: null, playSafe: true },
       }),
     ],
-    ["filler", filler],
+    ["off_air", offAir],
   ])("gives %s the channel's layout, never its own", (_label, item) => {
     const stereo = plan(item);
     const surround = plan(item, { sound: "surround" });

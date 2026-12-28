@@ -5,7 +5,7 @@ This folder stores research notes, references, useful commands, and operational 
 ## Notes
 
 - [Child process and stream safety](child-process-stream-safety.md)
-- [FFmpeg filler text](ffmpeg-filler-text.md)
+- [FFmpeg off-air text](ffmpeg-off-air-text.md)
 - [FFmpeg real-time startup](ffmpeg-real-time-startup.md)
 - [Live app access for agents](live-app-access.md)
 - [Native canvas splice spike](native-canvas-spike.md)

@@ -22,7 +22,7 @@ import {
   videoEncoderOf,
 } from "../../testing/packager-harness.js";
 import { expectSignalError } from "../../testing/expect-signal-error.js";
-import { fillerSignalItem } from "../../testing/filler-signal-item.js";
+import { offAirSignalItem } from "../../testing/off-air-signal-item.js";
 import type { ProgramSignalItem } from "../../testing/program-signal-item.js";
 import { RecordingLogger } from "../../testing/recording-logger.js";
 import { transportPacket } from "../../testing/transport-packet.js";
@@ -52,7 +52,7 @@ const cartoon = (
     ...overrides,
   });
 
-const filler = fillerSignalItem();
+const offAir = offAirSignalItem();
 
 /** The generated picture of a card or stand-in on `cartoon`'s canvas and rate. */
 const CARTOON_BLACK = "color=c=black:s=640x480:r=24000/1001";
@@ -965,40 +965,41 @@ describe("FfmpegSignalPackager", () => {
     await stopSession(session, child, next);
   });
 
-  it("airs filler on the picture of the program before it, and the next program on its own", async () => {
-    const fillerProcess = new FakeProcess();
+  it("airs off-air time on the picture of the program before it, and the next program on its own", async () => {
+    const offAirProcess = new FakeProcess();
     const next = new FakeProcess();
     const { child, packager, spawner } = createPackagerHarness([
-      fillerProcess,
+      offAirProcess,
       next,
     ]);
     const session = packager.start(cartoon(), DEFAULT_BROADCAST_PROFILE);
 
-    const toFiller = await session.prepare(filler);
-    toFiller.commit();
-    // Unknown facts, so it airs on the default canvas, not the filler's.
+    const toOffAir = await session.prepare(offAir);
+    toOffAir.commit();
+    // Unknown facts, so it airs on the default canvas, not the off-air
+    // interval's.
     await session.prepare(initialItem({ scheduleEntryId: "entry-3" }));
 
     expect(spawner.spawnCalls[1]?.args).toContain(CARTOON_BLACK);
     const last = spawner.spawnCalls[2]?.args;
     expect(last?.join(" ")).toContain("scale=1920:1080:");
     expect(last).toEqual(expect.arrayContaining(["-r", "30"]));
-    await stopSession(session, child, fillerProcess, next);
+    await stopSession(session, child, offAirProcess, next);
   });
 
-  it("airs a stand-in on the picture of the item it replaces, and filler after it too", async () => {
+  it("airs a stand-in on the picture of the item it replaces, and off-air time after it too", async () => {
     const standIn = new FakeProcess();
-    const fillerProcess = new FakeProcess();
+    const offAirProcess = new FakeProcess();
     const { child, packager, spawner, logger } = createPackagerHarness([
       standIn,
-      fillerProcess,
+      offAirProcess,
     ]);
     const session = packager.start(cartoon(), DEFAULT_BROADCAST_PROFILE);
 
     child.exit({ code: 1, signal: null });
     await child.exited;
     await flushMicrotasks(2);
-    await session.prepare(filler);
+    await session.prepare(offAir);
 
     expect(spawner.spawnCalls[1]?.args.join(" ")).toContain(
       "text=Programming offline",
@@ -1016,9 +1017,9 @@ describe("FfmpegSignalPackager", () => {
           canvas: { width: 640, height: 480 },
         },
       },
-      { context: { item: "filler" } },
+      { context: { item: "off_air" } },
     ]);
-    await stopSession(session, standIn, fillerProcess);
+    await stopSession(session, standIn, offAirProcess);
   });
 
   it("keeps a surround session in 5.1 through its stand-in", async () => {
@@ -1056,8 +1057,8 @@ describe("FfmpegSignalPackager", () => {
     await stopSession(session, child, standIn);
   });
 
-  it("reads the encoder once for each program and airs filler between them in software", async () => {
-    const [fillerProcess, next] = [new FakeProcess(), new FakeProcess()];
+  it("reads the encoder once for each program and airs off-air time between them in software", async () => {
+    const [offAirProcess, next] = [new FakeProcess(), new FakeProcess()];
     const encoders: CurrentEncoder[] = [
       VAAPI,
       VAAPI,
@@ -1065,12 +1066,12 @@ describe("FfmpegSignalPackager", () => {
     ];
     const currentEncoder = vi.fn(() => encoders.shift() ?? VAAPI);
     const { child, packager, spawner } = createPackagerHarness(
-      [fillerProcess, next],
+      [offAirProcess, next],
       { currentEncoder },
     );
     const session = packager.start(cartoon(), DEFAULT_BROADCAST_PROFILE);
 
-    (await session.prepare(filler)).commit();
+    (await session.prepare(offAir)).commit();
     await session.prepare(cartoon({ scheduleEntryId: "entry-3" }));
 
     // A changed choice applies from the next program on.
@@ -1080,7 +1081,7 @@ describe("FfmpegSignalPackager", () => {
       "libx264",
     ]);
     expect(currentEncoder).toHaveBeenCalledTimes(3);
-    await stopSession(session, child, fillerProcess, next);
+    await stopSession(session, child, offAirProcess, next);
   });
 
   it("covers a hardware item that fails with a card encoded in software, on that item's picture", async () => {

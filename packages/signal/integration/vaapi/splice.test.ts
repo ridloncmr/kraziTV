@@ -14,7 +14,7 @@ import {
   type SignalPackager,
   type SignalPlayoutItem,
 } from "../../src/index.js";
-import { fillerSignalItem } from "../../src/testing/filler-signal-item.js";
+import { offAirSignalItem } from "../../src/testing/off-air-signal-item.js";
 import {
   programSignalItem,
   type ProgramSignalItem,
@@ -178,7 +178,7 @@ describe("real VAAPI broadcast", () => {
         airtimeMs: 4_000,
       },
       {
-        item: fillerSignalItem({ airtimeMs: 4_000 }),
+        item: offAirSignalItem({ airtimeMs: 4_000 }),
         airtimeMs: 4_000,
       },
       {

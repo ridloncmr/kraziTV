@@ -47,12 +47,12 @@ type ProgramSignalItem = {
 };
 
 /**
- * Planned filler as kraziBrain chose it (ADR 0014): black video showing
+ * Planned off-air time as kraziBrain chose it (ADR 0024): black video showing
  * `message` over silence for `airtimeMs`. No media input; packaging never
  * decides its timing or wording.
  */
-type FillerSignalItem = {
-  kind: "filler";
+type OffAirSignalItem = {
+  kind: "off_air";
   channelId: ChannelId;
   /** The text shown, already formatted, such as "Programming resumes at 8:00 PM". */
   message: string;
@@ -61,8 +61,8 @@ type FillerSignalItem = {
   airtimeMs: DurationMs;
 };
 
-/** What a session transmits next: a program or planned filler. */
-export type SignalPlayoutItem = ProgramSignalItem | FillerSignalItem;
+/** What a session transmits next: a program or planned off-air time. */
+export type SignalPlayoutItem = ProgramSignalItem | OffAirSignalItem;
 
 /**
  * Why an item could not air, as its log names it. It never carries FFmpeg's
@@ -93,7 +93,7 @@ export type RunningBroadcast = {
         /** Null when unknown. */
         sourceFacts: SourceFacts | null;
       }
-    | { kind: "filler"; startsAt: TimestampMs };
+    | { kind: "off_air"; startsAt: TimestampMs };
   /**
    * How what airs now is encoded: a software retry's own plan after one, and
    * the card's while a stand-in airs.

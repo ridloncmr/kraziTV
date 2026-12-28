@@ -60,7 +60,7 @@ test("a program only minutes long can still be hovered and opened in the guide",
           entry("short", 40, 42, "Olaf Presents"),
           entry("long-2", 42, 80, "Curious George"),
         ],
-        fillerIntervals: [],
+        offAirIntervals: [],
       },
     });
   });

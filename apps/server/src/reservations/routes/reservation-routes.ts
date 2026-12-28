@@ -17,7 +17,7 @@ import type { SchedulePreview } from "../../schedules/preview/schedule-preview.j
 import type { ScheduleService } from "../../schedules/schedule-service.js";
 import type { ReservationRefusal } from "../contracts.js";
 import type { ReservationRepository } from "../persistence/reservation-repository.js";
-import { AiringFillerConflictError } from "../airing-filler-conflict-error.js";
+import { AiringOffAirConflictError } from "../airing-off-air-conflict-error.js";
 import { reservationChange } from "../reservation-change.js";
 import {
   describeRefusal,
@@ -316,11 +316,11 @@ export function registerReservationRoutes(
 }
 
 /**
- * Runs one reservation write as a schedule input change that regenerates
- * when the write reports `changedKind`, answering one rolled back for
- * moving the airing filler as that refusal. The channel's worker is told the
- * moment a change commits, before coverage completes, so a cut now reaches
- * the signal at once (ADR 0015).
+ * Runs one reservation write as a schedule input change that regenerates when
+ * the write reports `changedKind`, answering one rolled back for moving the
+ * airing off-air interval as that refusal. The channel's worker is told the
+ * moment a change commits, before coverage completes, so a cut now reaches the
+ * signal at once (ADR 0015).
  */
 function applyReservationWrite<T extends { kind: string }>(
   {
@@ -334,7 +334,7 @@ function applyReservationWrite<T extends { kind: string }>(
   write: (trx: Kysely<DatabaseSchema>, now: number) => Promise<T>,
   options: Parameters<typeof reservationChange>[3] = {},
 ) {
-  return refusingAiringFillerChanges(() =>
+  return refusingAiringOffAirChanges(() =>
     schedules.applyInputChange(
       log,
       reason,
@@ -371,20 +371,20 @@ function notifyScheduleChanged(
 
 /**
  * Runs a reservation write, answering one that rolled back because it would
- * change the planned filler airing now as that refusal.
+ * change the planned off-air interval airing now as that refusal.
  */
-async function refusingAiringFillerChanges<T>(
+async function refusingAiringOffAirChanges<T>(
   run: () => Promise<T>,
 ): Promise<
-  T | Extract<ReservationRefusal, { kind: "airing_filler_conflict" }>
+  T | Extract<ReservationRefusal, { kind: "airing_off_air_conflict" }>
 > {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof AiringFillerConflictError) {
+    if (error instanceof AiringOffAirConflictError) {
       return {
-        kind: "airing_filler_conflict",
-        fillerEndsAt: error.fillerEndsAt,
+        kind: "airing_off_air_conflict",
+        offAirEndsAt: error.offAirEndsAt,
       };
     }
     throw error;

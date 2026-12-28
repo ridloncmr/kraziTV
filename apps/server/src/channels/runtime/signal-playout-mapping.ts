@@ -13,9 +13,9 @@ import type {
 import { resumeMessage } from "../../playout/resume-message.js";
 
 /**
- * Carries kraziBrain's channel state onto the signal port unchanged in
- * meaning, wording filler's resume time in `timeZone`. Only a current item
- * carries the broadcast profile, because only one can start a session.
+ * Carries kraziBrain's channel state onto the signal port unchanged in meaning,
+ * wording the off-air resume time in `timeZone`. Only a current item carries
+ * the broadcast profile, because only one can start a session.
  */
 export function toCurrentPlayoutResult(
   { state, broadcastProfile }: CurrentBroadcast,
@@ -47,7 +47,7 @@ export function toCurrentPlayoutResult(
 
 /**
  * Carries a following selection onto the signal port with the same status,
- * wording filler's resume time in `timeZone`.
+ * wording the off-air resume time in `timeZone`.
  */
 export function toFollowingPlayoutResult(
   following: FollowingPlayout,
@@ -105,16 +105,16 @@ export function playoutFailureError(
 
 /**
  * Keeps only the fields the signal port carries, dropping record
- * timestamps. Filler gains its on-screen message here, so SignalPackager
+ * timestamps. Off-air time gains its on-screen message here, so SignalPackager
  * never sees a timezone.
  */
 function toSelectedPlayoutItem(
   item: PlayoutItem,
   timeZone: string,
 ): SelectedPlayoutItem {
-  if (item.type === "filler") {
+  if (item.type === "off_air") {
     return {
-      kind: "filler",
+      kind: "off_air",
       channelId: item.channelId,
       scheduleRevision: item.scheduleRevision,
       startsAt: item.startsAt,

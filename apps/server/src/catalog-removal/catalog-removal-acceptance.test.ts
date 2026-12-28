@@ -66,6 +66,10 @@ async function readWritableState(db: Kysely<DatabaseSchema>) {
       .selectFrom("channel_collection_progress")
       .selectAll()
       .execute(),
+    deletedFiles: await db
+      .selectFrom("deleted_media_files")
+      .selectAll()
+      .execute(),
   };
 }
 
@@ -132,6 +136,32 @@ describe("catalog removal of media items", () => {
       status: 200,
       body: { currentItem: { mediaItemId: A, offsetMs: 5 * MINUTE } },
     });
+  });
+
+  it("still remembers the removed items' files after their rows are purged", async () => {
+    const { server, db } = await startScheduleScenarioServer({
+      enabled: false,
+    });
+    const files = await db
+      .selectFrom("media_items")
+      .select(["media_root_id", "path_key"])
+      .where("id", "in", [A, C])
+      .orderBy("path_key")
+      .execute();
+
+    await removeItems(server, [A, C]);
+
+    await expect(
+      db.selectFrom("media_items").select("id").execute(),
+    ).resolves.toEqual([{ id: B }]);
+    expect(files).toHaveLength(2);
+    await expect(
+      db
+        .selectFrom("deleted_media_files")
+        .selectAll()
+        .orderBy("path_key")
+        .execute(),
+    ).resolves.toEqual(files);
   });
 
   it("deletes a disabled channel's future entries on removed media and generates none", async () => {

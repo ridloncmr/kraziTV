@@ -61,8 +61,8 @@ export function specialWords(
       return "This special has already ended.";
     case "reservation_end_out_of_range":
       return `A special on air can end any time from now through its current end${at("latestEndsAt", (value) => `, ${displayTime(value)}`)}. Pick a time in between.`;
-    case "airing_filler_conflict":
-      return `The channel is off air until this special, so it cannot change now${at("fillerEndsAt", (value) => `. Try again after ${displayTime(value)}`)}.`;
+    case "airing_off_air_conflict":
+      return `The channel is off air until this special, so it cannot change now${at("offAirEndsAt", (value) => `. Try again after ${displayTime(value)}`)}.`;
     case "reservation_crosses_airing":
       return `This special starts before what is airing ends${at("airingEndsAt", (value) => ` at ${displayTime(value)}`)}. Let it finish, or stop it at the special's start.`;
     case "reservation_overlap":

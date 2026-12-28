@@ -7,7 +7,7 @@ import type {
   PlayoutEntry,
   ReservedTimeRange,
 } from "./contracts.js";
-import { listPlannedFiller } from "./filler.js";
+import { listPlannedOffAir } from "./off-air.js";
 import { selectFollowingPlayout } from "./following-playout.js";
 import { buildPlayoutTimeline } from "./playout-item.js";
 
@@ -72,78 +72,78 @@ function followingAfter(
   });
 }
 
-const filler = (from: number, to: number) => ({
-  type: "filler" as const,
+const offAir = (from: number, to: number) => ({
+  type: "off_air" as const,
   channelId: CHANNEL_ID,
   scheduleRevision: SCHEDULE_REVISION,
   startsAt: at(from),
   endsAt: at(to),
 });
 
-// Each item as `<entry ID or filler>@<from>-<to>` in minutes.
+// Each item as `<entry ID or off_air>@<from>-<to>` in minutes.
 function shape(
   items: readonly ({ startsAt: number; endsAt: number } & (
-    { type: "filler" } | { type: "program"; scheduleEntryId: string }
+    { type: "off_air" } | { type: "program"; scheduleEntryId: string }
   ))[],
 ): string[] {
   return items.map(
     (item) =>
-      `${item.type === "program" ? item.scheduleEntryId : "filler"}@${(item.startsAt - T0) / MINUTE_MS}-${(item.endsAt - T0) / MINUTE_MS}`,
+      `${item.type === "program" ? item.scheduleEntryId : "off_air"}@${(item.startsAt - T0) / MINUTE_MS}-${(item.endsAt - T0) / MINUTE_MS}`,
   );
 }
 
-describe("planned filler", () => {
-  it("transmits filler before a reservation, joined at its offset, ending where its program starts", () => {
+describe("planned off-air time", () => {
+  it("transmits off-air time before a reservation, joined at its offset, ending where its program starts", () => {
     const state = stateAt(70);
 
     expect(state).toMatchObject({
       kind: "current",
-      currentItem: { ...filler(60, 75), offsetMs: 10 * MINUTE_MS },
+      currentItem: { ...offAir(60, 75), offsetMs: 10 * MINUTE_MS },
       nextItem: { type: "program", scheduleEntryId: "r0" },
     });
   });
 
-  it("transmits filler from a reservation's last program to its explicit end", () => {
+  it("transmits off-air time from a reservation's last program to its explicit end", () => {
     expect(stateAt(110)).toMatchObject({
       kind: "current",
-      currentItem: { ...filler(105, 120), offsetMs: 5 * MINUTE_MS },
+      currentItem: { ...offAir(105, 120), offsetMs: 5 * MINUTE_MS },
       nextItem: { type: "program", scheduleEntryId: "p2" },
     });
   });
 
-  it("names filler as the next item after the program before it", () => {
+  it("names off-air time as the next item after the program before it", () => {
     expect(stateAt(45)).toMatchObject({
       kind: "current",
       currentItem: { type: "program", scheduleEntryId: "p1" },
-      nextItem: filler(60, 75),
+      nextItem: offAir(60, 75),
     });
   });
 
-  it("covers a range none of whose programs fit as one interval merged with the filler before it", () => {
+  it("covers a range none of whose programs fit as one interval merged with the off-air interval before it", () => {
     const entries = [...BEFORE, AFTER];
 
     expect(stateAt(100, entries)).toMatchObject({
-      currentItem: { ...filler(60, 120), offsetMs: 40 * MINUTE_MS },
+      currentItem: { ...offAir(60, 120), offsetMs: 40 * MINUTE_MS },
     });
   });
 
-  it("gives one filler the same interval from every instant across reservations it reaches", () => {
+  it("gives one off-air interval the same span from every instant across reservations it reaches", () => {
     const entries = [...BEFORE, RESERVED, entry("p2", 160, 190)];
     const reservations = [range(75, 120), range(120, 160)];
 
     for (const minutes of [110, 140]) {
       expect(stateAt(minutes, entries, reservations)).toMatchObject({
-        currentItem: filler(105, 160),
+        currentItem: offAir(105, 160),
       });
     }
   });
 
-  it("ends filler at a later reservation's first program when the range before it fits nothing", () => {
+  it("ends off-air time at a later reservation's first program when the range before it fits nothing", () => {
     const entries = [...BEFORE, entry("q0", 130, 150), entry("p2", 160, 190)];
     const reservations = [range(75, 120), range(120, 160)];
 
     expect(stateAt(100, entries, reservations)).toMatchObject({
-      currentItem: filler(60, 130),
+      currentItem: offAir(60, 130),
     });
   });
 
@@ -161,25 +161,25 @@ describe("planned filler", () => {
     });
   });
 
-  it("joins filler at offset zero at its start and hands over exactly at its end", () => {
+  it("joins off-air time at offset zero at its start and hands over exactly at its end", () => {
     expect(stateAt(60)).toMatchObject({
-      currentItem: { ...filler(60, 75), offsetMs: 0 },
+      currentItem: { ...offAir(60, 75), offsetMs: 0 },
     });
     expect(stateAt(75)).toMatchObject({
       currentItem: { type: "program", scheduleEntryId: "r0", offsetMs: 0 },
     });
-    // The reservation's range is half-open: its end is no longer filler.
+    // The reservation's range is half-open: its end is no longer off-air time.
     expect(stateAt(120, [...BEFORE, RESERVED])).toMatchObject({
       kind: "no_current",
       reason: "schedule_gap",
     });
   });
 
-  it("derives the same filler from reservations in any order, and none before the anchor", () => {
+  it("derives the same off-air interval from reservations in any order, and none before the anchor", () => {
     const reservations = [range(300, 330), range(75, 120)];
 
     expect(stateAt(70, ENTRIES, reservations)).toMatchObject({
-      currentItem: filler(60, 75),
+      currentItem: offAir(60, 75),
     });
     expect(stateAt(5, [RESERVED, AFTER], RESERVATIONS, at(10))).toMatchObject({
       kind: "no_current",
@@ -187,7 +187,7 @@ describe("planned filler", () => {
     });
   });
 
-  it("merges filler across back-to-back reservations whose programs leave time unused", () => {
+  it("merges off-air time across back-to-back reservations whose programs leave time unused", () => {
     const entries = [
       ...BEFORE,
       RESERVED,
@@ -197,23 +197,23 @@ describe("planned filler", () => {
     const reservations = [range(75, 120), range(120, 160)];
 
     expect(stateAt(140, entries, reservations)).toMatchObject({
-      currentItem: filler(130, 160),
+      currentItem: offAir(130, 160),
     });
     expect(stateAt(65, entries, reservations)).toMatchObject({
-      currentItem: filler(60, 75),
+      currentItem: offAir(60, 75),
     });
   });
 
   it("ends a reservation's unused tail at its end even before the next program exists", () => {
     expect(stateAt(110, [...BEFORE, RESERVED])).toMatchObject({
-      currentItem: filler(105, 120),
+      currentItem: offAir(105, 120),
       nextItem: null,
     });
   });
 
-  it("starts filler at the schedule anchor when no program precedes it", () => {
+  it("starts off-air time at the schedule anchor when no program precedes it", () => {
     expect(stateAt(20, [RESERVED, AFTER], RESERVATIONS, at(10))).toMatchObject({
-      currentItem: { ...filler(10, 75), offsetMs: 10 * MINUTE_MS },
+      currentItem: { ...offAir(10, 75), offsetMs: 10 * MINUTE_MS },
     });
   });
 
@@ -231,7 +231,7 @@ describe("planned filler", () => {
     });
   });
 
-  it("walks following items from a program through filler to the reserved program and back", () => {
+  it("walks following items from a program through off-air time to the reserved program and back", () => {
     const following = followingAfter(
       { kind: "program", scheduleEntryId: "p1" },
       4,
@@ -239,28 +239,28 @@ describe("planned filler", () => {
 
     expect(following.status).toBe("selected");
     expect(shape(following.items)).toEqual([
-      "filler@60-75",
+      "off_air@60-75",
       "r0@75-105",
-      "filler@105-120",
+      "off_air@105-120",
       "p2@120-150",
     ]);
   });
 
-  it("continues after a filler cursor named by its end", () => {
-    const following = followingAfter({ kind: "filler", endsAt: at(75) }, 2);
+  it("continues after an off-air cursor named by its end", () => {
+    const following = followingAfter({ kind: "off_air", endsAt: at(75) }, 2);
 
-    expect(shape(following.items)).toEqual(["r0@75-105", "filler@105-120"]);
+    expect(shape(following.items)).toEqual(["r0@75-105", "off_air@105-120"]);
   });
 
-  it("reports a filler cursor stale when no filler ends at that instant any more", () => {
-    // An edit moved the reservation to 60, so no filler ends at 75.
+  it("reports an off-air cursor stale when no off-air interval ends at that instant any more", () => {
+    // An edit moved the reservation to 60, so no off-air interval ends at 75.
     const entries = [...BEFORE, entry("r0", 60, 90), AFTER];
 
     expect(
       selectFollowingPlayout({
         channelId: CHANNEL_ID,
         scheduleRevision: SCHEDULE_REVISION,
-        cursor: { kind: "filler", endsAt: at(75) },
+        cursor: { kind: "off_air", endsAt: at(75) },
         entries,
         reservations: [range(60, 120)],
         anchorTime: at(0),
@@ -274,7 +274,7 @@ describe("planned filler", () => {
     });
   });
 
-  it("lists filler beside programs in a window timeline, but no unexplained gap", () => {
+  it("lists off-air time beside programs in a window timeline, but no unexplained gap", () => {
     // A hole from 160 to 170 that no reservation explains.
     const items = buildPlayoutTimeline({
       channelId: CHANNEL_ID,
@@ -287,16 +287,16 @@ describe("planned filler", () => {
 
     expect(shape(items)).toEqual([
       "p1@30-60",
-      "filler@60-75",
+      "off_air@60-75",
       "r0@75-105",
-      "filler@105-120",
+      "off_air@105-120",
       "p2@120-150",
       "p3@170-200",
     ]);
   });
 
-  it("lists planned filler among entries known only by their times", () => {
-    const filler = listPlannedFiller({
+  it("lists planned off-air time among entries known only by their times", () => {
+    const offAir = listPlannedOffAir({
       channelId: CHANNEL_ID,
       scheduleRevision: SCHEDULE_REVISION,
       reservations: RESERVATIONS,
@@ -305,6 +305,6 @@ describe("planned filler", () => {
       entries: ENTRIES.map(({ startsAt, endsAt }) => ({ startsAt, endsAt })),
     });
 
-    expect(shape(filler)).toEqual(["filler@60-75", "filler@105-120"]);
+    expect(shape(offAir)).toEqual(["off_air@60-75", "off_air@105-120"]);
   });
 });

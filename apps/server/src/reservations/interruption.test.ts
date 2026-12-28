@@ -65,9 +65,9 @@ function notices(context: Awaited<ReturnType<typeof airingFirstEpisode>>) {
   return runtimeOf(context).scheduleChanges;
 }
 
-// Filler airs 45-60 before a movie reserved at 60, with the clock at 50
+// Off air 45-60 before a movie reserved at 60, with the clock at 50
 // and a five-minute clip to cut in with.
-async function airingFiller() {
+async function airingOffAir() {
   const context = await startScheduleScenarioServer();
   const movie = await insertMovie(context.db);
   const [clip = ""] = await insertCollectionOfItems(context.db, "clips", [
@@ -80,7 +80,7 @@ async function airingFiller() {
 
 // What airs at `minutes` on the fixture channel's now route.
 async function airingAt(
-  server: Awaited<ReturnType<typeof airingFiller>>["server"],
+  server: Awaited<ReturnType<typeof airingOffAir>>["server"],
   minutes: number,
 ) {
   const now = await send(
@@ -234,14 +234,14 @@ describe("interrupting reservations", () => {
     expect(notices(context)).toEqual([CHANNEL_ID, CHANNEL_ID, CHANNEL_ID]);
   });
 
-  it("cuts airing filler at the special's start and keeps the reservation it led into", async () => {
+  it("cuts the airing off-air interval at the special's start and keeps the reservation it led into", async () => {
     const context = await startScheduleScenarioServer();
     const { server, db, clock } = context;
     const movie = await insertMovie(db);
     const [clip = ""] = await insertCollectionOfItems(db, "clips", [
       5 * MINUTE,
     ]);
-    // Filler airs 45-60 before the movie reserved at 60.
+    // The channel is off air 45-60 before the movie reserved at 60.
     await reserveItems(server, at(60), [movie]);
     clock.set(at(50));
 
@@ -263,11 +263,11 @@ describe("interrupting reservations", () => {
 
     expect(unflagged.body.error.code).toBe("reservation_crosses_airing");
     expect(now.body.currentItem).toMatchObject({
-      type: "filler",
+      type: "off_air",
       startsAt: iso(at(45)),
       endsAt: iso(at(52)),
     });
-    expect(window.body.fillerIntervals).toMatchObject([
+    expect(window.body.offAirIntervals).toMatchObject([
       { startsAt: iso(at(45)), endsAt: iso(at(52)) },
       { startsAt: iso(at(57)), endsAt: iso(at(60)) },
     ]);
@@ -340,7 +340,7 @@ describe("interrupting reservations", () => {
       startsAt: iso(at(10)),
       endsAt: iso(at(100)),
       programs: [{ mediaItemId: movie, startsAt: iso(at(10)) }],
-      fillerBefore: null,
+      offAirBefore: null,
       conflicts: [],
     });
     expect(unflagged.body.conflicts).toMatchObject([
@@ -380,8 +380,8 @@ describe("interrupting reservations", () => {
     );
   });
 
-  it("restores the airing filler's resume time when a cut into it is cancelled or moved", async () => {
-    const { server, clip } = await airingFiller();
+  it("restores the airing off-air interval's resume time when a cut into it is cancelled or moved", async () => {
+    const { server, clip } = await airingOffAir();
     const special = await reserveItems(server, at(52), [clip], undefined, {
       interrupts: true,
     });
@@ -403,10 +403,10 @@ describe("interrupting reservations", () => {
       airingEndsAt: iso(at(60)),
     });
     expect(moved.status).toBe(200);
-    expect(afterMove).toMatchObject({ type: "filler", endsAt: iso(at(54)) });
+    expect(afterMove).toMatchObject({ type: "off_air", endsAt: iso(at(54)) });
     expect(deleted.status).toBe(204);
     await expect(airingAt(server, 51)).resolves.toMatchObject({
-      type: "filler",
+      type: "off_air",
       startsAt: iso(at(45)),
       endsAt: iso(at(60)),
     });
@@ -435,7 +435,7 @@ describe("interrupting reservations", () => {
   });
 
   it("leaves an ordinary reserved program untouched by a write at the instant it starts", async () => {
-    const { server, db, clock } = await airingFiller();
+    const { server, db, clock } = await airingOffAir();
     const movieEntry = async () =>
       (await readScheduleEntries(db, CHANNEL_ID)).find(
         (entry) => entry.starts_at === at(60),
@@ -610,7 +610,7 @@ describe("ending a running special early", () => {
     ]);
   });
 
-  it("ends at once during filler inside the special when told to let it finish", async () => {
+  it("ends at once during off-air time inside the special when told to let it finish", async () => {
     const { server, clock } = await airingFirstEpisode();
     const special = await reserveItems(server, at(22), ["item-003"], at(60));
     clock.set(at(50));
@@ -712,7 +712,7 @@ describe("ending a running special early", () => {
       "item-002@120-143",
       "item-003@143-167",
     ]);
-    expect(window.body.fillerIntervals).toMatchObject([
+    expect(window.body.offAirIntervals).toMatchObject([
       { startsAt: iso(at(112)), endsAt: iso(at(120)) },
     ]);
   });

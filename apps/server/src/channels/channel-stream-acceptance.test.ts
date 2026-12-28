@@ -507,7 +507,7 @@ describe("broadcast on the now route", () => {
               log: pino({ base: null, timestamp: false }, stream),
               runtime: new SystemRuntime(),
               ffmpegPath,
-              fillerFontFile: undefined,
+              offAirFontFile: undefined,
             }),
         },
       );

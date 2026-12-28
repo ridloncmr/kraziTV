@@ -53,20 +53,20 @@ export interface PlayoutEntry {
   media: PlayoutMedia;
 }
 
-/** A reservation's half-open range: all filler derivation knows of it. */
+/** A reservation's half-open range: all off-air derivation knows of it. */
 export interface ReservedTimeRange {
   startsAt: number;
   endsAt: number;
 }
 
 /**
- * Where a channel stream worker continues from (ADR 0014): a program by its
- * schedule entry, or planned filler by its end, which stays fixed while it
- * airs even if purge moves its start.
+ * Where a channel stream worker continues from (ADR 0024): a program by its
+ * schedule entry, or planned off-air time by its end, which stays fixed while
+ * it airs even if purge moves its start.
  */
 export type PlayoutCursor =
   | { kind: "program"; scheduleEntryId: string }
-  | { kind: "filler"; endsAt: number };
+  | { kind: "off_air"; endsAt: number };
 
 /** One program a channel transmits, derived from one schedule entry. */
 export interface ProgramPlayoutItem {
@@ -97,19 +97,21 @@ export interface ProgramPlayoutItem {
 }
 
 /**
- * Planned filler (ADR 0014): non-guide transmission covering time a
+ * Planned off-air time (ADR 0024): non-guide transmission covering time a
  * reservation explains. Its end is when guide-visible programming resumes.
  */
-export interface FillerPlayoutItem {
-  type: "filler";
+export interface OffAirPlayoutItem {
+  type: "off_air";
   channelId: string;
   scheduleRevision: number;
   startsAt: number;
   endsAt: number;
 }
 
-/** One thing on a channel's playout timeline: a program or planned filler. */
-export type PlayoutItem = ProgramPlayoutItem | FillerPlayoutItem;
+/**
+ * One thing on a channel's playout timeline: a program or planned off-air time.
+ */
+export type PlayoutItem = ProgramPlayoutItem | OffAirPlayoutItem;
 
 interface FollowingPlayoutBase {
   channelId: string;
@@ -118,7 +120,7 @@ interface FollowingPlayoutBase {
 
 /**
  * The contiguous playable items after a cursor, possibly none, or
- * `stale_entry` when regeneration deleted the cursor's entry or filler.
+ * `stale_entry` when regeneration deleted the cursor's entry or off-air time.
  */
 export type FollowingPlayout =
   | (FollowingPlayoutBase & {

@@ -170,7 +170,7 @@ function fieldSentence(field: RefusedField): string | undefined {
  * knows the context.
  */
 function isSpecialCode(code: string): boolean {
-  return code.startsWith("reservation_") || code === "airing_filler_conflict";
+  return code.startsWith("reservation_") || code === "airing_off_air_conflict";
 }
 
 /**
