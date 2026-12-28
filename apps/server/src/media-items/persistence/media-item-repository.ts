@@ -1,3 +1,4 @@
+import { currentPathPlatform, type PathPlatform } from "@krazitv/media";
 import { sql, type Kysely, type Selectable } from "kysely";
 
 import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
@@ -9,6 +10,8 @@ import {
 } from "../../database/writes/parameter-chunks.js";
 import type {
   CatalogDecade,
+  MediaFolderPage,
+  MediaFolderRef,
   MediaItem,
   MediaItemPage,
   MediaItemQuery,
@@ -29,10 +32,16 @@ import {
 import {
   filterConditions,
   hasMatchState,
+  isBelowFolder,
   isFailedLookup,
   isNotLookedUp,
   isRetryable,
 } from "./item-conditions.js";
+import {
+  findMediaFolder,
+  isDirectlyIn,
+  listSubfolders,
+} from "./media-folders.js";
 import { toSourceFacts } from "./source-fact-columns.js";
 
 /**
@@ -41,11 +50,17 @@ import { toSourceFacts } from "./source-fact-columns.js";
  */
 export class MediaItemRepository {
   readonly #db: Kysely<DatabaseSchema>;
+  readonly #platform: PathPlatform;
 
   // Needs no clock or ID source because it never writes; CatalogScanWriter
-  // and catalog removal own item rows.
-  constructor(db: Kysely<DatabaseSchema>) {
+  // and catalog removal own item rows. The platform is injectable so tests
+  // cover Windows folder identity on any host.
+  constructor(
+    db: Kysely<DatabaseSchema>,
+    platform: PathPlatform = currentPathPlatform(),
+  ) {
     this.#db = db;
+    this.#platform = platform;
   }
 
   /**
@@ -53,12 +68,17 @@ export class MediaItemRepository {
    * identity, with ID as a stable tie-breaker so offsets address the same rows
    * on repeated reads. `total` counts every match, so callers can page without
    * loading the catalog. Exclusions bind as one JSON parameter, so any number
-   * of IDs stays under SQLite's parameter limit.
+   * of IDs stays under SQLite's parameter limit. A folder that is not in its
+   * media root matches nothing, as any other unknown filter value does.
    */
   async list(query: MediaItemQuery): Promise<MediaItemPage> {
-    const matching = selectWithMetadata(this.#db)
-      .innerJoin("media_roots", "media_roots.id", "media_items.media_root_id")
-      .where("media_items.removed_at", "is", null)
+    const { folder: ref } = query.filter ?? {};
+    const folder =
+      ref && (await findMediaFolder(this.#db, ref, this.#platform));
+    if (folder !== undefined && folder.kind !== "found") {
+      return { items: [], total: 0 };
+    }
+    const matching = selectCataloged(this.#db)
       .$if(query.search !== "", (builder) =>
         builder.where(matchesSearch(query.search)),
       )
@@ -69,21 +89,46 @@ export class MediaItemRepository {
           jsonIdList(query.excludeIds ?? []),
         ),
       )
-      .where((eb) => eb.and(filterConditions(eb, query.filter ?? {})));
-    const rows = await matching
-      .selectAll("media_items")
-      .select(METADATA_COLUMNS)
-      .select(SOURCE_HINT_COLUMNS)
-      .orderBy("media_roots.path_key")
-      .orderBy("media_items.path_key")
-      .orderBy("media_items.id")
-      .limit(query.limit)
-      .offset(query.offset)
-      .execute();
-    const { total } = await matching
-      .select((eb) => eb.fn.countAll<number>().as("total"))
-      .executeTakeFirstOrThrow();
-    return { items: rows.map(toMediaItem), total };
+      .where((eb) =>
+        eb.and([
+          ...filterConditions(eb, query.filter ?? {}),
+          ...(folder === undefined ? [] : [isBelowFolder(eb, folder)]),
+        ]),
+      );
+    return readPage(matching, query.limit, query.offset);
+  }
+
+  /**
+   * Lists one page of what is directly in a folder: its folders, then its
+   * files. Every folder of the level is read for each page, because counting
+   * them walks the same rows; the files fill what the folders leave of the
+   * page. A folder holding no cataloged file is not found, a media root
+   * included.
+   */
+  async listFolder(
+    ref: MediaFolderRef,
+    limit: number,
+    offset: number,
+  ): Promise<
+    | { kind: "listed"; page: MediaFolderPage }
+    | { kind: "root_not_found" }
+    | { kind: "folder_not_found" }
+  > {
+    const folder = await findMediaFolder(this.#db, ref, this.#platform);
+    if (folder.kind !== "found") return folder;
+    const subfolders = await listSubfolders(this.#db, folder, this.#platform);
+    const folders = subfolders.slice(offset, offset + limit);
+    const files = await readPage(
+      selectCataloged(this.#db)
+        .where((eb) => isBelowFolder(eb, folder))
+        .where(isDirectlyIn(folder)),
+      limit - folders.length,
+      Math.max(0, offset - subfolders.length),
+    );
+    const total = subfolders.length + files.total;
+    return total === 0
+      ? { kind: "folder_not_found" }
+      : { kind: "listed", page: { folders, items: files.items, total } };
   }
 
   /**
@@ -287,6 +332,36 @@ export async function findUnknownMediaItemIds(
     for (const { id } of rows) known.add(id);
   }
   return requested.filter((id) => !known.has(id));
+}
+
+// Starts a listing of the catalog: every item not removed, beside its root.
+function selectCataloged(executor: Kysely<DatabaseSchema>) {
+  return selectWithMetadata(executor)
+    .innerJoin("media_roots", "media_roots.id", "media_items.media_root_id")
+    .where("media_items.removed_at", "is", null);
+}
+
+// Reads one page of a listing and its count, in the one order every listing
+// keeps.
+async function readPage(
+  matching: ReturnType<typeof selectCataloged>,
+  limit: number,
+  offset: number,
+): Promise<MediaItemPage> {
+  const rows = await matching
+    .selectAll("media_items")
+    .select(METADATA_COLUMNS)
+    .select(SOURCE_HINT_COLUMNS)
+    .orderBy("media_roots.path_key")
+    .orderBy("media_items.path_key")
+    .orderBy("media_items.id")
+    .limit(limit)
+    .offset(offset)
+    .execute();
+  const { total } = await matching
+    .select((eb) => eb.fn.countAll<number>().as("total"))
+    .executeTakeFirstOrThrow();
+  return { items: rows.map(toMediaItem), total };
 }
 
 // Matches a title or path containing the search text. Both sides fold through
