@@ -33,7 +33,7 @@ const FADES = [
 const DARK_SCENES = [
   [245, 247], // Reaches into the picture decoded around the next silence.
   [281, 283], // Ends just before the picture decoded around a silence.
-  [290, 292], // Starts just after it.
+  [288.7, 289.7], // Starts just after it.
   [325, 345], // Nowhere near a silence.
 ] as const;
 const SILENCES = [
@@ -44,6 +44,8 @@ const SILENCES = [
   [386.5, 387.5],
 ] as const;
 
+/** Two seconds of full black, and the nearly black end of the fade either side. */
+const FADE_BLACK_S = 2.3;
 /** How far an instant may be from the fixture's: two frames. */
 const TOLERANCE_MS = 200;
 const TEST_TIMEOUT_MS = 60_000;
@@ -107,12 +109,20 @@ describe("detectBreaks on real FFmpeg", { timeout: TEST_TIMEOUT_MS }, () => {
     const detection = await check(path());
 
     expect(detection?.candidates).toEqual([
-      { instantMs: around(205), blackMs: around(2), silenceMs: around(1) },
+      {
+        instantMs: around(205),
+        blackMs: around(FADE_BLACK_S),
+        silenceMs: around(1),
+      },
       // The part of the dark scene that was decoded, and the silence after it.
       { instantMs: around(246.75), blackMs: around(0.5), silenceMs: null },
       { instantMs: around(248.5), blackMs: 0, silenceMs: around(1) },
       { instantMs: around(286), blackMs: 0, silenceMs: around(2) },
-      { instantMs: around(387), blackMs: around(2), silenceMs: around(1) },
+      {
+        instantMs: around(387),
+        blackMs: around(FADE_BLACK_S),
+        silenceMs: around(1),
+      },
     ]);
     expect(detection?.loudnessLufs).toBeGreaterThan(-30);
     expect(detection?.loudnessLufs).toBeLessThan(-10);
@@ -127,7 +137,7 @@ describe("detectBreaks on real FFmpeg", { timeout: TEST_TIMEOUT_MS }, () => {
   it("finds only possible breaks in a file with no audio", async () => {
     const detection = await check(noAudioPath, { hasAudio: false });
 
-    // Only the long dark scene holds a keyframe.
+    // The only other keyframe in the dark is too near the start to matter.
     expect(detection).toMatchObject({
       candidates: [
         { instantMs: around(330), blackMs: around(20), silenceMs: null },
