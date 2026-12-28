@@ -955,7 +955,9 @@ two browsers, in this ticket's Status block.
   closer to either end of its program than the prepare lead would leave a
   segment too short to prepare the next item. An owner's own is passed to
   kraziBrain as the nearest instant that far from the end, and its stored point
-  does not change; two that land on one instant are one. One kraziTV found,
+  does not change; two that land on one instant are one. An owner's point past
+  the end of the program, as after its file was replaced by a shorter one,
+  counts as too near the end. One kraziTV found,
   chapter marks included, is left out. In a program shorter than twice the lead
   neither is passed. Read the constant BKT-004 reads.
 - The schedule preview reads the same inputs, so it shows the same breaks.
@@ -995,7 +997,10 @@ points, an episode on **Every show** airs two breaks inside and one after; with
 an empty Commercials bucket and a full Promos bucket, one promo airs between
 shows and nothing lines up; a point the owner removed holds no break; one the
 owner added 2 s before the end holds a break 3 s before it and is still stored
-and returned at 2 s; a chapter mark 2 s before the end holds none; an untrusted
+and returned at 2 s; one the owner added past the end of a file since replaced
+by a shorter one holds a break 3 s before the end; two owner points moved to
+one instant make one break; a program under 6 s is passed neither point; a
+chapter mark 2 s before the end holds none; an untrusted
 candidate holds none; a break scan finishing changes no stored entry and the
 next extension uses its points; editing a bucket while a show airs changes
 future entries only; removing a bucket's last member stops that kind from airing
