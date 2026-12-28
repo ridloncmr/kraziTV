@@ -167,6 +167,11 @@ it("narrows the Automatic tab by collection type, offering only the types it hol
       criterion: { kind: "tag", tagId: "tag-christmas" },
       criterionLabel: "Christmas",
     }),
+    collectionWith("ads", "Eighties ads", {
+      maintenanceMode: "automatic",
+      criterion: { kind: "folder", path: "/media/clips/Ads/1980s" },
+      criterionLabel: "Ads/1980s",
+    }),
   ]);
   fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
   fireEvent.click(await screen.findByRole("tab", { name: "Automatic" }));
@@ -175,7 +180,7 @@ it("narrows the Automatic tab by collection type, offering only the types it hol
     within(grid)
       .queryAllByRole("button", { name: /^Open / })
       .map((card) => card.getAttribute("aria-label"));
-  await waitFor(() => expect(cards()).toHaveLength(3));
+  await waitFor(() => expect(cards()).toHaveLength(4));
   const type =
     within(grid).getByLabelText<HTMLSelectElement>("Collection type");
   // Manual collections are on their own tab, and no genre collection exists.
@@ -183,14 +188,17 @@ it("narrows the Automatic tab by collection type, offering only the types it hol
     within(type)
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["All types", "TV series (2)", "Tag (1)"]);
+  ).toEqual(["All types", "TV series (2)", "Tag (1)", "Folder (1)"]);
 
   chooseOption(type, "Tag (1)");
   expect(cards()).toEqual(["Open Christmas"]);
   chooseOption(type, "TV series (2)");
   expect(cards()).toEqual(["Open The Office", "Open Parks and Recreation"]);
+  chooseOption(type, "Folder (1)");
+  expect(cards()).toEqual(["Open Eighties ads"]);
+  expect(within(grid).getByText("Folder: Ads/1980s")).toBeTruthy();
   chooseOption(type, "All types");
-  expect(cards()).toHaveLength(3);
+  expect(cards()).toHaveLength(4);
 
   // The Manual tab holds one type, so it offers no filter.
   fireEvent.click(screen.getByRole("tab", { name: "Manual" }));

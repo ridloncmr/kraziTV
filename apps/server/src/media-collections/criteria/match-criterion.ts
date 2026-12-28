@@ -1,3 +1,9 @@
+import {
+  currentPathPlatform,
+  mediaPathSegments,
+  type PathPlatform,
+} from "@krazitv/media";
+
 import type { CollectionCriterion, TmdbKind } from "../contracts.js";
 import { compareExact, compareText } from "../name-order.js";
 import type { MatchableItem } from "../contracts.js";
@@ -18,7 +24,8 @@ const TMDB_IDENTITY: Record<TmdbKind, (item: MatchableItem) => number | null> =
  * Per criterion kind: the collection's default saved order, and whether a
  * match rests on provider facts, which can expire. A tag is the owner's own
  * fact, so a tag collection never waits on TMDB. A tag or a genre can mix
- * movies and episodes, so each orders by release like a movie group.
+ * movies and episodes, so each orders by release like a movie group. A
+ * folder is a fact about the file, and orders by path.
  */
 const KINDS: Record<
   CollectionCriterion["kind"],
@@ -28,6 +35,7 @@ const KINDS: Record<
   franchise: { order: releaseOrder, providerEvidence: true },
   tag: { order: releaseOrder, providerEvidence: false },
   genre: { order: releaseOrder, providerEvidence: true },
+  folder: { order: pathOrder, providerEvidence: false },
 };
 
 /**
@@ -43,13 +51,22 @@ export function matchedIdentity(
 }
 
 // Whether an item has what a criterion names, read from its effective facts.
-// A genre matches its exact accepted name, never a collection's own name.
-function matches(criterion: CollectionCriterion, item: MatchableItem): boolean {
+// A genre matches its exact accepted name, never a collection's own name. A
+// folder holds a file at any level below it, an extra included.
+function matches(
+  criterion: CollectionCriterion,
+  item: MatchableItem,
+  platform: PathPlatform,
+): boolean {
   switch (criterion.kind) {
     case "tag":
       return item.identity.tagIds.includes(criterion.tagId);
     case "genre":
       return item.metadata.genres.includes(criterion.name);
+    case "folder":
+      return (
+        mediaPathSegments(criterion.path, item.path, platform) !== undefined
+      );
     default:
       return TMDB_IDENTITY[criterion.kind](item) === criterion.tmdbId;
   }
@@ -77,6 +94,7 @@ export function matchMembership(
   items: readonly MatchableItem[],
   currentIds: readonly string[],
   excludedIds: readonly string[],
+  platform: PathPlatform = currentPathPlatform(),
 ): Membership {
   const current = new Set(currentIds);
   const excluded = new Set(excludedIds);
@@ -85,7 +103,7 @@ export function matchMembership(
   let incomplete = false;
   for (const item of items) {
     if (excluded.has(item.id)) continue;
-    const matched = matches(criterion, item);
+    const matched = matches(criterion, item, platform);
     if (!providerEvidence || hasEvidence(item)) {
       if (matched) members.push(item);
     } else if (current.has(item.id)) {
@@ -109,7 +127,7 @@ export function knownMatch(
 ): boolean | null {
   return KINDS[criterion.kind].providerEvidence && !hasEvidence(item)
     ? null
-    : matches(criterion, item);
+    : matches(criterion, item, currentPathPlatform());
 }
 
 /** Whether an item's provider facts are current enough to confirm or rule out a match. */
@@ -126,8 +144,7 @@ function episodeOrder(a: MatchableItem, b: MatchableItem): number {
   return (
     compareKnownFirst(a.metadata.seasonNumber, b.metadata.seasonNumber) ||
     compareKnownFirst(a.metadata.episodeNumber, b.metadata.episodeNumber) ||
-    compareExact(a.path, b.path) ||
-    compareExact(a.id, b.id)
+    pathOrder(a, b)
   );
 }
 
@@ -140,9 +157,13 @@ function releaseOrder(a: MatchableItem, b: MatchableItem): number {
   return (
     compareKnownFirst(a.metadata.releaseDate, b.metadata.releaseDate) ||
     compareText(a.metadata.title ?? a.title, b.metadata.title ?? b.title) ||
-    compareExact(a.path, b.path) ||
-    compareExact(a.id, b.id)
+    pathOrder(a, b)
   );
+}
+
+// Path order, which ends every other order too, with ID as the last tie.
+function pathOrder(a: MatchableItem, b: MatchableItem): number {
+  return compareExact(a.path, b.path) || compareExact(a.id, b.id);
 }
 
 // Orders known values ascending with null after every known value.

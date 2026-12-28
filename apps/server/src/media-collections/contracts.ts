@@ -16,7 +16,12 @@ export type CollectionCriterion =
   | { kind: "series"; tmdbId: number }
   | { kind: "franchise"; tmdbId: number }
   | { kind: "tag"; tagId: string }
-  | { kind: "genre"; name: string };
+  | { kind: "genre"; name: string }
+  /** Every file below this full path, whichever media root holds it. */
+  | { kind: "folder"; path: string };
+
+/** A criterion the owner chooses from a list; a folder is instead named through its media root. */
+export type ListedCriterion = Exclude<CollectionCriterion, { kind: "folder" }>;
 
 /** The criterion kinds that match a TMDB series or franchise identity. */
 export type TmdbKind = Extract<CollectionCriterion, { tmdbId: number }>["kind"];
@@ -132,6 +137,16 @@ type UnknownMediaItemsResult = {
   kind: "unknown_media_items";
   mediaItemIds: string[];
 };
+
+/**
+ * `existing` answers with the collection already kept for the folder.
+ * `folder_not_found` refuses a folder that is not in the media root or holds
+ * no cataloged file.
+ */
+export type CreateFolderCollectionResult =
+  | { kind: "created" | "existing"; collection: MediaCollection }
+  | { kind: "root_not_found" }
+  | { kind: "folder_not_found" };
 
 export type CreateMediaCollectionResult =
   { kind: "created"; collection: MediaCollection } | UnknownMediaItemsResult;

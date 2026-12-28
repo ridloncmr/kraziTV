@@ -39,6 +39,7 @@ import { SavedProbeRepository } from "../progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../writer/catalog-scan-writer.js";
 import { CatalogScanner } from "../scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "../scanner/concurrency-limited-prober.js";
+import { findNewFiles } from "../new-files/find-new-files.js";
 import { findStoredDetections } from "../../media-items/persistence/stored-detections.js";
 import { withoutTmdbKey } from "../../testing/scan-metadata.js";
 
@@ -87,6 +88,8 @@ async function startServer(options: ServerOptions = {}) {
           metadata: withoutTmdbKey(),
           roots: mediaRoots,
           prober: new ConcurrencyLimitedProber(prober, 4),
+          findNewFiles: (root, options) =>
+            findNewFiles(root, { db, ...options }),
           findStoredDetections: (rootId) => findStoredDetections(db, rootId),
           savedProbes: new SavedProbeRepository(db),
           writer: {
@@ -156,6 +159,7 @@ describe("POST /media-roots/:id/scan", () => {
         startedAt: "2024-01-01T00:00:01.000Z",
         finishedAt: null,
         discoveredCount: 0,
+        recentCount: 0,
         settledCount: 0,
         probeFailedCount: 0,
         currentPath: null,
@@ -244,6 +248,7 @@ describe("POST /media-roots/:id/scan", () => {
         startedAt: "2024-01-01T00:00:01.000Z",
         completedAt: "2024-01-01T00:00:04.000Z",
         discoveredCount: 2,
+        recentCount: 0,
         probedCount: 1,
         probeFailedCount: 1,
         missingCount: 0,
@@ -281,6 +286,33 @@ describe("POST /media-roots/:id/scan", () => {
         probeError: "timed_out: ffprobe timed out",
       }),
     ]);
+  });
+
+  it.each([
+    { kind: "retry" },
+    { kind: "everything" },
+    { kind: "new_files", force: true },
+  ])("refuses the body %j without starting a scan", async (body) => {
+    const { server, discover } = await startServer();
+
+    const response = await send(server, "POST", SCAN_URL, body);
+
+    expect(response).toMatchObject({
+      status: 400,
+      body: { error: { code: "invalid_request" } },
+    });
+    expect(discover).not.toHaveBeenCalled();
+  });
+
+  it("starts a full scan for a body that names one or names no kind", async () => {
+    for (const body of [{ kind: "scan" }, {}]) {
+      const { server } = await startServer({ discover: async () => [] });
+      expect(await send(server, "POST", SCAN_URL, body)).toMatchObject({
+        status: 202,
+        body: { kind: "scan" },
+      });
+      await waitForScan(server, rootFixture.id);
+    }
   });
 
   it("returns 404 for an unknown root", async () => {
@@ -689,6 +721,8 @@ describe("scan schedule maintenance", () => {
           metadata: withoutTmdbKey(),
           roots: mediaRoots,
           prober,
+          findNewFiles: (root, options) =>
+            findNewFiles(root, { db, ...options }),
           findStoredDetections: (rootId) => findStoredDetections(db, rootId),
           savedProbes: new SavedProbeRepository(db),
           writer: new CatalogScanWriter(db),

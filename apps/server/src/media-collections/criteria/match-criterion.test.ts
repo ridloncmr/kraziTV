@@ -224,3 +224,63 @@ describe("matchMembership: tag", () => {
     expect(result.incomplete).toBe(false);
   });
 });
+
+describe("matchMembership: folder", () => {
+  const TV = { kind: "folder", path: "/media/TV" } as const;
+  const at = (id: string, path: string) => matchableMovie(id, null, { path });
+
+  it("holds files at any level below the folder, in path order, never a sibling sharing its name", () => {
+    const result = matchMembership(
+      TV,
+      [
+        at("deep", "/media/TV/Weeds/Season 1/Disc 2/pilot.mkv"),
+        at("direct", "/media/TV/loose.mkv"),
+        at("first", "/media/TV/Alf/pilot.mkv"),
+        at("sibling", "/media/TV Shows/pilot.mkv"),
+        at("above", "/media/movie.mkv"),
+      ],
+      [],
+      [],
+      "posix",
+    );
+
+    expect(result.members.map((item) => item.id)).toEqual([
+      "first",
+      "deep",
+      "direct",
+    ]);
+  });
+
+  it("holds an extra and a file whose TMDB data expired, but never an excluded one", () => {
+    const extra = at("extra", "/media/TV/Weeds/Featurettes/gags.mkv");
+    const expired = at("expired", "/media/TV/Weeds/pilot.mkv");
+    const result = matchMembership(
+      TV,
+      [
+        { ...extra, metadata: { ...extra.metadata, matchState: "extra" } },
+        {
+          ...expired,
+          metadata: { ...expired.metadata, tmdbDataExpired: true },
+        },
+        at("excluded", "/media/TV/Weeds/finale.mkv"),
+      ],
+      [],
+      ["excluded"],
+      "posix",
+    );
+
+    expect(result.members.map((item) => item.id)).toEqual(["extra", "expired"]);
+    expect(result.incomplete).toBe(false);
+  });
+
+  it("follows the platform's case rule", () => {
+    const windows = { kind: "folder", path: "D:\\Clips\\Ads" } as const;
+    const item = at("ad", "D:\\clips\\ADS\\1980s\\cereal.mkv");
+    const cased = at("cased", "/media/tv/pilot.mkv");
+
+    expect(
+      matchMembership(windows, [item], [], [], "win32").members,
+    ).toHaveLength(1);
+    expect(matchMembership(TV, [cased], [], [], "posix").members).toEqual([]);
+  });
+});

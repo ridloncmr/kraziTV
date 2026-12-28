@@ -13,6 +13,11 @@ import type { EveryRootRetryStart, RetryStart } from "../contracts.js";
 import type { CatalogScanner } from "../scanner/catalog-scanner.js";
 import { toApiScanStatus } from "./api-scan-status.js";
 
+// No body, or one without a kind, asks for a full scan.
+const scanBody = z.strictObject({
+  kind: z.enum(["scan", "new_files"]).default("scan"),
+});
+
 // A retry names one item, the folder holding one item, or the outstanding
 // lookups of one root or, without a root, of every root.
 const retryBody = z.union([
@@ -39,7 +44,9 @@ export function registerCatalogScanRoutes(
 ): void {
   server.post("/media-roots/:id/scan", async (request, reply) => {
     const { id } = idParams.parse(request.params);
-    return sendScanStart(reply, await scanner.start(id), {
+    const body = scanBody.safeParse(request.body ?? {});
+    if (!body.success) return sendInvalidRequest(reply, body.error);
+    return sendScanStart(reply, await scanner.start(id, body.data.kind), {
       details: { mediaRootId: id },
       notFound: () => sendMediaRootNotFound(reply, id),
     });
