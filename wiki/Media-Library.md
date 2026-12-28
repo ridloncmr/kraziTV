@@ -41,8 +41,8 @@ files" under the last scan means files are waiting to be added; see
   its own, and Gregg's **Look them up** balloon offers it for files left
   over (see [The desktop](The-Desktop#the-tray-and-gregg)), so you mostly
   need it after TMDB was unreachable.
-- **Disable** stops scans and background refreshes for that root. Its files
-  stay in the catalog.
+- **Disable** stops scans and background refreshes for that root, and Gregg
+  stops mentioning new files there. Its files stay in the catalog.
 - **Delete…** removes the root and all of its files from the catalog. The
   files on disk are untouched.
 

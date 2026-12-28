@@ -28,6 +28,7 @@ import { IdleMetadataRefresh } from "../testing/idle-metadata-refresh.js";
 import { manualClock } from "../testing/manual-clock.js";
 import { ManualTimers } from "../testing/manual-timers.js";
 import { RecordingCollectionMaintenance } from "../testing/recording-collection-maintenance.js";
+import { countQueries } from "../testing/query-counter.js";
 import { recordingLog } from "../testing/recording-log.js";
 import { withoutTmdbKey } from "../testing/scan-metadata.js";
 import { settleWithin } from "../testing/settle-within.js";
@@ -35,6 +36,7 @@ import { createBarrier } from "../testing/test-barrier.js";
 import {
   cleanUpTestEnvironment,
   createTemporaryDirectory,
+  openTestDatabase,
   startTestServer,
 } from "../testing/test-environment.js";
 import { QuickLookService } from "./quick-look-service.js";
@@ -79,14 +81,17 @@ function rootRows(folders: Awaited<ReturnType<typeof makeFolders>>) {
 /**
  * Starts a listening server over the given scanned roots. `beforeListing`
  * runs before each look reads its root, so a test can hold or fail it, and
- * `reads` replaces a look's own file calls.
+ * `own` replaces a look's own file calls, or its database connection.
  */
 async function startServer(
   folders: Awaited<ReturnType<typeof makeFolders>>,
   roots: string[],
   beforeListing: (rootId: string) => Promise<void> = async () => {},
-  reads: Pick<FindNewFilesOptions, "discover" | "readState"> = {},
+  own: Pick<FindNewFilesOptions, "discover" | "readState"> & {
+    db?: Kysely<DatabaseSchema>;
+  } = {},
 ) {
+  const { db: ownDb, ...reads } = own;
   const prober = new ControlledProber();
   const timers = new ManualTimers();
   // An hour ahead of the files a test writes, so none may still be copying.
@@ -110,7 +115,7 @@ async function startServer(
         return findNewFiles(root, { db, ...options, ...reads });
       };
       const quickLook = new QuickLookService({
-        db,
+        db: ownDb ?? db,
         roots: mediaRoots,
         findNewFiles: find,
         isScanning: (rootId): boolean => scanner.isScanning(rootId),
@@ -626,6 +631,41 @@ describe("scans and the look", () => {
       await expect(app.newFiles("movies")).resolves.not.toBeNull();
     },
   );
+
+  it("never shows a completed scan beside the files it cleared when it ends while the roots are read", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Added.mkv");
+    // The look's own connection, so holding its read never holds the scan.
+    const own = countQueries(
+      (await openTestDatabase(folders.dataDirectory)).db,
+    );
+    const app = await startServer(folders, ["tv"], undefined, { db: own.db });
+    await app.look(FIRST_LOOK);
+    await send(app.server, "POST", "/media-roots/tv/scan");
+    await app.prober.waitForStarted(1);
+
+    const connection = createBarrier();
+    const held = own.db.connection().execute(() => connection.wait());
+    try {
+      await connection.reached;
+      const before = own.count();
+      const roots = send(app.server, "GET", "/media-roots");
+      await vi.waitFor(() => expect(own.count()).toBe(before + 1));
+      app.prober.resolveAll(PROBE_RESULT);
+      await expect(waitForScan(app.server, "tv")).resolves.toMatchObject({
+        phase: "completed",
+      });
+      connection.release();
+
+      // Still running, so the web app asks again.
+      await expect(roots).resolves.toMatchObject({
+        body: [{ scan: { phase: "probing" }, newFiles: { newCount: 0 } }],
+      });
+    } finally {
+      connection.release();
+      await held;
+    }
+  });
 
   it.each(["scan", "new_files"])(
     "keeps a root's result when a %s fails or is cancelled",

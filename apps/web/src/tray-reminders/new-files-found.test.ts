@@ -383,6 +383,31 @@ it("stays closed after Don't remind me, while Media Library still counts and sca
   screen.getByRole("menuitem", { name: "Scan new files" });
 });
 
+it("follows a root the owner disables or enables in Media Library at once", async () => {
+  const root = waitingRoot("a", 12);
+  const api = await startWithApi([root]);
+  const library = openShortcut("Media Library");
+  await elapse(0);
+  /** Chooses the root's menu item, which the server saves and then reports. */
+  const choose = async (name: string, enabled: boolean) => {
+    api.reply("/media-roots/a", { ...root, enabled }, "PATCH");
+    api.reply(ROOTS, [{ ...root, enabled }]);
+    fireEvent.click(
+      within(library).getByRole("button", { name: "Actions for /media/a" }),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name }));
+    await elapse(0);
+    await elapse(0);
+  };
+  expect(trayIcon(FOUND)).toBeTruthy();
+
+  await choose("Disable", false);
+  expect(trayIcon(FOUND)).toBeNull();
+
+  await choose("Enable", true);
+  expect(trayIcon("12 new files found")).toBeTruthy();
+});
+
 it("scans every enabled root with files waiting, skips a busy one, and opens no dialog", async () => {
   const api = await startWithApi([
     waitingRoot("a", 12),

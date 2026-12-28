@@ -184,17 +184,17 @@ discovering -> probing -> enriching -> committing -> completed
 
 ## Architecture Boundaries
 
-| Area              | Impact                                                                                              |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| Schedule          | Only through the usual pass after a scan.                                                           |
-| Playout timeline  | None.                                                                                               |
-| Channel state     | None.                                                                                               |
-| kraziBrain        | None.                                                                                               |
-| SignalPackager    | None.                                                                                               |
-| Provider adapters | None.                                                                                               |
-| `packages/media`  | Discovery, reused as it is. The prober's read of a file's size and times is shared with the server. |
-| `apps/server`     | The timer and its setting, the comparison, the new job kind, and the deleted files.                 |
-| `apps/web`        | One tray reminder, Media Library's row and menu, and the setting.                                   |
+| Area              | Impact                                                                                                                                                                              |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schedule          | Only through the usual pass after a scan.                                                                                                                                           |
+| Playout timeline  | None.                                                                                                                                                                               |
+| Channel state     | None.                                                                                                                                                                               |
+| kraziBrain        | None.                                                                                                                                                                               |
+| SignalPackager    | None.                                                                                                                                                                               |
+| Provider adapters | None.                                                                                                                                                                               |
+| `packages/media`  | Discovery, which shares [a limit on file calls](0009-background-catalog-scans.md#file-calls) with the look. The prober's read of a file's size and times is shared with the server. |
+| `apps/server`     | The timer and its setting, the comparison, the new job kind, and the deleted files.                                                                                                 |
+| `apps/web`        | One tray reminder, Media Library's row and menu, and the setting.                                                                                                                   |
 
 ## Open Questions
 

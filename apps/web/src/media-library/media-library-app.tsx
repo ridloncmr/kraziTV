@@ -52,8 +52,9 @@ export function MediaLibraryApp({
    */
   openProgram: (id: ProgramId, task?: ProgramTask) => void;
   /**
-   * Tells the shell a scan or lookup started, or files were deleted, so its
-   * tray follows the job and the files still waiting.
+   * Tells the shell a scan or lookup started, files were deleted, or a root
+   * was enabled or disabled, so its tray follows the job and the files still
+   * waiting.
    */
   onMediaRootsChanged: () => void;
 }) {
@@ -138,6 +139,7 @@ export function MediaLibraryApp({
             : `Enabled ${root.path}. Scans and refreshes include it again.`,
         );
         refresh();
+        onMediaRootsChanged();
       },
     );
   }

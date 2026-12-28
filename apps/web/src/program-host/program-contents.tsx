@@ -63,8 +63,9 @@ export const ProgramContents = memo(function ProgramContents({
    */
   onQuickLookSaved: (report: QuickLookReport) => void;
   /**
-   * Tells the shell Media Library started a scan or lookup, or deleted files,
-   * so its tray follows the job and the files still waiting.
+   * Tells the shell Media Library started a scan or lookup, deleted files, or
+   * enabled or disabled a root, so its tray follows the job and the files
+   * still waiting.
    */
   onMediaRootsChanged: () => void;
   /**

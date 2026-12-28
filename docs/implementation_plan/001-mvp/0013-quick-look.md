@@ -606,9 +606,9 @@ Complete on 2026-12-28. The browser suite walks a new file from the look to
 Gregg's **Scan new files** on real routes, three look tests fill gaps against
 the acceptance criteria, and the spec is Implemented. Decided without the owner: the
 wiki says files deleted before the look existed count as new. The walk also
-fixed two gaps: turning the look off and on no longer has Gregg repeat files
-already answered, and a file the owner deletes leaves the count at once. Left for the
-owner: one run of `node scripts/live-app/wiki-screenshots.mjs` for
+fixed three gaps: turning the look off and on no longer has Gregg repeat files
+already answered, a file the owner deletes leaves the count at once, and so do
+the files of a root the owner disables. Left for the owner: one run of `node scripts/live-app/wiki-screenshots.mjs` for
 `media-library.png` and `account-settings.png`.
 
 **Goal**: The whole path works against real routes, and the spec is marked
