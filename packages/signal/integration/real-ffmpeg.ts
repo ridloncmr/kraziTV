@@ -43,8 +43,16 @@ export const fontFile =
 /** The one channel the broadcast suites tune. */
 export const CHANNEL = "69";
 
-/** The longest pause delivery may show around a boundary (ADR 0016). */
+/** The longest pause delivery may show once an item is airing (ADR 0016). */
 const DELIVERY_GAP_CEILING_MS = 700;
+
+/**
+ * The longest a boundary may wait for the next item's first chunk. An item
+ * prepared a full lead ahead is held ready and answers in about 15 ms. One
+ * started at the boundary makes up its startup in a burst (ADR 0018), so it can
+ * answer in under 200 ms, which the ceiling above would let pass.
+ */
+const FIRST_CHUNK_CEILING_MS = 100;
 
 /**
  * The longest hole in the sound a splice may leave between toned items: a
@@ -360,8 +368,8 @@ export async function captureBroadcast(
 }
 
 /**
- * Asserts delivery never paused after a boundary for the next process's startup
- * (ADR 0016). Counted from the boundary, because an item read ahead of its
+ * Asserts the next item was ready at its boundary, and that delivery never
+ * paused after it (ADR 0016). Counted from the boundary, because an item read ahead of its
  * airtime ends its output early and delivery waits for the boundary: the viewer
  * already holds that media (ADR 0018).
  */
@@ -373,6 +381,9 @@ export function expectNoDeliveryPause(
     (at) => at >= boundaryAt && at <= boundaryAt + 3_000,
   );
   expect(after.length).toBeGreaterThan(2);
-  const gaps = after.map((at, index) => at - (after[index - 1] ?? boundaryAt));
-  expect(Math.max(...gaps)).toBeLessThan(DELIVERY_GAP_CEILING_MS);
+  const [firstWait = Infinity, ...laterGaps] = after.map(
+    (at, index) => at - (after[index - 1] ?? boundaryAt),
+  );
+  expect(firstWait).toBeLessThan(FIRST_CHUNK_CEILING_MS);
+  expect(Math.max(...laterGaps)).toBeLessThan(DELIVERY_GAP_CEILING_MS);
 }

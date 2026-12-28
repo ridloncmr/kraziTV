@@ -304,7 +304,7 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     await channel.until(ITEM_MS - 1_000);
     signalFfmpegFor(nextPath);
 
-    await channel.until(ITEM_MS + 2_000);
+    await channel.until(ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
       { kind: "program", scheduleEntryId: "next" },
@@ -318,7 +318,8 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
       longestGapMs(
         [boundaryAt, ...channel.arrivals],
         boundaryAt,
-        boundaryAt + 2_000,
+        // Longer than the ceiling, so a late stand-in reads as a gap over it.
+        boundaryAt + 3_000,
       ),
     ).toBeLessThan(RECOVERY_GAP_CEILING_MS);
 
