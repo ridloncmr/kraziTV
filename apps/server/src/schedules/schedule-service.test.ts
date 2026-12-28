@@ -877,6 +877,29 @@ describe("ScheduleService.applyInputChange", () => {
     ]);
   });
 
+  it("reports a change to a channel's programming, and nothing else", async () => {
+    const onProgrammingChanged = vi.fn();
+    const { db, channelId, collectionId, log } = await setup({
+      source: null,
+      items: [{ durationMs: 10 * HOUR }],
+    });
+    const service = new ScheduleService(db, { onProgrammingChanged });
+
+    await service.applyInputChange(log, "assignment_changed", async () => ({
+      value: "refused",
+      affectedChannelIds: [],
+    }));
+    await service.ensureCoverage(channelId, log);
+    expect(onProgrammingChanged).not.toHaveBeenCalled();
+
+    await service.applyInputChange(
+      log,
+      "assignment_created",
+      createBlock(db, channelId, collectionId),
+    );
+    expect(onProgrammingChanged).toHaveBeenCalledOnce();
+  });
+
   it("interrupts a channel the change names: replaces its airing entry from the effective time", async () => {
     const { db, channelId, clock, service, log } = await setup();
     await service.ensureCoverage(channelId, log);

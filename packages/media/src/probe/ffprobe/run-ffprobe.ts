@@ -8,7 +8,7 @@ import {
 import { MediaProbeError } from "../media-probe-error.js";
 
 /** What one ffprobe run needs. */
-interface FfprobeTools {
+export interface FfprobeTools {
   ffprobePath: string;
   spawner: ProcessSpawner;
   /** The budget whose end aborts `stop`, named in the timeout's message. */

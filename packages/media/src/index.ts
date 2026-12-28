@@ -58,6 +58,7 @@ export type {
   SourceFacts,
   StoredDetection,
 } from "./probe/contracts.js";
+export { readChapters } from "./probe/ffprobe/read-chapters.js";
 export { readFileState, type FileState } from "./probe/read-file-state.js";
 export { MediaProbeError } from "./probe/media-probe-error.js";
 export {

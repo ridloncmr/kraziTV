@@ -274,6 +274,7 @@ function registerRoutes(
     dependencies.channels,
     dependencies.channelRuntime,
     dependencies.schedules,
+    dependencies.breakScans,
     lifecycle,
     channelStopTimeoutMs,
   );
