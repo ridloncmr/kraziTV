@@ -48,9 +48,10 @@ export function planAdTime(request: AdTimeRequest): number {
 }
 
 /**
- * The first program's ad time with a reservation ahead: shrunk so every
- * program that fits still airs, else landing on the reservation, else grown
- * by the last program before it, whose shortfall is off air.
+ * The first program's ad time with a reservation ahead. Inside the look-ahead
+ * the reservation is the only landing, reached with every program that fits,
+ * because airing one more show matters more than starting on a half hour. Past
+ * the look-ahead it decides only when no other program comes before it.
  */
 function planBeforeReservation(
   request: AdTimeRequest,
@@ -62,25 +63,55 @@ function planBeforeReservation(
   const fitting = programsThatFit(programs, room);
   if (fitting.length === 0) return 0;
 
-  // Past the look-ahead, only this program is known to come first.
-  const kept = room <= LOOK_AHEAD_MS ? fitting : [first];
-  const spare =
-    room - kept.reduce((sum, { durationMs }) => sum + durationMs, 0);
-  const least = kept.map(
-    (program, index) =>
-      adRange(program, settings, index === kept.length - 1).least,
-  );
-  const leastTotal = least.reduce((sum, ms) => sum + ms, 0);
-  if (spare < leastTotal) return (spare * (least[0] ?? 0)) / leastTotal;
+  if (room > LOOK_AHEAD_MS) {
+    const spare = room - first.durationMs;
+    // With no next program to see, one may still fit after this one unless
+    // this one can end at the reservation itself.
+    const isLast =
+      fitting.length === 1 &&
+      (programs.length > 1 || spare <= adRange(first, settings, true).most);
+    if (!isLast) {
+      return Math.min(
+        planFreely({ ...request, programs: fitting }, first),
+        spare,
+      );
+    }
+  }
+  return shareBeforeReservation(fitting, settings, room);
+}
 
-  const before = { ...request, programs: fitting };
-  const landing = findLanding(before, [reservationStartsAt]);
-  if (landing !== null) return landing;
-  const isLast = fitting.length === 1 && programs.length > 1;
-  const wanted = isLast
-    ? adRange(first, settings, true).most
-    : planFreely(before, first);
-  return Math.min(wanted, spare);
+/**
+ * The first program's share when `programs` all air within `room`. Every
+ * program climbs the same steps together, from no ads to its limit, until the
+ * room is used; what is left past the limits is off air. Movies leave their
+ * own amount upward only once the shows are at their limit. Each later search
+ * stops at the same height, so the programs still end at the reservation.
+ */
+function shareBeforeReservation(
+  programs: readonly UpcomingProgram[],
+  settings: BreakSettings,
+  room: number,
+): number {
+  const spare =
+    room - programs.reduce((sum, { durationMs }) => sum + durationMs, 0);
+  const steps = programs.map((program) => {
+    const own = adRange(program, settings, false);
+    const limit = adRange(program, settings, true).most;
+    return [own.least, own.preferred, own.most, limit] as const;
+  });
+  let share = 0;
+  let total = 0;
+  for (const step of [0, 1, 2, 3] as const) {
+    const nextShare = steps[0]?.[step] ?? 0;
+    const nextTotal = steps.reduce((sum, amounts) => sum + amounts[step], 0);
+    if (spare < nextTotal) {
+      const climbed = (spare - total) / (nextTotal - total);
+      return share + (nextShare - share) * climbed;
+    }
+    share = nextShare;
+    total = nextTotal;
+  }
+  return share;
 }
 
 /** The first program's ad time when no reservation decides it. */
@@ -144,12 +175,13 @@ function shareOf(range: AdRange, total: AdRange, reached: number): number {
 
 /**
  * The ad time one program may take. A movie takes the owner's amount and
- * moves only when the landing is its own end; on `never` nothing moves.
+ * moves only to end on a landing itself, or to fill time before a reservation
+ * that the shows cannot; on `never` nothing moves.
  */
 function adRange(
   { durationMs, isMovie }: UpcomingProgram,
   settings: BreakSettings,
-  endsAtLanding: boolean,
+  mayMoveMovie: boolean,
 ): AdRange {
   const hours = durationMs / HOUR_MS;
   const { clockAlignment } = settings;
@@ -164,7 +196,7 @@ function adRange(
   const amount = isMovie ? settings.adsInMovies : settings.adsInShows;
   const preferred = ADS_PER_HOUR_MS[amount] * hours;
   const flex =
-    isMovie && endsAtLanding && clockAlignment !== "never" ? MOVIE_FLEX : 0;
+    isMovie && mayMoveMovie && clockAlignment !== "never" ? MOVIE_FLEX : 0;
   return {
     least: preferred * (1 - flex),
     preferred,

@@ -305,10 +305,92 @@ describe("ad time before a reservation", () => {
     expect(ends[4]).toBeCloseTo(116, 3);
   });
 
-  it("stays on the half hour before a reservation on every show", () => {
-    expect(
-      adMinutes(shows(9), { clockAlignment: "every_show" }, { room: 120 }),
-    ).toBeCloseTo(8, 3);
+  it("airs a fifth episode before a reservation rather than start on the half hour on every show", () => {
+    const every = { clockAlignment: "every_show" } as const;
+    const ends = endsOf(shows(9), 5, every, 0, 120);
+
+    expect(ends[0]).toBeCloseTo(24, 3);
+    expect(ends[4]).toBeCloseTo(120, 3);
+  });
+
+  it.each(CLOCKS)(
+    "airs every program that fits before a reservation on %s",
+    (clockAlignment) => {
+      const lineups = [
+        shows(9),
+        shows(17, 11),
+        [show(22), show(7), ...shows(8)],
+        [show(22), show(22), show(11), ...shows(7)],
+        [show(22), movie(85), ...shows(5)],
+        [movie(90), ...shows(5)],
+      ];
+      for (const programs of lineups) {
+        for (let room = 22; room <= 180; room += 1) {
+          let length = 0;
+          const misfit = programs.findIndex(
+            ({ durationMs }) => (length += durationMs / MINUTE) > room,
+          );
+          const ends = endsOf(
+            programs,
+            misfit,
+            { clockAlignment, adsInShows: "heavy", adsInMovies: "heavy" },
+            0,
+            room,
+          );
+          expect(ends.at(-1) ?? 0).toBeLessThanOrEqual(room + 1e-6);
+        }
+      }
+    },
+  );
+
+  it("spreads the ad time evenly when a short program is the last that fits", () => {
+    const ends = endsOf([...shows(5), show(6), ...shows(4)], 6, {}, 0, 120);
+
+    expect(ends[0]).toBeCloseTo(22 + (4 * 22) / 116, 3);
+    expect(ends[5]).toBeCloseTo(120, 3);
+  });
+
+  it("keeps a movie's own amount when the shows after it reach the reservation", () => {
+    // The movie alone could end at 10:00, but the show would then fall short.
+    const heavy = endsOf(
+      [movie(90), show(22), show(44)],
+      2,
+      { adsInMovies: "heavy" },
+      12,
+      151,
+    );
+    expect(heavy[0]).toBeCloseTo(12 + 90 + 24, 3);
+    expect(heavy[1]).toBeCloseTo(151, 3);
+
+    const light = endsOf([movie(90), ...shows(4)], 2, {}, 25.5, 147.1);
+    expect(light[0]).toBeCloseTo(25.5 + 90 + 6, 3);
+    expect(light[1]).toBeCloseTo(147.1, 3);
+  });
+
+  it("moves a movie to fill what the shows at their limit cannot", () => {
+    const ends = endsOf([movie(90), show(22), show(44)], 2, {}, 0, 122.5);
+
+    expect(ends[0]).toBeCloseTo(122.5 - 22 - (22 * 10) / 60, 3);
+    expect(ends[1]).toBeCloseTo(122.5, 3);
+  });
+
+  it("grows every program to its limit when the room is more than they can fill", () => {
+    const programs = [show(22), show(22), movie(85)];
+    const last = (clockAlignment: ClockAlignment) =>
+      endsOf(programs, 2, { clockAlignment }, 0, 60);
+
+    const couple = last("every_couple_of_hours");
+    expect(couple[0]).toBeCloseTo(22 + 22 / 6, 3);
+    expect(couple[1]).toBeCloseTo(44 + 44 / 6, 3);
+    expect(last("every_show")[1]).toBeCloseTo(60, 3);
+    expect(last("never")[1]).toBeCloseTo(44 + (44 * 4) / 60, 3);
+  });
+
+  it("reaches a reservation past the look-ahead only with the first program", () => {
+    expect(adMinutes([show(170), show(22)], {}, { room: 185 })).toBe(15);
+    expect(adMinutes([show(210)], {}, { room: 245 })).toBe(35);
+    // Too far for it alone, so it lands on midnight as if nothing were ahead.
+    expect(adMinutes([show(210)], {}, { room: 1000 })).toBe(30);
   });
 
   it("grows the last program to its limit when no rate reaches the reservation", () => {
