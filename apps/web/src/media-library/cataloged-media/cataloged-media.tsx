@@ -1,0 +1,253 @@
+import { useRef, type ReactNode } from "react";
+import { displayCount } from "../../controls/formatting/display-count.js";
+import { displayDuration } from "../../controls/formatting/display-duration.js";
+import { fileName } from "../../controls/formatting/file-name.js";
+import { Pager, scrollToListStart } from "../../controls/pager/pager.js";
+import { withIds } from "../../controls/selection/id-selection.js";
+import { useRangeToggle } from "../../controls/selection/use-range-toggle.js";
+import type { MediaRoot } from "../../http/contracts/media.js";
+import { AVAILABILITY_LABELS } from "../../media-availability/availability-label.js";
+import { matchStateLabel } from "../content-metadata/match-state-label.js";
+import type { MediaLibraryDialog } from "../media-library-dialogs.js";
+import { FolderPath } from "./folder-path.js";
+import { FolderRows } from "./folder-rows.js";
+import {
+  PAGE_SIZE,
+  type CatalogView,
+  type FolderStep,
+  type useCatalogBrowsing,
+} from "./use-catalog-browsing.js";
+
+/**
+ * The cataloged media list with its search, filter, pager, and selection
+ * actions, as every file at once or one folder at a time. The page owns what
+ * is shown and chosen, so both outlive the rows on screen.
+ */
+export function CatalogedMedia({
+  browsing,
+  roots,
+  chosen,
+  onChosen,
+  reviewCount,
+  onDialog,
+}: {
+  browsing: ReturnType<typeof useCatalogBrowsing>;
+  /** The listed roots, where Folders starts; undefined while they are read. */
+  roots: readonly MediaRoot[] | undefined;
+  /** The chosen items, on any page or in any folder. */
+  chosen: ReadonlySet<string>;
+  onChosen: (chosen: ReadonlySet<string>) => void;
+  /** How many Review matches steps wait. */
+  reviewCount: number;
+  onDialog: (dialog: MediaLibraryDialog) => void;
+}) {
+  const { filtersInUse, folder, page, steps } = browsing;
+  const list = useRef<HTMLDivElement>(null);
+  const path = useRef<HTMLElement>(null);
+  const inFolders = browsing.view === "folders" && !browsing.narrowed;
+  const atRoots = inFolders && folder === undefined;
+  const items = atRoots ? [] : (page?.items ?? []);
+  const folders = atRoots
+    ? (roots ?? []).map((root) => ({
+        mediaRootId: root.id,
+        name: root.path,
+        path: root.path,
+        itemCount: root.matchCounts.items,
+      }))
+    : folder
+      ? (page?.folders ?? []).map((below) => ({
+          ...below,
+          mediaRootId: folder.mediaRootId,
+        }))
+      : [];
+  const range = useRangeToggle(
+    items.map((item) => item.id),
+    (id) => chosen.has(id),
+    (ids, on) => onChosen(withIds(chosen, ids, on)),
+  );
+  /** Shows another level from its first row, keeping focus in the list. */
+  function open(next: readonly FolderStep[]) {
+    if (list.current && path.current)
+      scrollToListStart(list.current, path.current);
+    path.current?.focus({ preventScroll: true });
+    browsing.setSteps(next);
+  }
+  /** Opens a folder in the level on screen, unless that level is already being replaced. */
+  function openBelow({ mediaRootId, name, path }: FolderStep) {
+    if (atRoots || browsing.current)
+      open([...steps, { mediaRootId, name, path }]);
+  }
+  /** Says why no row is on screen, or nothing while the rows are being read. */
+  function emptyWords(): ReactNode {
+    if (atRoots)
+      return (
+        roots?.length === 0 &&
+        "No media roots yet. Add one above to browse its folders."
+      );
+    if (browsing.emptyFolder === "media_root_not_found")
+      return "This media root was deleted from kraziTV. Choose Media roots above to see the others.";
+    if (browsing.emptyFolder)
+      return steps.length === 1
+        ? "This media root has no cataloged files yet. Scan it to look for some."
+        : "This folder has no cataloged files any more. Choose a folder in the path above to go back.";
+    if (page?.total !== 0) return null;
+    const where = folder ? " in this folder" : "";
+    if (browsing.search.trim())
+      return `No cataloged media${where} matches this search.`;
+    if (filtersInUse > 0)
+      return `No cataloged media${where} matches these filters.`;
+    return "The catalog is empty. Scan an enabled media root to discover media.";
+  }
+  const empty = emptyWords();
+  return (
+    <>
+      <div className="sticky-list-header">
+        <h2>
+          Cataloged media
+          {/* A level's total counts its folders too, so only a list of files shows one. */}
+          {!inFolders && !page?.folders && (
+            <>
+              {" "}
+              <small>({displayCount(page?.total ?? 0)})</small>
+            </>
+          )}
+        </h2>
+        <label className="search-field">
+          Find media
+          <input
+            type="search"
+            value={browsing.search}
+            placeholder="Title or path"
+            onChange={(event) => browsing.setSearch(event.target.value)}
+          />
+        </label>
+        <div className="list-toolbar">
+          <label className="view-field">
+            View
+            <select
+              value={browsing.view}
+              onChange={(event) =>
+                browsing.setView(event.target.value as CatalogView)
+              }
+            >
+              <option value="files">All files</option>
+              <option value="folders">Folders</option>
+            </select>
+          </label>
+          <div
+            className="row-actions filter-actions"
+            role="group"
+            aria-label="Matches"
+          >
+            <button onClick={() => onDialog({ kind: "filter" })}>
+              {filtersInUse > 0 ? `Filter (${filtersInUse})…` : "Filter…"}
+            </button>
+            <button
+              disabled={reviewCount === 0}
+              onClick={() => onDialog({ kind: "review" })}
+            >
+              Review matches ({reviewCount})
+            </button>
+          </div>
+          {page && !atRoots && (
+            <Pager
+              offset={browsing.offset}
+              limit={PAGE_SIZE}
+              total={page.total}
+              list={list}
+              onChange={browsing.setOffset}
+            />
+          )}
+          <div className="row-actions" role="group" aria-label="Selected media">
+            <button
+              disabled={chosen.size === 0}
+              onClick={() =>
+                onDialog({
+                  kind: "remove",
+                  subject: { kind: "items", mediaItemIds: [...chosen] },
+                })
+              }
+            >
+              Delete…
+            </button>
+            <button
+              disabled={chosen.size === 0}
+              onClick={() => onChosen(new Set())}
+            >
+              Clear selection
+            </button>
+          </div>
+        </div>
+        {browsing.view === "folders" && (
+          <FolderPath ref={path} steps={steps} onOpen={open} />
+        )}
+      </div>
+      {empty && <p className="empty-state">{empty}</p>}
+      {folders.length + items.length > 0 && (
+        <div
+          ref={list}
+          className="table-scroll"
+          aria-busy={!atRoots && browsing.loading}
+        >
+          <table>
+            <thead>
+              {items.length > 0 ? (
+                <tr>
+                  <th className="narrow-column">Select</th>
+                  <th>Title / path</th>
+                  <th>Availability</th>
+                  <th>Duration</th>
+                  <th>Match</th>
+                </tr>
+              ) : (
+                <tr>
+                  <th colSpan={2}>Folder</th>
+                  <th colSpan={3}>Cataloged files</th>
+                </tr>
+              )}
+            </thead>
+            <tbody>
+              <FolderRows folders={folders} onOpen={openBelow} />
+              {items.map((item) => (
+                <tr
+                  key={item.id}
+                  className={`clickable-row${chosen.has(item.id) ? " selected-row" : ""}`}
+                  {...range.row(item.id)}
+                >
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${item.title}`}
+                      checked={chosen.has(item.id)}
+                      onChange={range.checkbox(item.id)}
+                    />
+                  </td>
+                  <td>
+                    {item.title}
+                    {/* The file alone; Details shows the whole path, and why a file could not be read. */}
+                    <small className="secondary path-cell">
+                      {fileName(item.path)}
+                    </small>
+                  </td>
+                  <td>{AVAILABILITY_LABELS[item.status]}</td>
+                  <td>{displayDuration(item.durationMs)}</td>
+                  <td>
+                    <div className="match-cell">
+                      <span>{matchStateLabel(item.metadata)}</span>
+                      <button
+                        aria-label={`Details for ${item.title}`}
+                        onClick={() => onDialog({ kind: "details", item })}
+                      >
+                        Details…
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
