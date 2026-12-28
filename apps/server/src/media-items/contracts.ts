@@ -164,6 +164,8 @@ export interface CatalogFilter {
   collections?: readonly "none"[];
   statuses?: readonly MediaItemStatus[];
   mediaRootIds?: readonly string[];
+  /** Keeps files at every level below the folder. */
+  folder?: MediaFolderRef;
   seriesTmdbIds?: readonly number[];
   franchiseTmdbIds?: readonly number[];
   genres?: readonly string[];
@@ -194,6 +196,30 @@ export interface RootMatchCounts {
   needsChoice: number;
   notLookedUp: number;
   failedLookups: number;
+}
+
+/** A media root or a folder in it, named by its full path on the server. */
+export interface MediaFolderRef {
+  mediaRootId: string;
+  path: string;
+}
+
+/** A folder that holds cataloged files, read from their paths, never the disk. */
+export interface CatalogFolder {
+  name: string;
+  path: string;
+  /** Cataloged files at every level below the folder. */
+  itemCount: number;
+}
+
+/**
+ * One page of one folder level: its folders come before the files directly in
+ * it, and `total` counts both.
+ */
+export interface MediaFolderPage {
+  folders: CatalogFolder[];
+  items: MediaItem[];
+  total: number;
 }
 
 /** The requested page plus the count of every item the search matches. */

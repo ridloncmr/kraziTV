@@ -9,6 +9,7 @@ import type { Kysely } from "kysely";
 import { pathHintsBelow } from "../../catalog-scan/scanner/catalog-candidate.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
+import { isBelowFolder } from "../../media-items/persistence/item-conditions.js";
 import { itemTags } from "../../media-items/persistence/media-item-repository.js";
 import type { FolderTrack, MetadataRefusal } from "../contracts.js";
 import { compareTracks } from "./track-proposal.js";
@@ -103,7 +104,7 @@ export async function readTrackFolder(
   const place = hints === undefined ? undefined : discTrack(hints);
   if (place === undefined) return { kind: "not_disc_track" };
 
-  const range = folderKeyRange(
+  const keyPrefix = seriesFolderPrefix(
     anchor.rootPathKey,
     anchor.pathKey,
     hints?.seriesFolder ?? "",
@@ -111,9 +112,7 @@ export async function readTrackFolder(
   const rows = await db
     .selectFrom("media_items")
     .select(["id", "path", "path_key", "duration_ms"])
-    .where("media_root_id", "=", anchor.rootId)
-    .where("path_key", ">=", range.from)
-    .where("path_key", "<", range.to)
+    .where((eb) => isBelowFolder(eb, { mediaRootId: anchor.rootId, keyPrefix }))
     .where("removed_at", "is", null)
     .execute();
   const tracks = rows.flatMap((row): ReadTrack[] => {
@@ -140,27 +139,18 @@ export async function readTrackFolder(
 }
 
 /**
- * The path keys of every file under the anchor's series folder, as a
- * half-open range: keys are already normalized for the platform, so a
- * folder is a key prefix ending in a separator, and every key below it
- * sorts before that prefix with its separator raised by one. Takes the
- * folder's depth from the hint and its spelling from the anchor's own key.
+ * The key prefix of the anchor's series folder, or of its media root when it
+ * is in none. Takes the folder's depth from the hint and its spelling from the
+ * anchor's own key, by dropping what follows the folder.
  */
-function folderKeyRange(
+function seriesFolderPrefix(
   rootPathKey: string,
   anchorPathKey: string,
   seriesFolder: string,
-): { from: string; to: string } {
-  const platform = currentPathPlatform();
-  const separator = platform === "win32" ? "\\" : "/";
+): string {
   const depth = seriesFolder === "" ? 0 : seriesFolder.split("/").length;
-  const folders = (
-    mediaPathSegments(rootPathKey, anchorPathKey, platform) ?? []
-  ).slice(0, depth);
-  const root = rootPathKey.endsWith(separator)
-    ? rootPathKey
-    : rootPathKey + separator;
-  const from = root + folders.map((folder) => folder + separator).join("");
-  const next = String.fromCharCode(separator.charCodeAt(0) + 1);
-  return { from, to: from.slice(0, -1) + next };
+  const below = (
+    mediaPathSegments(rootPathKey, anchorPathKey, currentPathPlatform()) ?? []
+  ).slice(depth);
+  return anchorPathKey.slice(0, anchorPathKey.length - below.join("/").length);
 }
