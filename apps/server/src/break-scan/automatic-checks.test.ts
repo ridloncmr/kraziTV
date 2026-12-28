@@ -6,127 +6,39 @@ import { removeFromCatalog } from "../catalog-removal/writes/remove-from-catalog
 import {
   FADE,
   FOUND,
+  HOUR,
   MARK,
   MINUTE,
-  setUpBreakScans,
 } from "../testing/break-scan-setup.js";
 import {
   animeRootFixture,
-  collectionFixture,
   FIXTURE_TIME,
   itemFixtureAt,
-  titledItemFixture,
 } from "../testing/catalog-fixtures.js";
 import {
   assignmentFixture,
   assignmentMemberFixture,
   channelFixture,
 } from "../testing/channel-fixtures.js";
+import {
+  idOf,
+  setUpBreakScanChannel,
+  STAMP,
+} from "../testing/break-scan-channel-setup.js";
 import { ControlledBreakDetector } from "../testing/controlled-break-detector.js";
 import { createBarrier } from "../testing/test-barrier.js";
 import { flushMicrotasks } from "../testing/flush-microtasks.js";
-import {
-  insertCollectionAssignment,
-  insertScheduleEntries,
-} from "../testing/schedule-fixtures.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
 
-const HOUR = 60 * MINUTE;
-const STAMP = { probed_file_size: 700, probed_file_modified_at: 1_600 };
 const UNKNOWN = { probed_file_size: null, probed_file_modified_at: null };
 /** Enough on their own in the fixture's two-hour file. */
 const TWO_MARKS = [MARK, { startMs: 80 * MINUTE, title: "Act Three" }];
 
-/**
- * Starts the break scan setup with a channel that has commercials, one
- * assignment playing a collection of "a" and "b", and items "c" and "d" that no
- * channel plays.
- */
-async function setUpChannel(maxRunning = 1) {
-  /** The channels with commercials; a test empties it to take them away. */
-  const channelIds = [channelFixture.id];
-  const context = await setUpBreakScans({ maxRunning, channelIds });
-  const { db, detector, breaks, clock, service } = context;
-  await db.insertInto("channels").values(channelFixture).execute();
-  await db.insertInto("media_collections").values(collectionFixture).execute();
-  await db
-    .insertInto("media_items")
-    .values(["c", "d"].map((id) => titledItemFixture(id, STAMP)))
-    .execute();
-  await insertCollectionAssignment(db);
-  let members = 0;
-  /** Adds an item to the end of the collection the channel plays. */
-  const addToChannel = (id: string) =>
-    db
-      .insertInto("media_collection_items")
-      .values({
-        media_collection_id: collectionFixture.id,
-        media_item_id: id,
-        position: members++,
-        created_at: FIXTURE_TIME,
-      })
-      .execute();
-  await addToChannel("a");
-  await addToChannel("b");
-  let entries = 0;
-  /** Schedules an item on a channel, hours from the fixture time. */
-  const airs = (id: string, hours: number, channelId = channelFixture.id) =>
-    insertScheduleEntries(db, [
-      {
-        mediaItemId: id,
-        channelId,
-        startsAt: FIXTURE_TIME + hours * HOUR,
-        endsAt: FIXTURE_TIME + (hours + 1) * HOUR,
-        sequenceNumber: entries++,
-      },
-    ]);
-  const setItem = (id: string, values: object) =>
-    db.updateTable("media_items").set(values).where("id", "=", id).execute();
-  /**
-   * Settles every check as it starts until none is under way and the catalog
-   * has none left to start, so no wait has to guess when that is.
-   */
-  const checkAll = async () => {
-    let settled = 0;
-    await vi.waitFor(
-      async () => {
-        const started = detector.started.slice(settled);
-        settled += started.length;
-        for (const check of started) check.resolve(FOUND);
-        const left = await breaks.findFilesLeft(channelIds, clock.now());
-        expect(left).toEqual([]);
-        await expect(breaks.findNextRequested([])).resolves.toBeUndefined();
-        const items = await db.selectFrom("media_items").select("id").execute();
-        for (const { id } of items) {
-          expect((await service.read(id))?.request).toBeNull();
-        }
-      },
-      { timeout: 4_000 },
-    );
-  };
-  /** The items checked so far, in order. */
-  const checked = () => detector.started.map(({ path }) => idOf(path));
-  return {
-    ...context,
-    channelIds,
-    addToChannel,
-    airs,
-    setItem,
-    checkAll,
-    checked,
-  };
-}
-
-/** The fixture item a path belongs to. */
-function idOf(path: string): string {
-  return path.replace(/^.*\/|\.mkv$/g, "");
-}
-
 describe("BreakScanService, unasked", () => {
   it("checks a channel's shows, soonest to air first and then the rest, and no others", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { db, airs, addToChannel } = context;
     await addToChannel("c");
     await db
@@ -146,7 +58,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("checks what single-item assignments and unended reservations air", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { db } = context;
     await db.deleteFrom("media_collection_items").execute();
     await db
@@ -200,7 +112,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("leaves out missing files and those on a disabled media root, unless asked", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { db, service, addToChannel } = context;
     await db
       .insertInto("media_roots")
@@ -228,7 +140,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("never checks an unchanged file twice, but checks a changed one again", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, detector } = context;
     service.lookAgain();
     (await context.started(1)).resolve(FOUND);
@@ -252,7 +164,7 @@ describe("BreakScanService, unasked", () => {
   ])(
     "keeps what a check of a file in an unknown state found once a scan catalogs that state, with %s marks",
     async (_, marks) => {
-      const context = await setUpChannel();
+      const context = await setUpBreakScanChannel();
       const { service, setItem } = context;
       await setItem("b", { status: "missing" });
       await setItem("a", UNKNOWN);
@@ -275,7 +187,7 @@ describe("BreakScanService, unasked", () => {
   );
 
   it("checks a file checked in an unknown state again once a scan catalogs another", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, setItem, detector } = context;
     await setItem("b", { status: "missing" });
     await setItem("a", UNKNOWN);
@@ -291,7 +203,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("checks a file again whose length a scan corrected, with its state, during its check", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, setItem } = context;
     await setItem("b", { status: "missing" });
     await setItem("a", UNKNOWN);
@@ -311,7 +223,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("keeps what an earlier check found when a later one can read no state", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, setItem, detector } = context;
     await setItem("b", { status: "missing" });
     await setItem("a", UNKNOWN);
@@ -333,7 +245,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("checks a file again whose state no check could read once the catalog knows it", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, setItem, detector } = context;
     await setItem("b", { status: "missing" });
     await setItem("a", UNKNOWN);
@@ -353,7 +265,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("skips a file with enough chapter marks, and checks it when asked", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, detector } = context;
     await context.readChapters("a", TWO_MARKS);
 
@@ -372,7 +284,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("reads chapters no scan has read once, before deciding whether to decode", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, detector } = context;
     detector.chapters.set("/media/movies/a.mkv", TWO_MARKS);
 
@@ -394,7 +306,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("checks a file whose own marks are enough when it was asked for as they were read", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, detector } = context;
     detector.chapters.set("/media/movies/a.mkv", TWO_MARKS);
     const { promise, resolve } = Promise.withResolvers<void>();
@@ -425,7 +337,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("never decodes a file with enough marks when the order is worked out as they are read", async () => {
-    const context = await setUpChannel(2);
+    const context = await setUpBreakScanChannel(2);
     const { breaks } = context;
     await context.setItem("b", { status: "missing" });
     const detector = new ControlledBreakDetector();
@@ -450,7 +362,9 @@ describe("BreakScanService, unasked", () => {
     await expect(findFilesLeft.mock.results[0]?.value).resolves.toEqual(["a"]);
     resolve();
 
-    await vi.waitFor(() => expect(findLeft).toHaveBeenCalledWith("a"));
+    await vi.waitFor(() =>
+      expect(findLeft).toHaveBeenCalledWith("a", FIXTURE_TIME),
+    );
     await expect(findLeft.mock.results[0]?.value).resolves.toBeUndefined();
     await service.shutdown();
     expect(detector.started).toEqual([]);
@@ -463,7 +377,7 @@ describe("BreakScanService, unasked", () => {
   it.each([
     [
       "its marks became breaks enough",
-      ({ db }: Awaited<ReturnType<typeof setUpChannel>>) =>
+      ({ db }: Awaited<ReturnType<typeof setUpBreakScanChannel>>) =>
         db
           .updateTable("content_facts")
           .set({ content_type: "episode" })
@@ -472,11 +386,11 @@ describe("BreakScanService, unasked", () => {
     ],
     [
       "its media root was disabled",
-      ({ db }: Awaited<ReturnType<typeof setUpChannel>>) =>
+      ({ db }: Awaited<ReturnType<typeof setUpBreakScanChannel>>) =>
         db.updateTable("media_roots").set({ enabled: 0 }).execute(),
     ],
   ])("passes over a file still in the order once %s", async (_, change) => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, db, breaks } = context;
     // Enough for a show of this length, and too few for a movie.
     await context.readChapters("b", [
@@ -493,13 +407,15 @@ describe("BreakScanService, unasked", () => {
     await change(context);
     first.resolve(FOUND);
 
-    await vi.waitFor(() => expect(findLeft).toHaveBeenCalledWith("b"));
+    await vi.waitFor(() =>
+      expect(findLeft).toHaveBeenCalledWith("b", FIXTURE_TIME),
+    );
     await service.shutdown();
     expect(context.checked()).toEqual(["a"]);
   });
 
   it("records a file whose chapters cannot be read as failed, without decoding it", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { detector } = context;
     const broken = Object.assign(new ControlledBreakDetector(), {
       readChapters: () =>
@@ -523,7 +439,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("checks a requested file before what it chose itself", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service } = context;
     service.lookAgain();
     const first = await context.started(1);
@@ -543,7 +459,7 @@ describe("BreakScanService, unasked", () => {
   ] as const)(
     "checks a file requested while %s before the one being chosen",
     async (_, read) => {
-      const context = await setUpChannel();
+      const context = await setUpBreakScanChannel();
       const { service, breaks } = context;
       const barrier = createBarrier();
       const answer = breaks[read].bind(breaks) as (
@@ -566,8 +482,35 @@ describe("BreakScanService, unasked", () => {
     },
   );
 
+  it("checks a requested file first when a choice ends just as the request is stored", async () => {
+    const context = await setUpBreakScanChannel();
+    const { service, breaks } = context;
+    const barrier = createBarrier();
+    const findLeft = breaks.findLeft.bind(breaks);
+    vi.spyOn(breaks, "findLeft").mockImplementationOnce(async (...given) => {
+      const target = await findLeft(...given);
+      await barrier.wait();
+      return target;
+    });
+    const request = breaks.request.bind(breaks);
+    vi.spyOn(breaks, "request").mockImplementationOnce(async (...given) => {
+      const answer = await request(...given);
+      // Committed, and the choice ends before the service hears so.
+      barrier.release();
+      await flushMicrotasks(20);
+      return answer;
+    });
+    service.lookAgain();
+    await barrier.reached;
+
+    await service.request("d");
+
+    await context.checkAll();
+    expect(context.checked()).toEqual(["d", "a", "b"]);
+  });
+
   it("checks a file requested while others are passed over first", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, breaks, setItem, addToChannel } = context;
     await addToChannel("c");
     service.lookAgain();
@@ -575,8 +518,8 @@ describe("BreakScanService, unasked", () => {
     await setItem("b", { status: "missing" });
     const barrier = createBarrier();
     const findLeft = breaks.findLeft.bind(breaks);
-    vi.spyOn(breaks, "findLeft").mockImplementationOnce(async (id) => {
-      const target = await findLeft(id);
+    vi.spyOn(breaks, "findLeft").mockImplementationOnce(async (...given) => {
+      const target = await findLeft(...given);
       await barrier.wait();
       return target;
     });
@@ -596,7 +539,7 @@ describe("BreakScanService, unasked", () => {
   ] as const)(
     "checks a requested file that a scan brings back while %s first",
     async (_, read) => {
-      const context = await setUpChannel();
+      const context = await setUpBreakScanChannel();
       const { service, breaks, scan, setItem } = context;
       service.lookAgain();
       const first = await context.started(1);
@@ -630,7 +573,7 @@ describe("BreakScanService, unasked", () => {
   );
 
   it("checks a file asked for again once its check ends, before passing over more", async () => {
-    const context = await setUpChannel(2);
+    const context = await setUpBreakScanChannel(2);
     const { service, detector, breaks, setItem, addToChannel } = context;
     await addToChannel("c");
     await addToChannel("d");
@@ -643,8 +586,8 @@ describe("BreakScanService, unasked", () => {
     await setItem("c", { status: "missing" });
     const barrier = createBarrier();
     const findLeft = breaks.findLeft.bind(breaks);
-    vi.spyOn(breaks, "findLeft").mockImplementationOnce(async (id) => {
-      const target = await findLeft(id);
+    vi.spyOn(breaks, "findLeft").mockImplementationOnce(async (...given) => {
+      const target = await findLeft(...given);
       await barrier.wait();
       return target;
     });
@@ -664,7 +607,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("does not look for requests again before every file it passes over", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, breaks, db, addToChannel } = context;
     await addToChannel("c");
     await addToChannel("d");
@@ -674,13 +617,15 @@ describe("BreakScanService, unasked", () => {
     const findLeft = vi.spyOn(breaks, "findLeft");
     const findNextRequested = vi.spyOn(breaks, "findNextRequested");
     first.resolve(FOUND);
-    await vi.waitFor(() => expect(findLeft).toHaveBeenCalledWith("d"));
+    await vi.waitFor(() =>
+      expect(findLeft).toHaveBeenCalledWith("d", FIXTURE_TIME),
+    );
     await service.shutdown();
     expect(findNextRequested).toHaveBeenCalledTimes(1);
   });
 
   it("follows a change to the channel's shows and to the schedule", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, clock, airs, addToChannel } = context;
     await addToChannel("c");
     service.lookAgain();
@@ -701,7 +646,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("chooses nothing more of a channel that is deleted", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, db, channelIds, breaks } = context;
     service.lookAgain();
     const first = await context.started(1);
@@ -718,7 +663,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("drops an order that a change overtook while it was worked out", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, breaks } = context;
     const barrier = createBarrier();
     const findFilesLeft = breaks.findFilesLeft.bind(breaks);
@@ -744,7 +689,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("runs as many as it may at once, never the same file twice", async () => {
-    const context = await setUpChannel(2);
+    const context = await setUpBreakScanChannel(2);
     const { service, addToChannel } = context;
     await addToChannel("c");
     service.lookAgain();
@@ -764,7 +709,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("checks a file again whose new version a scan cataloged during its check", async () => {
-    const context = await setUpChannel();
+    const context = await setUpBreakScanChannel();
     const { service, detector } = context;
     await context.setItem("b", { status: "missing" });
     service.lookAgain();
@@ -784,7 +729,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("loses only the files in progress to a restart", async () => {
-    const context = await setUpChannel(2);
+    const context = await setUpBreakScanChannel(2);
     const { service, addToChannel } = context;
     await addToChannel("c");
     await addToChannel("d");
@@ -794,7 +739,9 @@ describe("BreakScanService, unasked", () => {
     await service.shutdown();
     expect(third.stop.signal.aborted).toBe(true);
     await expect(context.scanRows()).resolves.toMatchObject([
+      { media_item_id: "a", state: "unchecked", tries: 0 },
       { media_item_id: "b", state: "checked" },
+      { media_item_id: "c", state: "unchecked", tries: 0 },
     ]);
 
     const next = new ControlledBreakDetector();
@@ -812,7 +759,7 @@ describe("BreakScanService, unasked", () => {
   });
 
   it("stores nothing for a file removed during its check, and stops only that one", async () => {
-    const context = await setUpChannel(2);
+    const context = await setUpBreakScanChannel(2);
     const { service, db } = context;
     service.lookAgain();
     await context.started(2);

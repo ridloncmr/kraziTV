@@ -1,21 +1,21 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
+import type { ScheduledTask, TimerScheduler } from "@krazitv/signal";
 import type { FastifyBaseLogger } from "fastify";
 
 import type { CatalogRemovalTarget } from "../catalog-removal/contracts.js";
-import {
-  checkFile,
-  readUnreadChapters,
-  type FileCheckTools,
-} from "./check-file.js";
 import type {
-  BreakCheckOutcome,
   BreakCheckRequest,
   BreakCheckTarget,
   BreakEdit,
   BreakEditResult,
   ItemBreaks,
 } from "./contracts.js";
+import { checkFile, type FileDecoders } from "./file-check/check-file.js";
+import {
+  MediaRootReads,
+  type MediaRootReadsOptions,
+} from "./file-check/media-root-reads.js";
 import type { BreakScanRepository } from "./persistence/break-scan-repository.js";
 
 /**
@@ -25,7 +25,10 @@ import type { BreakScanRepository } from "./persistence/break-scan-repository.js
  */
 const ORDER_LIFETIME_MS = 60 * 60_000;
 
-interface BreakScanOptions extends FileCheckTools {
+interface BreakScanOptions
+  extends
+    FileDecoders,
+    Pick<MediaRootReadsOptions, "readState" | "assertListed"> {
   breaks: BreakScanRepository;
   /** The channels whose shows are checked without the owner asking. */
   channelsWithCommercials: () => Promise<readonly string[]>;
@@ -34,18 +37,15 @@ interface BreakScanOptions extends FileCheckTools {
   /** Whether a catalog scan of any root is running, which no check starts beside. */
   isScanning: () => boolean;
   now: () => number;
+  timers: TimerScheduler;
   log: Pick<FastifyBaseLogger, "warn" | "error">;
 }
 
 /** One check under way, from before its file is opened until it is saved. */
 interface RunningCheck {
   target: BreakCheckTarget;
-  stop: AbortController;
-  /**
-   * Whether shutdown or a removal ended it, so it says nothing about the file.
-   * The stop alone cannot tell, since a decode may abort it by itself.
-   */
-  isCalledOff: boolean;
+  /** Aborted when shutdown or a removal ends it, so it says nothing about the file. */
+  calledOff: AbortController;
   /** Whether a request for the item was accepted since it started. */
   isAskedAgain: boolean;
   /** Settles once it has ended and its place is free; never rejects. */
@@ -63,12 +63,14 @@ interface FilesLeft {
 /**
  * Checks files for breaks, a few at once and never starting one while a catalog
  * scan runs: first those the owner asked for, then what is left of the shows of
- * channels with commercials, soonest to air first. Only requests are stored.
- * What is left is worked out from the catalog, so a shutdown loses only the
- * checks under way.
+ * channels with commercials, soonest to air first. A failed file gets one retry
+ * an hour later, and those on a media root that cannot be read wait for it. Only
+ * requests and tries are stored. What is left is worked out from the catalog, so
+ * a shutdown loses only the checks under way.
  */
 export class BreakScanService {
   readonly #options: BreakScanOptions;
+  readonly #roots: MediaRootReads;
   /** The checks under way, by media item. */
   readonly #running = new Map<string, RunningCheck>();
   #left: FilesLeft | undefined;
@@ -80,6 +82,8 @@ export class BreakScanService {
    * start in an idle service either.
    */
   #fillings = 0;
+  /** Looks again when the next failed file is due its retry; set while idle. */
+  #retry: ScheduledTask | undefined;
   #closing = false;
   /** Settles once every filling of free places so far has; never rejects. */
   #filled: Promise<void> = Promise.resolve();
@@ -87,6 +91,10 @@ export class BreakScanService {
   // Every collaborator is injected so tests drive scans and the detector.
   constructor(options: BreakScanOptions) {
     this.#options = options;
+    this.#roots = new MediaRootReads({
+      ...options,
+      onRested: () => this.lookAgain(),
+    });
   }
 
   /** Asks for one item to be checked, without waiting for the check. */
@@ -95,6 +103,8 @@ export class BreakScanService {
     return breaks.request(mediaItemId, now(), () => {
       const check = this.#running.get(mediaItemId);
       if (check !== undefined) check.isAskedAgain = true;
+      // The owner may have just plugged the drive back in.
+      this.#roots.release();
       // Here and not after the commit, or a choice could end between the two.
       // Nothing waits for the filling here, and its reads wait for the commit.
       this.#fillPlaces();
@@ -122,9 +132,11 @@ export class BreakScanService {
    * Works out what is left again and checks it. Call it whenever that may have
    * changed or a check may have become possible: at boot, when a catalog scan
    * ends, and when a channel's shows change or it is deleted. Nothing from the
-   * old list starts after this returns.
+   * old list starts after this returns, and media roots that could not be read
+   * are tried again.
    */
   lookAgain(): void {
+    this.#roots.release();
     this.#look += 1;
     this.#fillPlaces();
   }
@@ -141,7 +153,7 @@ export class BreakScanService {
         "mediaRootId" in removed
           ? removed.mediaRootId === mediaRootId
           : removed.mediaItemIds.includes(mediaItemId);
-      if (isRemoved) callOff(check);
+      if (isRemoved) check.calledOff.abort();
     }
   }
 
@@ -151,9 +163,11 @@ export class BreakScanService {
    */
   async shutdown(): Promise<void> {
     this.#closing = true;
-    this.#running.forEach(callOff);
+    for (const check of this.#running.values()) check.calledOff.abort();
+    this.#roots.close();
     // First, since a filling under way still reads the database.
     await this.#filled;
+    this.#retry?.cancel();
     await Promise.all([...this.#running.values()].map(({ done }) => done));
   }
 
@@ -193,32 +207,43 @@ export class BreakScanService {
    * up when no check may start any more, since looking can take a while.
    */
   async #findNext(): Promise<BreakCheckTarget | undefined> {
-    const { breaks } = this.#options;
-    let searchedAt: number | undefined;
+    const { breaks, now } = this.#options;
+    /** The fillings when requests were last searched for, and the time. */
+    let searched: { fillings: number; at: number } | undefined;
     while (this.#mayStart()) {
       // Read first, so a change during any wait below is noticed.
       const fillings = this.#fillings;
       // Searching reads the whole catalog, so not before every file passed over.
-      if (searchedAt !== fillings) {
-        const requested = await breaks.findNextRequested([
-          ...this.#running.keys(),
-        ]);
+      if (searched?.fillings !== fillings) {
+        searched = { fillings, at: now() };
+        const requested = await breaks.findNextRequested({
+          checkingIds: [...this.#running.keys()],
+          unreadableRootIds: this.#roots.restingIds(),
+          now: searched.at,
+        });
         if (requested !== undefined) return requested;
-        searchedAt = fillings;
       }
 
       const left = await this.#findLeft();
       // One being checked stays listed, in case its file changes meanwhile.
       const index = left.mediaItemIds.findIndex((id) => !this.#running.has(id));
       const id = index < 0 ? undefined : left.mediaItemIds[index];
-      const target = id === undefined ? undefined : await breaks.findLeft(id);
+      const target =
+        id === undefined ? undefined : await breaks.findLeft(id, now());
       // Chosen only if nothing asked for places to be filled meanwhile: a
       // request may go first now, or the list be out of date. The file then
       // keeps its place in the list.
       if (fillings === this.#fillings) {
-        if (id === undefined) return undefined;
+        if (id === undefined) {
+          await this.#awaitNextRetry(Math.min(searched.at, left.workedOutAt));
+          return undefined;
+        }
         left.mediaItemIds.splice(index, 1);
-        if (target !== undefined) return target;
+        // One on an unreadable root is listed again once that has rested.
+        const isWaiting =
+          target !== undefined &&
+          this.#roots.restingIds().includes(target.mediaRootId);
+        if (target !== undefined && !isWaiting) return target;
       }
       // Thousands of files in a row may need no check any more, and passing
       // over them must not hold up the server.
@@ -246,12 +271,25 @@ export class BreakScanService {
     return this.#left;
   }
 
+  /**
+   * Looks again once the next retry is due, since nothing else may happen
+   * before then. `after` is when the retries due were last looked for.
+   */
+  async #awaitNextRetry(after: number): Promise<void> {
+    const { breaks, now, timers } = this.#options;
+    const dueAt = await breaks.findNextRetryAt(after);
+    this.#retry?.cancel();
+    this.#retry =
+      dueAt === undefined
+        ? undefined
+        : timers.setTimeout(() => this.lookAgain(), Math.max(0, dueAt - now()));
+  }
+
   /** Takes a place for one file's check and leaves it running. */
   #start(target: BreakCheckTarget): void {
     const check: RunningCheck = {
       target,
-      stop: new AbortController(),
-      isCalledOff: false,
+      calledOff: new AbortController(),
       isAskedAgain: false,
       done: Promise.resolve(),
     };
@@ -274,52 +312,40 @@ export class BreakScanService {
     }
   }
 
-  /** Checks one file and saves how it went, unless there is nothing to save. */
-  async #check(check: RunningCheck): Promise<void> {
-    const { breaks, now, log } = this.#options;
-    const { target } = check;
-    const outcome = await this.#lookThrough(check);
-    if (outcome === undefined || check.isCalledOff) return;
-    if (outcome.kind === "failed") {
-      log.warn(
-        { err: outcome.error, mediaItemId: target.mediaItemId },
-        "Looking for breaks in a file failed",
-      );
-    }
-    await breaks.finish(target, outcome, now(), () => check.isAskedAgain);
-  }
-
   /**
-   * Reads the file's chapters if no scan has, then looks through it. Returns
-   * undefined when the check was called off, or when kraziTV chose the file and
-   * its marks are breaks enough. A request made meanwhile then has its own turn.
+   * Counts a try, checks the file and saves how it went. The try is given back
+   * unless that was saved: a check that was called off, was not needed, or could
+   * not be stored says nothing about the file, nor does one whose media root
+   * could not be read. A request then stays for its own turn.
    */
-  async #lookThrough(
-    check: RunningCheck,
-  ): Promise<BreakCheckOutcome | undefined> {
-    const { target, stop } = check;
-    if (target.hasUnreadChapters) {
-      const read = await readUnreadChapters(
-        target.path,
-        stop.signal,
-        this.#options,
-      );
-      if (check.isCalledOff) return undefined;
-      if (read.kind === "failed") return read;
-      const usesChapterMarks = await this.#options.breaks.saveChapters(
-        target.mediaItemId,
-        read.chapters,
-      );
-      // Asked again after the wait, or a stopped check would open the file.
-      if (check.isCalledOff) return undefined;
-      if (usesChapterMarks && !target.isRequested) return undefined;
+  async #check(check: RunningCheck): Promise<void> {
+    const { breaks, now } = this.#options;
+    const { target, calledOff } = check;
+    if (!(await breaks.startTry(target, now()))) return;
+    let isSaved = false;
+    try {
+      const end = await checkFile(target, calledOff.signal, {
+        ...this.#options,
+        roots: this.#roots,
+        saveChapters: (id, chapters) => breaks.saveChapters(id, chapters),
+      });
+      if (
+        calledOff.signal.aborted ||
+        end.kind === "not_needed" ||
+        end.kind === "root_unreadable"
+      ) {
+        return;
+      }
+      if (end.kind === "failed") {
+        this.#options.log.warn(
+          { err: end.error, mediaItemId: target.mediaItemId },
+          "Looking for breaks in a file failed",
+        );
+      }
+      await breaks.finish(target, end, now(), () => check.isAskedAgain);
+      isSaved = true;
+    } finally {
+      if (!isSaved) await breaks.giveBackTry(target.mediaItemId);
     }
-    return checkFile(target, stop, this.#options);
   }
-}
-
-/** Ends one check without a result. */
-function callOff(check: RunningCheck): void {
-  check.isCalledOff = true;
-  check.stop.abort();
 }

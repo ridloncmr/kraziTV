@@ -178,7 +178,7 @@ describe("BreakScanService", () => {
     (await context.started(1)).resolve({ ...FOUND, candidates: [FADE] });
     await context.settled("a");
     // Breaks the last write of the save, after the candidates were replaced.
-    await sql`create trigger refuse_scans before update on media_break_scans
+    await sql`create trigger refuse_scans before update of finished_at on media_break_scans
       begin select raise(abort, 'disk trouble'); end`.execute(db);
 
     await service.request("a");
@@ -276,7 +276,9 @@ describe("BreakScanService", () => {
     await service.shutdown();
 
     expect(check.stop.signal.aborted).toBe(true);
-    await expect(context.scanRows()).resolves.toEqual([]);
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { state: "unchecked", tries: 0, finished_at: null },
+    ]);
     await expect(context.candidates()).resolves.toEqual([]);
     const detector = new ControlledBreakDetector();
     const nextBoot = context.boot(detector);
@@ -298,9 +300,29 @@ describe("BreakScanService", () => {
     check.resolve(FOUND);
 
     await context.started(2);
-    await expect(context.scanRows()).resolves.toEqual([]);
+    // Only the check of "b" now under way has counted its try.
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { media_item_id: "b", state: "unchecked", tries: 1 },
+    ]);
     await expect(context.candidates()).resolves.toEqual([]);
     await expect(service.read("a")).resolves.toBeUndefined();
+  });
+
+  it("goes on to the next file when the one chosen is removed before its check starts", async () => {
+    const context = await setUpBreakScans();
+    const { service, db, breaks } = context;
+    const startTry = breaks.startTry.bind(breaks);
+    vi.spyOn(breaks, "startTry").mockImplementationOnce(async (...given) => {
+      await runImmediateTransaction(db, (trx) =>
+        removeFromCatalog(trx, { mediaItemIds: ["a"] }, FIXTURE_TIME),
+      );
+      return startTry(...given);
+    });
+    await service.request("a");
+    await service.request("b");
+
+    expect((await context.started(1)).path).toBe("/media/movies/b.mkv");
+    expect(context.log.lines).toEqual([]);
   });
 
   it("checks a replaced file again when asked during its check, storing nothing of the mix", async () => {
@@ -314,7 +336,9 @@ describe("BreakScanService", () => {
     old.resolve(FOUND);
 
     const renewed = await context.started(2);
-    await expect(context.scanRows()).resolves.toEqual([]);
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { state: "unchecked", tries: 1, finished_at: null },
+    ]);
     await expect(context.candidates()).resolves.toEqual([]);
     renewed.resolve({ ...FOUND, candidates: [FADE] });
     await expect(context.settled("a")).resolves.toMatchObject({
@@ -583,7 +607,9 @@ describe("BreakScanService", () => {
 
     await service.shutdown();
 
-    await expect(context.scanRows()).resolves.toEqual([]);
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { state: "unchecked", tries: 0, finished_at: null },
+    ]);
     await expect(service.read("a")).resolves.toMatchObject({
       request: "waiting",
     });

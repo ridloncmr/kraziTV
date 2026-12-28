@@ -40,6 +40,14 @@ export class ControlledBreakDetector {
     changedAt: null,
   });
 
+  /** Whether every media root can be read; a test clears it to unmount the drive. */
+  isRootListed = true;
+
+  /** Rejects as `assertStillListed` does; an arrow so it can be passed as a function. */
+  readonly assertListed = async (): Promise<void> => {
+    if (!this.isRootListed) throw new Error("Its entries are gone");
+  };
+
   /** Starts a pending check; an arrow so it can be passed as a function. */
   readonly detect = (
     path: string,

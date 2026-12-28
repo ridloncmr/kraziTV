@@ -10,7 +10,8 @@ export interface MediaBreakScanTable {
   probed_file_modified_at: number | null;
   /**
    * The rules of the last check that succeeded; null when none has for the
-   * version of the file last checked, though candidates of an earlier one stay.
+   * version of the file last checked, though candidates of an earlier one stay
+   * until this version has had every try.
    */
   rules_version: number | null;
   /** From the last check that succeeded; null when it gave no one figure. */
@@ -19,6 +20,11 @@ export interface MediaBreakScanTable {
   finished_at: number | null;
   /** How long the last check that succeeded took. */
   took_ms: number | null;
+  /**
+   * The checks started since the last one that succeeded, was asked for, or was
+   * of another version of the file. Counted as each starts, so one that crashes
+   * the server counts too.
+   */
   tries: Generated<number>;
   /** Set only while `state` is `failed`. */
   failure_reason: string | null;

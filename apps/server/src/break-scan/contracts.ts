@@ -9,6 +9,7 @@ import type {
 export interface BreakCheckTarget {
   mediaItemId: string;
   mediaRootId: string;
+  mediaRootPath: string;
   path: string;
   facts: BreakDetectionFacts;
   /**
@@ -29,8 +30,8 @@ export interface BreakCheckTarget {
 /**
  * How one check of a file ended. `file_changed` is a file that was replaced,
  * deleted, or unreadable during it, so nothing found belongs to one file.
- * `stamp` is what the disk said of the file as it was opened, with nulls when
- * the check ended before that could be read.
+ * `stamp` is what the disk said of the file before it was opened, with nulls
+ * when that could not be read.
  */
 export type BreakCheckOutcome = { stamp: FileState["stamp"] } & (
   | { kind: "found"; found: BreakDetection }
@@ -44,6 +45,7 @@ export interface StoredItemBreaks {
   /** When the last check ended, whether or not it failed. */
   finishedAt: number | null;
   failureReason: string | null;
+  /** Whether a check the owner asked for is due; false between a failure and its retry. */
   isRequested: boolean;
   /** Whether the owner keeps the file whole, which leaves it no break points. */
   noBreaks: boolean;

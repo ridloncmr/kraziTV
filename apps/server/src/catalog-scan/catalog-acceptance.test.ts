@@ -25,6 +25,7 @@ import { ControlledProber } from "../testing/controlled-prober.js";
 import { IdleMetadataRefresh } from "../testing/idle-metadata-refresh.js";
 import { PROBE_RESULT } from "../testing/discovery-fixtures.js";
 import { manualClock, type ManualClock } from "../testing/manual-clock.js";
+import { ManualTimers } from "../testing/manual-timers.js";
 import { recordingLog } from "../testing/recording-log.js";
 import {
   cleanUpTestEnvironment,
@@ -75,9 +76,11 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
         detect: breakDetector.detect,
         readChapters: breakDetector.readChapters,
         readState: breakDetector.readState,
+        assertListed: breakDetector.assertListed,
         channelsWithCommercials: async () => [channelFixture.id],
         maxRunning: 1,
         isScanning: (): boolean => scanner.isAnyRootScanning(),
+        timers: new ManualTimers(),
         now: clock.now,
         log: recordingLog(),
       });

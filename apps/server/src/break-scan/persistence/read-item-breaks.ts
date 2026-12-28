@@ -46,7 +46,10 @@ export async function readItemBreaks(
         state: item.state ?? "unchecked",
         finishedAt: item.finished_at,
         failureReason: item.failure_reason,
-        isRequested: item.requested_at !== null,
+        // A request outlives a first failure, for the retry an hour later.
+        isRequested:
+          item.requested_at !== null &&
+          !(item.state === "failed" && (item.tries ?? 0) > 0),
         noBreaks,
         isEdited: noBreaks || own.length > 0,
         // A file kept whole has no break point that could have moved.
@@ -146,6 +149,7 @@ function findItems(trx: Kysely<DatabaseSchema>, ids: readonly string[]) {
       "items.probed_file_modified_at",
       "content.content_type",
       "scans.state",
+      "scans.tries",
       "scans.finished_at",
       "scans.failure_reason",
       "scans.rules_version",

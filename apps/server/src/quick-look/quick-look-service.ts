@@ -10,6 +10,7 @@ import {
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { MediaRoot } from "../media-roots/contracts.js";
 import type { MediaRootRepository } from "../media-roots/media-root-repository.js";
+import { unlessAborted } from "../runtime/unless-aborted.js";
 import type { QuickLookReport, WaitingFiles } from "./contracts.js";
 
 const MINUTE_MS = 60 * 1_000;
@@ -329,20 +330,4 @@ export class QuickLookService {
 /** Names a skip for the log line and the pass's totals. */
 function skipped(reason: string): RootLook {
   return { kind: "skipped", reason };
-}
-
-/**
- * Settles as `work` does, or rejects once the signal aborts. Listing a dead
- * network drive never settles, so aborting it is not enough to stop waiting.
- */
-function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  return Promise.race([
-    work,
-    new Promise<never>((_, reject) => {
-      const stopWaiting = () => reject(signal.reason as Error);
-      // An already aborted signal fires no event.
-      if (signal.aborted) stopWaiting();
-      signal.addEventListener("abort", stopWaiting, { once: true });
-    }),
-  ]);
 }
