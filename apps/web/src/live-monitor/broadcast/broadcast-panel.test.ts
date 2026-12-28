@@ -36,8 +36,8 @@ function panelLines(
 
 const STOPPED =
   "The graphics chip stopped encoding after repeated errors, so the processor is doing it. Test it again in Account Settings.";
-const FILLER = {
-  item: { type: "filler" },
+const OFF_AIR = {
+  item: { type: "off_air" },
   plan: {
     ...cartoonBroadcast.plan,
     reasons: [{ rule: "previous_item" }],
@@ -140,7 +140,7 @@ it("says a channel's first program is on Low effort, and why", () => {
 });
 
 it("has no source line for the off-air card, which has no file", () => {
-  expect(panelLines(FILLER)).toEqual({
+  expect(panelLines(OFF_AIR)).toEqual({
     Sending: [
       "640x480, 15 fps, H.264 on the processor, Normal quality, Medium effort",
     ],
@@ -188,7 +188,7 @@ it.each([
 );
 
 it.each([
-  ["the off-air card", FILLER],
+  ["the off-air card", OFF_AIR],
   ["the offline card", { standIn: { code: "media_unavailable" } }],
 ] satisfies [string, Partial<BroadcastState>][])(
   "says the graphics chip stopped while %s airs, whose plan cannot",

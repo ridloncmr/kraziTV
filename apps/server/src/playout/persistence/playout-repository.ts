@@ -60,8 +60,8 @@ export async function listPlayoutEntriesInWindow(
 /**
  * Lists, in start order, the entry starting at or before `at` (the one
  * covering it, or else the last before it) and up to `after` entries
- * starting after it: what planned filler at or after `at` is derived from
- * (ADR 0014), however far the next entry is. A write replacing a
+ * starting after it: what planned off-air time at or after `at` is derived from
+ * (ADR 0024), however far the next entry is. A write replacing a
  * reservation leaves out that reservation's entries with
  * `excludeReservationId`, as if it were already gone.
  */
@@ -93,7 +93,7 @@ export async function listPlayoutEntriesAround(
 
 /**
  * Lists the ranges of the channel's reservations ending after `after`, the
- * only ones that can explain filler or cut an entry from then on, leaving
+ * only ones that can explain off-air time or cut an entry from then on, leaving
  * out `excludeReservationId` when a write is replacing it.
  */
 export async function listReservedTimeRanges(
@@ -119,7 +119,7 @@ export async function listReservedTimeRanges(
  * Finds the earliest start in `[from, to]` of a reservation the owner let
  * interrupt (ADR 0015), leaving out `excludeReservationId` when a write is
  * replacing it: where it cuts the item airing then, and the only reason the
- * end of planned filler airing then may move.
+ * end of planned off-air time airing then may move.
  */
 export async function findInterruptionStart(
   trx: Executor,

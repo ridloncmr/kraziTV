@@ -7,11 +7,11 @@ export type MediaItemId = string;
 
 /**
  * Where a worker continues from: a program by its schedule entry, or
- * planned filler by its end, which stays fixed while it airs (ADR 0014).
+ * planned off-air time by its end, which stays fixed while it airs (ADR 0024).
  */
 export type PlayoutCursor =
   | { kind: "program"; scheduleEntryId: ScheduleEntryId }
-  | { kind: "filler"; endsAt: TimestampMs };
+  | { kind: "off_air"; endsAt: TimestampMs };
 
 /** Two positive integers kept apart, so 24000/1001 stays exact. */
 type Ratio = { num: number; den: number };
@@ -72,12 +72,12 @@ type SelectedProgram = {
 };
 
 /**
- * Planned filler kraziBrain chose: black video with `message`, already
+ * Planned off-air time kraziBrain chose: black video with `message`, already
  * worded and formatted by the adapter, until `endsAt`, when programming
  * resumes.
  */
-type SelectedFiller = {
-  kind: "filler";
+type SelectedOffAir = {
+  kind: "off_air";
   channelId: ChannelId;
   scheduleRevision: number;
   startsAt: TimestampMs;
@@ -85,8 +85,8 @@ type SelectedFiller = {
   message: string;
 };
 
-/** What airs: a program or planned filler. */
-export type SelectedPlayoutItem = SelectedProgram | SelectedFiller;
+/** What airs: a program or planned off-air time. */
+export type SelectedPlayoutItem = SelectedProgram | SelectedOffAir;
 
 export type CurrentPlayoutResult =
   | {
@@ -94,7 +94,10 @@ export type CurrentPlayoutResult =
       channelId: ChannelId;
       scheduleRevision: number;
       evaluatedAt: TimestampMs;
-      /** Where in the program's media to join; for filler, the join offset into it. */
+      /**
+       * Where in the program's media to join; for off-air time, the join offset
+       * into it.
+       */
       mediaOffsetMs: DurationMs;
       item: SelectedPlayoutItem;
       /**
@@ -120,7 +123,7 @@ export type FollowingPlayoutResult =
       scheduleRevision: number;
       items: readonly SelectedPlayoutItem[];
     }
-  // The cursor the caller passed no longer names a program or filler.
+  // The cursor the caller passed no longer names a program or off-air time.
   | {
       status: "stale_entry";
       channelId: ChannelId;

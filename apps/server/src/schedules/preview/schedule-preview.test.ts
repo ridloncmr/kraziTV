@@ -55,7 +55,7 @@ describe("SchedulePreview.readWindow", () => {
 
     expect(window).toEqual({
       scheduleRevision: 1,
-      fillerIntervals: [],
+      offAirIntervals: [],
       entries: [second, third].map((row) => ({
         id: row.id,
         channelId,
@@ -94,7 +94,7 @@ describe("SchedulePreview.readWindow", () => {
     const { channelId, preview } = await setup();
 
     await expect(preview.readWindow(channelId, T0, T0 + HOUR)).resolves.toEqual(
-      { scheduleRevision: null, entries: [], fillerIntervals: [] },
+      { scheduleRevision: null, entries: [], offAirIntervals: [] },
     );
   });
 });

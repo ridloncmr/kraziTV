@@ -75,8 +75,8 @@ describe("POST /channels/:id/reservations/preview", () => {
         },
       ],
       // The third episode would end at 69, so it waits until after the movie.
-      fillerBefore: { startsAt: iso(at(45)), endsAt: iso(at(60)) },
-      fillerInside: null,
+      offAirBefore: { startsAt: iso(at(45)), endsAt: iso(at(60)) },
+      offAirInside: null,
       deferredProgram: { mediaItemId: "item-003", title: "Item 3" },
       resumesWith: {
         mediaItemId: "item-003",
@@ -92,8 +92,8 @@ describe("POST /channels/:id/reservations/preview", () => {
       "GET",
       windowUrl(`/channels/${CHANNEL_ID}/schedule`, at(40), at(160)),
     );
-    expect(saved.body.fillerIntervals).toMatchObject([
-      preview.body.fillerBefore,
+    expect(saved.body.offAirIntervals).toMatchObject([
+      preview.body.offAirBefore,
     ]);
     expect(
       (saved.body.entries as { mediaItemId: string; startsAt: string }[]).map(
@@ -120,7 +120,7 @@ describe("POST /channels/:id/reservations/preview", () => {
     });
   });
 
-  it("shows the unused time inside an explicit range as filler", async () => {
+  it("shows the unused time inside an explicit range as off-air time", async () => {
     const { server, movie } = await scheduled();
 
     const preview = await send(
@@ -132,7 +132,7 @@ describe("POST /channels/:id/reservations/preview", () => {
 
     expect(preview.body).toMatchObject({
       endKind: "explicit",
-      fillerInside: { startsAt: iso(at(150)), endsAt: iso(at(180)) },
+      offAirInside: { startsAt: iso(at(150)), endsAt: iso(at(180)) },
     });
   });
 
@@ -212,7 +212,7 @@ describe("POST /channels/:id/reservations/preview", () => {
         programs: [
           { mediaItemId: movie, startsAt: iso(later), estimated: false },
         ],
-        fillerBefore: null,
+        offAirBefore: null,
         deferredProgram: null,
       });
     });

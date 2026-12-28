@@ -54,7 +54,7 @@ afterAll(async () => {
 });
 
 describe("real FFmpeg surround", () => {
-  it("keeps six channels through a stereo item, a 5.1 item and its black tail, filler, and a stand-in", async () => {
+  it("keeps six channels through a stereo item, a 5.1 item and its black tail, off-air time, and a stand-in", async () => {
     const { startsAt, capture, arrivals, commits } = await captureBroadcast(
       (at) => [
         program("stereo", stereoPath, at, ITEM_MS, {
@@ -65,7 +65,7 @@ describe("real FFmpeg surround", () => {
           durationMs: 2_500,
         }),
         {
-          kind: "filler",
+          kind: "off_air",
           channelId: CHANNEL,
           scheduleRevision: 7,
           startsAt: at + 2 * ITEM_MS,
@@ -88,14 +88,14 @@ describe("real FFmpeg surround", () => {
     );
     expect(commits.map((commit) => commit.cursor)).toEqual([
       { kind: "program", scheduleEntryId: "surround" },
-      { kind: "filler", endsAt: startsAt + 3 * ITEM_MS },
+      { kind: "off_air", endsAt: startsAt + 3 * ITEM_MS },
       { kind: "program", scheduleEntryId: "missing" },
     ]);
     for (const boundary of [1, 2, 3]) {
       expectNoDeliveryPause(arrivals, startsAt + boundary * ITEM_MS);
     }
 
-    // The sizes show that each item aired: filler keeps the 5.1 item's.
+    // The sizes show that each item aired: off-air time keeps the 5.1 item's.
     const { frames } = decodeCapture(capture);
     expect(groupBySize(frames).map((item) => item.size)).toEqual([
       "320x240",

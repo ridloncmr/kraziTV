@@ -6,7 +6,7 @@ export interface BroadcastState {
   /** The runtime's own item, which for an instant may not be the schedule's. */
   item:
     | { type: "program"; sourceFacts: BroadcastFacts | null }
-    | { type: "filler" };
+    | { type: "off_air" };
   /** How what airs now is encoded; the card's own plan while a stand-in airs. */
   plan: PackagingPlan;
   /** Why the Programming offline card covers the item; null while the item airs. */

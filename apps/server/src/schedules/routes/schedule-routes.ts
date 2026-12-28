@@ -137,10 +137,10 @@ function toApiScheduleWindow(
       ...toApiScheduleEntry(entry),
       program,
     })),
-    // Filler is listed apart from entries, so XMLTV and entry readers never
-    // mistake it for a program; its resume time is worded where the
+    // Off-air time is listed apart from entries, so XMLTV and entry readers
+    // never mistake it for a program; its resume time is worded where the
     // on-screen message is.
-    fillerIntervals: window.fillerIntervals.map((interval) => ({
+    offAirIntervals: window.offAirIntervals.map((interval) => ({
       startsAt: toApiTimestamp(interval.startsAt),
       endsAt: toApiTimestamp(interval.endsAt),
       resumeTime: resumeTime(interval.endsAt, timeZone),

@@ -5,7 +5,7 @@ import type {
   ProgramPlayoutItem,
 } from "./contracts.js";
 import { cutAtReservations } from "./cuts.js";
-import { findFillerAt, type FillerInputs, walkCoverage } from "./filler.js";
+import { findOffAirAt, type OffAirInputs, walkCoverage } from "./off-air.js";
 
 type PlayableFacts = {
   status: "available";
@@ -68,25 +68,25 @@ export function toPlayoutItem(
 
 /**
  * Returns the playable item starting exactly at `at`, a program or planned
- * filler, or null, because only an item airing exactly when the previous
+ * off-air time, or null, because only an item airing exactly when the previous
  * one ends follows it.
  */
 export function itemStartingAt(
   at: number,
   entries: readonly PlayoutEntry[],
-  filler: FillerInputs,
+  offAir: OffAirInputs,
 ): PlayoutItem | null {
   const next = entries.find((entry) => entry.startsAt === at);
   if (next !== undefined) {
-    return toPlayoutItem(next, filler.channelId, filler.scheduleRevision);
+    return toPlayoutItem(next, offAir.channelId, offAir.scheduleRevision);
   }
-  const planned = findFillerAt(at, entries, filler);
+  const planned = findOffAirAt(at, entries, offAir);
   return planned?.startsAt === at ? planned : null;
 }
 
 /**
  * Lists everything a channel transmits overlapping `window`, in order:
- * programs for playable entries and planned filler between them (ADR
+ * programs for playable entries and planned off-air time between them (ADR
  * 0014). Unplayable entries and unexplained gaps are omitted rather than
  * replaced, because the playout timeline never invents programming the
  * schedule does not list.
@@ -98,18 +98,18 @@ export function itemStartingAt(
 export function buildPlayoutTimeline({
   window,
   entries,
-  ...filler
-}: FillerInputs & {
+  ...offAir
+}: OffAirInputs & {
   window: { start: number; end: number };
   entries: readonly PlayoutEntry[];
 }): PlayoutItem[] {
-  const cut = cutAtReservations(entries, filler.reservations);
-  return walkCoverage(window, cut, filler).flatMap((step): PlayoutItem[] => {
-    if ("filler" in step) return [step.filler];
+  const cut = cutAtReservations(entries, offAir.reservations);
+  return walkCoverage(window, cut, offAir).flatMap((step): PlayoutItem[] => {
+    if ("offAir" in step) return [step.offAir];
     const item = toPlayoutItem(
       step.entry,
-      filler.channelId,
-      filler.scheduleRevision,
+      offAir.channelId,
+      offAir.scheduleRevision,
     );
     return item === null ? [] : [item];
   });

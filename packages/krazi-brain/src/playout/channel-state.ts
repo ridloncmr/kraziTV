@@ -1,13 +1,15 @@
 import type {
   ChannelState,
-  FillerPlayoutItem,
+  OffAirPlayoutItem,
   PlayoutEntry,
 } from "./contracts.js";
 import { cutAtReservations } from "./cuts.js";
-import { findFillerAt, type FillerInputs } from "./filler.js";
+import { findOffAirAt, type OffAirInputs } from "./off-air.js";
 import { itemStartingAt, toPlayoutItem } from "./playout-item.js";
 
-/** What holds the airtime at one instant: a program, or planned filler. */
+/**
+ * What holds the airtime at one instant: a program, or planned off-air time.
+ */
 export type AiringSpan =
   | {
       kind: "program";
@@ -15,13 +17,13 @@ export type AiringSpan =
       startsAt: number;
       endsAt: number;
     }
-  | { kind: "filler"; startsAt: number; endsAt: number };
+  | { kind: "off_air"; startsAt: number; endsAt: number };
 
 /**
  * Finds what holds the airtime at `at`, with its cut (ADR 0015): the program
  * whose entry covers it, playable or not, because an unplayable entry still
- * owns its airtime, or planned filler. Undefined in an unexplained gap. The
- * regeneration boundary and transition revalidation read this, so neither
+ * owns its airtime, or planned off-air time. Undefined in an unexplained gap.
+ * The regeneration boundary and transition revalidation read this, so neither
  * ever mistakes a cut entry's stored end for its airtime.
  *
  * `entries` must be in start order and hold the entry covering `at`, or
@@ -31,19 +33,23 @@ export type AiringSpan =
 export function findAiringAt({
   at,
   entries,
-  ...filler
-}: FillerInputs & {
+  ...offAir
+}: OffAirInputs & {
   at: number;
   entries: readonly PlayoutEntry[];
 }): AiringSpan | undefined {
   const airing = findAiring(
     at,
-    cutAtReservations(entries, filler.reservations),
-    filler,
+    cutAtReservations(entries, offAir.reservations),
+    offAir,
   );
   if (airing === undefined) return undefined;
   if ("type" in airing) {
-    return { kind: "filler", startsAt: airing.startsAt, endsAt: airing.endsAt };
+    return {
+      kind: "off_air",
+      startsAt: airing.startsAt,
+      endsAt: airing.endsAt,
+    };
   }
   return {
     kind: "program",
@@ -55,8 +61,8 @@ export function findAiringAt({
 
 /**
  * Derives what a channel transmits at `evaluatedAt` and the offset a viewer
- * joins at: the program airing, or planned filler, which reports itself
- * current like a program (ADR 0014). Never substitutes another program for
+ * joins at: the program airing, or planned off-air time, which reports itself
+ * current like a program (ADR 0024). Never substitutes another program for
  * unplayable media, because that would disagree with the published
  * schedule; time neither covers is a schedule gap.
  *
@@ -67,15 +73,15 @@ export function findAiringAt({
 export function deriveChannelState({
   evaluatedAt,
   entries: stored,
-  ...filler
-}: FillerInputs & {
+  ...offAir
+}: OffAirInputs & {
   evaluatedAt: number;
   entries: readonly PlayoutEntry[];
 }): ChannelState {
-  const entries = cutAtReservations(stored, filler.reservations);
-  const { channelId, scheduleRevision } = filler;
+  const entries = cutAtReservations(stored, offAir.reservations);
+  const { channelId, scheduleRevision } = offAir;
   const base = { channelId, scheduleRevision, evaluatedAt };
-  const airing = findAiring(evaluatedAt, entries, filler);
+  const airing = findAiring(evaluatedAt, entries, offAir);
   if (airing === undefined) {
     return {
       ...base,
@@ -90,7 +96,7 @@ export function deriveChannelState({
       ...base,
       kind: "current",
       currentItem: { ...airing, offsetMs: evaluatedAt - airing.startsAt },
-      nextItem: itemStartingAt(airing.endsAt, entries, filler),
+      nextItem: itemStartingAt(airing.endsAt, entries, offAir),
     };
   }
 
@@ -116,21 +122,21 @@ export function deriveChannelState({
     ...base,
     kind: "current",
     currentItem: { ...item, offsetMs },
-    nextItem: itemStartingAt(airing.endsAt, entries, filler),
+    nextItem: itemStartingAt(airing.endsAt, entries, offAir),
   };
 }
 
 /**
- * Returns the cut entry covering `at`, else the planned filler airing then:
- * the one lookup both channel state and airing spans share.
+ * Returns the cut entry covering `at`, else the planned off-air interval airing
+ * then: the one lookup both channel state and airing spans share.
  */
 function findAiring(
   at: number,
   entries: readonly PlayoutEntry[],
-  filler: FillerInputs,
-): PlayoutEntry | FillerPlayoutItem | undefined {
+  offAir: OffAirInputs,
+): PlayoutEntry | OffAirPlayoutItem | undefined {
   return (
     entries.find((entry) => entry.startsAt <= at && at < entry.endsAt) ??
-    findFillerAt(at, entries, filler)
+    findOffAirAt(at, entries, offAir)
   );
 }

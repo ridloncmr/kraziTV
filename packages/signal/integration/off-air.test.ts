@@ -15,7 +15,7 @@ import {
 
 const AIRTIME_MS = 3_000;
 
-describe("real FFmpeg filler", () => {
+describe("real FFmpeg off-air time", () => {
   it("emits black 1920x1080 video with its message over silent stereo for exactly its airtime", async () => {
     runFfmpeg(["-version"], "FFmpeg is required for test:ffmpeg");
     const packager = createFfmpegSignalPackager({
@@ -25,12 +25,12 @@ describe("real FFmpeg filler", () => {
       clock: new SystemRuntime(),
       terminationGraceMs: 5_000,
       itemReadinessTimeoutMs: 15_000,
-      fillerFontFile: fontFile,
+      offAirFontFile: fontFile,
     });
     const startedAt = performance.now();
     const session = packager.start(
       {
-        kind: "filler",
+        kind: "off_air",
         channelId: "69",
         // Characters the filter syntax would otherwise read as its own.
         message: "Programming resumes at 8:00 PM, [it's 100%]; ok",
@@ -61,7 +61,7 @@ describe("real FFmpeg filler", () => {
         ...["-vf", "signalstats,metadata=print"],
         ...["-af", "silencedetect=d=1", "-f", "null", "-"],
       ],
-      "FFmpeg could not decode the filler capture",
+      "FFmpeg could not decode the off-air capture",
       Buffer.concat(chunks),
     );
     expect(analysis).toMatch(/Video: h264[^\n]*1920x1080/);

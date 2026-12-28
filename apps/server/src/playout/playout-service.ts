@@ -62,7 +62,7 @@ export class PlayoutService {
 
   /**
    * Derives the channel's state at `at`, or now when omitted: a program or
-   * planned filler, with its join offset. The evaluation time is fixed
+   * planned off-air time, with its join offset. The evaluation time is fixed
    * once, so the retry answers for the same instant, and a future `at`
    * ensures coverage through it.
    */
@@ -109,7 +109,8 @@ export class PlayoutService {
 
   /**
    * Selects up to `count` contiguous playable items, programs and planned
-   * filler, after the cursor, with a full horizon of coverage ensured first.
+   * off-air time, after the cursor, with a full horizon of coverage ensured
+   * first.
    */
   async getFollowing(
     channelId: string,
@@ -136,7 +137,7 @@ export class PlayoutService {
   /**
    * Builds the playout timeline for `[start, end)` from one snapshot, with
    * coverage ensured through `end` first, so a window past the horizon is
-   * never silently partial. Planned filler is listed beside programs. An
+   * never silently partial. Planned off-air time is listed beside programs. An
    * `end` past the request limit is refused.
    */
   async getTimeline(

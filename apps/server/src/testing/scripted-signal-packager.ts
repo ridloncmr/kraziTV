@@ -51,8 +51,8 @@ export const SCRIPTED_PLAN: RunningBroadcast["plan"] = {
 
 /** Describes an item as the real session does: by its identity, never its path. */
 function describeItem(item: SignalPlayoutItem): RunningBroadcast["item"] {
-  if (item.kind === "filler") {
-    return { kind: "filler", startsAt: item.startsAt };
+  if (item.kind === "off_air") {
+    return { kind: "off_air", startsAt: item.startsAt };
   }
   const { kind, scheduleEntryId, mediaItemId, startsAt, sourceFacts } = item;
   return { kind, scheduleEntryId, mediaItemId, startsAt, sourceFacts };

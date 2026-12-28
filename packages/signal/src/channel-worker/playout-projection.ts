@@ -56,18 +56,18 @@ export function requireCurrent(
 export function cursorOf(item: SelectedPlayoutItem): PlayoutCursor {
   return item.kind === "program"
     ? { kind: "program", scheduleEntryId: item.scheduleEntryId }
-    : { kind: "filler", endsAt: item.endsAt };
+    : { kind: "off_air", endsAt: item.endsAt };
 }
 
 /**
- * Reads where the airing item now ends from what airs at `at` (ADR 0015).
- * The same program with another end moves the boundary there, earlier for a
- * cut or back for a withdrawn one, but never past `playsUntil`, the end its
- * FFmpeg process was started for. Anything else airing means the cut
- * already passed, so the boundary is `at`; a filler counts as something
- * else once its end moved, because its end names it and its card shows it.
- * No current playout, another channel's answer, or a lookup made at or
- * after the boundary changes nothing: the coordinator settles those there.
+ * Reads where the airing item now ends from what airs at `at` (ADR 0015). The
+ * same program with another end moves the boundary there, earlier for a cut or
+ * back for a withdrawn one, but never past `playsUntil`, the end its FFmpeg
+ * process was started for. Anything else airing means the cut already passed,
+ * so the boundary is `at`; an off-air interval counts as something else once
+ * its end moved, because its end names it and its card shows it. No current
+ * playout, another channel's answer, or a lookup made at or after the boundary
+ * changes nothing: the coordinator settles those there.
  */
 export function findMovedEnd(
   result: CurrentPlayoutResult,
@@ -86,8 +86,8 @@ export function findMovedEnd(
   }
   const { item } = result;
   const { cursor } = airing;
-  if (item.kind === "filler") {
-    const same = cursor.kind === "filler" && cursor.endsAt === item.endsAt;
+  if (item.kind === "off_air") {
+    const same = cursor.kind === "off_air" && cursor.endsAt === item.endsAt;
     return same ? undefined : { cursor, endsAt: at };
   }
   if (
@@ -110,11 +110,12 @@ export function toSignalItem(
   const item =
     current.item.kind === "program"
       ? toPackagedProgram(current.item, current.mediaOffsetMs, airtimeMs)
-      : toPackagedFiller(current.item, airtimeMs);
-  // A filler joined before its start, or with nothing to say, would air
-  // time or text kraziBrain never chose; a program's offset checks the same.
+      : toPackagedOffAir(current.item, airtimeMs);
+  // An off-air interval joined before its start, or with nothing to say, would
+  // air time or text kraziBrain never chose; a program's offset checks the
+  // same.
   const offsetValid =
-    current.item.kind === "filler"
+    current.item.kind === "off_air"
       ? current.evaluatedAt >= current.item.startsAt &&
         current.item.message !== ""
       : isNonNegativeSafeInteger(current.mediaOffsetMs);
@@ -167,7 +168,7 @@ export function toFollowingSignalItem(
   const airtimeMs = item.endsAt - item.startsAt;
   return item.kind === "program"
     ? toPackagedProgram(item, item.startOffsetMs, airtimeMs)
-    : toPackagedFiller(item, airtimeMs);
+    : toPackagedOffAir(item, airtimeMs);
 }
 
 /**
@@ -199,13 +200,16 @@ function toPackagedProgram(
   };
 }
 
-/** Builds the packaging input for filler showing its message for `airtimeMs`. */
-function toPackagedFiller(
-  item: Extract<SelectedPlayoutItem, { kind: "filler" }>,
+/**
+ * Builds the packaging input for off-air time showing its message for
+ * `airtimeMs`.
+ */
+function toPackagedOffAir(
+  item: Extract<SelectedPlayoutItem, { kind: "off_air" }>,
   airtimeMs: number,
 ): SignalPlayoutItem {
   return {
-    kind: "filler",
+    kind: "off_air",
     channelId: item.channelId,
     message: item.message,
     startsAt: item.startsAt,

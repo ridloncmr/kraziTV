@@ -4,7 +4,7 @@ import { DEFAULT_BROADCAST_PROFILE } from "../../../krazi-morph/contracts.js";
 import type { SourceFacts } from "../../../playout/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import { FakeProcess } from "../../../testing/fake-process.js";
-import { fillerSignalItem } from "../../../testing/filler-signal-item.js";
+import { offAirSignalItem } from "../../../testing/off-air-signal-item.js";
 import {
   createPackagerHarness,
   initialItem,
@@ -124,15 +124,15 @@ describe("what a running session says it broadcasts", () => {
     await stopSession(session, child, next);
   });
 
-  it("names filler by its start alone", async () => {
+  it("names off-air time by its start alone", async () => {
     const { child, session, lastLoggedPlan } = start(
       [],
       {},
-      fillerSignalItem({ startsAt: 3_000 }),
+      offAirSignalItem({ startsAt: 3_000 }),
     );
 
     expect(session.describe()).toEqual({
-      item: { kind: "filler", startsAt: 3_000 },
+      item: { kind: "off_air", startsAt: 3_000 },
       plan: lastLoggedPlan(),
       standIn: null,
     });

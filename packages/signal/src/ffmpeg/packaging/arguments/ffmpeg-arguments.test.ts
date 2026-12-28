@@ -9,9 +9,9 @@ import { planPackaging } from "../../../krazi-morph/plan-packaging.js";
 import type { SourceFacts } from "../../../playout/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import {
-  fillerSignalItem,
-  type FillerSignalItem,
-} from "../../../testing/filler-signal-item.js";
+  offAirSignalItem,
+  type OffAirSignalItem,
+} from "../../../testing/off-air-signal-item.js";
 import {
   programSignalItem,
   type ProgramSignalItem,
@@ -384,13 +384,13 @@ describe("buildFfmpegArguments", () => {
   );
 });
 
-describe("buildFfmpegArguments: filler", () => {
-  const filler = (
-    overrides: Partial<FillerSignalItem> = {},
-  ): FillerSignalItem => fillerSignalItem({ airtimeMs: 900_000, ...overrides });
+describe("buildFfmpegArguments: off-air time", () => {
+  const offAir = (
+    overrides: Partial<OffAirSignalItem> = {},
+  ): OffAirSignalItem => offAirSignalItem({ airtimeMs: 900_000, ...overrides });
 
   it("renders black video with the message over silence for exactly its airtime, with no media input", () => {
-    expect(defaultArguments(filler())).toEqual([
+    expect(defaultArguments(offAir())).toEqual([
       "-hide_banner",
       "-nostdin",
       "-loglevel",
@@ -458,7 +458,7 @@ describe("buildFfmpegArguments: filler", () => {
 
   it("escapes what the filter options or the filtergraph would read as syntax, leaving % literal", () => {
     const args = defaultArguments(
-      filler({ message: "It's 50%: a\\b, [c]; d" }),
+      offAir({ message: "It's 50%: a\\b, [c]; d" }),
     );
 
     // Option level: \ ' : gain a backslash; then filtergraph level: \ ' [ ] , ;
@@ -468,7 +468,7 @@ describe("buildFfmpegArguments: filler", () => {
   });
 
   it("names a configured font file, escaped like the message", () => {
-    const args = defaultArguments(filler(), {
+    const args = defaultArguments(offAir(), {
       fontFile: "C:/Windows/Fonts/arial.ttf",
     });
 
@@ -481,7 +481,7 @@ describe("buildFfmpegArguments: filler", () => {
     { name: "a zero airtime", overrides: { airtimeMs: 0 }, field: "airtimeMs" },
     { name: "an empty message", overrides: { message: "" }, field: "message" },
   ])("refuses $name", ({ overrides, field }) => {
-    expect(() => defaultArguments(filler(overrides))).toThrow(
+    expect(() => defaultArguments(offAir(overrides))).toThrow(
       expect.objectContaining({
         code: "invalid_playout_item",
         details: { field },
@@ -590,7 +590,7 @@ describe("buildFfmpegArguments: packaging plan", () => {
   });
 
   it("draws a card on the plan's canvas with text sized to its width", () => {
-    const args = buildFfmpegArguments(fillerSignalItem(), smallFilmPlan());
+    const args = buildFfmpegArguments(offAirSignalItem(), smallFilmPlan());
 
     expect(lavfiSources(args)[0]).toBe("color=c=black:s=640x480:r=24000/1001");
     expect(valueOf(args, "-vf")).toContain(":fontsize=21:");
@@ -732,8 +732,8 @@ describe("buildFfmpegArguments: surround", () => {
       filter: `${LAYOUT},arealtime`,
     },
     {
-      kind: "filler",
-      planned: fillerSignalItem(),
+      kind: "off_air",
+      planned: offAirSignalItem(),
       sources: ["color=c=black:s=1920x1080:r=30", SILENCE],
       filter: `${LAYOUT},arealtime`,
     },
@@ -764,7 +764,7 @@ describe("buildFfmpegArguments: sound packets", () => {
     { kind: "a program with no sound", planned: item({ hasAudio: false }) },
     { kind: "a program with no picture", planned: item({ hasVideo: false }) },
     { kind: "a black tail", planned: item({ blackTailMs: 5_000 }) },
-    { kind: "filler", planned: fillerSignalItem() },
+    { kind: "off_air", planned: offAirSignalItem() },
   ])(
     "keeps the sound packets of $kind small on every encoder and layout",
     ({ planned }) => {

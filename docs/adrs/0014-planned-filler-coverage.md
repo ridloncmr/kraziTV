@@ -2,6 +2,10 @@
 
 ## Status
 
+Superseded on 2026-12-27 by
+[ADR 0024](0024-planned-off-air-coverage.md), which restates these decisions
+under the word off air and changes none of them.
+
 Accepted on 2026-10-16. Amends [ADR 0003](0003-materialized-schedule-entries.md)'s
 gap-repair, schedule-revision, regeneration-boundary, and transition
 revalidation rules, and the matching revalidation wording in
