@@ -17,6 +17,9 @@ empty list) and, in **Folder on the kraziTV server**, type the folder's path
 as the kraziTV computer sees it, starting from its root, or use
 **Browse…** to find it. In Docker your media is under `/media`, as you set up in
 [Install](Install#your-media-folders).
+If **Browse…** says "The drive did not answer in time", a network or external
+drive is disconnected or still waking up. Check its connection and browse
+again, or type the path instead.
 After you click **Add root**, kraziTV offers to scan the folder straight
 away. A root you choose not to scan keeps a **Scan** button in its row until
 you do.
@@ -254,6 +257,26 @@ For a channel of old cartoons, tick a genre, **4:3**, and **1980s**.
 A file kraziTV has not read the picture of yet matches none of the first
 three. Tick **Needs rescan** under **Details** to see those files, then run a
 full **Scan** of their root. A file with no release year is in no decade.
+
+## Browsing by folder
+
+**View** above the list switches between **All files**, one list of
+everything, and **Folders**, which goes through your media the way it sits on
+the drive.
+
+**Folders** starts at your media roots. Click one to see its folders, then its
+files, one level at a time. Each folder says how many cataloged files are in it
+and in every folder below it. The path above the list shows where you are;
+click any part of it to go back to that level.
+
+- **Find media** and **Filter…** look through the open folder and every folder
+  below it. Clear both to get the folder back.
+- Files you tick stay ticked as you move between folders, so you can gather
+  files from several and delete them together.
+- Only folders holding cataloged files are listed. If one is missing, **Scan**
+  its root.
+- An unplugged drive can still be browsed, because the folders come from the
+  catalog and not from the drive.
 
 ## Deleting media
 

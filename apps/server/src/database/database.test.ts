@@ -58,6 +58,9 @@ describe("openDatabase", () => {
         "deleted_media_files",
         "kysely_migration",
         "kysely_migration_lock",
+        "media_break_candidates",
+        "media_break_requests",
+        "media_break_scans",
         "media_chapters",
         "media_collection_items",
         "media_collections",
@@ -84,7 +87,7 @@ describe("openDatabase", () => {
     const migrations = await sql<{ count: number }>`
       select count(*) as count from kysely_migration
     `.execute(database.db);
-    expect(migrations.rows[0]?.count).toBe(45);
+    expect(migrations.rows[0]?.count).toBe(46);
   });
 
   it("reproduces the same logical schema in independent clean environments", async () => {

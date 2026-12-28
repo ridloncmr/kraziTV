@@ -20,7 +20,11 @@ import {
 import { RecordingLogger } from "../../src/testing/recording-logger.js";
 import { listRenderNodes } from "../../src/video-encoder/render-nodes.js";
 import { airItems } from "../aired-items.js";
-import { decodeCapture } from "../captured-frames.js";
+import {
+  decodeCapture,
+  expectSteadyRate,
+  groupBySize,
+} from "../captured-frames.js";
 import { decodedLayouts, soundSpans } from "../captured-sound.js";
 import {
   ffmpegPath,
@@ -138,13 +142,15 @@ describe("real VAAPI broadcast", () => {
   it("splices a program to a software card to a program of another size and rate", async () => {
     const logger = new RecordingLogger();
     const capture = await airItems(packagerOn(logger), [
-      // Joined in progress, so its first seconds burst as a tune's do.
+      // Joined in progress, so its first seconds burst as a tune's do. It airs
+      // for nine seconds because a boundary soon after a tune cuts whatever a
+      // busy graphics chip has not encoded yet (ADR 0018).
       {
         item: programOf(FILM_CLIP, {
-          mediaOffsetMs: 4_000,
-          playDurationMs: 4_000,
+          mediaOffsetMs: 2_000,
+          playDurationMs: 9_000,
         }),
-        airtimeMs: 4_000,
+        airtimeMs: 9_000,
       },
       {
         item: offAirSignalItem({ airtimeMs: 4_000 }),
@@ -171,22 +177,36 @@ describe("real VAAPI broadcast", () => {
     ]);
 
     const { frames } = decodeCapture(capture);
-    expect([...new Set(frames.map(({ size }) => size))]).toEqual([
-      "1920x802",
-      "640x480",
-    ]);
-    const keyframes = frames
-      .filter(({ isKeyframe }) => isKeyframe)
-      .map(({ atS }) => atS);
-    const gaps = keyframes.slice(1).map((at, i) => at - (keyframes[i] ?? 0));
-    // Four seconds of burst, then twelve on air.
-    expect(keyframes.length).toBeGreaterThanOrEqual(14);
-    // Only the two splices break the cadence: a commit may cut a second short,
-    // and leaves out the frames x264 had not finished.
-    expect(
-      gaps.filter((gap) => Math.abs(gap - 1) > 0.05).length,
-    ).toBeLessThanOrEqual(2);
-    expect(Math.max(...gaps)).toBeLessThan(1.6);
+    const [filmAndCard, tv, ...others] = groupBySize(frames);
+    expect(others).toEqual([]);
+    expect(filmAndCard?.size).toBe("1920x802");
+    expect(tv?.size).toBe("640x480");
+    const beforeTv = filmAndCard?.frames ?? [];
+    // The card keeps the film's size, and is black but for its text.
+    const cardAt = beforeTv.findIndex(({ brightness }) => brightness < 30);
+    const aired = {
+      film: beforeTv.slice(0, cardAt),
+      card: beforeTv.slice(cardAt),
+      tv: tv?.frames ?? [],
+    };
+    // Fails on a frame or keyframe lost inside an item.
+    expectSteadyRate(aired.film, 24_000 / 1_001);
+    expectSteadyRate(aired.card, 24_000 / 1_001);
+    expectSteadyRate(aired.tv, 30);
+    // So a short count is an item cut early. For the film, first look for other
+    // programs using the chip: it must encode 11 seconds in the 9 it airs for.
+    const keyframeCounts = Object.fromEntries(
+      Object.entries(aired).map(([name, itemFrames]) => [
+        name,
+        itemFrames.filter(({ isKeyframe }) => isKeyframe).length,
+      ]),
+    );
+    expect(keyframeCounts).toEqual({ film: 11, card: 4, tv: 4 });
+    // Neither splice leaves the viewer without a new picture for long.
+    const steps = frames
+      .slice(1)
+      .map(({ atS }, index) => atS - (frames[index]?.atS ?? 0));
+    expect(Math.max(...steps)).toBeLessThan(0.5);
   }, 60_000);
 
   it("airs both the first item and a prepared one in software on a render node that does not exist", async () => {

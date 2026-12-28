@@ -148,6 +148,7 @@ describe("catalog removal of a media root", () => {
           discover: async () => discoveredFiles("a"),
           schedules,
           removals: catalogRemovals,
+          breakScans: { lookAgain: () => {} },
           metadataRefresh: new IdleMetadataRefresh(),
           quickLook,
           collections: new RecordingCollectionMaintenance(),

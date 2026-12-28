@@ -1,5 +1,5 @@
-// Scans and looks of drives that stop answering, over HTTP, with calls that
-// really block Node's file threads. Whatever stops, the server keeps one.
+// Scans, looks, and the folder picker over drives that stop answering, over HTTP, with calls
+// that really block Node's file threads. Whatever stops, the server keeps one.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -22,6 +22,10 @@ import {
   createTemporaryDirectory,
   startTestServer,
 } from "../testing/test-environment.js";
+import {
+  WEB_APP_INDEX,
+  writeWebAppFixture,
+} from "../testing/web-app-fixture.js";
 import { findNewFiles } from "./new-files/find-new-files.js";
 import { SavedProbeRepository } from "./progress/saved-probe-repository.js";
 import { CatalogScanner } from "./scanner/catalog-scanner.js";
@@ -80,6 +84,7 @@ async function setup(roots: string[], probeTimeoutMs = 30_000) {
   }
   const timers = new ManualTimers();
   const { server } = await startTestServer({
+    webAppDirectory: await writeWebAppFixture(),
     seed: async (db) => {
       await db
         .insertInto("media_roots")
@@ -118,6 +123,7 @@ async function setup(roots: string[], probeTimeoutMs = 30_000) {
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,
+        breakScans: { lookAgain: () => {} },
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: new RecordingCollectionMaintenance(),
@@ -135,6 +141,7 @@ async function setup(roots: string[], probeTimeoutMs = 30_000) {
     server,
     timers,
     threads,
+    pathOf: folder,
     /** Every root stops answering, at once or once its files are listed. */
     drivesDie: (when: "at once" | "once listed") => {
       drive.before = async (call, path) => {
@@ -168,6 +175,15 @@ async function setup(roots: string[], probeTimeoutMs = 30_000) {
       await new Promise((resolve) => setTimeout(resolve, 50));
       await settleWithin(signIn(server), 10_000, "Setting up the account");
       expect(threads.maxHeld).toBe(LIMIT);
+    },
+    /** The page is read from disk each time, which takes a file thread too. */
+    expectPageLoads: async () => {
+      const page = await settleWithin(
+        server.inject({ url: "/" }).then(({ body }) => body),
+        10_000,
+        "Reading the page",
+      );
+      expect(page).toBe(WEB_APP_INDEX);
     },
   };
 }
@@ -222,6 +238,40 @@ describe.skipIf(process.platform === "win32")("dead drives", () => {
     await vi.waitFor(() => expect(app.threads.held).toBe(LIMIT));
 
     await app.expectLogonWorks();
+  });
+
+  it("leaves the server a file thread when the folder picker opens on a dead drive", async () => {
+    const app = await setup(["dead"]);
+    app.drivesDie("once listed");
+    await app.startScan("dead", "new_files");
+    await vi.waitFor(() => expect(app.threads.held).toBe(LIMIT));
+    await app.cancelScan("dead");
+    app.drivesDie("at once");
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const waits = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation(() => timeout(100));
+
+    const folders = await send(
+      app.server,
+      "GET",
+      `/media-roots/folders?${new URLSearchParams({ path: app.pathOf("dead") })}`,
+    );
+
+    expect(waits).toHaveBeenCalledWith(10_000);
+    waits.mockRestore();
+    expect(folders).toMatchObject({
+      status: 503,
+      body: {
+        error: {
+          code: "folder_no_answer",
+          message:
+            "The drive did not answer in time. Check that your network and external drives are connected, then try again.",
+        },
+      },
+    });
+    await app.expectLogonWorks();
+    await app.expectPageLoads();
   });
 
   it("scans again once the drive answers", async () => {

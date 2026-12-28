@@ -1,3 +1,5 @@
+import type { TimeWindow } from "../calendar/contracts.js";
+
 /** How often a channel tries to start a program on the half hour. */
 export type ClockAlignment = "every_couple_of_hours" | "every_show" | "never";
 
@@ -51,4 +53,27 @@ export interface FilledBreak {
   offsetMs: number | null;
   /** In the order they air. */
   clips: readonly BreakClip[];
+}
+
+/** A clip one of the channel's buckets can air. */
+export interface BucketClip {
+  mediaItemId: string;
+  durationMs: number;
+  /** Local hours it may air in, any one of them enough; null means any time. */
+  hours: readonly TimeWindow[] | null;
+}
+
+/** A bumper, which leads into a break, back from one, or serves both. */
+export interface BumperClip extends BucketClip {
+  /** Null means either way. */
+  direction: "out" | "in" | null;
+}
+
+/** What one channel may air in its breaks. An empty bucket is off. */
+export interface ChannelBuckets {
+  commercials: readonly BucketClip[];
+  filler: readonly BucketClip[];
+  promos: readonly BucketClip[];
+  bumpers: readonly BumperClip[];
+  stationIds: readonly BucketClip[];
 }

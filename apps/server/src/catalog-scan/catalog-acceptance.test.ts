@@ -70,6 +70,7 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,
+        breakScans: { lookAgain: () => {} },
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: new RecordingCollectionMaintenance(),

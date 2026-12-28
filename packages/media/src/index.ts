@@ -33,6 +33,20 @@ export {
 export { readEach } from "./drive-calls/read-each.js";
 export { MediaDiscoveryError } from "./discovery/media-discovery-error.js";
 export { listMediaFolders } from "./discovery/folders/list-media-folders.js";
+export { BreakDetectionError } from "./break-detection/break-detection-error.js";
+export type {
+  BreakCandidate,
+  BreakDetectionFacts,
+  BreakPoint,
+} from "./break-detection/contracts.js";
+export {
+  detectBreaks,
+  type BreakDetection,
+} from "./break-detection/detect-breaks.js";
+export { BREAK_RULES_VERSION } from "./break-detection/detection-thresholds.js";
+export { deriveBreakPoints } from "./break-detection/trust/derive-break-points.js";
+export { dropLoneSilences } from "./break-detection/trust/drop-lone-silences.js";
+export { hasChanged, isUnchanged } from "./probe/compare-file-stamps.js";
 export { createMediaProber } from "./create-media-prober.js";
 export type {
   ChapterMark,

@@ -385,8 +385,8 @@ in this spec. The fixture keeps times only, never media.
 - `media_break_requests`: items the owner asked to have checked, whether they
   go first, and whether they run while paused. Deleted when the item finishes.
 - One server setting: whether the scan is paused.
-- `media_break_candidates`: item, instant, black and silence lengths, chapter
-  title. This is evidence, replaced by each scan.
+- `media_break_candidates`: item, instant, black and silence lengths. This is
+  evidence, replaced by each scan.
 - `media_break_edits`: item, instant, and whether the owner added or removed it.
 - `media_chapters`: item, instant, title, from the catalog scan. Files
   cataloged earlier fill in on their next scan.
