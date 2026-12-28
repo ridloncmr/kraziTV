@@ -9,6 +9,7 @@ import {
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
+import { countQueries } from "../../testing/query-counter.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
@@ -123,5 +124,48 @@ describe("removeFromCatalog", () => {
         .select("media_item_id")
         .execute(),
     ).resolves.toEqual([{ media_item_id: "c" }]);
+  });
+
+  it("keeps one entry when a file it already remembers is deleted again", async () => {
+    const db = await setup();
+    const removeA = () =>
+      runImmediateTransaction(db, (trx) =>
+        removeFromCatalog(trx, { mediaItemIds: ["a"] }, LATER),
+      );
+    await removeA();
+    // Returns the item with its entry still there, which a full scan clears.
+    await db.updateTable("media_items").set({ removed_at: null }).execute();
+
+    await removeA();
+
+    await expect(
+      db.selectFrom("deleted_media_files").selectAll().execute(),
+    ).resolves.toEqual([
+      { media_root_id: rootFixture.id, path_key: "/media/movies/a.mkv" },
+    ]);
+  });
+
+  it("runs the same number of statements for 5,000 listed items as for 2", async () => {
+    const db = await setup();
+    const extra = Array.from({ length: 5_000 }, (_, index) => `extra-${index}`);
+    await insertTitledItems(db, extra);
+    const countRemoval = async (mediaItemIds: string[]) => {
+      const counted = countQueries(db);
+      await runImmediateTransaction(counted.db, (trx) =>
+        removeFromCatalog(trx, { mediaItemIds }, LATER),
+      );
+      return counted.count();
+    };
+
+    const small = await countRemoval(["a", "b"]);
+    const large = await countRemoval(extra);
+
+    expect(large).toBe(small);
+    await expect(
+      db
+        .selectFrom("deleted_media_files")
+        .select((eb) => eb.fn.countAll().as("n"))
+        .executeTakeFirst(),
+    ).resolves.toEqual({ n: 5_002 });
   });
 });
