@@ -32,6 +32,7 @@ Each ADR's status is the `## Status` section of the ADR itself.
 | [0022](0022-xmltv-lists-off-air.md)                    | XMLTV lists planned filler as Off air                                |
 | [0023](0023-software-retry-for-hardware-items.md)      | A hardware item that cannot start is retried once in software        |
 | [0024](0024-planned-off-air-coverage.md)               | Planned off-air time is derived coverage with its own playout cursor |
+| [0025](0025-breaks-inside-a-schedule-entry.md)         | A schedule entry owns its breaks and airs as several playout items   |
 
 ## Format
 
