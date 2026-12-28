@@ -13,3 +13,17 @@ export const MIN_DEEP_SILENCE_MS = 100;
 // No break is trusted this close to either end, where titles and credits are.
 export const SHOW_IGNORED_EDGE_MS = 3 * 60_000;
 export const MOVIE_IGNORED_EDGE_MS = 15 * 60_000;
+
+/** How much of the picture must be dark for a frame to count as black. */
+export const BLACK_PICTURE_SHARE = 0.98;
+/** Shorter black is a flicker or a cut, not a pause. */
+export const MIN_BLACK_MS = 100;
+/** Keyframes say only roughly how long black lasts, so theirs must last longer. */
+export const MIN_KEYFRAME_BLACK_MS = 500;
+
+/** How far the picture is decoded on each side of a silence. */
+export const PICTURE_MARGIN_MS = 1_500;
+/** A show's real pauses are its deepest silences, so these are checked first. */
+export const DEEPEST_SILENCES = 10;
+/** A show with this many black ones among its deepest needs no further check. */
+export const ENOUGH_BLACK_SILENCES = 2;
