@@ -176,7 +176,7 @@ thresholds, in this ticket's Status block.
 
 Complete on 2026-12-27. Four silent 1080p loops, a still for each of the five
 backgrounds, and three 30-second piano beds ship in `packages/signal/assets/`,
-29,084,622 bytes of the 50 MB, listed by `built-in-media.ts` and in
+29,105,297 bytes of the 50 MB, listed by `built-in-media.ts` and in
 `THIRD_PARTY_NOTICES.md`. All sources are CC0 except the city lights, a public
 domain NASA work.
 

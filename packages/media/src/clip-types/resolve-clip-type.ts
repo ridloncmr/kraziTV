@@ -1,0 +1,33 @@
+import { mediaPathSegments, type PathPlatform } from "../paths/media-path.js";
+import type { ClipType } from "./clip-type.js";
+
+/** A folder, or a media root itself, whose clip type the owner set. */
+export interface TypedFolder {
+  path: string;
+  clipType: ClipType;
+}
+
+/**
+ * The effective clip type of one file: its own type, else its closest typed
+ * folder's, else `show`. The only place that rule lives, so stored types and
+ * suggestions never disagree. Takes normalized paths, and the typed folders of
+ * the file's media root in any order.
+ */
+export function resolveClipType(
+  file: { path: string; ownType: ClipType | null },
+  typedFolders: readonly TypedFolder[],
+  platform: PathPlatform,
+): ClipType {
+  if (file.ownType !== null) return file.ownType;
+
+  let clipType: ClipType = "show";
+  let closestDepth = Infinity;
+  for (const folder of typedFolders) {
+    const depth = mediaPathSegments(folder.path, file.path, platform)?.length;
+    if (depth !== undefined && depth < closestDepth) {
+      clipType = folder.clipType;
+      closestDepth = depth;
+    }
+  }
+  return clipType;
+}
