@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { NodeProcessSpawner, type SpawnedProcess } from "@krazitv/process";
 import {
@@ -13,6 +13,7 @@ import {
   describe,
   expect,
   it,
+  type TestContext,
   vi,
 } from "vitest";
 
@@ -26,6 +27,9 @@ const RED = [255, 0, 0, 255];
 const CLEAR = [0, 0, 0, 0];
 // Fills the left half of a 10 by 10 picture and leaves the right half clear.
 const LEFT_HALF = '<rect width="5" height="10" fill="lime"/>';
+
+// Above the renderer's own 10 s limit, so a slow machine reports that instead.
+const TEST_TIMEOUT_MS = 20_000;
 
 let folder: string;
 let redPng: Uint8Array;
@@ -51,7 +55,7 @@ beforeAll(async () => {
     server.listen(0, "127.0.0.1", () => resolve()),
   );
   address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
+}, TEST_TIMEOUT_MS);
 
 beforeEach(() => {
   requests = [];
@@ -99,20 +103,68 @@ const ENDLESS = Buffer.from(
   ),
 );
 
-// Hands its input to the command it is given, reports that child's ID on
-// stderr, and dies at once. The child keeps this process's output pipes.
-const DYING_CALLER = `
+const RENDERER_PATH = fileURLToPath(
+  new URL("./render-svg-child.js", import.meta.url),
+);
+const ANNOUNCE_DRAWING = new URL(
+  "../testing/announce-drawing.js",
+  import.meta.url,
+).href;
+
+// Starts the command it is given on its own input and output, and reports that
+// child's ID on stdout. When it is killed, the child keeps those pipes.
+const CALLER = `
   const [command, ...args] = process.argv.slice(1);
   const child = require("node:child_process").spawn(command, args, {
-    stdio: ["pipe", "inherit", "inherit"],
+    stdio: "inherit",
   });
-  process.stderr.write(String(child.pid));
-  child.stdin.on("finish", () => process.kill(process.pid, "SIGKILL"));
-  process.stdin.pipe(child.stdin);
+  process.stdout.write(String(child.pid));
 `;
 
-// Above the renderer's own 10 s limit, so a slow machine reports that instead.
-const TEST_TIMEOUT_MS = 20_000;
+/**
+ * Draws for hours in a real renderer that may live for `lifetimeMs`, and kills
+ * the renderer's caller once it says it is drawing. Settles when the renderer
+ * has ended, with whether it was drawing when its caller was killed.
+ */
+async function orphanWhileDrawing(
+  lifetimeMs: number,
+  onTestFinished: TestContext["onTestFinished"],
+): Promise<boolean> {
+  const caller = new NodeProcessSpawner().spawn({
+    command: process.execPath,
+    args: [
+      ...["-e", CALLER, process.execPath, "--import", ANNOUNCE_DRAWING],
+      ...[RENDERER_PATH, String(lifetimeMs)],
+    ],
+    input: ENDLESS,
+  });
+  let rendererId = "";
+  let announced = "";
+  let ended = false;
+  caller.stdout.on("data", (chunk: Buffer) => {
+    rendererId += chunk.toString();
+  });
+  caller.stderr.on("data", (chunk: Buffer) => {
+    announced += chunk.toString();
+    if (announced === "drawing") caller.terminate("SIGKILL");
+  });
+  // Only for a renderer that did not end by itself. It still holds its pipes,
+  // so its ID is still its own. Any ID but a whole one above 1 could name this
+  // test's own process group, or every process there is.
+  onTestFinished(() => {
+    if (ended) return;
+    caller.terminate("SIGKILL");
+    const id = /^\d+$/.test(rendererId) ? Number(rendererId) : 0;
+    if (Number.isSafeInteger(id) && id > 1) process.kill(id, "SIGKILL");
+  });
+
+  // Settles once the pipes are closed, which only the renderer's end does.
+  const exit = await caller.exited;
+  ended = true;
+  expect(["", "drawing"]).toContain(announced);
+  // A caller that was not killed ended because its renderer already had.
+  return exit.signal === "SIGKILL";
+}
 
 describe("renderSvgLogo", { timeout: TEST_TIMEOUT_MS }, () => {
   it("draws a plain logo with its transparency", async () => {
@@ -307,34 +359,30 @@ describe("renderSvgLogo", { timeout: TEST_TIMEOUT_MS }, () => {
     expect(child().terminate("SIGKILL")).toBe(false);
   });
 
-  it("ends by itself, even while drawing, when its caller was killed", async ({
-    onTestFailed,
-  }) => {
-    const { spawner, spawn, child } = watchedSpawner();
-    spawn.mockImplementationOnce(({ command, args, input }) =>
-      new NodeProcessSpawner().spawn({
-        command: process.execPath,
-        args: ["-e", DYING_CALLER, command, ...args],
-        input,
-      }),
-    );
-    const drawing = renderSvgLogo(ENDLESS, { timeoutMs: 1_000, spawner });
-    let rendererId = "";
-    child().stderr.on("data", (chunk: Buffer) => {
-      rendererId += chunk.toString();
-    });
-    onTestFailed(() => {
-      process.kill(Number(rendererId), "SIGKILL");
-    });
+  it(
+    "ends by itself, even while drawing, when its caller was killed",
+    { timeout: 120_000 },
+    async ({ onTestFinished, signal }) => {
+      // A renderer whose time was up before its caller was killed proves
+      // nothing, so a machine too slow for one lifetime gets a longer one.
+      let lifetimeMs = 2_000;
+      while (!(await orphanWhileDrawing(lifetimeMs, onTestFinished))) {
+        signal.throwIfAborted();
+        lifetimeMs *= 2;
+      }
+    },
+  );
 
-    // The timeout is reported only if the renderer still ran when it passed,
-    // and could stop only the caller, already dead. The call settles once the
-    // renderer has closed the pipes it was left, which only its end does.
+  it("lets the renderer live longer than its caller waits for it", async () => {
+    const spawner = new FakeProcessSpawner();
+    const child = new FakeProcess();
+    spawner.enqueue(child);
+    const drawing = renderSvgLogo(ENDLESS, { timeoutMs: 1_000, spawner });
+    child.stdout.write(JSON.stringify({ refusal: "too_complex" }));
+    child.exit({ code: 0, signal: null });
+
     await expectRefusal(drawing, "too_complex");
-    await expect(child().exited).resolves.toEqual({
-      code: null,
-      signal: "SIGKILL",
-    });
+    expect(spawner.spawnCalls[0]?.args).toEqual([RENDERER_PATH, "6000"]);
   });
 
   it("stops a cancelled drawing, leaving no child", async () => {
@@ -356,23 +404,31 @@ describe("renderSvgLogo", { timeout: TEST_TIMEOUT_MS }, () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it("outlives a renderer that kills itself, and draws the next SVG", async () => {
-    const { spawner, spawn } = watchedSpawner();
-    // Far more than a pipe holds, so writing to the dead child fails as well.
-    const large = Buffer.from(svg(LEFT_HALF + " ".repeat(4 * 1024 * 1024)));
-    spawn.mockImplementationOnce((request) =>
-      new NodeProcessSpawner().spawn({
-        ...request,
-        args: ["-e", "process.kill(process.pid, 'SIGKILL')"],
-      }),
-    );
+  it(
+    "outlives a renderer that kills itself, and draws the next SVG",
+    { timeout: 120_000 },
+    async () => {
+      const { spawner, spawn } = watchedSpawner();
+      // So large a file is slow to draw on a busy machine.
+      const timeoutMs = 60_000;
+      // Far more than a pipe holds, so writing to the dead child fails as well.
+      const large = Buffer.from(svg(LEFT_HALF + " ".repeat(4 * 1024 * 1024)));
+      spawn.mockImplementationOnce((request) =>
+        new NodeProcessSpawner().spawn({
+          ...request,
+          args: ["-e", "process.kill(process.pid, 'SIGKILL')"],
+        }),
+      );
 
-    await expect(renderSvgLogo(large, { spawner })).rejects.toThrow(
-      "The SVG renderer was terminated by SIGKILL",
-    );
-    const png = await readPng(await renderSvgLogo(large, { spawner }));
-    expect(png.at(0.25, 0.5)).toEqual(LIME);
-  });
+      await expect(
+        renderSvgLogo(large, { timeoutMs, spawner }),
+      ).rejects.toThrow("The SVG renderer was terminated by SIGKILL");
+      const png = await readPng(
+        await renderSvgLogo(large, { timeoutMs, spawner }),
+      );
+      expect(png.at(0.25, 0.5)).toEqual(LIME);
+    },
+  );
 
   it.each([
     [
