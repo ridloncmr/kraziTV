@@ -83,6 +83,23 @@ function refusal(api: BrowserApi, code: string, message: string) {
   return api.response({ error: { code, message } }, 404);
 }
 
+/** Makes every later read of a path fail. */
+function failReads(api: BrowserApi, path: string) {
+  api.reply(
+    path,
+    { error: { code: "request_failed", message: "The read failed" } },
+    "GET",
+    500,
+  );
+}
+
+/** Waits for the failure `failReads` causes to be shown. */
+async function findReadFailure() {
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe("The read failed"),
+  );
+}
+
 const view = () => screen.getByLabelText<HTMLSelectElement>("View");
 const path = () => screen.getByRole("navigation", { name: "Folder" });
 const pathNames = () =>
@@ -269,6 +286,62 @@ it("opens a folder once when its row is clicked again while the level loads", as
   expect(pathNames()).toEqual(["Media roots", "/media", "TV Shows"]);
 });
 
+it("ticks and opens nothing with the second click of the double-click that opened a level", async () => {
+  await showLibrary();
+  chooseOption(view(), "Folders");
+  fireEvent.click(screen.getByRole("button", { name: "/media" }), {
+    detail: 1,
+  });
+  const title = await screen.findByText("Alpha");
+  const box = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "Select Alpha",
+  });
+
+  fireEvent.click(title, { detail: 2 });
+  expect(box.checked).toBe(false);
+  fireEvent.click(box, { detail: 2 });
+  expect(box.checked).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Details for Alpha" }), {
+    detail: 2,
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  // The next click is a new one, and a quick second click on it counts too.
+  fireEvent.click(title, { detail: 1 });
+  expect(box.checked).toBe(true);
+  fireEvent.click(title, { detail: 2 });
+  expect(box.checked).toBe(false);
+});
+
+it("ticks nothing when an impatient double-click begins before the level answers", async () => {
+  const api = await showLibrary();
+  chooseOption(view(), "Folders");
+  await openFolder("/media");
+  await openFolder("TV Shows");
+  const weeds = await screen.findByRole("button", { name: "Weeds" });
+
+  api.hold("/media-items/folder");
+  fireEvent.click(weeds, { detail: 1 });
+  fireEvent.click(weeds, { detail: 1 });
+  await act(async () => api.release("/media-items/folder", LEVELS[WEEDS]));
+  fireEvent.click(screen.getByText("Zulu"), { detail: 2 });
+  expect(
+    screen.getByRole<HTMLInputElement>("checkbox", { name: "Select Zulu" })
+      .checked,
+  ).toBe(false);
+});
+
+it("takes a quick second click on a file in All files", async () => {
+  await showLibrary();
+  const box = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "Select Alpha",
+  });
+  fireEvent.click(screen.getByText("Alpha"), { detail: 1 });
+  expect(box.checked).toBe(true);
+  fireEvent.click(screen.getByText("Alpha"), { detail: 2 });
+  expect(box.checked).toBe(false);
+});
+
 it("words an empty media root, an emptied folder, and a deleted root by what was opened", async () => {
   const api = await showLibrary();
   const answer = (code: string) =>
@@ -304,15 +377,50 @@ it("shows a failed read as an error, never the rows of the folder just left", as
   await openFolder("/media");
   await screen.findByRole("button", { name: "TV Shows" });
 
-  api.reply(
-    "/media-items/folder",
-    { error: { code: "request_failed", message: "The read failed" } },
-    "GET",
-    500,
-  );
+  failReads(api, "/media-items/folder");
   await openFolder("TV Shows");
-  await waitFor(() =>
-    expect(screen.getByRole("alert").textContent).toBe("The read failed"),
-  );
+  await findReadFailure();
   expect(screen.queryByText("Alpha")).toBeNull();
+});
+
+it("never lists the open folder's files under All files when that read fails", async () => {
+  const api = await showLibrary();
+  await openWeeds();
+
+  failReads(api, "/media-items");
+  chooseOption(view(), "All files");
+  expect(screen.queryByText("Zulu")).toBeNull();
+  await findReadFailure();
+  expect(screen.queryByText("Zulu")).toBeNull();
+  expect(
+    screen.getByRole("heading", { name: /Cataloged media/ }).textContent,
+  ).toBe("Cataloged media");
+});
+
+it("never lists a folder's search matches under All files when that read fails", async () => {
+  const api = await showLibrary();
+  await openWeeds();
+  api.reply("/media-items", { items: [ZULU], total: 1 });
+  search("zulu");
+  await waitFor(() =>
+    expect(api.requestsTo("/media-items").at(-1)!.query.get("q")).toBe("zulu"),
+  );
+  await screen.findByText("Zulu");
+
+  failReads(api, "/media-items");
+  chooseOption(view(), "All files");
+  await findReadFailure();
+  expect(screen.queryByText("Zulu")).toBeNull();
+});
+
+it("keeps the last page of All files when the next one fails", async () => {
+  const api = await showLibrary();
+  api.reply("/media-items", { items: [ALPHA], total: 51 });
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await screen.findByText("1–50 of 51");
+
+  failReads(api, "/media-items");
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await findReadFailure();
+  expect(screen.getByText("Alpha")).toBeTruthy();
 });

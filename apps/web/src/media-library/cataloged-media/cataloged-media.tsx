@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, type MouseEvent, type ReactNode } from "react";
 import { displayCount } from "../../controls/formatting/display-count.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { fileName } from "../../controls/formatting/file-name.js";
@@ -44,6 +44,7 @@ export function CatalogedMedia({
   const { filtersInUse, folder, page, steps } = browsing;
   const list = useRef<HTMLDivElement>(null);
   const path = useRef<HTMLElement>(null);
+  const pressedPage = useRef<typeof page>(undefined);
   const inFolders = browsing.view === "folders" && !browsing.narrowed;
   const atRoots = inFolders && folder === undefined;
   const items = atRoots ? [] : (page?.items ?? []);
@@ -77,6 +78,18 @@ export function CatalogedMedia({
     if (atRoots || browsing.current)
       open([...steps, { mediaRootId, name, path }]);
   }
+  /**
+   * Drops the later clicks of a double-click once other rows have replaced the
+   * ones it began on. Opening a folder does that, and the second click would
+   * otherwise tick or open whatever landed under the pointer.
+   */
+  function dropStrayClick(event: MouseEvent) {
+    if (event.detail < 2) pressedPage.current = page;
+    else if (pressedPage.current !== page) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
   /** Says why no row is on screen, or nothing while the rows are being read. */
   function emptyWords(): ReactNode {
     if (atRoots)
@@ -105,10 +118,10 @@ export function CatalogedMedia({
         <h2>
           Cataloged media
           {/* A level's total counts its folders too, so only a list of files shows one. */}
-          {!inFolders && !page?.folders && (
+          {!inFolders && page && (
             <>
               {" "}
-              <small>({displayCount(page?.total ?? 0)})</small>
+              <small>({displayCount(page.total)})</small>
             </>
           )}
         </h2>
@@ -188,6 +201,7 @@ export function CatalogedMedia({
           ref={list}
           className="table-scroll"
           aria-busy={!atRoots && browsing.loading}
+          onClickCapture={dropStrayClick}
         >
           <table>
             <thead>

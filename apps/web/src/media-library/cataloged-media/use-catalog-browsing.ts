@@ -47,12 +47,15 @@ export function useCatalogBrowsing(visible: boolean) {
   const emptyFolder = failure !== undefined && EMPTY_FOLDER_CODES.has(failure);
   const filtersInUse = keysInUse(filter);
   const narrowed = media.search !== "" || filtersInUse > 0;
-  // Rows left on screen while a level is read must be another level's, never
-  // a list of files, and never stay once the read has failed.
+  // Rows left on screen while others are read must not pass for them: a level
+  // may follow only another level, and a list of files only one from the same
+  // folder. In a folder, none stay once the read has failed.
+  const keepable =
+    folder && !narrowed
+      ? media.data?.folders !== undefined
+      : !media.data?.folders && media.dataFolder === folder;
   const unread =
-    folder &&
-    !media.current &&
-    (media.error !== undefined || (!narrowed && !media.data?.folders));
+    !media.current && (!keepable || (folder && media.error !== undefined));
   return {
     search,
     setSearch,

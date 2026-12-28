@@ -28,11 +28,7 @@ export function FolderRows({
           <button
             type="button"
             className="text-button"
-            // The second click of a double-click lands on the level the first
-            // one opened, and must not open a folder there too.
-            onClick={(event) => {
-              if (event.detail < 2) onOpen(folder);
-            }}
+            onClick={() => onOpen(folder)}
           >
             {folder.name}
           </button>

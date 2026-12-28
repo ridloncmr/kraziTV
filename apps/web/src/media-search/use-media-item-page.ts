@@ -117,10 +117,13 @@ export function useMediaItemPage(
   );
   // The last page stays on screen while the next one loads, so a list never
   // empties mid-request and its scroll position survives paging and searching.
-  const [shown, setShown] = useState<typeof page.data>();
+  const [shown, setShown] = useState<{
+    data: NonNullable<typeof page.data>;
+    folder?: MediaFolderRef;
+  }>();
   useEffect(() => {
-    if (page.data) setShown(page.data);
-  }, [page.data]);
+    if (page.data) setShown({ data: page.data, folder });
+  }, [page.data, folder]);
   /** Keeps the current search while moving between pages. */
   const setOffset = useCallback(
     (offset: number) => setQuery((current) => ({ ...current, offset })),
@@ -128,9 +131,11 @@ export function useMediaItemPage(
   );
   return {
     ...page,
-    data: page.data ?? shown,
+    data: page.data ?? shown?.data,
     // Whether `data` answers the latest request, not the one before it.
     current: page.data !== undefined,
+    // The folder `data` was read below, which is the one before while a new one loads.
+    dataFolder: page.data ? folder : shown?.folder,
     // The settled search the page answers, which typing may not have reached yet.
     search: query.q,
     offset: query.offset,
