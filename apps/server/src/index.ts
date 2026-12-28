@@ -1,4 +1,5 @@
 import {
+  BreakPreviewer,
   createMediaProber,
   detectBreaks,
   readFileState,
@@ -166,7 +167,7 @@ const quickLook = new QuickLookService({
   now: () => runtime.now(),
   log: logger,
 });
-// Decodes whole files, so it gives way to channels and everything else.
+// Checks and previews give way to channels and everything else.
 const breakDecodeSpawner = new NodeProcessSpawner({
   lowPriority: {
     onFailure: (err) =>
@@ -188,6 +189,10 @@ const breakScans = new BreakScanService({
   isScanning: (): boolean => scanner.isAnyRootScanning(),
   now: () => runtime.now(),
   log: logger,
+});
+const breakPreviews = new BreakPreviewer({
+  ffmpegPath,
+  spawner: breakDecodeSpawner,
 });
 // One limited prober serves every scan so the ffprobe budget is process-wide.
 // Built after schedules and the logger: each completed scan job ensures schedules.
@@ -247,6 +252,7 @@ const server = buildServer(
     trackMappings,
     metadataRefresh,
     breakScans,
+    breakPreviews,
     quickLook,
     mediaRoots,
     scanner,

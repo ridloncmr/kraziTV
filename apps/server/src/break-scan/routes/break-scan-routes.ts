@@ -1,10 +1,11 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
 import {
   sendApiError,
   sendInvalidRequest,
   sendMediaItemNotFound,
+  sendMediaItemUnavailable,
 } from "../../http/api-error.js";
 import { toApiTimestampOrNull } from "../../http/api-timestamp.js";
 import { idParams } from "../../http/request-schemas.js";
@@ -51,7 +52,7 @@ export function registerBreakScanRoutes(
       case "not_found":
         return sendMediaItemNotFound(reply, id);
       case "unavailable":
-        return sendUnavailable(reply, id);
+        return sendMediaItemUnavailable(reply, id);
     }
   });
 
@@ -71,7 +72,7 @@ export function registerBreakScanRoutes(
       case "not_found":
         return sendMediaItemNotFound(reply, id);
       case "unavailable":
-        return sendUnavailable(reply, id);
+        return sendMediaItemUnavailable(reply, id);
       case "past_end":
         return sendApiError(
           reply,
@@ -82,17 +83,6 @@ export function registerBreakScanRoutes(
         );
     }
   });
-}
-
-/** Refuses what needs a file the catalog could not read. */
-function sendUnavailable(reply: FastifyReply, mediaItemId: string) {
-  return sendApiError(
-    reply,
-    409,
-    "media_item_unavailable",
-    "The last scan could not read this file",
-    { mediaItemId },
-  );
 }
 
 /** Gives instants of the day as the API does; those inside the file stay milliseconds. */

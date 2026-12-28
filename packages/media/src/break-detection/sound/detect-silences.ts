@@ -1,6 +1,6 @@
 import type { DecodeTools } from "../../child-process/contracts.js";
 import type { BreakDetectionFacts } from "../contracts.js";
-import { readFfmpegReport } from "../read-ffmpeg-report.js";
+import { readFfmpegReport } from "../decoding/read-ffmpeg-report.js";
 import {
   isSoundReportLine,
   parseSoundReport,
