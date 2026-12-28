@@ -27,7 +27,8 @@ const NO_LEAD_MS = 50;
 const AIRTIME_MS = 8_000;
 /**
  * A tune this close to a boundary answers about two seconds before it on the
- * reference machine, while the backlog is still being encoded.
+ * reference machine, while the backlog is still being encoded. An item harder
+ * to encode than this film, such as 1080p60, still loses its end (ADR 0018).
  */
 const SOON_MS = 4_000;
 /** What reaches a viewer in this long arrived with its tune, not at real time. */

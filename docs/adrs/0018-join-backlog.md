@@ -244,13 +244,29 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
 | First, tuned at its start                 | 0.8 s       | None     |
 | Not first, started 50 ms before it was on | 2.0 s       | None     |
 
-- **A slow encoder can still lose the end of a program tuned just before its
-  boundary.** The tune answers with the backlog, and the program's end is
-  encoded after it. Held to two processors, a tune took 4.3 s to answer, and a
-  boundary 0.7 s later lost 3.6 s with or without reading ahead; one 3.6 s
-  later lost nothing. Reading further ahead cannot help, because the encoder is
-  already working flat out. A shorter backlog would, but every viewer who tunes
-  in near a program's end would then have less in hand.
+- **An item the encoder cannot make well ahead of real time can still lose its
+  end when a boundary comes within a few seconds of a cold tune.** The tune
+  answers with the backlog, and the program's end is encoded after it. Frame
+  rate and size, other load, and the processor all decide how far ahead the
+  encoder gets, so this is not only a slow machine's limit. Measured on 1080p,
+  tuned 15 s in:
+
+  | Program and machine                | Boundary after the tune | Lost            |
+  | ---------------------------------- | ----------------------- | --------------- |
+  | 60 fps, all 12 processors          | 4 s                     | 3.1 to 3.2 s    |
+  | 60 fps, noisy picture, all 12      | 5 s                     | 2.5 to 2.7 s    |
+  | 60 fps, noisy picture, all 12      | 8 s                     | None            |
+  | 60 fps, all 12, busier             | 6 s                     | 1.4 s and 3.8 s |
+  | 30 fps, all 12, busier             | 4 s                     | None to 2.0 s   |
+  | 23.976 fps, held to two processors | 5 s                     | 3.6 s           |
+  | 23.976 fps, held to two processors | 8 s                     | None            |
+
+  A tune that answers after the boundary shows none of the first program.
+  Programs lost about as much before this amendment, and reading further ahead
+  cannot help, because the encoder is already working flat out. A shorter
+  backlog would, but every viewer who tunes in near a program's end would then
+  have less in hand, so the backlog stays as it is.
+
 - **It must stay under the 5 s that marks an airing process as stalled**
   ([ADR 0020](0020-failed-item-stand-in.md)). At 8 s, a program finished so
   early that the offline card aired for its last second and a half.
