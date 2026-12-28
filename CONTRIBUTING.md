@@ -139,6 +139,7 @@ The server keeps one folder per domain under `apps/server/src/`:
 | `auth/`                                                           | The account, sessions, and the auth gate                                |
 | `media-roots/`, `media-items/`                                    | The catalog's roots and items                                           |
 | `catalog-scan/`, `catalog-removal/`                               | Scan jobs and lookup retries; removal and purge                         |
+| `quick-look/`                                                     | The daily look for new files and its setting                            |
 | `content-metadata/`                                               | TMDB matches, corrections, tags, refreshes, and the stored TMDB key     |
 | `media-collections/`                                              | Collections, automatic membership, exclusions, and recommendations      |
 | `channels/`                                                       | Channels and their channel stream workers                               |
@@ -176,6 +177,7 @@ sit beside it), and `main.tsx` mounts it.
 | `account-fields/`, `password-check/`       | Name and password checks shared by setup, the logon screen, and Account Settings                                                                                              |
 | `tray-reminders/`                          | The tray's reminder list, its one icon and balloon, the owner's stored choices, and Gregg's drawings                                                                          |
 | `scan-jobs/`                               | Whether a scan or lookup job still runs, the scan route and the start of a new-files scan, and the lookup of every root's outstanding files, shared by the shell and programs |
+| `quick-look/`                              | The words for files waiting to be scanned, and when the shell reads them again, shared by the shell and programs                                                              |
 | `branding/`                                | Program icons, account pictures, and attributions                                                                                                                             |
 | `testing/`                                 | Test doubles and fixtures                                                                                                                                                     |
 
