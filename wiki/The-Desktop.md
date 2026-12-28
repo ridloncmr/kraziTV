@@ -14,16 +14,16 @@ window to the front. From the keyboard, Tab to the desktop shortcuts, move
 between them with Up and Down (Home and End jump to the first and last),
 and press Enter to open the highlighted one.
 
-| Program                              | What it is for                                             |
-| ------------------------------------ | ---------------------------------------------------------- |
-| [My Channels](My-Channels)           | Create channels and decide what they play                  |
-| [Media Library](Media-Library)       | Add your media folders and scan them                       |
-| [Collections](Collections)           | Group media into sets channels can play                    |
-| [Program Guide](Program-Guide)       | See what every channel airs                                |
-| [TV](TV)                             | Watch a channel in the browser                             |
-| **Plex Setup**                       | The addresses Plex needs; see [Connect Plex](Connect-Plex) |
-| [Live Monitor](Live-Monitor)         | See what each channel is airing right now                  |
-| [Account Settings](Account-Settings) | Your name, picture, password, TMDB, and video encoder      |
+| Program                              | What it is for                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------- |
+| [My Channels](My-Channels)           | Create channels and decide what they play                                       |
+| [Media Library](Media-Library)       | Add your media folders and scan them                                            |
+| [Collections](Collections)           | Group media into sets channels can play                                         |
+| [Program Guide](Program-Guide)       | See what every channel airs                                                     |
+| [TV](TV)                             | Watch a channel in the browser                                                  |
+| **Plex Setup**                       | The addresses Plex needs; see [Connect Plex](Connect-Plex)                      |
+| [Live Monitor](Live-Monitor)         | See what each channel is airing right now                                       |
+| [Account Settings](Account-Settings) | Your name, picture, password, TMDB, video encoder, and daily look for new files |
 
 ## Windows
 

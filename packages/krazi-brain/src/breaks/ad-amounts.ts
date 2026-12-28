@@ -40,3 +40,22 @@ export const LOOK_AHEAD_MS = 180 * MINUTE_MS;
 
 /** How far from the half hour a program may start and still be on time. */
 export const ON_TIME_MS = 30_000;
+
+/** How far apart two breaks inside a program must be. */
+export const LEAST_BETWEEN_BREAKS_MS = {
+  show: 5 * MINUTE_MS,
+  movie: 15 * MINUTE_MS,
+};
+
+/**
+ * How much nearer to even spacing a chapter mark alone must be to beat a point
+ * with black or silence. A minute is a fifth of the least time between breaks,
+ * so nobody notices the uneven spacing, but a cut mid-sentence is noticed.
+ */
+export const ABOUT_AS_CLOSE_MS = MINUTE_MS;
+
+/** How many times the longest break one inside may grow with too few points. */
+export const MOST_BREAK_GROWTH = 2;
+
+/** The most ad time between two programs once a movie's own amount is split. */
+export const MOST_BESIDE_MOVIE_MS = 5 * MINUTE_MS;

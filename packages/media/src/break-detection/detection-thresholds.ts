@@ -1,4 +1,13 @@
-// Every number the accuracy test may tune, kept together so tuning is one edit.
+import type { BreakTrust } from "./contracts.js";
+
+// Every number and verdict the accuracy test may tune, kept together so tuning
+// is one edit.
+
+/**
+ * Raise this with every change to anything in this file, or to how a break
+ * point is found or judged, so results from older rules can be told apart.
+ */
+export const BREAK_RULES_VERSION = 4;
 
 /** Sound below this level counts as silence. */
 export const SILENCE_DB = -45;
@@ -27,3 +36,48 @@ export const PICTURE_MARGIN_MS = 1_500;
 export const DEEPEST_SILENCES = 10;
 /** A show with this many black ones among its deepest needs no further check. */
 export const ENOUGH_BLACK_SILENCES = 2;
+
+/** Evidence and chapter marks this close together describe the same pause. */
+export const NEAR_MS = 3_000;
+/** Of two trusted points this close together, only the better one is kept. */
+export const CROWDED_MS = 60_000;
+/** Black at least this long counts as long; a movie's short fades mark scenes. */
+export const LONG_BLACK_MS = 500;
+
+/**
+ * How much the gaps between chapter marks may differ and still count as even.
+ * Tools that write a mark every few minutes move it to a nearby
+ * keyframe. That leaves gaps 2 seconds apart, give or take a frame.
+ */
+export const EVEN_GAP_TOLERANCE_MS = 2_100;
+/** Fewer marks have at most one gap, which cannot show a pattern. */
+export const MIN_EVEN_MARKS = 3;
+/**
+ * Where some gaps differ, at least this many alike ones, and more than half of
+ * all, still make the marks even. Two gaps can be alike by chance.
+ */
+export const MIN_ALIKE_GAPS = 3;
+/**
+ * Those alike gaps must also cover this share of the time from the first mark
+ * to the last. A file that marks both ends of each pause has many short alike
+ * gaps, but they cover almost none of it.
+ */
+export const MIN_ALIKE_TIME_SHARE = 1 / 3;
+/**
+ * A file this long needs two usable marks to be skipped, because its only one
+ * is often just the end of the opening titles.
+ */
+export const LONG_FILE_MS = 30 * 60_000;
+
+/** What the evidence at one instant is worth, before crowding is settled. */
+export const VERDICTS = {
+  chapterWithBlackOrSilence: { show: "trusted", movie: "trusted" },
+  chapterAlone: { show: "trusted", movie: "trusted" },
+  longBlackWithSilence: { show: "trusted", movie: "trusted" },
+  shortBlackWithSilence: { show: "trusted", movie: "possible" },
+  blackAlone: { show: "possible", movie: "possible" },
+  silenceAlone: { show: "dropped", movie: "dropped" },
+} as const satisfies Record<
+  string,
+  Record<"show" | "movie", BreakTrust | "dropped">
+>;

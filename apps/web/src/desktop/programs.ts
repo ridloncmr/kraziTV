@@ -59,7 +59,8 @@ export const programs: readonly (ProgramDefinition & { id: ProgramId })[] = [
   {
     id: "account",
     name: "Account Settings",
-    description: "Your name, picture, password, TMDB, and video encoder",
+    description:
+      "Your name, picture, password, TMDB, video encoder, and daily look",
     group: "Server",
   },
 ];

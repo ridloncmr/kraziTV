@@ -47,6 +47,7 @@ export function fakeShell(...open: WindowId[]) {
       tmdbTaskRequest: 0,
       discoverRequest: 0,
       onTmdbKeyChanged: vi.fn(),
+      onQuickLookSaved: vi.fn(),
       onScanJobStarted: vi.fn(),
       onRecommendationDecided: vi.fn(),
       openProgram,
