@@ -7,6 +7,12 @@ interruption rule, [ADR 0008](0008-shared-active-channel-stream-workers.md)'s
 rule that the transmitting item keeps its end, and
 [ADR 0014](0014-planned-filler-coverage.md)'s airing filler protection.
 
+Amended on 2026-12-28: a cut applies to the whole entry, breaks included, and
+drops the segments and clips after it. Written into an entry with breaks, it
+sets the entry's end only: the media length stays, and break and clip rows that
+start at or after the cut are deleted. See
+[ADR 0025](0025-breaks-inside-a-schedule-entry.md).
+
 ## Context
 
 [Programming spec 0007](../specs/features/002-programming/specs/0007-manual-programming.md)

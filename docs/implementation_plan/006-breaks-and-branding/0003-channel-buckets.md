@@ -267,9 +267,16 @@ reports how many.
   on any one of them means any time.
 - A clip must be playable. The duration floor does not apply. A missing,
   failed, or removed clip is left out and stays in its collection.
+- A clip shorter than the prepare lead, 3 s, is left out too, because the item
+  after it could not be ready in time
+  ([ADR 0025](../../adrs/0025-breaks-inside-a-schedule-entry.md)). Read
+  `PREPARE_LEAD_MS`, now private to
+  `apps/server/src/channels/runtime/channel-stream-composition.ts`; move it to a
+  file of its own there and write no second number.
 - The read route adds, to each bucket, how many different clips it can air and
-  their total length; and to each member, its name, what it is, how many
-  items it holds, and how many of those it gives as clips.
+  their total length; and to each member, its name, what it is, how many items
+  it holds, how many of those it gives as clips, and how many playable ones it
+  leaves out only for being too short.
 
 **Out of scope**: Deciding whether hours allow a clip at an instant, and
 passing clips to kraziBrain. Both are spec 0004's.
@@ -287,12 +294,14 @@ passing clips to kraziBrain. Both are spec 0004's.
 - BRK-023 asks this domain which channels have commercials. Export that only
   when BRK-023 imports it.
 
-**Verification**: Tests that a clip in two collections of one bucket counts
-once and carries both members' hours; that a clip in one member with hours and
-one without airs any time; that a 5-second bumper under the duration floor is
-kept; that a missing clip is left out and its collection still holds it; that a
-TV episode put in Commercials counts; that a member holding three items, one
-of them missing, reports three held and two given; and that the counts on the
+**Verification**: Tests that a clip in two collections of one bucket counts once
+and carries both members' hours; that a clip in one member with hours and one
+without airs any time; that a 3-second bumper is kept and a 2-second one is left
+out and not counted; that a missing clip is left out and its collection still
+holds it; that a TV episode put in Commercials counts; that a member holding
+three items, one of them missing, reports three held, two given, and none too
+short; that a member holding a playable 2-second clip and a missing 2-second one
+reports two held, none given, and one too short; and that the counts on the
 route equal the resolver's.
 
 **Docs impact**: None.
@@ -341,9 +350,13 @@ regenerates a channel holding the clip and no other.
   "About 60 different ads."
 - **Remove** on each member. Removing the last one leaves **Nothing yet**;
   there is no on/off switch.
-- A member that gives no clip says why in place: **Nothing in it yet** when it
-  holds no item, else **None of its N files can be played right now**, from the
-  two counts BKT-004's read gives each member.
+- A member says in place why clips are left out, from the three counts BKT-004's
+  read gives it:
+  - **Nothing in it yet** when it holds no item.
+  - **N files are shorter than 3 seconds, too short to air** whenever any are
+    too short, whether or not it gives other clips.
+  - **None of its N files can be played right now** when it gives no clip and
+    none is too short.
 - New web folder `apps/web/src/channels/breaks/`, with one words file for the
   bucket names and every sentence on the tab.
 
@@ -361,12 +374,12 @@ no empty place for them.
 - Bucket names come from CLIP-007's type words. Do not write the six again.
 
 **Verification**: Tests that the six buckets appear in order with **Nothing
-yet**; that members show their name and count; that a member holding nothing
-and a member holding only unplayable files each show their own sentence; that
-**Remove** sends the bucket
-without that member and the last removal shows **Nothing yet**; that a failed
-write keeps the member and shows the error; and that the tab is there for a
-channel with no shows.
+yet**; that members show their name and count; that a member holding nothing, a
+member holding only unplayable files, and one holding only 2-second clips each
+show their own sentence; that a member giving some clips still says how many are
+too short; that **Remove** sends the bucket without that member and the last
+removal shows **Nothing yet**; that a failed write keeps the member and shows
+the error; and that the tab is there for a channel with no shows.
 
 **Docs impact**: A new `wiki/Breaks.md`, linked from `wiki/My-Channels.md` and
 `wiki/_Sidebar.md`. It says plainly that removing a file or collection from the

@@ -18,6 +18,13 @@ subscribers stay attached; "failed workers may terminate current
 subscribers" now covers only transition, stand-in, and cleanup failures. See
 [ADR 0020](0020-failed-item-stand-in.md).
 
+Amended on 2026-12-28: a schedule revision change no longer invalidates a
+prepared later item of the airing entry. The coordinator commits it when its
+position in the entry still names the same content, start, and end, and it
+covers the instant of the commit. An entry's first item, off-air time, and a
+promo keep the revision check. See
+[ADR 0025](0025-breaks-inside-a-schedule-entry.md).
+
 ## Context
 
 kraziTV channels should behave like broadcasts, not viewer sessions. The earlier MVP streaming shape allowed each viewer request to own its own FFmpeg process or process sequence. That can prove basic playback, but it does not match the product model where a channel exists independently of its viewers.

@@ -19,6 +19,12 @@ marks as interrupting, which cuts the airing item at the reservation's start,
 now or later, without deleting its entry or stopping the stream worker. See
 [ADR 0015](0015-scheduled-interruption.md).
 
+Amended on 2026-12-28: an entry owns its breaks, and its end includes them. One
+entry expands into several playout items, regeneration begins at the end of the
+airing entry, breaks included, and a transition revalidates the entry and the
+item's position in it, so a new revision alone does not make the airing entry's
+next item stale. See [ADR 0025](0025-breaks-inside-a-schedule-entry.md).
+
 ## Context
 
 kraziTV's guide, derived playout timeline, channel state, and stream selection must resolve consistently from the same guide-visible programming. These remain distinct domain concepts, but they cannot disagree about which scheduled program applies at a given time. Regenerating schedule windows on demand can make overlapping queries disagree, especially once random playback is supported.
