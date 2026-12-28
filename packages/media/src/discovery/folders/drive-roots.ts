@@ -1,5 +1,8 @@
 import { stat } from "node:fs/promises";
 
+import { answerWithin } from "../../drive-calls/answer-within.js";
+import { MediaDiscoveryError } from "../media-discovery-error.js";
+
 const DRIVE_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 // Long enough for a sleeping local disk to answer, short enough that the
@@ -9,8 +12,9 @@ const DRIVE_PROBE_TIMEOUT_MS = 1_500;
 /**
  * Lists the Windows drive roots that answer in time. Node has no drive
  * enumeration, so each letter's root is probed; an empty, disconnected, or
- * unresponsive drive is left out, and its path can still be typed. An
- * abandoned probe keeps running until the OS gives up, but nothing waits on it.
+ * unresponsive drive is left out, and its path can still be typed. Drives that
+ * never answer can hold every place for a file call, so finding none at all
+ * fails rather than saying the server has no drives.
  */
 export async function driveRoots(
   isDirectory: (path: string) => Promise<boolean> = isDirectoryOnDisk,
@@ -18,27 +22,21 @@ export async function driveRoots(
 ): Promise<string[]> {
   const probes = [...DRIVE_LETTERS].map(async (letter) => {
     const root = `${letter}:\\`;
-    return (await answersWithin(isDirectory(root), timeoutMs))
-      ? root
-      : undefined;
+    try {
+      return (await answerWithin(() => isDirectory(root), timeoutMs))
+        ? root
+        : undefined;
+    } catch {
+      return undefined;
+    }
   });
-  return (await Promise.all(probes)).filter((root) => root !== undefined);
-}
-
-// A failed or late probe counts as absent; the timer never outlives the race.
-async function answersWithin(
-  probe: Promise<boolean>,
-  timeoutMs: number,
-): Promise<boolean> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), timeoutMs);
-  });
-  try {
-    return await Promise.race([probe.catch(() => false), late]);
-  } finally {
-    clearTimeout(timer);
+  const roots = (await Promise.all(probes)).filter(
+    (root) => root !== undefined,
+  );
+  if (roots.length === 0) {
+    throw new MediaDiscoveryError("no_answer", "No drive answered in time", "");
   }
+  return roots;
 }
 
 // The production probe: a drive root exists when it stats as a directory.

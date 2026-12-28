@@ -102,6 +102,15 @@ export function registerMediaRootRoutes(
       if (error.code === "traversal_failed") {
         return sendApiError(reply, 403, "folder_unreadable", error.message);
       }
+      // The silent drive may be another one, whose calls hold every place.
+      if (error.code === "no_answer") {
+        return sendApiError(
+          reply,
+          503,
+          "folder_no_answer",
+          "The drive did not answer in time. Check that your network and external drives are connected, then try again.",
+        );
+      }
       return sendApiError(reply, 404, "folder_not_found", error.message);
     }
   });

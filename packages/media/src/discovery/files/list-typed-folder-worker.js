@@ -29,7 +29,9 @@ function answer(path) {
       })),
     };
   } catch (error) {
-    return { error };
+    // Copying an error to another thread drops its code, so send that beside it.
+    const { code } = /** @type {NodeJS.ErrnoException} */ (error);
+    return { error, code };
   }
 }
 

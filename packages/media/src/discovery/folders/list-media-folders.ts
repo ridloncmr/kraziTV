@@ -1,14 +1,18 @@
-import type { Dirent } from "node:fs";
-import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+import { answerWithin } from "../../drive-calls/answer-within.js";
 import {
   currentPathPlatform,
   normalizeMediaPath,
 } from "../../paths/media-path.js";
 import { compareOrdinal, isSkippedEntry } from "../directory-entries.js";
-import { driveRoots } from "./drive-roots.js";
+import { TypedFolderReader } from "../files/typed-folder-reader.js";
 import { MediaDiscoveryError } from "../media-discovery-error.js";
+import { driveRoots } from "./drive-roots.js";
+
+// Long enough for a sleeping disk to spin up, short enough that nobody is left
+// waiting on a drive that has gone.
+const ANSWER_TIMEOUT_MS = 10_000;
 
 interface MediaFolder {
   name: string;
@@ -29,10 +33,11 @@ interface MediaFolderListing {
  * without typing it. Without a path it lists the top level: drive roots on
  * Windows and `/` elsewhere. Folders are listed the way discovery would
  * traverse them, so hidden folders, links, and names without a trustworthy
- * identity are left out.
+ * identity are left out. Gives up with `no_answer` on a drive that stays silent.
  */
 export async function listMediaFolders(
   path?: string,
+  timeoutMs = ANSWER_TIMEOUT_MS,
 ): Promise<MediaFolderListing> {
   const platform = currentPathPlatform();
   if (path === undefined) {
@@ -54,10 +59,10 @@ export async function listMediaFolders(
   }
 
   const folders: MediaFolder[] = [];
-  for (const entry of await readFolder(folder.path)) {
-    const child = normalizeMediaPath(join(folder.path, entry.name), platform);
-    if (entry.isDirectory() && !isSkippedEntry(entry.name) && child) {
-      folders.push({ name: entry.name, path: child.path });
+  for (const name of await readSubfolders(folder.path, timeoutMs)) {
+    const child = normalizeMediaPath(join(folder.path, name), platform);
+    if (!isSkippedEntry(name) && child) {
+      folders.push({ name, path: child.path });
     }
   }
   const parent = dirname(folder.path);
@@ -74,10 +79,21 @@ export async function listMediaFolders(
 }
 
 // Maps OS errors onto discovery's codes so callers handle one failure type.
-async function readFolder(path: string): Promise<Dirent[]> {
+async function readSubfolders(
+  path: string,
+  timeoutMs: number,
+): Promise<string[]> {
   try {
-    return await readdir(path, { withFileTypes: true });
+    return await answerWithin(() => listSubfolders(path), timeoutMs);
   } catch (error) {
+    if ((error as Error).name === "TimeoutError") {
+      throw new MediaDiscoveryError(
+        "no_answer",
+        `Folder did not answer in time: ${path}`,
+        path,
+        { cause: error },
+      );
+    }
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") {
       throw new MediaDiscoveryError(
@@ -101,5 +117,19 @@ async function readFolder(path: string): Promise<Dirent[]> {
       path,
       { cause: error },
     );
+  }
+}
+
+// Ends the reader's thread as part of the call, so an abandoned listing cleans
+// up after itself once its drive answers.
+async function listSubfolders(path: string): Promise<string[]> {
+  const reader = new TypedFolderReader();
+  try {
+    const entries = await reader.read(path);
+    return entries
+      .filter(({ kind }) => kind === "folder")
+      .map(({ name }) => name);
+  } finally {
+    await reader.close();
   }
 }

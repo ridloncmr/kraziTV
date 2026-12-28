@@ -17,6 +17,9 @@ empty list) and, in **Folder on the kraziTV server**, type the folder's path
 as the kraziTV computer sees it, starting from its root, or use
 **Browse…** to find it. In Docker your media is under `/media`, as you set up in
 [Install](Install#your-media-folders).
+If **Browse…** says "The drive did not answer in time", a network or external
+drive is disconnected or still waking up. Check its connection and browse
+again, or type the path instead.
 After you click **Add root**, kraziTV offers to scan the folder straight
 away. A root you choose not to scan keeps a **Scan** button in its row until
 you do.
