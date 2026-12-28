@@ -5,6 +5,7 @@ import {
   type ProcessSpawner,
 } from "@krazitv/process";
 
+import { withinBudget } from "../child-process/within-budget.js";
 import { isUnchanged } from "./compare-file-stamps.js";
 import type {
   MediaProbeOptions,
@@ -14,7 +15,6 @@ import type {
 } from "./contracts.js";
 import { buildFfprobeArguments } from "./ffprobe/ffprobe-arguments.js";
 import { parseFfprobeOutput } from "./ffprobe/parse-ffprobe-output.js";
-import { withinProbeBudget } from "./ffprobe/probe-budget.js";
 import { runFfprobe, stopError } from "./ffprobe/run-ffprobe.js";
 import { detectFieldOrder } from "./interlacing/detect-field-order.js";
 import { readFileState } from "./read-file-state.js";
@@ -77,7 +77,7 @@ export class FfprobeMediaProber implements MediaProber {
     const { signal } = options;
     if (signal?.aborted) throw stopError("cancelled", this.timeoutMs);
 
-    return withinProbeBudget(this.timeoutMs, signal, async (stop) => {
+    return withinBudget(this.timeoutMs, signal, async (stop) => {
       // Read first, so a file that changes while ffprobe runs looks changed to
       // the next scan rather than already probed.
       // Unreadable is not a failure here: ffprobe gives a better reason.
