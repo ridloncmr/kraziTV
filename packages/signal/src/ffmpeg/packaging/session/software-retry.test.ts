@@ -155,6 +155,21 @@ describe("software retry of a hardware item", () => {
     await stopSession(session, retry);
   });
 
+  it("makes up for the time a first attempt took, so the boundary does not cut the retry's end", async () => {
+    const retry = new FakeProcess();
+    const { child, session, spawner, timers } = startOnHardware([retry]);
+
+    timers.advanceBy(4_000);
+    await fail(child);
+
+    const bursts = spawner.spawnCalls.map(
+      ({ args }) => args[args.indexOf("-readrate_initial_burst") + 1],
+    );
+    // A quarter second of backlog and three and a half ahead, then four more.
+    expect(bursts).toEqual(["3.750", "7.750"]);
+    await stopSession(session, retry);
+  });
+
   it("keeps a surround channel in 5.1 when a first and a prepared item are retried", async () => {
     const [retry, second, secondRetry] = [
       new FakeProcess(),

@@ -34,6 +34,13 @@ type ProgramSignalItem = {
   /** Absolute source-media position where this item starts emitting. */
   mediaOffsetMs: DurationMs;
   /**
+   * When `mediaOffsetMs` is due on air: the boundary the item was selected for,
+   * or the instant its tune or recovery was resolved. A process started without
+   * a full lead before it reads ahead, so the item is not cut short by its own
+   * startup.
+   */
+  airsAt: TimestampMs;
+  /**
    * Maximum source-media emission time, not a promise to fill it: the next
    * commit or stop truncates the tail. The worker enforces the scheduled end,
    * not this value.

@@ -23,6 +23,7 @@ export function programSignalItem(
     sourceHints: null,
     startsAt: 0,
     mediaOffsetMs: 0,
+    airsAt: 0,
     playDurationMs: 1_000,
     blackTailMs: 0,
     ...overrides,
