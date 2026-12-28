@@ -350,7 +350,19 @@ describe("FfprobeMediaProber", () => {
   });
 
   describe("reading the file's state", () => {
-    const hangingStat = { stat: () => new Promise<never>(() => {}) };
+    let answers: (() => void)[] = [];
+    const hangingStat = {
+      stat: () =>
+        new Promise<typeof FILE_STATS>((resolve) =>
+          answers.push(() => resolve(FILE_STATS)),
+        ),
+    };
+
+    // Unanswered reads keep their places in the limit every probe shares.
+    afterEach(() => {
+      for (const answer of answers) answer();
+      answers = [];
+    });
 
     it("times out when the file system never answers", async () => {
       const probe = createProber(hangingStat).probe(MEDIA_PATH);
@@ -370,6 +382,30 @@ describe("FfprobeMediaProber", () => {
 
       expect((await probeError(probe)).code).toBe("cancelled");
       expect(spawner.spawnCalls).toEqual([]);
+    });
+
+    it("probes without the state while dead drives hold every place", async () => {
+      const controller = new AbortController();
+      const dead = [1, 2, 3].map(() =>
+        probeError(
+          createProber(hangingStat).probe("/dead/a.mkv", {
+            signal: controller.signal,
+          }),
+        ),
+      );
+      const probe = createProber().probe(MEDIA_PATH);
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS / 3);
+      expect(spawner.spawnCalls).toHaveLength(1);
+      child.stdout.write(VALID_OUTPUT);
+      child.exit({ code: 0, signal: null });
+
+      await expect(probe).resolves.toMatchObject({
+        durationMs: 1_320_042,
+        fileSize: null,
+        fileModifiedAt: null,
+      });
+      controller.abort();
+      await Promise.all(dead);
     });
   });
 

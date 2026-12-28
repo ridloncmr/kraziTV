@@ -154,10 +154,10 @@ A **Large** logo, 1024 by 512 pixels at 70%, on 30 seconds of real programs:
   Beside one to three cores of other work, the latter fell to 1.15 to 1.56 with
   no bug, so under 1.5 at times. Nothing measured fell below real time.
 - **First output**, two runs each: a software tune's FFmpeg process, joining a
-  1080p program partway, had its ten-second backlog out in 2.80 s with no bug, 2.88 s with the chosen way, and
-  3.75 s scaled on every frame. On VAAPI at 1080p it took 2.91 s either way. At
-  1440p it took 6.2 s either way, already near the 7 s a first hardware process
-  is held. A prepared process answered in 2.03 s either way.
+  1080p program partway, had its ten-second backlog out in 2.80 s with no bug,
+  2.88 s with the chosen way, and 3.75 s scaled on every frame. On VAAPI at 1080p
+  it took 2.91 s either way. At 1440p it took 6.2 s either way, already near the
+  7 s a first hardware process is held. A prepared process answered in 2.03 s either way.
 - A 4096-pixel PNG, the largest upload allowed, delayed that tune by 0.3 s with
   the chosen way, and by 4.9 s scaled on every frame.
 - **Size and splices**: `station-bug.test.ts` airs a 480p program with a bug, a

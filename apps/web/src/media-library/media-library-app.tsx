@@ -27,7 +27,9 @@ import {
   type MediaLibraryDialog,
 } from "./media-library-dialogs.js";
 import { RootMatches } from "./media-roots/root-matches.js";
+import { RootNewFiles } from "./media-roots/root-new-files.js";
 import { ScanProgressDialog } from "./scan-progress/scan-progress-dialog.js";
+import { useReturnToRoot } from "./scan-progress/use-return-to-root.js";
 import { useScanJob } from "./scan-progress/use-scan-job.js";
 
 const PAGE_SIZE = 50;
@@ -80,6 +82,8 @@ export function MediaLibraryApp({
   // silently, but these change what the lists below will show.
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<MediaLibraryDialog>({ kind: "none" });
+  const rootList = useRef<HTMLFieldSetElement>(null);
+  useReturnToRoot(rootList, scan.followed, roots.data, dialog.kind !== "none");
   // Selection is transient desktop shell state; it survives paging and search.
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const range = useRangeToggle(
@@ -91,10 +95,17 @@ export function MediaLibraryApp({
   function choose(ids: string[], on: boolean) {
     setChosen(withIds(chosen, ids, on));
   }
-  /** Starts a root's scan, from its row, its menu, or the add dialog, and follows it in the progress dialog. */
-  function startScan(root: Pick<MediaRoot, "id" | "path">) {
+  /**
+   * Starts a root's scan, from its row, its menu, or the add dialog, and
+   * follows it in the progress dialog. Every file is read unless `kind` says
+   * only the new and changed ones.
+   */
+  function startScan(
+    root: Pick<MediaRoot, "id" | "path">,
+    kind: "scan" | "new_files" = "scan",
+  ) {
     setLastRequest("scan");
-    void scan.start(root);
+    void scan.start(root, kind);
   }
   /** Looks up an item, its folder, or a root's outstanding files (never looked up or failed) on TMDB, followed like a scan. */
   function retryLookups(scope: RetryScope) {
@@ -166,7 +177,11 @@ export function MediaLibraryApp({
         }
         message={lastRequest === "scan" ? undefined : notice}
       />
-      <fieldset disabled={mutation.pending || scan.starting}>
+      <fieldset
+        ref={rootList}
+        tabIndex={-1}
+        disabled={mutation.pending || scan.starting}
+      >
         <legend>Media roots</legend>
         {roots.data?.length === 0 && (
           <div className="empty-state">
@@ -192,7 +207,7 @@ export function MediaLibraryApp({
               </thead>
               <tbody>
                 {roots.data.map((root) => (
-                  <tr key={root.id}>
+                  <tr key={root.id} data-media-root={root.id}>
                     <td className="path-cell">
                       {root.path}
                       {!root.enabled && (
@@ -203,6 +218,7 @@ export function MediaLibraryApp({
                       {root.lastScannedAt === null
                         ? "Not yet scanned"
                         : displayTime(root.lastScannedAt)}
+                      <RootNewFiles waiting={root.newFiles} />
                     </td>
                     <td className="root-matches">
                       <RootMatches
@@ -234,6 +250,18 @@ export function MediaLibraryApp({
                               disabled: !root.enabled,
                               onSelect: () => startScan(root),
                             },
+                            // Offered with nothing waiting too, so it works
+                            // with the daily look off. A first scan reads
+                            // every file, so only Scan offers that.
+                            ...(root.enabled && root.lastScannedAt !== null
+                              ? [
+                                  {
+                                    label: "Scan new files",
+                                    onSelect: () =>
+                                      startScan(root, "new_files"),
+                                  },
+                                ]
+                              : []),
                             {
                               // Offered only when the server would start a
                               // job that looks something up; a key unknown

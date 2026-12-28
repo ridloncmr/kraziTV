@@ -63,11 +63,11 @@ first. Install Chromium and the system libraries it needs once with
 These suites run only on request, and fail rather than skip when what they
 need is missing:
 
-| Command                | Run it when you change                                            | Needs                                           |
-| ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------- |
-| `npm run test:ffprobe` | media probing                                                     | `ffmpeg` and `ffprobe`                          |
-| `npm run test:ffmpeg`  | FFmpeg arguments, stream packaging, or the channel stream runtime | `ffmpeg`                                        |
-| `npm run test:vaapi`   | hardware encoder detection or arguments                           | `ffmpeg` and the reference machine's AMD RX 480 |
+| Command                | Run it when you change                                                             | Needs                                           |
+| ---------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `npm run test:ffprobe` | media probing                                                                      | `ffmpeg` and `ffprobe`                          |
+| `npm run test:ffmpeg`  | FFmpeg arguments, break detection, stream packaging, or the channel stream runtime | `ffmpeg`                                        |
+| `npm run test:vaapi`   | hardware encoder detection or arguments                                            | `ffmpeg` and the reference machine's AMD RX 480 |
 
 `test:vaapi` measures encoding speed and expects that graphics card's results,
 so run it with nothing else loading the machine. It cannot run in CI.
@@ -155,29 +155,29 @@ beside the shell and the pieces programs share. `app.tsx` chooses between
 setup, the logon screen, the wrong-address screen, and the desktop (its tests
 sit beside it), and `main.tsx` mounts it.
 
-| Folder                                     | What it owns                                                                                                                       |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `desktop/`                                 | The desktop shell and its chrome: windows, the taskbar, Start, and the program list                                                |
-| `channels/`                                | My Channels and each channel's Properties window                                                                                   |
-| `collections/`                             | Collections and each collection's Properties window                                                                                |
-| `media-library/`                           | Media Library: media roots, scans, removal, and its TMDB matching dialogs                                                          |
-| `program-guide/`, `tv/`, `live-monitor/`   | Program Guide, TV, and Live Monitor                                                                                                |
-| `plex-setup/`, `account-settings/`         | Plex Setup and Account Settings                                                                                                    |
-| `logon/`                                   | The logon screen and first-run setup                                                                                               |
-| `program-host/`                            | Puts each program in its window; the one way a program opens another                                                               |
-| `controls/`                                | Shared controls: dialogs, menus, tabs, pagers, arrow-key navigation, search fields that hold Enter, and time and number formatting |
-| `http/`                                    | The API client, request and response shapes, and the words for server refusals                                                     |
-| `channel-observation/`                     | Now-and-next and off-air words shared by My Channels, Live Monitor, and TV                                                         |
-| `channel-tuning/`                          | The channel TV and Live Monitor open on, the channel up and down steps, and the channels this browser remembers                    |
-| `catalog-filter/`, `catalog-options/`      | The catalog Filter dialog, and the series, franchise, tag, and genre options it lists                                              |
-| `collection-types/`, `media-availability/` | Collection type and media status labels shared across programs                                                                     |
-| `media-search/`                            | The media and collection pickers                                                                                                   |
-| `source-facts/`, `video-encoder/`          | Words for what a scan learned about a file, and the video encoder setting, shared by the programs that show them                   |
-| `account-fields/`, `password-check/`       | Name and password checks shared by setup, the logon screen, and Account Settings                                                   |
-| `tray-reminders/`                          | The tray's reminder list, its one icon and balloon, the owner's stored choices, and Gregg's drawings                               |
-| `scan-jobs/`                               | Whether a scan or lookup job still runs, and the lookup of every root's outstanding files, shared by the shell and programs        |
-| `branding/`                                | Program icons, account pictures, and attributions                                                                                  |
-| `testing/`                                 | Test doubles and fixtures                                                                                                          |
+| Folder                                     | What it owns                                                                                                                                                                  |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `desktop/`                                 | The desktop shell and its chrome: windows, the taskbar, Start, and the program list                                                                                           |
+| `channels/`                                | My Channels and each channel's Properties window                                                                                                                              |
+| `collections/`                             | Collections and each collection's Properties window                                                                                                                           |
+| `media-library/`                           | Media Library: media roots, scans, removal, and its TMDB matching dialogs                                                                                                     |
+| `program-guide/`, `tv/`, `live-monitor/`   | Program Guide, TV, and Live Monitor                                                                                                                                           |
+| `plex-setup/`, `account-settings/`         | Plex Setup and Account Settings                                                                                                                                               |
+| `logon/`                                   | The logon screen and first-run setup                                                                                                                                          |
+| `program-host/`                            | Puts each program in its window; the one way a program opens another                                                                                                          |
+| `controls/`                                | Shared controls: dialogs, menus, tabs, pagers, arrow-key navigation, search fields that hold Enter, and time and number formatting                                            |
+| `http/`                                    | The API client, request and response shapes, and the words for server refusals                                                                                                |
+| `channel-observation/`                     | Now-and-next and off-air words shared by My Channels, Live Monitor, and TV                                                                                                    |
+| `channel-tuning/`                          | The channel TV and Live Monitor open on, the channel up and down steps, and the channels this browser remembers                                                               |
+| `catalog-filter/`, `catalog-options/`      | The catalog Filter dialog, and the series, franchise, tag, and genre options it lists                                                                                         |
+| `collection-types/`, `media-availability/` | Collection type and media status labels shared across programs                                                                                                                |
+| `media-search/`                            | The media and collection pickers                                                                                                                                              |
+| `source-facts/`, `video-encoder/`          | Words for what a scan learned about a file, and the video encoder setting, shared by the programs that show them                                                              |
+| `account-fields/`, `password-check/`       | Name and password checks shared by setup, the logon screen, and Account Settings                                                                                              |
+| `tray-reminders/`                          | The tray's reminder list, its one icon and balloon, the owner's stored choices, and Gregg's drawings                                                                          |
+| `scan-jobs/`                               | Whether a scan or lookup job still runs, the scan route and the start of a new-files scan, and the lookup of every root's outstanding files, shared by the shell and programs |
+| `branding/`                                | Program icons, account pictures, and attributions                                                                                                                             |
+| `testing/`                                 | Test doubles and fixtures                                                                                                                                                     |
 
 Every package and app lays out `src/` the same way; the
 [`AGENTS.md` principles](AGENTS.md#governing-engineering-principles) give the
