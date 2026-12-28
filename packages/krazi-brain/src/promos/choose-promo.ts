@@ -23,7 +23,7 @@ const MOST_AHEAD_MS = 2 * DAY_MS;
 /** A shorter file has no room for an excerpt well clear of its ending. */
 const LEAST_DURATION_MS = 2 * MINUTE_MS;
 
-/** How many promos back a show must be before it is advertised again. */
+/** How many of the latest promos have their shows left out. */
 const PROMOS_BEFORE_REPEAT = 3;
 
 /** The classes a promo advertises, best first. A later episode is not one. */
@@ -38,7 +38,10 @@ interface ChoosePromoRequest {
   spot: PromoSpot;
   /** The channel's persisted seed, which the choice with no time comes from. */
   channelSeed: number;
-  /** The channel's airings after the spot, in any order. */
+  /**
+   * The channel's airings after the spot, in any order. Leave out infomercials,
+   * which are never advertised and which nothing here can tell apart.
+   */
   candidates: readonly PromoCandidate[];
   /** The show each earlier promo advertised, oldest first. */
   previousShowKeys: readonly string[];
@@ -99,7 +102,9 @@ function bestAiring(
 
 /**
  * A file from the lineup, by seed. The show is picked before the file, so a
- * long series is no likelier than a movie.
+ * long series is no likelier than a movie. A file in two assignments counts as
+ * the one whose ID sorts first, so the stored assignment never depends on the
+ * order the lineup comes in.
  */
 function chooseFromLineup({
   spot,
@@ -114,7 +119,11 @@ function chooseFromLineup({
     ofShow.map((file) => file.mediaItemId),
     seed,
   );
-  return ofShow.find((file) => file.mediaItemId === mediaItemId);
+  return ofShow
+    .filter((file) => file.mediaItemId === mediaItemId)
+    .toSorted((a, b) =>
+      (a.assignmentId ?? "") < (b.assignmentId ?? "") ? -1 : 1,
+    )[0];
 }
 
 /** Whether a promo in this spot could show an excerpt of a file at all. */

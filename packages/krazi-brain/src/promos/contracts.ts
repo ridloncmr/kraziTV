@@ -26,8 +26,8 @@ export interface PromoCandidate extends PromoFile {
   startsAt: number;
   /**
    * What makes it worth advertising. A movie is a movie wherever it falls in a
-   * turn, unless it opens a reservation. A later episode follows another
-   * program in its turn, and is never advertised.
+   * turn or a reservation, unless it opens the reservation. A later episode
+   * follows another program in its turn or reservation, and is never advertised.
    */
   airingClass:
     "reservation_start" | "movie" | "first_episode" | "later_episode";

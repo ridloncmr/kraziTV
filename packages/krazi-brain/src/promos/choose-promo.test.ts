@@ -229,6 +229,16 @@ describe("a promo with no time", () => {
   it("does not depend on the order the lineup comes in", () => {
     expect(overSpots(lineup.toReversed())).toEqual(overSpots(lineup));
   });
+
+  it("names the same assignment for a file in two, in either order", () => {
+    const inBoth = [
+      file("shared", { assignmentId: "a" }),
+      file("shared", { assignmentId: "b" }),
+    ];
+    for (const files of [inBoth, inBoth.toReversed()]) {
+      expect(choose([], { lineup: files })?.assignmentId).toBe("a");
+    }
+  });
 });
 
 describe("files a promo cannot show", () => {
