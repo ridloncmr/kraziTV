@@ -1,13 +1,14 @@
 import type { GeneratedScheduleEntry } from "../schedule/contracts.js";
 import { fitsBefore } from "../schedule/schedule-policy.js";
-import { adTimeBefore } from "./ad-amounts.js";
+import { adTimeBefore, MOST_BESIDE_MOVIE_MS } from "./ad-amounts.js";
 import { type AdTimeRequest, planAdTime, roomForBreaks } from "./ad-time.js";
 import { placeBreaks } from "./break-placement.js";
-import { CLIPS_START, fillBreak } from "./clips/fill-break.js";
+import { breakLength, CLIPS_START, fillBreak } from "./clips/fill-break.js";
 import type {
   BreakInputs,
   ChannelBuckets,
   FilledBreak,
+  PlannedBreak,
   UpcomingProgram,
 } from "./contracts.js";
 
@@ -19,7 +20,8 @@ interface EntryBreaksRequest {
   previous: GeneratedScheduleEntry | undefined;
   /**
    * The programs that would follow if no reservation came, until their own
-   * lengths and this one's pass the look-ahead.
+   * lengths and this one's pass the look-ahead. With a reservation near, only
+   * those that would start before it without breaks.
    */
   ahead: readonly UpcomingProgram[];
   /** When the next reservation starts, or null when none is ahead. */
@@ -78,7 +80,12 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       ? inputs.progress
       : (previous.clipProgress ?? CLIPS_START);
   let breaksMs = 0;
-  for (const plan of planned) {
+  let missedMs = 0;
+  for (const place of planned) {
+    const plan =
+      place.offsetMs === null
+        ? withMissed(place, missedMs, nextMovieShareMs > 0)
+        : place;
     const startsAt =
       entry.startsAt + (plan.offsetMs ?? entry.durationMs) + breaksMs;
     const result = fillBreak({
@@ -94,10 +101,10 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
         previous === undefined
           ? inputs.previousProgramEndsAt
           : programEndsAt(previous),
-      nextProgramEndsAt:
-        next === undefined ? null : startsAt + plan.targetMs + next.durationMs,
+      nextProgramMs: next?.durationMs ?? null,
     });
     progress = result.progress;
+    missedMs += plan.targetMs - breakLength(result.filled);
     if (result.filled.clips.length === 0) continue;
     breaks.push(result.filled);
     breaksMs += breakLength(result.filled);
@@ -110,6 +117,25 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
     ...(progress.lastBreakMediaItemIds.length > 0
       ? { clipProgress: progress }
       : {}),
+  };
+}
+
+/**
+ * The break after a program, made longer or shorter by what the breaks inside
+ * it missed, so the next program still starts when planned. One before a movie
+ * that puts ads there keeps that break's cap.
+ */
+function withMissed(
+  after: PlannedBreak,
+  missedMs: number,
+  isBesideMovie: boolean,
+): PlannedBreak {
+  const targetMs = Math.max(after.targetMs + missedMs, 0);
+  return {
+    ...after,
+    targetMs: isBesideMovie
+      ? Math.min(targetMs, MOST_BESIDE_MOVIE_MS)
+      : targetMs,
   };
 }
 
@@ -135,11 +161,6 @@ export function programEndsAt({
 }: GeneratedScheduleEntry): number {
   const last = breaks?.at(-1);
   return last?.offsetMs === null ? endsAt - breakLength(last) : endsAt;
-}
-
-/** How long a break lasts: exactly as long as its clips. */
-function breakLength({ clips }: FilledBreak): number {
-  return clips.reduce((sum, { durationMs }) => sum + durationMs, 0);
 }
 
 /**

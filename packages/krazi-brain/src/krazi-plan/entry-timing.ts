@@ -1,5 +1,5 @@
 import { LOOK_AHEAD_MS, ON_TIME_MS } from "../breaks/ad-amounts.js";
-import { guessAdTime } from "../breaks/ad-time.js";
+import { guessAdTime, isReservationNear } from "../breaks/ad-time.js";
 import type { BreakInputs, UpcomingProgram } from "../breaks/contracts.js";
 import { addBreaks, hasClips, toProgram } from "../breaks/entry-breaks.js";
 import type {
@@ -11,6 +11,7 @@ import type {
   GenerateProgrammingOptions,
   runProgramming,
 } from "./generate-programming.js";
+import { activeRulesHoldUntil } from "./rules/active-rules.js";
 
 /** Where a run stands right after an entry, with the entry last in `entries`. */
 interface RunSoFar {
@@ -59,7 +60,7 @@ export function breakTiming(
         ahead:
           isEntered || !hasClips(breaks.buckets)
             ? []
-            : programsAhead(entry, soFar, options, breaks, run),
+            : programsAhead(entry, soFar, startsAt, options, breaks, run),
         reservationStartsAt: startsAt,
         isInReservation: isEntered,
         channelSeed: options.channelSeed,
@@ -74,16 +75,24 @@ export function breakTiming(
  * dry run from where generation stands, as a new chunk would continue it.
  * Nothing it draws, blocks and progress included, reaches the real run. It
  * ends once the programs' own lengths, the entry's included, pass the
- * look-ahead, and always holds the next program when there is one.
+ * look-ahead, and always holds the next program when there is one. With a
+ * reservation near it lists only what would air before it without breaks,
+ * because breaks may push none of that out, each with the last instant its
+ * rules still choose it.
  */
 function programsAhead(
   entry: GeneratedScheduleEntry,
   soFar: RunSoFar,
+  reservationStartsAt: number | null,
   options: GenerateProgrammingOptions,
   breaks: BreakInputs,
   run: typeof runProgramming,
 ): UpcomingProgram[] {
+  const nearStartsAt = isReservationNear(entry.startsAt, reservationStartsAt)
+    ? reservationStartsAt
+    : null;
   const guess = (program: UpcomingProgram) =>
+    nearStartsAt === null &&
     breaks.buckets.commercials.length + breaks.buckets.filler.length > 0
       ? guessAdTime(program, breaks.settings)
       : 0;
@@ -94,7 +103,7 @@ function programsAhead(
       latestTurn: turnSoFar(options.latestTurn, soFar),
       progress: soFar.progress,
       startsAt: entry.endsAt + guess(toProgram(entry, breaks)),
-      through: Infinity,
+      through: nearStartsAt ?? Infinity,
       maxEntries: Infinity,
       createBlockId: () => "dry-run",
     },
@@ -106,9 +115,23 @@ function programsAhead(
       }),
     },
   );
-  return result.kind === "generated"
-    ? result.entries.map((next) => toProgram(next, breaks))
-    : [];
+  if (result.kind !== "generated") return [];
+  if (nearStartsAt === null) {
+    return result.entries.map((next) => toProgram(next, breaks));
+  }
+  let rulesHoldUntil = -Infinity;
+  return result.entries.map((next) => {
+    if (next.startsAt >= rulesHoldUntil) {
+      rulesHoldUntil = activeRulesHoldUntil(
+        options.rules,
+        options.assignments,
+        next.startsAt,
+        options.timeZone,
+        nearStartsAt,
+      );
+    }
+    return { ...toProgram(next, breaks), latestStartsAt: rulesHoldUntil - 1 };
+  });
 }
 
 /** The latest turn with all it has aired, as the next chunk would load it. */

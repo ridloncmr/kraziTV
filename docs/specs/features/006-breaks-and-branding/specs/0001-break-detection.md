@@ -284,8 +284,8 @@ so the show leaves and returns in the dark.
 - "Near" is within 3 seconds.
 - Nothing in the first or last 3 minutes of a show is trusted, or 15 minutes
   of a movie.
-- Where spec 0004 can choose between trusted points about equally well placed, one
-  with black or silence beats a chapter alone.
+- [Spec 0004](0004-breaks-and-the-clock.md#where) says which trusted point a
+  break uses when several are about equally well placed.
 - Of two trusted points within 60 seconds, the one with the longer black wins.
   This is the only way a check can replace a chapter mark: with a better spot
   close by.

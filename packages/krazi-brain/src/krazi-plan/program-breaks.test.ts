@@ -378,6 +378,114 @@ describe("generation with breaks: before a reservation", () => {
     },
   );
 
+  it.each(["every_couple_of_hours", "every_show", "never"] as const)(
+    "airs a show that fits before a rule and a Special take over, on %s",
+    (clockAlignment) => {
+      const lineup = {
+        assignments: [
+          episodes(22),
+          {
+            ...itemAssignment(
+              "film",
+              scheduleMedia("film", { durationMs: 95 * MINUTE }),
+            ),
+            participation: "rule_only" as const,
+          },
+        ],
+        rules: [
+          // It takes over at 9:30, but its film cannot end by 10:00.
+          programmingRule("movies", ["film"], {
+            behavior: "feature",
+            conditions: {
+              window: { startMinute: 21 * 60 + 30, endMinute: 23 * 60 },
+            },
+          }),
+          // One with no shows changes nothing, so it holds no breaks back.
+          programmingRule("empty", [], {
+            conditions: {
+              window: { startMinute: 21 * 60 + 7, endMinute: 21 * 60 + 8 },
+            },
+          }),
+        ],
+        reservations: [special(120)],
+        through: at(120),
+      };
+      const { entries } = generate({
+        ...lineup,
+        breaks: breakInputs({ settings: { clockAlignment } }),
+      });
+      const aired = before(entries, 120);
+
+      expect(aired).toHaveLength(5);
+      // The fifth may start two minutes later than it would without ads.
+      const adsBeforeFifth = aired
+        .slice(0, 4)
+        .reduce((sum, entry) => sum + breaksMs(entry), 0);
+      expect(adsBeforeFifth).toBeGreaterThan(MINUTE);
+      expect(adsBeforeFifth).toBeLessThan(2 * MINUTE);
+    },
+  );
+
+  it("never pushes a program out when rules start and stop before a reservation", () => {
+    for (let run = 0; run < 150; run += 1) {
+      const draw = (key: string, most: number) =>
+        hash32(`rules:${run}:${key}`) % most;
+      const minutes = 20 + draw("room", 161);
+      const window = (key: string) => {
+        const startMinute = 20 * 60 + draw(`${key}-start`, 180) - 20;
+        return {
+          startMinute,
+          endMinute: startMinute + 10 + draw(`${key}-length`, 90),
+        };
+      };
+      const lineup = {
+        assignments: [
+          episodes(11 + draw("a", 30), 4, "a"),
+          episodes(9 + draw("b", 60), 4, "b"),
+          {
+            ...episodes(8 + draw("c", 90), 4, "c"),
+            participation: "rule_only" as const,
+          },
+          {
+            ...episodes(8 + draw("d", 30), 4, "d"),
+            participation: "rule_only" as const,
+          },
+        ],
+        rules: [
+          programmingRule("feature", ["show-c"], {
+            behavior: "feature",
+            conditions: { window: window("feature") },
+          }),
+          programmingRule("join", ["show-d"], {
+            behavior: "join",
+            conditions: { window: window("join") },
+          }),
+        ],
+        reservations: [special(minutes)],
+        through: at(minutes),
+      };
+      const names = (breaks: BreakInputs | undefined) =>
+        before(generate({ ...lineup, breaks }).entries, minutes).map(
+          ({ mediaItemId }) => mediaItemId,
+        );
+      const plain = names(undefined);
+      const withBreaks = names(
+        breakInputs({
+          buckets: run % 3 === 0 ? { ...FULL, commercials: [] } : FULL,
+          movieIds: new Set(["b1", "b3"]),
+          settings: {
+            clockAlignment: run % 2 === 0 ? "every_show" : "never",
+            adsInShows: "heavy",
+          },
+          breakPoints: pointsIn(["a1", "a2", "b1"], [4, 9]),
+        }),
+      );
+
+      // Ads can carry the end of the last into other rules, with room for more.
+      expect(withBreaks.slice(0, plain.length)).toEqual(plain);
+    }
+  });
+
   // Ads would fill the three hours before the last show that fits is reached.
   it.each([
     { length: 22, minutes: 176 },
@@ -487,11 +595,23 @@ describe("generation with breaks: clips", () => {
     }
   });
 
-  it("airs at most one station ID for each hour", () => {
+  it.each([
+    { name: "many ads", buckets: ADS },
+    { name: "one ad", buckets: { commercials: bucketClips("ad", 1) } },
+    { name: "three ads", buckets: { commercials: bucketClips("ad", 3) } },
+    { name: "only filler", buckets: { filler: bucketClips("toon", 9, 200) } },
+  ])("airs at most one station ID for each hour with $name", ({ buckets }) => {
     const { entries } = generate({
       through: at(24 * 60),
+      assignments: [episodes(22, 6, "a"), episodes(43, 6, "b")],
       breaks: breakInputs({
-        buckets: { ...ADS, stationIds: FULL.stationIds },
+        settings: { clockAlignment: "every_show" },
+        buckets: {
+          ...EMPTY_BUCKETS,
+          ...buckets,
+          stationIds: FULL.stationIds,
+        },
+        breakPoints: pointsIn(["a1", "a4", "b2"], [7, 15]),
       }),
     });
     const hours = entries
@@ -530,6 +650,97 @@ describe("generation with breaks: clips", () => {
       ),
     ).toEqual([false, true]);
   });
+});
+
+describe("generation with breaks: clips that miss their target", () => {
+  /** Two-minute ads, which leave each of these breaks well off its target. */
+  const LONG_ADS = {
+    ...EMPTY_BUCKETS,
+    commercials: bucketClips("ad", 40, 120),
+  };
+
+  it("makes up after a program what the breaks inside it missed", () => {
+    const { entries } = generate({
+      maxEntries: 1,
+      breaks: breakInputs({
+        buckets: {
+          ...LONG_ADS,
+          filler: bucketClips("cartoon", 40, 10),
+        },
+        settings: { clockAlignment: "every_show" },
+        breakPoints: pointsIn(["e1"], [7, 15]),
+      }),
+    });
+    const [first, second, after] = (entries[0]?.breaks ?? []).map(
+      ({ clips }) => clips.length,
+    );
+
+    // Each inside aims for 2:40 and airs one ad, so 1:20 more is due after.
+    expect([first, second]).toEqual([1, 1]);
+    expect(after).toBeGreaterThan(1);
+    expect(minutesPast(entries[0]?.endsAt ?? 0)).toBeCloseTo(30, 0);
+  });
+
+  it("keeps the break before a movie within five minutes all the same", () => {
+    const { entries } = generate({
+      maxEntries: 1,
+      assignments: [
+        collectionAssignment("both", "c", [
+          scheduleMedia("show", { durationMs: 40 * MINUTE }),
+          scheduleMedia("film", { durationMs: 100 * MINUTE }),
+        ]),
+      ],
+      breaks: breakInputs({
+        buckets: { ...LONG_ADS, filler: bucketClips("cartoon", 40, 10) },
+        settings: {
+          clockAlignment: "never",
+          adsInShows: "heavy",
+          adsInMovies: "heavy",
+          movieBreaks: "before_and_after_only",
+        },
+        movieIds: new Set(["film"]),
+        breakPoints: pointsIn(["show"], [10, 20, 30]),
+      }),
+    });
+    const after = entries[0]?.breaks?.at(-1);
+
+    expect(after?.offsetMs).toBeNull();
+    expect(
+      after?.clips.reduce((sum, { durationMs }) => sum + durationMs, 0),
+    ).toBeLessThanOrEqual(5 * MINUTE);
+  });
+
+  it.each(["filler", "commercials"] as const)(
+    "airs one station ID an hour with a single clip in %s",
+    (bucket) => {
+      const { entries } = generate({
+        maxEntries: 2,
+        assignments: [
+          collectionAssignment("show", "c", [
+            scheduleMedia("a", { durationMs: 45 * MINUTE }),
+            scheduleMedia("b", { durationMs: 20 * MINUTE }),
+          ]),
+        ],
+        breaks: breakInputs({
+          settings: { clockAlignment: "every_show" },
+          buckets: {
+            ...EMPTY_BUCKETS,
+            [bucket]: bucketClips("one", 1, 60),
+            stationIds: FULL.stationIds,
+          },
+        }),
+      });
+
+      // The breaks start at 8:45 and 9:06, the nearer to 9:00.
+      expect(
+        entries.map(({ breaks = [] }) =>
+          breaks.some(({ clips }) =>
+            clips.some(({ kind }) => kind === "station_id"),
+          ),
+        ),
+      ).toEqual([false, true]);
+    },
+  );
 });
 
 describe("generation with breaks: the same answer every time", () => {

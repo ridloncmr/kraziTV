@@ -542,9 +542,18 @@ without the owner: an owner's break point is preferred to a found one when they
 are about equally close to even spacing; a movie on **Before and after only**
 lines up with only the half that airs after it, and the first half counts toward
 when the program before it ends; breaks never push out a program that would air
-before a reservation within three hours, even when clips run past their target;
-and the program end predicted for a station ID leaves out breaks inside the
-next program.
+before a reservation within three hours, even when clips run past their target
+or a rule starts or stops in between, so a rule starting then can start later
+than it would with more ads; the break after a program makes up what the breaks
+inside it missed; and the program end predicted for a station ID counts the
+clips really chosen but leaves out breaks inside the next program.
+
+Known limits, all accepted: an hour can go without a station ID when breaks
+inside the next program carry its end past the hour, and one could get two if a
+rule change makes the next program another than predicted. A break beside a
+movie on **Before and after only** stops at 5 minutes with the show's own ads
+included, so the show before the movie often misses its half hour. Breaks
+before a reservation more than three hours away can still cost a show.
 
 **Goal**: kraziPlan's programs come out timed with their breaks, and nothing
 changes for a channel with empty buckets.
@@ -554,7 +563,8 @@ changes for a channel with empty buckets.
 - `GeneratedScheduleEntry` carries its breaks. `endsAt` includes them;
   `durationMs` stays the media's length.
 - Before each program, a dry run of kraziPlan from the current state supplies
-  the programs ahead for CLOCK-003, timed at the preferred rate.
+  the programs ahead for CLOCK-003, timed at the preferred rate, or without ads
+  when a reservation starts within three hours.
 - The program list given to planAdTime holds three hours of the programs' own
   lengths, not three hours of schedule at the preferred ad rate; a list cut the
   second way loses a show that fits before a reservation.
@@ -1060,6 +1070,12 @@ two browsers, in this ticket's Status block.
   `programmingTimezoneChange` in `schedules/timezone-change.ts` look only at
   `programming_rules`. Widen both, in one shared query INFO-005 can add its
   window to.
+- No synchronous hold of generation lasts longer than 500 ms on the development
+  machine. `generateProgramming` never yields, and every channel's stream shares
+  its event loop. SignalPackager gives up on a process silent for 5 s
+  (`DEFAULT_OUTPUT_STALL_TIMEOUT_MS`), so a healthy channel could get a
+  stand-in. The limit is a tenth of that, for slower hosts. The implementation
+  notes have the timings and the callers that hold longest.
 
 **Out of scope**: Screens.
 
@@ -1077,6 +1093,33 @@ direction.
   placed, never for the programs ahead.
 - Derive trusted points through BRK-004's function. Do not query candidates
   and apply a rule here.
+- One call takes this long, measured for CLOCK-006 on 2026-12-28 on the
+  development machine over 72 hours with 1,000 members, 2,000 ads, and 500
+  five-minute filler clips, on **Every show**. "Busy" adds a Special every four
+  hours and twelve rules with no shows. A review of the same code measured up to 1,440 ms for
+  the third row.
+
+  | Programs                       | No breaks | With breaks | Busy, with breaks |
+  | ------------------------------ | --------- | ----------- | ----------------- |
+  | 22 minutes, up to 500 entries  | 1-5 ms    | 120-200 ms  | 300-340 ms        |
+  | 11 minutes, up to 500 entries  | 1-2 ms    | 140-200 ms  | 600-620 ms        |
+  | 4 minutes, up to 500 entries   | 1 ms      | 320 ms      | 840-900 ms        |
+  | 4 minutes, up to 2,000 entries | 3 ms      | 550-610 ms  | 1,720-1,780 ms    |
+
+- Three callers hold longer than one chunk:
+  - `applyInputChange` in `schedules/schedule-service.ts` generates a first
+    chunk for every affected channel in one transaction, with no yield in the
+    loop. Twenty ordinary channels would take about 4 s (an estimate).
+  - `schedules/preview/schedule-preview.ts` allows 2,000 entries in one call
+    (`PREVIEW_MAX_ENTRIES`).
+  - A timezone change, `schedules/timezone-change.ts`, affects every channel
+    with a rule, and after this ticket every one with breaks, through
+    `applyInputChange`.
+- Awaiting SQLite does not let a stream run; only a real turn of the event loop
+  does. Smaller chunks, and a yield between channels and chunks, bound a hold.
+  To cut the time itself, start with the clip shuffle (`breaks/clips/`) and with
+  the dry run before every program (`krazi-plan/entry-timing.ts`), which also
+  decides the rules again each time.
 - Until this merges, a full bucket changes nothing. After it, an owner who
   filled a bucket on an earlier release gets breaks at the next regeneration
   or extension. Say so in the release notes line this ticket adds to its
@@ -1098,7 +1141,11 @@ after the airing entry; the guide window and XMLTV for that channel list no clip
 and leave no gap; the preview's breaks equal the breaks then generated; changing
 the programming timezone regenerates a channel with a full Commercials bucket
 and no rules, so a clip's hours move with it; and a channel with neither rules
-nor anything in a bucket is left untouched. The clamp near a program's ends and
+nor anything in a bucket is left untouched. A timed check, its numbers on the
+PR: with the clips and lengths of the table above, an input change that
+regenerates 20 channels, a timezone change, and a preview of 4-minute programs
+each run while a channel streams, no hold passes 500 ms, and the stream gets no
+stand-in. The clamp near a program's ends and
 the rule for programs under 6 s are tested here, because placeBreaks uses points
 at or past an end as given.
 

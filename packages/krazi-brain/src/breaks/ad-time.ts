@@ -26,7 +26,8 @@ export interface AdTimeRequest {
    * The program to size, then those that would follow it if no reservation
    * came. Their own lengths, without breaks, add up to at least the
    * look-ahead, so a missing next program means the search cannot see that
-   * far, not that nothing follows.
+   * far, not that nothing follows. With a reservation near, only those that
+   * would start before it.
    */
   programs: readonly UpcomingProgram[];
   /** When the next reservation starts, or null when none is ahead. */
@@ -65,11 +66,26 @@ export function roomForBreaks({
 }: AdTimeRequest): number | null {
   if (reservationStartsAt === null) return null;
   const room = reservationStartsAt - startsAt;
-  const kept =
-    room > LOOK_AHEAD_MS
-      ? programs.slice(0, 1)
-      : programsThatFit(programs, room);
-  return spareAfter(kept, room);
+  const kept = isReservationNear(startsAt, reservationStartsAt)
+    ? programsThatFit(programs, room)
+    : programs.slice(0, 1);
+  return Math.min(
+    ...deadlinesFor(kept, startsAt, room).map(({ spareMs }) => spareMs),
+  );
+}
+
+/**
+ * Whether a reservation is within the look-ahead, so every program that would
+ * air before it without breaks must still air with them.
+ */
+export function isReservationNear(
+  startsAt: number,
+  reservationStartsAt: number | null,
+): boolean {
+  return (
+    reservationStartsAt !== null &&
+    reservationStartsAt - startsAt <= LOOK_AHEAD_MS
+  );
 }
 
 /**
@@ -88,7 +104,7 @@ function planBeforeReservation(
   const fitting = programsThatFit(programs, room);
   if (fitting.length === 0) return 0;
 
-  if (room > LOOK_AHEAD_MS) {
+  if (!isReservationNear(request.startsAt, reservationStartsAt)) {
     const spare = room - first.durationMs;
     // With no next program to see, one may still fit after this one unless
     // this one can end at the reservation itself.
@@ -103,28 +119,67 @@ function planBeforeReservation(
       );
     }
   }
-  return shareBeforeReservation(fitting, settings, room);
+  const steps = climbingSteps(fitting, settings);
+  return Math.min(
+    ...deadlinesFor(fitting, request.startsAt, room).map(({ count, spareMs }) =>
+      climbedShare(steps.slice(0, count), spareMs),
+    ),
+  );
+}
+
+/** What the breaks of the first `count` programs may last together. */
+interface Deadline {
+  count: number;
+  spareMs: number;
 }
 
 /**
- * The first program's share when `programs` all air within `room`. Every
- * program climbs the same steps together, from no ads to its limit, until the
- * room is used; what is left past the limits is off air. Movies leave their
- * own amount upward only once the shows are at their limit. Each later search
- * stops at the same height, so the programs still end at the reservation.
+ * Every limit on the breaks of programs that all air within `room`: the last
+ * must end by the reservation, and one that other rules would soon replace
+ * must start before they do, or breaks would push it out.
  */
-function shareBeforeReservation(
+function deadlinesFor(
+  programs: readonly UpcomingProgram[],
+  startsAt: number,
+  room: number,
+): Deadline[] {
+  const deadlines: Deadline[] = [];
+  let length = 0;
+  for (const [count, { durationMs, latestStartsAt }] of programs.entries()) {
+    if (count > 0 && latestStartsAt !== undefined) {
+      deadlines.push({ count, spareMs: latestStartsAt - startsAt - length });
+    }
+    length += durationMs;
+  }
+  return [...deadlines, { count: programs.length, spareMs: room - length }];
+}
+
+/** One program's ad time at each height programs climb to before a reservation. */
+type Steps = readonly [number, number, number, number];
+
+/**
+ * The steps each program climbs from no ads to its limit. Movies leave their
+ * own amount upward only at the last, once the shows are at their limit.
+ */
+function climbingSteps(
   programs: readonly UpcomingProgram[],
   settings: BreakSettings,
-  room: number,
-): number {
-  const spare = spareAfter(programs, room);
-  const steps = programs.map((program, index) => {
+): Steps[] {
+  return programs.map((program, index) => {
     const next = programs[index + 1];
     const own = entryRange(program, next, settings, false);
     const limit = entryRange(program, next, settings, true).most;
-    return [own.least, own.preferred, own.most, limit] as const;
+    return [own.least, own.preferred, own.most, limit];
   });
+}
+
+/**
+ * The first program's share when these programs' ads must fit `spare`. All
+ * climb the same steps together until it is used; what is left past the
+ * limits is off air. Each later search stops at the same height, so the
+ * programs still end on the deadline.
+ */
+function climbedShare(steps: readonly Steps[], spare: number): number {
   let share = 0;
   let total = 0;
   for (const step of [0, 1, 2, 3] as const) {
@@ -308,12 +363,4 @@ function programsThatFit(
     (program) => (length += program.durationMs) > room,
   );
   return misfit === -1 ? programs : programs.slice(0, misfit);
-}
-
-/** What is left of `room` once these programs air without breaks. */
-function spareAfter(
-  programs: readonly UpcomingProgram[],
-  room: number,
-): number {
-  return room - programs.reduce((sum, { durationMs }) => sum + durationMs, 0);
 }

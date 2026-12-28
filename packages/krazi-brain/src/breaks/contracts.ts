@@ -24,6 +24,11 @@ export interface UpcomingProgram {
   durationMs: number;
   /** A movie takes its own ad amount, and its breaks go further apart. */
   isMovie: boolean;
+  /**
+   * The last instant it can start before other programming rules would choose
+   * something else. Only a reservation near enough to plan for uses it.
+   */
+  latestStartsAt?: number;
 }
 
 /** A trusted instant inside a program where a break can go. */

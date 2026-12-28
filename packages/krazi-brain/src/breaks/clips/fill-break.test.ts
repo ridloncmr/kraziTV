@@ -42,7 +42,7 @@ function fill(
     longestBreakMinutes: 3,
     hardLimitMs: null,
     previousProgramEndsAt: null,
-    nextProgramEndsAt: null,
+    nextProgramMs: null,
     ...rest,
   });
 }
@@ -967,8 +967,8 @@ describe("a station ID", () => {
   /** Whether each break at these minutes past noon has one. */
   const taken = (minutes: readonly number[], timeZone = CHICAGO) =>
     minutes.map((minute, index) => {
-      const end = (value: number | undefined) =>
-        value === undefined ? null : NOON + value * MINUTE;
+      const previous = minutes[index - 1];
+      const next = minutes[index + 1];
       return (
         fill(
           { stationIds },
@@ -976,8 +976,9 @@ describe("a station ID", () => {
             planned: { offsetMs: null, targetMs: 0 },
             startsAt: NOON + minute * MINUTE,
             timeZone,
-            previousProgramEndsAt: end(minutes[index - 1]),
-            nextProgramEndsAt: end(minutes[index + 1]),
+            previousProgramEndsAt:
+              previous === undefined ? null : NOON + previous * MINUTE,
+            nextProgramMs: next === undefined ? null : (next - minute) * MINUTE,
           },
         ).filled.clips.length === 1
       );
