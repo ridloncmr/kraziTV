@@ -14,7 +14,7 @@ export type DateCondition =
  * 1439. An end before the start crosses midnight; the hours after midnight
  * belong to the date and weekday the window started on.
  */
-interface TimeWindow {
+export interface TimeWindow {
   startMinute: number;
   endMinute: number;
 }

@@ -1,0 +1,440 @@
+import { describe, expect, it } from "vitest";
+
+import type {
+  BreakClip,
+  BucketClip,
+  BumperClip,
+  ChannelBuckets,
+} from "../contracts.js";
+import { fillBreak, type FillBreakRequest } from "./fill-break.js";
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const CHICAGO = "America/Chicago";
+// Noon in Chicago, on a day clocks do not change.
+const NOON = Date.parse("2027-01-05T18:00:00Z");
+const NIGHT = { startMinute: 22 * 60, endMinute: 4 * 60 };
+
+const EMPTY: ChannelBuckets = {
+  commercials: [],
+  filler: [],
+  promos: [],
+  bumpers: [],
+  stationIds: [],
+};
+
+/** `count` clips of `seconds` each, named `<prefix>-0`, `<prefix>-1`, ... */
+const clips = (
+  prefix: string,
+  count: number,
+  seconds = 30,
+  hours: BucketClip["hours"] = null,
+): BucketClip[] =>
+  Array.from({ length: count }, (_, index) => ({
+    mediaItemId: `${prefix}-${index}`,
+    durationMs: seconds * SECOND,
+    hours,
+  }));
+
+const bumpers = (
+  prefix: string,
+  count: number,
+  direction: BumperClip["direction"],
+): BumperClip[] =>
+  clips(prefix, count, 5).map((clip) => ({ ...clip, direction }));
+
+const FULL: ChannelBuckets = {
+  commercials: clips("ad", 20),
+  filler: clips("short", 10, 120),
+  promos: clips("promo", 5, 15),
+  bumpers: [...bumpers("out", 3, "out"), ...bumpers("in", 3, "in")],
+  stationIds: clips("id", 3, 10),
+};
+
+const MID_SHOW = { offsetMs: 10 * MINUTE, targetMs: 3 * MINUTE };
+const BETWEEN = { offsetMs: null, targetMs: 3 * MINUTE };
+
+/** One break, mid-show at noon unless a test says otherwise. */
+function fill(
+  buckets: Partial<ChannelBuckets>,
+  rest: Partial<FillBreakRequest> = {},
+) {
+  return fillBreak({
+    planned: MID_SHOW,
+    startsAt: NOON,
+    timeZone: CHICAGO,
+    channelSeed: 42,
+    buckets: { ...EMPTY, ...buckets },
+    progress: {},
+    longestBreakMinutes: 3,
+    hardLimitMs: null,
+    previousProgramEndsAt: null,
+    nextProgramEndsAt: null,
+    ...rest,
+  });
+}
+
+/** Fills one break after another, each from the progress the last one left. */
+function fillEach(
+  buckets: Partial<ChannelBuckets>,
+  requests: readonly Partial<FillBreakRequest>[],
+): (readonly BreakClip[])[] {
+  let progress: FillBreakRequest["progress"] = {};
+  return requests.map((request) => {
+    const result = fill(buckets, { ...request, progress });
+    progress = result.progress;
+    return result.filled.clips;
+  });
+}
+
+const repeat = (count: number, request: Partial<FillBreakRequest> = {}) =>
+  Array.from({ length: count }, () => request);
+const idsOf = (chosen: readonly BreakClip[]) =>
+  chosen.map((clip) => clip.mediaItemId);
+const lengthOf = (chosen: readonly BreakClip[]) =>
+  chosen.reduce((total, clip) => total + clip.durationMs, 0);
+/** The kinds in order, with a run of one kind named once. */
+const kindsOf = (chosen: readonly BreakClip[]) =>
+  chosen
+    .map((clip) => clip.kind)
+    .filter((kind, index, kinds) => kind !== kinds[index - 1]);
+
+describe("a break's order", () => {
+  it("is bumper out, commercials, promo, bumper in inside a show", () => {
+    const { clips: chosen, offsetMs } = fill(FULL).filled;
+
+    expect(offsetMs).toBe(MID_SHOW.offsetMs);
+    expect(kindsOf(chosen)).toEqual([
+      "bumper",
+      "commercial",
+      "promo",
+      "bumper",
+    ]);
+    expect(chosen[0]?.mediaItemId).toMatch(/^out/);
+    expect(chosen.at(-1)?.mediaItemId).toMatch(/^in/);
+  });
+
+  it("is commercials, promo, station ID between shows", () => {
+    const { clips: chosen } = fill(FULL, { planned: BETWEEN }).filled;
+
+    expect(kindsOf(chosen)).toEqual(["commercial", "promo", "station_id"]);
+  });
+
+  it.each([
+    ["commercials", ["bumper", "promo", "bumper"]],
+    ["promos", ["bumper", "commercial", "bumper"]],
+    ["bumpers", ["commercial", "promo"]],
+  ] as const)("leaves out empty %s and keeps the rest", (bucket, kinds) => {
+    const { clips: chosen } = fill({ ...FULL, [bucket]: [] }).filled;
+
+    expect(kindsOf(chosen)).toEqual(kinds);
+  });
+
+  it("is empty with every bucket empty", () => {
+    expect(fill({}).filled.clips).toEqual([]);
+    expect(fill({}, { planned: BETWEEN }).filled.clips).toEqual([]);
+  });
+});
+
+describe("a break's length", () => {
+  it("lands within one clip of its target, bumpers and promo included", () => {
+    for (const seconds of [15, 30, 45, 60]) {
+      const commercials = clips("ad", 20, seconds);
+      for (const chosen of fillEach({ ...FULL, commercials }, repeat(20))) {
+        const missed = Math.abs(lengthOf(chosen) - MID_SHOW.targetMs);
+        expect(missed).toBeLessThanOrEqual((seconds * SECOND) / 2);
+      }
+    }
+  });
+
+  it("never passes a hard limit, with bumpers and promo too", () => {
+    for (let limit = 0; limit <= 200; limit += 1) {
+      for (const planned of [MID_SHOW, BETWEEN]) {
+        const { clips: chosen } = fill(FULL, {
+          planned,
+          hardLimitMs: limit * SECOND,
+        }).filled;
+        expect(lengthOf(chosen)).toBeLessThanOrEqual(limit * SECOND);
+      }
+    }
+  });
+
+  it("keeps the turn of a clip the hard limit left out", () => {
+    const [first] = fillEach(FULL, repeat(1));
+    const [none, after] = fillEach(FULL, [{ hardLimitMs: 0 }, {}]);
+
+    expect(none).toEqual([]);
+    expect(after).toEqual(first);
+  });
+
+  it("holds a clip too long for the break, and airs it first in one it fits", () => {
+    const commercials = [...clips("ad", 6), ...clips("cartoon", 1, 22 * 60)];
+    const breaks = fillEach({ commercials }, [
+      ...repeat(3, { planned: { offsetMs: 1, targetMs: MINUTE } }),
+      { planned: { offsetMs: 1, targetMs: 22 * MINUTE } },
+    ]);
+
+    expect(breaks.slice(0, 3).map(lengthOf)).toEqual([MINUTE, MINUTE, MINUTE]);
+    expect(idsOf(breaks.slice(0, 3).flat())).not.toContain("cartoon-0");
+    expect(idsOf(breaks.flat())).toContain("cartoon-0");
+  });
+});
+
+describe("a bucket's turns", () => {
+  it("airs all ten clips before one repeats, across breaks and cycles", () => {
+    // Six clips a break, so breaks straddle the end of most cycles.
+    const breaks = fillEach({ commercials: clips("ad", 10) }, repeat(50));
+    const aired = idsOf(breaks.flat());
+
+    expect(aired).toHaveLength(300);
+    for (let start = 0; start < aired.length; start += 10) {
+      expect(new Set(aired.slice(start, start + 10)).size).toBe(10);
+    }
+    for (const chosen of breaks) {
+      expect(new Set(idsOf(chosen)).size).toBe(chosen.length);
+    }
+  });
+
+  it("ends a break short rather than air a clip in it twice", () => {
+    const [chosen = []] = fillEach({ commercials: clips("ad", 3) }, repeat(1));
+
+    expect(new Set(idsOf(chosen)).size).toBe(3);
+    expect(chosen).toHaveLength(3);
+  });
+
+  it("does not air one clip twice in a break from two buckets", () => {
+    const shared = clips("both", 1, 15);
+    const { clips: chosen } = fill({
+      commercials: [...shared, ...clips("ad", 5)],
+      promos: shared,
+    }).filled;
+
+    expect(idsOf(chosen).filter((id) => id === "both-0")).toHaveLength(1);
+  });
+
+  it("gives the same clips for the same inputs and others for another seed", () => {
+    expect(fill(FULL)).toEqual(fill(FULL));
+    expect(fill(FULL, { channelSeed: 43 })).not.toEqual(fill(FULL));
+  });
+
+  it("airs ten going and ten coming-back bumpers once each before any repeats", () => {
+    const breaks = fillEach(
+      { bumpers: [...bumpers("out", 10, "out"), ...bumpers("in", 10, "in")] },
+      repeat(10),
+    );
+
+    expect(new Set(breaks.map((chosen) => chosen[0]?.mediaItemId)).size).toBe(
+      10,
+    );
+    expect(new Set(breaks.map((chosen) => chosen[1]?.mediaItemId)).size).toBe(
+      10,
+    );
+  });
+
+  it("airs a bumper for either way on both sides, never both in one break", () => {
+    const either = bumpers("either", 2, null);
+    for (const chosen of fillEach({ bumpers: either }, repeat(6))) {
+      expect(new Set(idsOf(chosen)).size).toBe(2);
+    }
+    expect(idsOf(fill({ bumpers: either.slice(0, 1) }).filled.clips)).toEqual([
+      "either-0",
+    ]);
+  });
+});
+
+describe("a clip's hours", () => {
+  const nightAds = clips("night", 7, 30, [NIGHT]);
+  const at = (iso: string) => ({ startsAt: Date.parse(iso) });
+
+  it("allow 10 PM to 4 AM at 11 PM and 1 AM, and not at noon", () => {
+    const aired = (iso: string) =>
+      fill({ commercials: nightAds }, at(iso)).filled.clips.length;
+
+    expect(aired("2027-01-06T05:00:00Z")).toBe(6);
+    expect(aired("2027-01-06T07:00:00Z")).toBe(6);
+    expect(aired("2027-01-05T18:00:00Z")).toBe(0);
+  });
+
+  it.each([
+    // Clocks skip 2 AM on 2027-03-14 and repeat 1 AM on 2027-11-07.
+    ["2027-03-14T08:59:00Z", "2027-03-14T09:00:00Z"],
+    ["2027-11-07T09:59:00Z", "2027-11-07T10:00:00Z"],
+  ])("follow the local clock on a day it changes", (before, after) => {
+    const aired = (iso: string) =>
+      fill({ commercials: nightAds }, at(iso)).filled.clips.length;
+
+    expect(aired(before)).toBe(6);
+    expect(aired(after)).toBe(0);
+  });
+
+  it("are met by any one of several windows", () => {
+    const lunch = { startMinute: 12 * 60, endMinute: 13 * 60 };
+    const commercials = clips("ad", 6, 30, [NIGHT, lunch]);
+
+    expect(fill({ commercials }).filled.clips).toHaveLength(6);
+  });
+
+  it("never let night ads hold up the day's, and air them at night", () => {
+    const commercials = [...clips("day", 3), ...nightAds];
+    const target = { planned: { offsetMs: 1, targetMs: MINUTE } };
+    const day = fillEach(
+      { commercials },
+      repeat(24, { ...target, startsAt: NOON }),
+    );
+    for (const chosen of day) {
+      expect(chosen).toHaveLength(2);
+      expect(idsOf(chosen).every((id) => id.startsWith("day"))).toBe(true);
+    }
+
+    const night = fillEach({ commercials }, [
+      ...repeat(24, { ...target, startsAt: NOON }),
+      ...repeat(10, { ...target, startsAt: NOON + 11 * HOUR }),
+    ]).slice(24);
+    expect(new Set(idsOf(night.flat())).size).toBe(10);
+  });
+});
+
+describe("filler", () => {
+  const LONG = { offsetMs: null, targetMs: 8 * MINUTE };
+
+  it("never airs mid-show, however long the break or empty the commercials", () => {
+    const planned = { offsetMs: 1, targetMs: 8 * MINUTE };
+    for (const commercials of [FULL.commercials, []]) {
+      const { clips: chosen } = fill(
+        { ...FULL, commercials },
+        { planned },
+      ).filled;
+      expect(kindsOf(chosen)).not.toContain("filler");
+    }
+  });
+
+  it("airs while more than the longest break is left, then commercials", () => {
+    const { commercials, filler } = FULL;
+    const { clips: chosen } = fill(
+      { commercials, filler },
+      { planned: LONG },
+    ).filled;
+
+    // 8 and 6 and 4 minutes left take two-minute filler; 2 does not.
+    expect(chosen.map((clip) => clip.kind)).toEqual([
+      "filler",
+      "filler",
+      "filler",
+      ...Array.from({ length: 4 }, () => "commercial"),
+    ]);
+  });
+
+  it("stays out of a break no longer than the longest one", () => {
+    const { commercials, filler } = FULL;
+    const { clips: chosen } = fill(
+      { commercials, filler },
+      { planned: BETWEEN },
+    ).filled;
+
+    expect(kindsOf(chosen)).toEqual(["commercial"]);
+  });
+
+  it("fills any break with no commercial, or none allowed at that hour", () => {
+    const { filler } = FULL;
+    const planned = { offsetMs: null, targetMs: 2 * MINUTE };
+    for (const commercials of [[], clips("night", 5, 30, [NIGHT])]) {
+      const { clips: chosen } = fill(
+        { commercials, filler },
+        { planned },
+      ).filled;
+      expect(kindsOf(chosen)).toEqual(["filler"]);
+    }
+  });
+
+  it("too long for the break leaves it to commercials", () => {
+    const filler = clips("cartoon", 2, 22 * 60);
+    const { clips: chosen } = fill(
+      { ...FULL, filler, promos: [], stationIds: [] },
+      { planned: LONG },
+    ).filled;
+
+    expect(kindsOf(chosen)).toEqual(["commercial"]);
+    expect(lengthOf(chosen)).toBe(LONG.targetMs);
+  });
+});
+
+describe("a channel with only short clips", () => {
+  const { promos, stationIds } = FULL;
+  const planned = { offsetMs: null, targetMs: 0 };
+
+  it("airs one of each between shows", () => {
+    const { clips: chosen } = fill(
+      { promos, stationIds, bumpers: FULL.bumpers },
+      { planned },
+    ).filled;
+
+    expect(chosen.map((clip) => clip.kind)).toEqual([
+      "bumper",
+      "promo",
+      "station_id",
+    ]);
+  });
+
+  it("never airs a coming-back bumper between shows", () => {
+    const breaks = fillEach(
+      { bumpers: [...bumpers("in", 9, "in"), ...bumpers("either", 1, null)] },
+      repeat(10, { planned }),
+    );
+    expect(idsOf(breaks.flat())).toEqual(repeat(10).map(() => "either-0"));
+
+    expect(
+      fill({ bumpers: bumpers("in", 3, "in") }, { planned }).filled.clips,
+    ).toEqual([]);
+  });
+});
+
+describe("a station ID", () => {
+  const { stationIds } = FULL;
+  /** Whether each break at these minutes past noon has one. */
+  const taken = (minutes: readonly number[], timeZone = CHICAGO) =>
+    minutes.map((minute, index) => {
+      const end = (value: number | undefined) =>
+        value === undefined ? null : NOON + value * MINUTE;
+      return (
+        fill(
+          { stationIds },
+          {
+            planned: { offsetMs: null, targetMs: 0 },
+            startsAt: NOON + minute * MINUTE,
+            timeZone,
+            previousProgramEndsAt: end(minutes[index - 1]),
+            nextProgramEndsAt: end(minutes[index + 1]),
+          },
+        ).filled.clips.length === 1
+      );
+    });
+
+  it("airs in the break nearest each hour and no other", () => {
+    expect(taken([22, 52, 82, 112, 142])).toEqual([
+      true, // The first program end known, so nothing is nearer noon.
+      true,
+      false,
+      true,
+      false,
+    ]);
+    expect(taken([2, 25, 50, 62, 85, 118])).toEqual([
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it("goes to the sooner of two equally near breaks", () => {
+    // At half past, the hour ahead is the one that counts.
+    expect(taken([30, 55, 65, 90])).toEqual([false, true, false, true]);
+  });
+
+  it("goes by the programming timezone's hours", () => {
+    // Noon in Chicago is 11:30 PM in Kolkata, so the hour is at 30.
+    expect(taken([2, 28, 58], "Asia/Kolkata")).toEqual([false, true, false]);
+  });
+});
