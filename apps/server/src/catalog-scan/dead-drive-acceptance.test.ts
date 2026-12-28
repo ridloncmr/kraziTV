@@ -1,5 +1,5 @@
-// Scans, looks, and the folder picker over drives that stop answering, over HTTP, with calls that
-// really block Node's file threads. Whatever stops, the server keeps one.
+// Scans, looks, and the folder picker over drives that stop answering, over HTTP, with calls
+// that really block Node's file threads. Whatever stops, the server keeps one.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -261,7 +261,13 @@ describe.skipIf(process.platform === "win32")("dead drives", () => {
     waits.mockRestore();
     expect(folders).toMatchObject({
       status: 503,
-      body: { error: { code: "folder_no_answer" } },
+      body: {
+        error: {
+          code: "folder_no_answer",
+          message:
+            "The drive did not answer in time. Check that your network and external drives are connected, then try again.",
+        },
+      },
     });
     await app.expectLogonWorks();
     await app.expectPageLoads();
