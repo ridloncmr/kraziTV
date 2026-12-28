@@ -10,9 +10,11 @@ import { targetItemIds } from "../removal-target.js";
  * the items' source hints, so a scan that brings a file back starts without
  * them, and takes the items out of every collection, leaving each affected
  * collection's remaining members at contiguous zero-based positions in their
- * previous order. Opens no transaction: removal is a schedule input change, so
- * this runs inside the change's transaction. Every statement is set-based, so
- * the statement count never grows with the number of items.
+ * previous order. Items removed on their own are remembered as deleted files,
+ * since a purge deletes their rows and their root stays to be looked at; a
+ * removed root's would go with it. Opens no transaction: removal is a schedule
+ * input change, so this runs inside the change's transaction. Every statement
+ * is set-based, so the statement count never grows with the number of items.
  */
 export async function removeFromCatalog(
   trx: Kysely<DatabaseSchema>,
@@ -35,6 +37,19 @@ export async function removeFromCatalog(
       .updateTable("media_roots")
       .set({ removed_at: now })
       .where("id", "=", target.mediaRootId)
+      .execute();
+  } else {
+    await trx
+      .insertInto("deleted_media_files")
+      .columns(["media_root_id", "path_key"])
+      .expression(
+        trx
+          .selectFrom("media_items")
+          .select(["media_root_id", "path_key"])
+          .where("id", "in", items),
+      )
+      // An entry left from an earlier delete already says all this one would.
+      .onConflict((conflict) => conflict.doNothing())
       .execute();
   }
   await trx

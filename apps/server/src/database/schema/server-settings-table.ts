@@ -1,4 +1,4 @@
-import type { Generated } from "kysely";
+import type { ColumnType, Generated } from "kysely";
 
 export interface ServerSettingsTable {
   /** Always 1: the table holds exactly one row. */
@@ -9,4 +9,6 @@ export interface ServerSettingsTable {
   programming_timezone: string | null;
   /** Whether programs may use the graphics chip (`auto`) or never do. */
   video_encoder: Generated<"auto" | "software">;
+  /** 1 while the daily quick look runs; on until the owner turns it off. */
+  daily_look: ColumnType<number, number | undefined, number>;
 }
