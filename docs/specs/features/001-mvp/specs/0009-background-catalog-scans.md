@@ -183,21 +183,26 @@ Decided on 2026-12-28. A call to a drive that never answers holds one of the
 four threads Node reads files on until it does, and logins and web pages need
 those threads too.
 
-- Every file call scans and [looks](0013-quick-look.md) make on a media drive,
-  listing included, shares one limit of three. A call keeps its place until the
-  drive answers, even after a cancel or a probe timeout, so the server always
-  keeps one thread.
-- A scan lists each folder together with its entries' types, on a thread of its
-  own that holds one place and makes one call at a time. Node would otherwise
-  ask for them all at once on a drive that leaves types out of its listings.
-  Asking for types after names is no substitute: by then an entry can be refused
-  or gone, and a folder mistaken for a file turns everything in it missing. So a
-  folder that was listed and then cannot be read, such as one on an unmounted
-  disk, fails the scan, and a media file that cannot be read fails its probe.
+- Every file call scans, [looks](0013-quick-look.md), and the folder picker of
+  **Add media root…** make on a media drive, listing included, shares one limit
+  of three. A call keeps its place until the drive answers, even after a cancel
+  or a probe timeout, so the server always keeps one thread.
+- A scan and the folder picker list each folder together with its entries'
+  types, on a thread of their own that holds one place and makes one call at a
+  time. Node would otherwise ask for them all at once on a drive that leaves
+  types out of its listings. Asking for types after names is no substitute: by
+  then an entry can be refused or gone, and a folder mistaken for a file turns
+  everything in it missing. So a folder that was listed and then cannot be read,
+  such as one on an unmounted disk, fails the scan, and a media file that cannot
+  be read fails its probe.
 - While dead drives hold all three places, a listing and a new-files scan wait,
   and can be cancelled. A probe waits at most a third of its timeout, then goes
   on without the file's size and modified time, so a dead drive never fails a
   healthy drive's files.
+- The folder picker gives up after ten seconds, whether it was waiting for a
+  place or for the drive, and answers `503 folder_no_answer` with what to check.
+  On Windows its list of drives leaves out one that is silent for 1.5 seconds,
+  and gives up only when none answers.
 
 ### API
 

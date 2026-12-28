@@ -95,5 +95,5 @@ export class DriveCallLimit {
  */
 export const MAX_DRIVE_CALLS = 3;
 
-/** The limit every scan and look shares. */
+/** The limit every scan, look, and folder picker shares. */
 export const mediaDriveCalls = new DriveCallLimit(MAX_DRIVE_CALLS);
