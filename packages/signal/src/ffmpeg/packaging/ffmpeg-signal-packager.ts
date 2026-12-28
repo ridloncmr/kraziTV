@@ -272,6 +272,11 @@ export class FfmpegSignalPackager implements SignalPackager {
     return buildFfmpegArguments(item, plan, {
       fontFile: this.dependencies.offAirFontFile,
       startsSession,
+      // Read here, at the spawn, so a software retry makes up for the time its
+      // failed attempt took. Off-air time has no media to read ahead.
+      ...(item.kind === "program" && {
+        leadMs: item.airsAt - this.dependencies.clock.now(),
+      }),
     });
   }
 

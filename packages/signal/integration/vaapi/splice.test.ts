@@ -139,6 +139,12 @@ const packagerOn = (
   });
 };
 
+/** The item as the schedule would hand it over, airing in `delayMs`. */
+const dueIn = (item: SignalPlayoutItem, delayMs: number): SignalPlayoutItem =>
+  item.kind === "program"
+    ? { ...item, airsAt: Date.now() + Math.round(delayMs) }
+    : item;
+
 /** Airs the items back to back, each committed when the one before it is due to end. */
 async function broadcast(
   packager: SignalPackager,
@@ -148,14 +154,16 @@ async function broadcast(
   const [first, ...rest] = items;
   if (first === undefined) throw new Error("Nothing to broadcast");
   let boundaryAt = performance.now();
-  const session = packager.start(first.item, profile);
+  const session = packager.start(dueIn(first.item, 0), profile);
   const chunks: Buffer[] = [];
   session.output.on("data", (chunk: Buffer) => chunks.push(chunk));
   await session.ready;
   boundaryAt += first.airtimeMs;
   for (const { item, airtimeMs } of rest) {
     await wait(boundaryAt - LEAD_MS - performance.now());
-    const preparation = await session.prepare(item);
+    const preparation = await session.prepare(
+      dueIn(item, boundaryAt - performance.now()),
+    );
     await wait(boundaryAt - performance.now());
     preparation.commit();
     boundaryAt += airtimeMs;
