@@ -37,6 +37,7 @@ export type {
   SourceFacts,
   StoredDetection,
 } from "./probe/contracts.js";
+export { readFileState, type FileState } from "./probe/read-file-state.js";
 export { MediaProbeError } from "./probe/media-probe-error.js";
 export {
   KEY_REJECTED_FAILURE,
