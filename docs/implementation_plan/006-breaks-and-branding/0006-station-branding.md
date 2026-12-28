@@ -249,10 +249,12 @@ frames, and the folder's byte total, in the Status block.
 
 Complete on 2026-12-27. `packages/media/src/logo/` holds `renderSvgLogo`, which
 draws an untrusted SVG as a PNG in a worker thread with a time and a memory
-limit, and `checkPngLogo`, which checks an uploaded PNG through ffprobe and
-refuses one whose compressed text or color profile expands past 8 MiB; both
-refuse with a `LogoRefusedError` worded for the owner. Neither is exported from
-the package yet, because nothing uses them until BRAND-004.
+limit, and `checkPngLogo`, which checks an uploaded PNG. It first walks the
+file's chunks: one whole still PNG and nothing after it, at most 4096 pixels on
+a side, no more picture data than that size needs, and little besides the
+picture. Only then does ffprobe open it. Both refuse with a `LogoRefusedError`
+worded for the owner. Neither is exported from the package yet, because nothing
+uses them until BRAND-004.
 
 The candidate did not fit. `@resvg/resvg-js` 2.6.2 publishes prebuilt binaries
 for linux-x64-gnu, linux-arm64-gnu, and win32-x64 and needs no compiler, but it

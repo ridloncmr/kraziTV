@@ -309,6 +309,9 @@ describe(
       ]);
       await expect(check(largest)).resolves.toBeUndefined();
 
+      const tiny = writePng("tiny.png", "1x1", ["-frames:v", "1"]);
+      await expect(check(tiny)).resolves.toBeUndefined();
+
       const rendered = join(fixtureDirectory, "rendered.png");
       await writeFile(
         rendered,
@@ -328,19 +331,35 @@ describe(
       }
     });
 
-    it("refuses a small PNG that expands to more memory than ffprobe may take", async () => {
-      const zeros = await compressedZeros(300);
-      // Stopped by the limit, ffprobe drops the text but gives up on a picture
-      // with a broken profile, so that one is refused before the text check.
-      for (const [type, code] of [
-        ["zTXt", "oversized_data"],
-        ["iCCP", "not_png"],
-      ] as const) {
-        const path = join(fixtureDirectory, `${type}.png`);
-        const content = Buffer.concat([Buffer.from("name\0\0"), zeros]);
-        await writeFile(path, pngWithChunks(pngChunk(type, content)));
-        await expect(check(path)).rejects.toMatchObject({ code });
-      }
+    it("refuses oversized text behind a broken first picture", async () => {
+      // FFmpeg skips a picture with no pixels and opens the one after it.
+      const text = Buffer.concat([
+        Buffer.from("note\0\0"),
+        await compressedZeros(20),
+      ]);
+      const broken = pngWithChunks().subarray(0, 33); // Signature and header.
+      const end = pngChunk("IEND", Buffer.alloc(0));
+      const path = join(fixtureDirectory, "joined.png");
+      await writeFile(
+        path,
+        Buffer.concat([broken, end, pngWithChunks(pngChunk("zTXt", text))]),
+      );
+      await expect(check(path)).rejects.toMatchObject({
+        code: "oversized_data",
+      });
+    });
+
+    it("accepts a PNG with as much besides its picture as is allowed", async () => {
+      const profile = Buffer.concat([
+        Buffer.from("name\0\0"),
+        await compressedZeros(7),
+      ]);
+      const notes = Array.from({ length: 200 }, (_, index) =>
+        pngChunk("tEXt", Buffer.from(`note${index}\0text`)),
+      );
+      const path = join(fixtureDirectory, "full.png");
+      await writeFile(path, pngWithChunks(pngChunk("iCCP", profile), ...notes));
+      await expect(check(path)).resolves.toBeUndefined();
     });
 
     it("refuses an animated PNG", async () => {
