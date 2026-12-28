@@ -23,3 +23,47 @@
   gap: 4px;
   white-space: nowrap;
 }
+/* View reads on one line with the toolbar's buttons, at its words' width. */
+.program-page .view-field {
+  flex-direction: row;
+  align-items: center;
+}
+.program-page .view-field select {
+  width: auto;
+}
+/* The path to the open folder wraps between folders, and inside a name too long for a line. */
+.folder-path {
+  margin: 6px 0;
+}
+.folder-path:focus-visible {
+  outline: 1px dotted var(--xp-text);
+}
+.folder-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.folder-path li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.folder-path li + li::before {
+  content: "›";
+  margin: 0 6px;
+  color: var(--xp-muted);
+}
+/* Folder names keep a line of text's height, level with the words beside them. */
+.program-page :is(.folder-path, .folder-name) .text-button {
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+/* A folder's icon stays beside the first line of a name that wraps. */
+.folder-name {
+  display: flex;
+  gap: 6px;
+}
+.folder-name svg {
+  flex: none;
+}
