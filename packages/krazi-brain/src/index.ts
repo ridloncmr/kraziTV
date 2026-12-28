@@ -62,9 +62,10 @@ export type {
 } from "./krazi-plan/contracts.js";
 
 // Calendar conditions programming rules are evaluated by, in the
-// server-wide programming timezone.
+// server-wide programming timezone, and the local dates they are read from.
 export { findCalendarProblem } from "./calendar/calendar-problems.js";
 export type { CalendarConditions } from "./calendar/contracts.js";
+export { previousDate, toLocalTime } from "./calendar/local-time.js";
 
 // Schedule generation the server materializes into persisted entries.
 export {
