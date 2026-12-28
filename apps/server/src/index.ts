@@ -34,6 +34,7 @@ import { CatalogScanWriter } from "./catalog-scan/writer/catalog-scan-writer.js"
 import { CatalogScanner } from "./catalog-scan/scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "./catalog-scan/scanner/concurrency-limited-prober.js";
 import { CatalogRemovalService } from "./catalog-removal/catalog-removal-service.js";
+import { QuickLookService } from "./quick-look/quick-look-service.js";
 import { parseProbeConfig } from "./config/probe.js";
 import { parseFfmpegFontFile, parseFfmpegPath } from "./config/ffmpeg.js";
 import { parseTunerConfig } from "./config/tuner.js";
@@ -139,6 +140,22 @@ const metadataRefresh = new MetadataRefreshService({
   log: logger,
   collections: collectionMaintenance,
 });
+// The daily look and Scan new files share this one comparison.
+const findNewFilesOn: ConstructorParameters<
+  typeof CatalogScanner
+>[0]["findNewFiles"] = (root, options) =>
+  findNewFiles(root, { db: database.db, ...options });
+// Never looks at a root a job holds; the closure resolves the scanner when a
+// pass runs, and the scanner tells it when a scan completes.
+const quickLook = new QuickLookService({
+  db: database.db,
+  roots: mediaRoots,
+  findNewFiles: findNewFilesOn,
+  isScanning: (rootId): boolean => scanner.isScanning(rootId),
+  timers: runtime,
+  now: () => runtime.now(),
+  log: logger,
+});
 // One limited prober serves every scan so the ffprobe budget is process-wide.
 // Built after schedules and the logger: each completed scan job ensures schedules.
 const scanner = new CatalogScanner({
@@ -151,14 +168,14 @@ const scanner = new CatalogScanner({
     }),
     probeConfig.concurrency,
   ),
-  findNewFiles: (root, options) =>
-    findNewFiles(root, { db: database.db, ...options }),
+  findNewFiles: findNewFilesOn,
   findStoredDetections: (rootId) => findStoredDetections(database.db, rootId),
   savedProbes: new SavedProbeRepository(database.db),
   writer: new CatalogScanWriter(database.db),
   schedules,
   removals: catalogRemovals,
   metadataRefresh,
+  quickLook,
   collections: collectionMaintenance,
   metadata: {
     tmdbKeys,
@@ -195,6 +212,7 @@ const server = buildServer(
     corrections,
     trackMappings,
     metadataRefresh,
+    quickLook,
     mediaRoots,
     scanner,
     mediaItems,

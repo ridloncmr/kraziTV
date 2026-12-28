@@ -118,6 +118,7 @@ async function setup(options: SetupOptions = {}) {
       checkNow: () =>
         void refreshChecks.push(scanner.isScanning(rootFixture.id)),
     },
+    quickLook: { forget: () => {} },
     collections: options.maintenancePass ? maintenance : collections,
     log,
     discover,

@@ -17,6 +17,7 @@ import { idParams } from "../http/request-schemas.js";
 import type { ApiScanStatus } from "../catalog-scan/contracts.js";
 import type { RemovedPathReclaim } from "../catalog-removal/contracts.js";
 import type { RootMatchCounts } from "../media-items/contracts.js";
+import type { WaitingFiles } from "../quick-look/contracts.js";
 import type { MediaRoot } from "./contracts.js";
 import type { MediaRootRepository } from "./media-root-repository.js";
 
@@ -48,6 +49,7 @@ const foldersQuery = z.strictObject({
  * so this domain carries scan status without knowing how scans run.
  * `matchCounts` answers every root's match counts in one read, so the list
  * shows them without this domain reading items.
+ * `waitingFiles` answers what the last quick look found on a root, if any.
  * `reclaimRemovedPath` frees a path a removed root still holds, so this
  * domain can re-add one without knowing how removal and purge work.
  */
@@ -56,6 +58,7 @@ export function registerMediaRootRoutes(
   mediaRoots: MediaRootRepository,
   scanStatus: (rootId: string) => ApiScanStatus | null,
   matchCounts: () => Promise<ReadonlyMap<string, RootMatchCounts>>,
+  waitingFiles: (rootId: string) => WaitingFiles | undefined,
   reclaimRemovedPath: (pathKey: string) => Promise<RemovedPathReclaim>,
 ): void {
   const platform = currentPathPlatform();
@@ -69,6 +72,7 @@ export function registerMediaRootRoutes(
       ...toApiMediaRoot(root),
       scan: scanStatus(root.id),
       matchCounts: counts.get(root.id) ?? NO_ITEMS,
+      newFiles: toApiNewFiles(waitingFiles(root.id)),
     }));
   });
 
@@ -189,4 +193,10 @@ function toApiMediaRoot(root: MediaRoot) {
     updatedAt: toApiTimestamp(root.updatedAt),
     lastScannedAt: toApiTimestampOrNull(root.lastScannedAt),
   };
+}
+
+// Null says the root has not been looked at, or that the daily look is off.
+function toApiNewFiles(waiting: WaitingFiles | undefined) {
+  if (waiting === undefined) return null;
+  return { ...waiting, lookedAt: toApiTimestamp(waiting.lookedAt) };
 }

@@ -132,7 +132,10 @@ describe("catalog removal of a media root", () => {
           items: [{ durationMs: 22 * MINUTE }],
           source: null,
         }).then(() => undefined),
-      overrides: (db, { mediaRoots, schedules, catalogRemovals }) => ({
+      overrides: (
+        db,
+        { mediaRoots, schedules, catalogRemovals, quickLook },
+      ) => ({
         scanner: new CatalogScanner({
           metadata: withoutTmdbKey(),
           roots: mediaRoots,
@@ -146,6 +149,7 @@ describe("catalog removal of a media root", () => {
           schedules,
           removals: catalogRemovals,
           metadataRefresh: new IdleMetadataRefresh(),
+          quickLook,
           collections: new RecordingCollectionMaintenance(),
           log: recordingLog(),
         }),

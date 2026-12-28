@@ -99,7 +99,7 @@ does not say what blocks it.
 - [Spec 0008 Implementation Plan: XP Desktop Web Admin](001-mvp/0008-web-admin.md) - 4 of 4 tickets complete
 - [Spec 0009 Implementation Plan: Background Catalog Scans](001-mvp/0009-background-catalog-scans.md) - 4 of 4 tickets complete
 - [Spec 0010 Implementation Plan: Catalog Removal](001-mvp/0010-catalog-removal.md) - 5 of 5 tickets complete
-- [Spec 0013 Implementation Plan: Quick Look For New Files](001-mvp/0013-quick-look.md) - 3 of 8 tickets complete
+- [Spec 0013 Implementation Plan: Quick Look For New Files](001-mvp/0013-quick-look.md) - 4 of 8 tickets complete
 
 ### 002-programming
 

@@ -71,6 +71,8 @@ describe("CatalogScanner lookup retry", () => {
     await expect(matchDecisions(context)).resolves.toEqual([
       { file: ALIEN, state: "matched", extra: false, lookupError: null },
     ]);
+    // The first scan cleared the root's waiting files; a retry lists nothing.
+    expect(context.forgotten).toEqual([rootFixture.id]);
   });
 
   it("looks up a root's never-looked-up files along with its failed lookups", async () => {

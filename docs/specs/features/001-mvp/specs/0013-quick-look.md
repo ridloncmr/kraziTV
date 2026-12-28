@@ -108,7 +108,7 @@ A root is skipped, and its last result kept, when it:
 
 - is disabled, or has never been scanned;
 - has a running scan job;
-- cannot be read; or
+- cannot be read, or does not answer within 10 minutes; or
 - lists no files while the catalog has some, which is how an unmounted drive
   often looks.
 

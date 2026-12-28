@@ -65,6 +65,8 @@ import type { PlayoutService } from "./playout/playout-service.js";
 import { registerScheduleRoutes } from "./schedules/routes/schedule-routes.js";
 import type { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "./schedules/schedule-service.js";
+import type { QuickLookService } from "./quick-look/quick-look-service.js";
+import { registerQuickLookRoutes } from "./quick-look/quick-look-routes.js";
 import type { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
 import { registerVideoEncoderRoutes } from "./video-encoder/video-encoder-routes.js";
 import { registerWebAppRoutes } from "./web-app/web-app-routes.js";
@@ -102,6 +104,8 @@ export type ServerDependencies = {
   trackMappings: TrackMappingService;
   /** Started once the server is ready and shut down before the database closes. */
   metadataRefresh: Pick<MetadataRefreshService, "checkNow" | "shutdown">;
+  /** Looks for new files once the server listens; stopped at shutdown. */
+  quickLook: QuickLookService;
   mediaRoots: MediaRootRepository;
   scanner: CatalogScanner;
   mediaItems: MediaItemRepository;
@@ -212,6 +216,7 @@ function registerRoutes(
       return status === undefined ? null : toApiScanStatus(status);
     },
     () => dependencies.mediaItems.countMatchesByRoot(),
+    (rootId) => dependencies.quickLook.waitingFiles(rootId),
     (pathKey) => dependencies.catalogRemovals.reclaimRemovedPath(pathKey),
   );
   registerCatalogScanRoutes(
@@ -270,6 +275,7 @@ function registerRoutes(
     dependencies.videoEncoder,
     dependencies.channelStreams,
   );
+  registerQuickLookRoutes(server, dependencies.quickLook);
   registerAssignmentRoutes(
     server,
     dependencies.assignments,
@@ -346,7 +352,7 @@ export function buildServer(
   // committing job finishes, before onClose releases the database. The TMDB
   // refresh stops the same way, finishing a commit already under way, and
   // so does collection maintenance. A running encoder check ends with its
-  // FFmpeg process.
+  // FFmpeg process, and a running quick look without storing its answer.
   // Channel streams shut down here too: a live stream response never ends on
   // its own, so the server could not finish closing while one is open. Both
   // steps settle before the database closes, even when one fails; a failure
@@ -355,6 +361,7 @@ export function buildServer(
     const results = await Promise.allSettled([
       dependencies.scanner.shutdown(),
       dependencies.metadataRefresh.shutdown(),
+      dependencies.quickLook.shutdown(),
       dependencies.collectionMaintenance.shutdown(),
       dependencies.channelStreams.shutdown(),
       dependencies.videoEncoder.stop(),
@@ -370,10 +377,11 @@ export function buildServer(
   // media whose airing ended meanwhile, then repairs schedules that lapsed,
   // before it serves traffic, and starts the TMDB refresh and a collection
   // maintenance pass. Each logs failures instead of blocking startup. Only an
-  // unreadable encoder choice stops it, since ignoring one could put a chip the
-  // owner turned off back on the air.
+  // unreadable setting stops it, since ignoring one could put a chip the owner
+  // turned off back on the air, or wake drives the owner lets sleep.
   server.addHook("onReady", async () => {
     await dependencies.videoEncoder.load();
+    await dependencies.quickLook.load();
     await dependencies.auth.deleteExpiredSessions(server.log);
     await dependencies.catalogRemovals.purge(server.log);
     await applyProgrammingTimezone(dependencies.schedules, server.log);
@@ -391,6 +399,7 @@ export function buildServer(
     dependencies.videoEncoder.check().catch((err: unknown) => {
       server.log.error({ err }, "Checking the video encoder failed");
     });
+    dependencies.quickLook.start();
   });
 
   server.addHook("onClose", async () => {
