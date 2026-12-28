@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,8 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BreakDetectionFacts } from "../src/break-detection/contracts.js";
 import { detectBreaks } from "../src/break-detection/detect-breaks.js";
 import { deriveBreakPoints } from "../src/break-detection/trust/derive-break-points.js";
-
-const ffmpegPath = process.env.FFMPEG_PATH || "ffmpeg";
+import { ffmpegPath, runFfmpeg } from "../src/testing/run-ffmpeg.js";
 
 const EPISODE: BreakDetectionFacts = {
   durationMs: 600_000,
@@ -223,22 +222,4 @@ function ffmpegProcesses(): string[] {
   return execFileSync("ps", ["-ww", "-A", "-o", "args="], { encoding: "utf8" })
     .split("\n")
     .filter((args) => args.includes(`-i ${fixtureDirectory}`));
-}
-
-/**
- * Runs FFmpeg to its end. A missing or failing one stops the suite loudly,
- * because running it is the explicit opt-in.
- */
-function runFfmpeg(args: readonly string[], failure: string): void {
-  const result = spawnSync(
-    ffmpegPath,
-    ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", ...args],
-    { encoding: "utf8", shell: false, windowsHide: true },
-  );
-  if (result.error || result.status !== 0) {
-    throw new Error(
-      `${failure}: ${result.stderr?.trim() || result.error?.message}`,
-      { cause: result.error },
-    );
-  }
 }
