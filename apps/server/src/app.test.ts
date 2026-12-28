@@ -26,6 +26,7 @@ import type { ReservationRepository } from "./reservations/persistence/reservati
 import type { PlayoutService } from "./playout/playout-service.js";
 import type { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "./schedules/schedule-service.js";
+import type { QuickLookService } from "./quick-look/quick-look-service.js";
 import type { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
 import type { ChannelStreams } from "./channels/contracts.js";
 import { captureLogLines } from "./testing/captured-log-lines.js";
@@ -58,6 +59,11 @@ function createDependencies(
     trackMappings: {} as TrackMappingService,
     collectionMaintenance: new RecordingCollectionMaintenance(),
     metadataRefresh: new IdleMetadataRefresh(),
+    quickLook: {
+      load: async () => undefined,
+      shutdown: async () => undefined,
+      waitingFiles: () => undefined,
+    } as Partial<QuickLookService> as QuickLookService,
     mediaRoots: {} as MediaRootRepository,
     scanner: scanner as CatalogScanner,
     mediaItems: {} as MediaItemRepository,

@@ -122,6 +122,8 @@ const GATED_ROUTES = [
   "GET /settings/video-encoder",
   "PUT /settings/video-encoder",
   "POST /settings/video-encoder/test",
+  "GET /settings/quick-look",
+  "PUT /settings/quick-look",
 ];
 
 interface RegisteredRoute {
