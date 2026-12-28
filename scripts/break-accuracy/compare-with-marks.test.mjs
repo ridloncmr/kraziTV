@@ -32,13 +32,16 @@ describe("summarize", () => {
     const summary = summarize([
       compareWithMarks([300_000, 600_000, 900_000], [300_000, 600_000]),
       compareWithMarks([300_000], [450_000]),
+      compareWithMarks([300_000], []),
     ]);
 
     expect(summary).toEqual({
-      files: 2,
-      marks: 4,
+      files: 3,
+      withoutBreaks: 1,
+      withoutBreaksShare: 1 / 3,
+      marks: 5,
       found: 2,
-      foundShare: 0.5,
+      foundShare: 0.4,
       trusted: 3,
       onMark: 2,
       onMarkShare: 2 / 3,

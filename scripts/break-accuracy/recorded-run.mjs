@@ -1,6 +1,8 @@
 // The accuracy test's fixture: `recorded-run.json`, what one real run found, as
 // times only. It names no file and holds no media, so it can be committed, and
-// a change to the trust rules can be scored again without decoding.
+// a change to the trust rules can be scored again without decoding. Each file's
+// `rulesVersion` is the one its picture was decoded under. A later version that
+// changed how black is found makes that file's evidence out of date.
 
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -24,7 +26,8 @@ export function readRecordedRun() {
  */
 export function writeRecordedRun(files) {
   const recorded = files.map(
-    ({ isMovie, durationMs, tookMs, marksMs, candidates }) => ({
+    ({ rulesVersion, isMovie, durationMs, tookMs, marksMs, candidates }) => ({
+      rulesVersion,
       isMovie,
       durationMs,
       tookMs,

@@ -28,8 +28,13 @@ export function summarize(comparisons) {
   const marks = found + count("missedMs");
   const onMark = count("onMarkMs");
   const trusted = onMark + count("unmatchedMs");
+  const withoutBreaks = comparisons.filter(
+    ({ onMarkMs, unmatchedMs }) => onMarkMs.length + unmatchedMs.length === 0,
+  ).length;
   return {
     files: comparisons.length,
+    withoutBreaks,
+    withoutBreaksShare: share(withoutBreaks, comparisons.length),
     marks,
     found,
     foundShare: share(found, marks),

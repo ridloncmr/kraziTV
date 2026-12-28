@@ -10,7 +10,7 @@
 //   node scripts/break-accuracy/check-files.mjs --run <folder> --at-most 1
 
 import { parseArgs } from "node:util";
-import { detectBreaks } from "@krazitv/media";
+import { BREAK_RULES_VERSION, detectBreaks } from "@krazitv/media";
 import { NodeProcessSpawner } from "@krazitv/process";
 import { openRunFolder } from "./run-folder.mjs";
 
@@ -50,7 +50,12 @@ for (const { path, durationMs, hasAudio, isMovie } of left.splice(
       tools,
       new AbortController(),
     );
-    run.results.add({ path, candidates, tookMs });
+    run.results.add({
+      path,
+      rulesVersion: BREAK_RULES_VERSION,
+      candidates,
+      tookMs,
+    });
     console.log(`${Math.round(tookMs / 1_000)} s  ${path}`);
   } catch (error) {
     // Kept, so a file that cannot be decoded is reported and not tried forever.
