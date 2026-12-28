@@ -2,6 +2,7 @@ import type { ChapterMark } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 
 /**
  * Written with every probe that read the file's chapters, even when it found
@@ -18,12 +19,33 @@ export async function findChapters(
   db: Kysely<DatabaseSchema>,
   mediaItemId: string,
 ): Promise<ChapterMark[]> {
-  return db
+  const byItem = await findChaptersByItem(db, [mediaItemId]);
+  return byItem.get(mediaItemId) ?? [];
+}
+
+/**
+ * Reads the chapter marks of any number of items in one statement, each item's
+ * in file order. An item with none is left out.
+ */
+export async function findChaptersByItem(
+  db: Kysely<DatabaseSchema>,
+  mediaItemIds: readonly string[],
+): Promise<Map<string, ChapterMark[]>> {
+  const rows = await db
     .selectFrom("media_chapters")
-    .select(["start_ms as startMs", "title"])
-    .where("media_item_id", "=", mediaItemId)
+    .select(["media_item_id", "start_ms", "title"])
+    .where("media_item_id", "in", jsonIdList(mediaItemIds))
+    .orderBy("media_item_id")
     .orderBy("position")
     .execute();
+  const byItem = new Map<string, ChapterMark[]>();
+  for (const [id, own] of Map.groupBy(rows, (row) => row.media_item_id)) {
+    byItem.set(
+      id,
+      own.map(({ start_ms, title }) => ({ startMs: start_ms, title })),
+    );
+  }
+  return byItem;
 }
 
 /** Whether a scan has read one item's chapters, even if it found none. */

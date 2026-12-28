@@ -5,6 +5,8 @@ import { checkFile, type FileCheckTools } from "./check-file.js";
 import type {
   BreakCheckRequest,
   BreakCheckTarget,
+  BreakEdit,
+  BreakEditResult,
   ItemBreaks,
 } from "./contracts.js";
 import type { BreakScanRepository } from "./persistence/break-scan-repository.js";
@@ -58,6 +60,11 @@ export class BreakScanService {
     });
     if (result === "requested") this.lookAgain();
     return result;
+  }
+
+  /** Stores one owner's edit, even while a check of the item is under way. */
+  edit(mediaItemId: string, edit: BreakEdit): Promise<BreakEditResult> {
+    return this.#options.breaks.edit(mediaItemId, edit);
   }
 
   /** Describes one item's breaks, or returns undefined when it is not cataloged. */

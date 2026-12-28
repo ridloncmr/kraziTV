@@ -1,6 +1,5 @@
 import {
   BREAK_RULES_VERSION,
-  deriveBreakPoints,
   dropLoneSilences,
   hasChanged,
   type BreakCandidate,
@@ -22,17 +21,21 @@ import type {
   BreakCheckOutcome,
   BreakCheckRequest,
   BreakCheckTarget,
+  BreakEdit,
+  BreakEditResult,
   StoredItemBreaks,
 } from "../contracts.js";
+import { applyBreakEdit } from "./apply-break-edit.js";
+import { readItemBreaks } from "./read-item-breaks.js";
 
 /** Shown to the owner, who can ask again. */
 const FILE_CHANGED_REASON =
   "The file changed or could not be read during the check";
 
 /**
- * Stores the checks the owner asked for and what each one found. A check is
- * saved whole or not at all, and only while its request still stands: removing
- * the item from the catalog deletes the request.
+ * Stores the checks the owner asked for, what each one found, and the owner's
+ * edits. A check is saved whole or not at all, and only while its request still
+ * stands: removing the item from the catalog deletes the request.
  */
 export class BreakScanRepository {
   readonly #db: Kysely<DatabaseSchema>;
@@ -185,62 +188,17 @@ export class BreakScanRepository {
     });
   }
 
-  /**
-   * Reads one item's breaks, or undefined when it is not cataloged. Trust comes
-   * from today's rules, whichever ones gathered the evidence. One transaction,
-   * so evidence and state never come from two different checks.
-   */
-  read(mediaItemId: string): Promise<StoredItemBreaks | undefined> {
-    return this.#db.transaction().execute(async (trx) => {
-      const item = await trx
-        .selectFrom("media_items as items")
-        .leftJoin(
-          "content_facts as content",
-          "content.media_item_id",
-          "items.id",
-        )
-        .leftJoin(
-          "media_break_scans as scans",
-          "scans.media_item_id",
-          "items.id",
-        )
-        .leftJoin(
-          "media_break_requests as requests",
-          "requests.media_item_id",
-          "items.id",
-        )
-        .select([
-          "items.duration_ms",
-          "content.content_type",
-          "scans.state",
-          "scans.finished_at",
-          "scans.failure_reason",
-          "requests.requested_at",
-        ])
-        .where("items.id", "=", mediaItemId)
-        .where("items.removed_at", "is", null)
-        .executeTakeFirst();
-      if (item === undefined) return undefined;
-      const evidence = {
-        candidates: await findCandidates(trx, mediaItemId),
-        chapters: await findChapters(trx, mediaItemId),
-        edits: { addedMs: [], removedMs: [], noBreaks: false },
-      };
-      return {
-        state: item.state ?? "unchecked",
-        finishedAt: item.finished_at,
-        failureReason: item.failure_reason,
-        isRequested: item.requested_at !== null,
-        breakPoints:
-          // Never probed, so there is no telling where its ends are.
-          item.duration_ms === null
-            ? []
-            : deriveBreakPoints(evidence, {
-                durationMs: item.duration_ms,
-                isMovie: item.content_type === "movie",
-              }),
-      };
-    });
+  /** Stores one owner's edit under write authority. No check ever undoes it. */
+  edit(mediaItemId: string, edit: BreakEdit): Promise<BreakEditResult> {
+    return runImmediateTransaction(this.#db, (trx) =>
+      applyBreakEdit(trx, mediaItemId, edit),
+    );
+  }
+
+  /** Reads one item's breaks, or undefined when it is not cataloged. */
+  async read(mediaItemId: string): Promise<StoredItemBreaks | undefined> {
+    const items = await readItemBreaks(this.#db, [mediaItemId]);
+    return items.get(mediaItemId);
   }
 }
 
@@ -277,23 +235,6 @@ async function saveOutcome(
     took_ms: tookMs,
     failure_reason: null,
   };
-}
-
-/** Reads one item's stored evidence in file order. */
-async function findCandidates(
-  db: Kysely<DatabaseSchema>,
-  mediaItemId: string,
-): Promise<BreakCandidate[]> {
-  return db
-    .selectFrom("media_break_candidates")
-    .select([
-      "instant_ms as instantMs",
-      "black_ms as blackMs",
-      "silence_ms as silenceMs",
-    ])
-    .where("media_item_id", "=", mediaItemId)
-    .orderBy("position")
-    .execute();
 }
 
 /** Swaps one item's evidence for new evidence, given in file order. */

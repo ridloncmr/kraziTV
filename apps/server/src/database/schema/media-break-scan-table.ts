@@ -21,4 +21,7 @@ export interface MediaBreakScanTable {
   failure_reason: string | null;
   /** 1 when the owner keeps the file whole. */
   no_breaks: Generated<number>;
+  /** The catalog's size and modified time for the file when the owner last edited its break points. */
+  edited_file_size: number | null;
+  edited_file_modified_at: number | null;
 }
