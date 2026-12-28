@@ -30,7 +30,7 @@ interface QuickLookOptions {
   /** The comparison a new-files scan runs, so both agree on what is new. */
   findNewFiles: (
     root: MediaRoot,
-    options: { signal: AbortSignal; now: () => number; oneReadAtATime: true },
+    options: { signal: AbortSignal; now: () => number; oneCallAtATime: true },
   ) => Promise<NewFilesResult>;
   /** Whether a root has a running scan or retry job, which a look never races. */
   isScanning: (rootId: string) => boolean;
@@ -249,7 +249,7 @@ export class QuickLookService {
       const answer = findNewFiles(root, {
         signal: limit.signal,
         now,
-        oneReadAtATime: true,
+        oneCallAtATime: true,
       }).finally(() => this.#unfinished.delete(root.id));
       this.#unfinished.set(root.id, answer);
       const result = await unlessAborted(answer, limit.signal);

@@ -354,7 +354,7 @@ describe("findNewFiles", () => {
     let settled = false;
     const result = find(["a", "b", "c"], {
       signal: controller.signal,
-      oneReadAtATime: true,
+      oneCallAtATime: true,
       readState: (path, options) =>
         readFileState(path, {
           ...options,
@@ -375,6 +375,24 @@ describe("findNewFiles", () => {
     await rejection;
     expect(reads).toBe(1);
   });
+
+  it.each([true, false])(
+    "lists the root with one call at a time only when asked (%s)",
+    async (oneCallAtATime) => {
+      const { find } = await setup();
+      let asked: boolean | undefined;
+
+      await find([], {
+        oneCallAtATime,
+        discover: (_path, options) => {
+          asked = options.oneCallAtATime;
+          return Promise.resolve([]);
+        },
+      });
+
+      expect(asked).toBe(oneCallAtATime);
+    },
+  );
 
   it("finds a real file once it has sat for fifteen minutes", async () => {
     const { db } = await setup();

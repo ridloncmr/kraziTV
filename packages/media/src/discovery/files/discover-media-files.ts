@@ -1,5 +1,5 @@
 import type { Dirent } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { lstat, readdir, stat } from "node:fs/promises";
 import { extname, join, parse } from "node:path";
 
 import {
@@ -40,7 +40,29 @@ export interface DiscoverMediaFilesOptions {
   signal?: AbortSignal;
   /** Called with the running count of supported files found so far, for progress only. */
   onDiscovered?: (count: number) => void;
+  /**
+   * Never has more than one file call under way, and settles only once it has
+   * answered, so a dead drive holds one of Node's file threads at most. Costs
+   * one more call for each entry. Without it Node may ask for a whole folder's
+   * entry types at once, on a drive that does not report them in its listing.
+   */
+  oneCallAtATime?: boolean;
 }
+
+/** One name in a folder, with its type unless that takes a call of its own. */
+interface FolderEntry {
+  name: string;
+  type?: EntryType;
+}
+
+/** What traversal asks of an entry, without following a link. */
+type EntryType = Pick<Dirent, "isDirectory" | "isFile" | "isSymbolicLink">;
+
+/**
+ * Failures that concern one entry, from a drive that did answer: it was deleted
+ * meanwhile, or the system keeps it to itself.
+ */
+const ENTRY_ONLY_FAILURES = new Set(["ENOENT", "EACCES", "EPERM", "EBUSY"]);
 
 /**
  * Lists every supported media file below an accessible root, ordered by identity
@@ -107,14 +129,7 @@ async function collect(
 ) {
   const { signal } = options;
   throwIfCancelled(signal, directory.path);
-  let entries: Dirent[];
-  try {
-    entries = await readdir(directory.path, { withFileTypes: true });
-  } catch (error) {
-    throw traversalFailed(directory.path, error);
-  }
-
-  for (const entry of entries) {
+  for (const entry of await readFolder(directory.path, options)) {
     if (isSkippedEntry(entry.name)) {
       continue;
     }
@@ -128,16 +143,56 @@ async function collect(
       continue;
     }
 
-    if (entry.isDirectory()) {
+    const type = entry.type ?? (await readEntryType(child.path, signal));
+    if (type === undefined) {
+      continue;
+    }
+
+    if (type.isDirectory()) {
       await collect(child, platform, files, options);
     } else if (
       SUPPORTED_EXTENSIONS.has(extname(entry.name).toLowerCase()) &&
-      (entry.isFile() ||
-        (entry.isSymbolicLink() && (await isFileLink(child.path, signal))))
+      (type.isFile() ||
+        (type.isSymbolicLink() && (await isFileLink(child.path, signal))))
     ) {
       files.push({ ...child, title: parse(entry.name).name });
       options.onDiscovered?.(files.length);
     }
+  }
+}
+
+// Names alone take one call, whatever the drive. Asking for types may start one
+// more for every entry, and Node rejects while the others are still under way.
+async function readFolder(
+  path: string,
+  { oneCallAtATime = false }: DiscoverMediaFilesOptions,
+): Promise<FolderEntry[]> {
+  try {
+    if (oneCallAtATime) {
+      return (await readdir(path)).map((name) => ({ name }));
+    }
+    const entries = await readdir(path, { withFileTypes: true });
+    return entries.map((entry) => ({ name: entry.name, type: entry }));
+  } catch (error) {
+    throw traversalFailed(path, error);
+  }
+}
+
+// An entry that alone cannot be read is left out, because a listing that
+// carries types never asks about it and so never fails on it.
+async function readEntryType(
+  path: string,
+  signal?: AbortSignal,
+): Promise<EntryType | undefined> {
+  throwIfCancelled(signal, path);
+  try {
+    return await lstat(path);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== undefined && ENTRY_ONLY_FAILURES.has(code)) {
+      return undefined;
+    }
+    throw traversalFailed(path, error);
   }
 }
 
