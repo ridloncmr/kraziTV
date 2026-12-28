@@ -19,7 +19,7 @@ describe("buildWindowArguments", () => {
       expect(stretch(path, 298_500, 302_000)).toEqual({
         seek: "286.500",
         length: "15.500",
-        filters: `trim=start=298.500,${FILTERS}`,
+        filters: `trim=start=298.500:end=302.000,${FILTERS}`,
       });
     },
   );
@@ -28,7 +28,7 @@ describe("buildWindowArguments", () => {
     expect(stretch("/media/Show.ts", 5_000, 8_500)).toEqual({
       seek: "0.000",
       length: "8.500",
-      filters: `trim=start=5.000,${FILTERS}`,
+      filters: `trim=start=5.000:end=8.500,${FILTERS}`,
     });
   });
 

@@ -27,8 +27,12 @@ export function buildWindowArguments(path: string, window: TimeSpan): string[] {
     path,
     ["-ss", seconds(decoded.startMs), "-t", seconds(lengthMs(decoded))],
     MIN_BLACK_MS,
-    // Black in the lead belongs to no silence, so it must not be reported.
-    isMpegTs ? [`trim=start=${seconds(window.startMs)}`] : [],
+    // Black outside the window belongs to no silence, so it must not be
+    // reported. The end needs trimming too: FFmpeg counts `-t` from the
+    // keyframe a seek lands on, so decoding can run past the window by the lead.
+    isMpegTs
+      ? [`trim=start=${seconds(window.startMs)}:end=${seconds(window.endMs)}`]
+      : [],
   );
 }
 
