@@ -169,15 +169,24 @@ describe("a break's length", () => {
   });
 
   it("holds a clip too long for the break, and airs it first in one it fits", () => {
-    const commercials = [...clips("ad", 6), ...clips("cartoon", 1, 22 * 60)];
-    const breaks = fillEach({ commercials }, [
-      ...repeat(3, { planned: { offsetMs: 1, targetMs: MINUTE } }),
-      { planned: { offsetMs: 1, targetMs: 22 * MINUTE } },
+    const even = clips("ad", 10);
+    const order = idsOf(
+      fillEach({ commercials: even }, repeat(2)).flat(),
+    ).slice(0, 10);
+    // The second turn is the long clip's, so the first break passes it.
+    const commercials = even.map((clip) =>
+      clip.mediaItemId === order[1]
+        ? { ...clip, durationMs: 22 * MINUTE }
+        : clip,
+    );
+    const [short = [], long = []] = fillEach({ commercials }, [
+      { planned: { offsetMs: 1, targetMs: MINUTE } },
+      { planned: { offsetMs: 1, targetMs: 23 * MINUTE } },
     ]);
 
-    expect(breaks.slice(0, 3).map(lengthOf)).toEqual([MINUTE, MINUTE, MINUTE]);
-    expect(idsOf(breaks.slice(0, 3).flat())).not.toContain("cartoon-0");
-    expect(idsOf(breaks.flat())).toContain("cartoon-0");
+    // Seven ads of the same cycle are still to come when it airs.
+    expect(idsOf(short)).toEqual([order[0], order[2]]);
+    expect(idsOf(long)).toEqual([order[1], order[3], order[4]]);
   });
 });
 
@@ -193,6 +202,62 @@ describe("a bucket's turns", () => {
     }
     for (const chosen of breaks) {
       expect(new Set(idsOf(chosen)).size).toBe(chosen.length);
+    }
+  });
+
+  it("give each of several long clips its airing before one repeats", () => {
+    const commercials = [...clips("ad", 6), ...clips("long", 3, 240)];
+    for (let channelSeed = 0; channelSeed < 40; channelSeed += 1) {
+      // One break in ten is long enough for a long one.
+      const breaks = fillEach(
+        { commercials },
+        repeat(200, { channelSeed }).map((request, index) => ({
+          ...request,
+          planned:
+            index % 10 === 9
+              ? { offsetMs: null, targetMs: 5 * MINUTE }
+              : { offsetMs: 1, targetMs: 90 * SECOND },
+        })),
+      );
+      const long = idsOf(breaks.flat()).filter((id) => id.startsWith("long"));
+
+      expect(long.length).toBeGreaterThanOrEqual(18);
+      for (let start = 0; start + 3 <= long.length; start += 3) {
+        expect(new Set(long.slice(start, start + 3)).size).toBe(3);
+      }
+    }
+  });
+
+  it("never repeat a clip from the last break while another could air", () => {
+    for (const [count, seconds, repeats] of [
+      [4, 60, 0],
+      [5, 60, 0],
+      [10, 90, 0],
+      [20, 180, 0],
+      // Three of four ads air in each break, so two of them must repeat.
+      [4, 90, 2],
+    ] as const) {
+      const breaks = fillEach(
+        { commercials: clips("ad", count) },
+        repeat(200, {
+          planned: { offsetMs: 1, targetMs: seconds * SECOND },
+        }),
+      ).map(idsOf);
+      for (const [index, chosen] of breaks.slice(1).entries()) {
+        const again = chosen.filter((id) => breaks[index]?.includes(id));
+        expect(chosen).toHaveLength(seconds / 30);
+        expect(again).toHaveLength(repeats);
+      }
+    }
+  });
+
+  it("do not repeat a bumper for either way from the last break", () => {
+    const breaks = fillEach(
+      { bumpers: bumpers("either", 4, null) },
+      repeat(40),
+    ).map(idsOf);
+    for (const [index, chosen] of breaks.slice(1).entries()) {
+      expect(new Set([...chosen, ...(breaks[index] ?? [])]).size).toBe(4);
     }
   });
 

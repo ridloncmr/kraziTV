@@ -61,14 +61,19 @@ export function fillBreak(request: FillBreakRequest): {
   const { planned, startsAt, timeZone, channelSeed, buckets } = request;
   const limitMs = request.hardLimitMs ?? Infinity;
   const isAllowed = clipsAllowedAt(startsAt, timeZone);
+  // What the last break aired, from any bucket, is held like what is in this one.
+  const lastAired = Object.values(request.progress).flatMap(
+    (shuffle) => shuffle.lastMediaItemIds,
+  );
   let progress = request.progress;
   let placed: ReadonlySet<string> = new Set();
   let lengthMs = 0;
 
   /**
    * Places the next clip of one shuffle that `judge` lets play, within its
-   * hours and the hard limit, and never one already in the break. Returns
-   * nothing, and uses up no turn, when none can.
+   * hours and the hard limit, and never one already in the break. One the last
+   * break aired is placed only when no other can be. Returns nothing, and uses
+   * up no turn, when none can.
    */
   function place(
     kind: BreakClip["kind"],
@@ -76,10 +81,11 @@ export function fillBreak(request: FillBreakRequest): {
     clips: readonly BucketClip[],
     judge: (clip: BucketClip) => TurnVerdict = () => "play",
   ): BreakClip[] {
+    const current = progress[cycleKey] ?? SHUFFLE_START;
     const next = takeNext(
       clips,
       hash32(`clips:${channelSeed}:${cycleKey}`),
-      progress[cycleKey] ?? SHUFFLE_START,
+      { ...current, lastMediaItemIds: lastAired },
       (clip) => {
         if (!isAllowed(clip)) return "lose_turn";
         if (placed.has(clip.mediaItemId)) return "hold";
@@ -91,7 +97,16 @@ export function fillBreak(request: FillBreakRequest): {
     );
     if (next === null) return [];
     const { mediaItemId, durationMs } = next.item;
-    progress = { ...progress, [cycleKey]: next.progress };
+    // Progress changes only when a clip is placed, so the same value means
+    // this is the shuffle's first in the break.
+    const isFirst = progress[cycleKey] === request.progress[cycleKey];
+    const lastMediaItemIds = isFirst
+      ? [mediaItemId]
+      : [...current.lastMediaItemIds, mediaItemId];
+    progress = {
+      ...progress,
+      [cycleKey]: { ...next.progress, lastMediaItemIds },
+    };
     placed = new Set([...placed, mediaItemId]);
     lengthMs += durationMs;
     return [{ mediaItemId, kind, durationMs }];

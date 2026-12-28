@@ -128,7 +128,9 @@ minutes or more counts as one.
   target by a few seconds; the next search absorbs that.
 - Each bucket plays in shuffle cycles, as random collections do, so every clip
   airs before one repeats. One whose turn comes outside its hours loses that turn
-  until the next cycle, so night-only ads never hold up the day's. A clip never airs twice in one break.
+  until the next cycle, so night-only ads never hold up the day's. A clip never airs twice in one break,
+  nor in two breaks running while another could air. One too long for the breaks
+  that come keeps its claim until one can take it, however many cycles pass.
   Bumpers going to a break and coming back have separate cycles, and a **Coming
   back** bumper never airs between shows.
 - Filler airs only between shows, when the time left is longer than **Longest

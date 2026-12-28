@@ -349,14 +349,17 @@ infomercials overnight.
 
 - Migration `057`: a programming block says it is the window's, and a schedule
   entry keeps the infomercial cycle's progress INFO-002 put on it, where
-  CLOCK-009 stores the other buckets' if that fits, or else in a new column:
+  CLOCK-009 stores the other buckets' if that fits, or else in a new column.
+  CLOCK-009's restore reads only the last kept entry, so in either place this
+  cycle's is read from the last one that carries it. An infomercial is no
+  collection's program:
   `schedule_entries_playback` requires `playback_index` and `playback_mode` to
   be null together.
 - Generation inputs read the window's minutes, the Infomercials bucket's
   programs from BKT-004's resolver, kept to the schedulable ones, and the
   bucket's shuffle progress. The schedule preview reads the same.
 - Writing a chunk writes the window's blocks and the bucket's progress.
-  Regeneration restores that progress to where the kept entries left it.
+  Regeneration restores that progress from the last kept entry that carries it.
 - The latest kept block is read back as the window's, so the next chunk
   continues the night and never takes it for a turn.
 - A bucket change and a window change already regenerate. Check that each now
@@ -377,7 +380,9 @@ adds the bucket reads this extends and switches breaks on.
   `schedules/persistence/`, beside CLOCK-009's bucket progress.
 - An infomercial is a schedule entry, not a break clip, so CLOCK-009's restore
   cannot see it. Store the progress INFO-002 puts on the entry as `057` says,
-  and restore from the last kept entry.
+  and restore from the last kept entry that carries infomercial progress. The last
+  kept entry of all is often a daytime show with none, and reading that one would
+  start the cycle again.
 - The block writer in `generated-blocks.ts` throws on a block with no source
   and no Special. Let the mark through there.
 - `timezone-change.ts` finds its channels in `programming_rules` only, and

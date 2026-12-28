@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { hash32 } from "../../schedule/seeded-hash.js";
 import {
   SHUFFLE_START,
   type ShuffleProgress,
@@ -230,6 +231,111 @@ describe("the shuffle cycle", () => {
 
     expect(progress.cycle).toBe(1);
     expect(new Set(play(set, 4, { from: progress }).ids).size).toBe(4);
+  });
+
+  it("keeps an item held through cycle after cycle, the longest wait first", () => {
+    const set = items(8);
+    const isLong = (id: string) => /[0-2]$/.test(id);
+    for (let seed = 0; seed < 50; seed += 1) {
+      let progress = SHUFFLE_START;
+      const long: string[] = [];
+      for (let round = 0; round < 9; round += 1) {
+        // Three cycles of the short ones pass between turns for a long one.
+        ({ progress } = play(set, 15, {
+          seed,
+          from: progress,
+          judge: ({ mediaItemId }) => (isLong(mediaItemId) ? "hold" : "play"),
+        }));
+        const next = play(set, 1, { seed, from: progress });
+        long.push(...next.ids);
+        progress = next.progress;
+      }
+      const cycle = long.slice(0, 3);
+      expect(new Set(cycle).size).toBe(3);
+      expect(cycle.every(isLong)).toBe(true);
+      expect(long).toEqual([...cycle, ...cycle, ...cycle]);
+    }
+  });
+
+  it("does not take a held item's turn when it could not play anyway", () => {
+    const set = items(10);
+    const { ids } = play(set, 10);
+    const { progress } = play(set, 2, {
+      judge: ({ mediaItemId }) => (mediaItemId === ids[1] ? "hold" : "play"),
+    });
+    const later = play(set, 2, {
+      from: progress,
+      judge: ({ mediaItemId }) =>
+        mediaItemId === ids[1] ? "lose_turn" : "play",
+    });
+
+    expect(later.ids).toEqual([ids[3], ids[4]]);
+    expect(play(set, 1, { from: later.progress }).ids).toEqual([ids[1]]);
+  });
+
+  it("holds everything that played last until nothing else may play", () => {
+    const set = items(5);
+    const { ids } = play(set, 5);
+    const from = {
+      ...SHUFFLE_START,
+      lastMediaItemIds: [ids[0] ?? "", ids[2] ?? ""],
+    };
+
+    expect(play(set, 1, { from }).ids).toEqual([ids[1]]);
+    expect(
+      play(set, 1, {
+        from,
+        judge: ({ mediaItemId }) =>
+          mediaItemId === ids[2] ? "play" : "lose_turn",
+      }).ids,
+    ).toEqual([ids[2]]);
+  });
+
+  it("ends the search on a stop rather than play the last item again", () => {
+    const set = items(3);
+    const { ids } = play(set, 3);
+    const { progress } = play(set, 1, {
+      from: { ...SHUFFLE_START, lastMediaItemIds: [ids[0] ?? ""] },
+      judge: ({ mediaItemId }) => (mediaItemId === ids[1] ? "stop" : "play"),
+    });
+
+    expect(progress.placeMediaItemId).toBeNull();
+  });
+
+  it("never plays an item twice in a cycle, whatever is held and when", () => {
+    const set = items(7);
+    for (let seed = 0; seed < 100; seed += 1) {
+      const played = new Set<string>();
+      let progress = SHUFFLE_START;
+      for (let step = 0; step < 60; step += 1) {
+        const next = play(set, 1, {
+          seed,
+          from: progress,
+          judge: ({ mediaItemId }) =>
+            hash32(`${seed}:${step}:${mediaItemId}`) % 2 === 0
+              ? "hold"
+              : "play",
+        });
+        progress = next.progress;
+        for (const id of next.ids) {
+          const turn = `${progress.cycle}:${id}`;
+          expect(played).not.toContain(turn);
+          played.add(turn);
+        }
+      }
+    }
+  });
+
+  it("takes the turn of an item that played last and may not play now", () => {
+    const set = items(5);
+    const { ids } = play(set, 5);
+    const { progress } = play(set, 1, {
+      from: { ...SHUFFLE_START, lastMediaItemIds: [ids[0] ?? ""] },
+      judge: ({ mediaItemId }) =>
+        mediaItemId === ids[0] ? "lose_turn" : "play",
+    });
+
+    expect(play(set, 1, { from: progress }).ids).toEqual([ids[2]]);
   });
 
   it("finds nothing when no item may play, after offering every one", () => {
