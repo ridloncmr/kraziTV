@@ -11,6 +11,7 @@ export function scanStatus(overrides: Partial<ScanStatus> = {}): ScanStatus {
     startedAt: "2026-10-07T12:00:00.000Z",
     finishedAt: null,
     discoveredCount: 0,
+    recentCount: 0,
     settledCount: 0,
     probeFailedCount: 0,
     currentPath: null,
@@ -30,6 +31,7 @@ export function scanSummary(
 ): NonNullable<ScanStatus["summary"]> {
   return {
     discoveredCount: 0,
+    recentCount: 0,
     probedCount: 0,
     probeFailedCount: 0,
     missingCount: 0,

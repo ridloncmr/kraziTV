@@ -572,6 +572,23 @@ it("shows an automatic collection's criterion and members read-only while allowi
   ).toBeTruthy();
 });
 
+it("shows a folder collection's folder, with no way to change it", async () => {
+  renderEditor(["e2"], {
+    ...officeCollection,
+    criterion: { kind: "folder", path: "/media/clips/Ads" },
+    criterionLabel: "Ads",
+  });
+
+  await screen.findByText("Folder: Ads");
+
+  expect(
+    screen.queryByRole("button", { name: "Change criterion…" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Convert to manual…" }),
+  ).toBeTruthy();
+});
+
 it("excludes a member, lists excluded items labelled with whether they still qualify, and restores one", async () => {
   const { api } = renderEditor(["e2", "e10"], officeCollection);
   const exclusions = "/media-collections/office/exclusions";

@@ -1,17 +1,20 @@
 import { randomUUID } from "node:crypto";
 
+import { currentPathPlatform } from "@krazitv/media";
 import { sql, type Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
 import type { RecordSources } from "../../database/writes/record-sources.js";
+import type { MediaFolderRef } from "../../media-items/contracts.js";
+import { findMediaFolder } from "../../media-items/persistence/media-folders.js";
 import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
 import {
   listCatalogGenres,
   listCatalogGroups,
   listCatalogTags,
 } from "../criteria/catalog-groups.js";
-import { matchMembership } from "../criteria/match-criterion.js";
+import { knownMatch, matchMembership } from "../criteria/match-criterion.js";
 import { readMatchableItems } from "../criteria/matchable-items.js";
 import { compareNames } from "../name-order.js";
 import {
@@ -26,6 +29,7 @@ import {
 import { findChannelsUsingCollection } from "./channels-using-collection.js";
 import {
   collectionExists,
+  findByCriterion,
   insertCollection,
   selectMembers,
   toMediaCollections,
@@ -41,9 +45,11 @@ import type {
   CatalogTag,
   TmdbKind,
   CollectionCriterion,
+  CreateFolderCollectionResult,
   CreateMediaCollectionResult,
   DeleteMediaCollectionResult,
   ExcludedItem,
+  MatchableItem,
   MediaCollection,
   MediaCollectionMember,
   MediaCollectionSummary,
@@ -100,19 +106,54 @@ export class MediaCollectionRepository {
     criterion: CollectionCriterion,
   ): Promise<MediaCollection> {
     return runImmediateTransaction(this.#db, async (pinned) => {
-      const { members, incomplete } = matchMembership(
-        criterion,
-        await readMatchableItems(pinned),
-        [],
-        [],
-      );
-      return insertCollection(pinned, {
-        id: this.#createId(),
-        name,
-        now: this.#now(),
-        memberIds: members.map((member) => member.id),
-        automatic: { criterion, incomplete },
-      });
+      const items = await readMatchableItems(pinned);
+      return this.#insertAutomatic(pinned, name, criterion, items);
+    });
+  }
+
+  /**
+   * Creates an automatic collection of every cataloged file below a folder,
+   * or returns the one already kept for it, so adding a folder twice never
+   * makes two. Stores the folder's path and not its media root, so a root
+   * removed and added again fills the collection after its scan.
+   */
+  async createFromFolder(
+    name: string,
+    ref: MediaFolderRef,
+  ): Promise<CreateFolderCollectionResult> {
+    return runImmediateTransaction(this.#db, async (pinned) => {
+      const folder = await findMediaFolder(pinned, ref, currentPathPlatform());
+      if (folder.kind !== "found") return folder;
+      const criterion = { kind: "folder", path: folder.path } as const;
+      const items = await readMatchableItems(pinned);
+      if (!items.some((item) => knownMatch(criterion, item))) {
+        return { kind: "folder_not_found" };
+      }
+      const existing = await findByCriterion(pinned, criterion);
+      if (existing !== undefined) {
+        return { kind: "existing", collection: existing };
+      }
+      return {
+        kind: "created",
+        collection: await this.#insertAutomatic(pinned, name, criterion, items),
+      };
+    });
+  }
+
+  /** Saves a new automatic collection holding what its criterion matches in `items`. */
+  #insertAutomatic(
+    pinned: Kysely<DatabaseSchema>,
+    name: string,
+    criterion: CollectionCriterion,
+    items: readonly MatchableItem[],
+  ): Promise<MediaCollection> {
+    const { members, incomplete } = matchMembership(criterion, items, [], []);
+    return insertCollection(pinned, {
+      id: this.#createId(),
+      name,
+      now: this.#now(),
+      memberIds: members.map((member) => member.id),
+      automatic: { criterion, incomplete },
     });
   }
 

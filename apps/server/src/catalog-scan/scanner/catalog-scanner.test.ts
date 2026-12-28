@@ -32,6 +32,7 @@ import { sequentialIds } from "../../testing/record-sources.js";
 import { flushMicrotasks } from "../../testing/flush-microtasks.js";
 import { recordingLog } from "../../testing/recording-log.js";
 import { createBarrier } from "../../testing/test-barrier.js";
+import { findNewFiles } from "../new-files/find-new-files.js";
 import { findStoredDetections } from "../../media-items/persistence/stored-detections.js";
 import { withoutTmdbKey } from "../../testing/scan-metadata.js";
 
@@ -104,6 +105,8 @@ async function setup(options: SetupOptions = {}) {
     metadata: withoutTmdbKey(),
     roots: new MediaRootRepository(database.db),
     prober: new ConcurrencyLimitedProber(prober, options.concurrency ?? 4),
+    findNewFiles: (root, options) =>
+      findNewFiles(root, { db: database.db, ...options }),
     findStoredDetections: (rootId) => findStoredDetections(database.db, rootId),
     savedProbes: new SavedProbeRepository(database.db),
     writer: new CatalogScanWriter(database.db, {
@@ -152,8 +155,12 @@ async function catalogSnapshot(db: Db) {
 }
 
 // Starts a job and fails the test unless the scanner accepted it.
-async function start(scanner: CatalogScanner, rootId = rootFixture.id) {
-  const result = await scanner.start(rootId);
+async function start(
+  scanner: CatalogScanner,
+  rootId = rootFixture.id,
+  kind?: "new_files",
+) {
+  const result = await scanner.start(rootId, kind);
   if (result.kind !== "started") {
     throw new Error(`Scan refused: ${result.kind}`);
   }
@@ -205,6 +212,7 @@ describe("CatalogScanner", () => {
       startedAt: FIXTURE_TIME + 1_000,
       finishedAt: FIXTURE_TIME + 6_000,
       discoveredCount: 3,
+      recentCount: 0,
       settledCount: 3,
       probeFailedCount: 1,
       currentPath: null,
@@ -217,6 +225,7 @@ describe("CatalogScanner", () => {
         startedAt: FIXTURE_TIME + 1_000,
         completedAt: FIXTURE_TIME + 5_000,
         discoveredCount: 3,
+        recentCount: 0,
         probedCount: 2,
         probeFailedCount: 1,
         missingCount: 1,
@@ -348,6 +357,53 @@ describe("CatalogScanner", () => {
     }
     expect(await finished(scanner)).toMatchObject({ phase: "completed" });
     await expect(saved.find(rootFixture.id)).resolves.toEqual(new Map());
+  });
+
+  it("leaves a stopped full scan's saved probes after a new-files scan", async () => {
+    const { db, scanner, prober } = await setup();
+    await start(scanner);
+    await prober.waitForStarted(3);
+    prober.get(path("a")).resolve(PROBE_RESULT);
+    await vi.waitFor(() =>
+      expect(scanner.status(rootFixture.id)?.settledCount).toBe(1),
+    );
+    scanner.cancel(rootFixture.id);
+    prober.rejectCancelled(path("b"));
+    prober.rejectCancelled(path("c"));
+    await finished(scanner);
+    const readSaved = () => db.selectFrom("saved_probes").selectAll().execute();
+    const saved = await readSaved();
+    expect(saved).toHaveLength(1);
+
+    // The listed files do not exist, so their states are unknown and none is probed.
+    await start(scanner, rootFixture.id, "new_files");
+
+    expect(await finished(scanner)).toMatchObject({
+      kind: "new_files",
+      phase: "completed",
+      recentCount: 3,
+    });
+    expect(await readSaved()).toEqual(saved);
+  });
+
+  it("cancels a new-files scan while it lists the root, writing nothing", async () => {
+    const listing = createBarrier();
+    const { db, scanner, prober } = await setup({
+      discover: async () => {
+        await listing.wait();
+        return discoveredFiles("a");
+      },
+    });
+    const before = await catalogSnapshot(db);
+    await start(scanner, rootFixture.id, "new_files");
+    await listing.reached;
+
+    scanner.cancel(rootFixture.id);
+    listing.release();
+
+    expect(await finished(scanner)).toMatchObject({ phase: "cancelled" });
+    expect(prober.started).toHaveLength(0);
+    expect(await catalogSnapshot(db)).toEqual(before);
   });
 
   it("completes a scan whose progress cannot be saved", async () => {

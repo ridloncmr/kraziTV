@@ -278,8 +278,10 @@ saves its probe results as they settle, so the root's next scan resumes.
 - The next scan reuses a result, with no ffprobe or decode, while the file's
   size and modified time and `source_facts_version` all match. A failed probe,
   or one without the file's state, is not reused.
-- The commit deletes the root's saved probes in its own transaction, so a scan
-  after a completed one probes every file, as before.
+- A full scan's commit deletes the root's saved probes in its own transaction,
+  so a scan after a completed one probes every file, as before. A
+  [new-files scan](0013-quick-look.md#scanning-new-files)'s commit deletes only
+  those of the files it probed, so a stopped full scan still resumes.
 - A write that fails is logged and the scan continues.
 - TMDB lookups are not saved. A resumed scan asks for them again.
 - A removed item rediscovered by a resumed scan may reuse a saved probe. It
