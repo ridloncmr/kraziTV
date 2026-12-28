@@ -331,6 +331,31 @@ describe("skipped roots", () => {
     await waitForScan(app.server, "tv");
   });
 
+  it("keeps the last result of a drive unmounted while its files are read", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Added.mkv");
+    let unmounted = false;
+    const app = await startServer(folders, ["tv"], undefined, {
+      readState: async (path, options) => {
+        // Its mount folder stays, empty.
+        if (unmounted) await rm(path);
+        return readFileState(path, options);
+      },
+    });
+    await app.look(FIRST_LOOK);
+    const last = await app.newFiles("tv");
+    expect(last).toMatchObject({ newCount: 1 });
+
+    unmounted = true;
+    app.clock.advance(DAY);
+    await app.look(DAY);
+
+    await expect(app.newFiles("tv")).resolves.toEqual(last);
+    expect(app.skips()).toEqual([
+      { rootId: "tv", reason: expect.stringContaining("Could not read") },
+    ]);
+  });
+
   it("gives up on a drive that never answers, and does not ask it again until it does", async () => {
     const folders = await makeFolders("dead", "tv");
     await folders.addFile("dead", "Added.mkv");

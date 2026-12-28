@@ -177,6 +177,26 @@ them does not touch the database or the filesystem.
   the database closes, as `CatalogScanner.shutdown()` does today.
 - Client disconnects no longer cancel scans.
 
+### File calls
+
+Decided on 2026-12-28. A call to a drive that never answers holds one of the
+four threads Node reads files on until it does, and logins and web pages need
+those threads too.
+
+- Every file call scans and [looks](0013-quick-look.md) make on a media drive,
+  listing included, shares one limit of three. A call keeps its place until the
+  drive answers, even after a cancel or a probe timeout, so the server always
+  keeps one thread.
+- A listing reads a folder's names, then asks for each entry's type, because
+  Node asks for them all at once on a drive that leaves types out of its
+  listings. A media file the drive will not describe is still listed, so its
+  probe says why. Any other entry it will describe neither as a file nor as a
+  folder fails the scan, so no folder's files turn missing.
+- While dead drives hold all three places, a listing and a new-files scan wait,
+  and can be cancelled. A probe waits at most a third of its timeout, then goes
+  on without the file's size and modified time, so a dead drive never fails a
+  healthy drive's files.
+
 ### API
 
 ```text

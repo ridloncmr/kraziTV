@@ -18,9 +18,11 @@ const calls = vi.hoisted(() => ({
   active: 0,
   maxActive: 0,
   beforeLstat: undefined as ((path: string) => Promise<void>) | undefined,
+  /** Paths whose listing fails, and with what code. */
+  failReaddir: new Map<string, string>(),
 }));
 
-// The real file system, seen as a drive whose listing leaves entry types out.
+// The real file system, with every call counted.
 vi.mock("node:fs/promises", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs/promises")>();
   const counted = async <T>(call: () => Promise<T>): Promise<T> => {
@@ -41,13 +43,12 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     ...real,
     lstat,
     stat: (path: string) => counted(() => real.stat(path)),
-    readdir: async (path: string, options?: { withFileTypes: true }) => {
-      if (!options?.withFileTypes) return counted(() => real.readdir(path));
-      const entries = await counted(() => real.readdir(path, options));
-      // Node asks for every type the drive left out at once.
-      await Promise.all(entries.map(({ name }) => lstat(join(path, name))));
-      return entries;
-    },
+    readdir: (path: string) =>
+      counted(async () => {
+        const code = calls.failReaddir.get(path);
+        if (code) throw Object.assign(new Error(code), { code });
+        return real.readdir(path);
+      }),
   };
 });
 
@@ -64,6 +65,7 @@ beforeEach(async () => {
   }
   calls.maxActive = 0;
   calls.beforeLstat = undefined;
+  calls.failReaddir.clear();
 });
 
 afterEach(() => rm(sandbox, { recursive: true, force: true }));
@@ -76,7 +78,7 @@ function failLstat(name: string, code: string) {
       : Promise.resolve();
 }
 
-describe("discoverMediaFiles with oneCallAtATime", () => {
+describe("discoverMediaFiles over a troubled drive", () => {
   it("finds what a scan's listing finds, one file call at a time", async () => {
     if (!isWindows) {
       await symlink(join(sandbox, "a.mkv"), join(sandbox, "link.mkv"));
@@ -84,6 +86,7 @@ describe("discoverMediaFiles with oneCallAtATime", () => {
       await symlink(join(sandbox, "Show"), join(sandbox, "Linked"));
     }
     const scanned = await discoverMediaFiles(sandbox);
+    expect(calls.maxActive).toBe(3);
     calls.maxActive = 0;
 
     const looked = await discoverMediaFiles(sandbox, { oneCallAtATime: true });
@@ -147,9 +150,8 @@ describe("discoverMediaFiles with oneCallAtATime", () => {
     async (_name, left) => {
       const drive = join(sandbox, "drive");
       await mkdir(join(drive, "A"), { recursive: true });
-      await mkdir(join(drive, "B"));
       await writeFile(join(drive, "A", "e.mkv"), "");
-      await writeFile(join(drive, "B", "e.mkv"), "");
+      await writeFile(join(drive, "A", "f.mkv"), "");
       let unmounted = false;
       calls.beforeLstat = async (path) => {
         if (unmounted || !path.endsWith("e.mkv")) return;
@@ -166,8 +168,27 @@ describe("discoverMediaFiles with oneCallAtATime", () => {
     },
   );
 
-  it("fails the whole listing when the drive does", async () => {
+  it("lists a media file the drive will not describe, so its probe says why", async () => {
     failLstat("b.mp4", "EIO");
+
+    await expect(discoverMediaFiles(sandbox)).resolves.toHaveLength(4);
+  });
+
+  it("fails rather than pass over a folder it can neither describe nor list", async () => {
+    failLstat("Show", "EACCES");
+    calls.failReaddir.set(join(sandbox, "Show"), "EACCES");
+
+    await expect(discoverMediaFiles(sandbox)).rejects.toMatchObject({
+      code: "traversal_failed",
+      path: join(sandbox, "Show"),
+    });
+  });
+
+  it("fails the whole listing when the drive does", async () => {
+    calls.beforeLstat = (path) => {
+      calls.failReaddir.set(sandbox, "EIO");
+      return Promise.reject(Object.assign(new Error(path), { code: "EIO" }));
+    };
 
     await expect(
       discoverMediaFiles(sandbox, { oneCallAtATime: true }),

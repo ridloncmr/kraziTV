@@ -19,8 +19,9 @@ const LOOK_INTERVAL_MS = 24 * 60 * MINUTE_MS;
 /** Generous for a big library on a slow network drive; only a dead one takes longer. */
 const ROOT_TIME_LIMIT_MS = 10 * MINUTE_MS;
 /**
- * Node reads files on four threads, and each unfinished look can hold one for
- * as long as its drive is dead. Two leaves the rest of the server two.
+ * Scans and looks may make three file calls at once together, and each
+ * unfinished look can hold one for as long as its drive is dead. Two leaves
+ * scans one.
  */
 const MAX_UNFINISHED_LOOKS = 2;
 

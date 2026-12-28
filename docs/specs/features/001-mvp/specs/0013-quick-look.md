@@ -111,20 +111,18 @@ A root is skipped, and its last result kept, when it:
 - cannot be read, or does not answer within 10 minutes;
 - has still not answered an earlier look, or two other roots have not; or
 - lists no files while the catalog has some, which is how an unmounted drive
-  often looks.
+  often looks, or names nothing any more once its files have been read.
 
 A skipped root is logged, never shown as an error, and tried again next time.
 Roots are looked at one after another. A look never writes to the catalog.
 
 A drive that never answers holds one of the four threads Node reads files on
 until it does. So a look makes one file call at a time, and none starts while two
-are unanswered: looks never hold more than two threads. That includes the
-listing: a look reads a folder's names, then asks for each entry's type in turn,
-because Node asks for them all at once on a drive that leaves types out of its
-listings. A scan lists as it always has. An entry that alone cannot be read is
-left out of the look. The cost is that healthy roots may wait for a dead drive
-to answer. Each pass first gives earlier looks 10 minutes to finish, so a drive
-that was only slow is not skipped.
+are unanswered: looks never hold more than two threads. They also share
+[a limit of three](0009-background-catalog-scans.md#file-calls) with scans. The
+cost is that healthy roots may wait for a dead drive to answer. Each pass first
+gives earlier looks 10 minutes to finish, so a drive that was only slow is not
+skipped.
 
 A held thread also keeps the server from exiting when it is stopped. Once the
 clean shutdown has finished, a process still alive 5 seconds later logs one line
