@@ -790,7 +790,8 @@ it("opens Account Settings on Set up TMDB from Media Library's intro while no ke
   const shortcuts = screen.getByLabelText("Desktop programs");
   // The program that holds the task says so on the desktop, in Start, and in
   // its status bar.
-  const description = "Your name, picture, password, TMDB, and video encoder";
+  const description =
+    "Your name, picture, password, TMDB, video encoder, and daily look";
   expect(within(shortcuts).getByText(description)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "start" }));
   expect(

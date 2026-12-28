@@ -34,7 +34,7 @@ function submitName(window: HTMLElement, name: string) {
   fireEvent.click(within(window).getByRole("button", { name: "Change Name" }));
 }
 
-it("opens from the desktop shortcut showing the account and its five tasks", async () => {
+it("opens from the desktop shortcut showing the account and its six tasks", async () => {
   const { window } = await openFromShortcut();
   expect(
     within(window).getByRole("heading", { name: "Marguerite" }),
@@ -45,6 +45,7 @@ it("opens from the desktop shortcut showing the account and its five tasks", asy
     "Change my password",
     "Set up TMDB",
     "Choose video encoder",
+    "Look for new files",
   ])
     expect(within(window).getByRole("button", { name: task })).toBeTruthy();
   // Every place that names the program draws the account's picture instead.

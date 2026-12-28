@@ -8,6 +8,7 @@ import type { ProgramId, ProgramTask, WindowId } from "../desktop/contracts.js";
 import { propertiesTarget } from "../desktop/programs.js";
 import type { PropertiesWindows } from "../desktop/windows/use-properties-windows.js";
 import type { AccountProfile } from "../http/contracts/auth.js";
+import type { QuickLookReport } from "../http/contracts/quick-look.js";
 import { LiveMonitorApp } from "../live-monitor/live-monitor-app.js";
 import { MediaLibraryApp } from "../media-library/media-library-app.js";
 import { PlexSetupApp } from "../plex-setup/plex-setup-app.js";
@@ -19,7 +20,7 @@ import { TvApp, type WatchRequest } from "../tv/tv-app.js";
  * Memoized because the shell re-renders on every window move, focus and health poll; a program
  * re-renders only when its own state or these props change. The account changes identity only
  * when it is edited, and the app root keeps `onAccountChanged` stable; the shell keeps
- * `onTmdbKeyChanged`, `onScanJobStarted`, `onRecommendationDecided`, `openProgram`, `watchChannel`, and `markUnsaved` stable, changes
+ * `onTmdbKeyChanged`, `onQuickLookSaved`, `onScanJobStarted`, `onRecommendationDecided`, `openProgram`, `watchChannel`, and `markUnsaved` stable, changes
  * `tmdbTaskRequest` only when the tray or Media Library asks, `discoverRequest` only when the tray asks,
  * `watchRequest` only when a channel is watched,
  * and each kind's properties windows only when that kind saves a change.
@@ -33,6 +34,7 @@ export const ProgramContents = memo(function ProgramContents({
   tmdbTaskRequest,
   discoverRequest,
   onTmdbKeyChanged,
+  onQuickLookSaved,
   onScanJobStarted,
   onRecommendationDecided,
   openProgram,
@@ -55,6 +57,11 @@ export const ProgramContents = memo(function ProgramContents({
    * so its tray re-reads the roots and the key.
    */
   onTmdbKeyChanged: () => void;
+  /**
+   * Tells the shell the daily look was turned on or off, so it drops what
+   * was waiting or follows the look that started.
+   */
+  onQuickLookSaved: (report: QuickLookReport) => void;
   /**
    * Tells the shell a scan or lookup job started, as Media Library's scans
    * and lookups do, so its tray follows the job.
@@ -168,6 +175,7 @@ export const ProgramContents = memo(function ProgramContents({
           onAccountChanged={onAccountChanged}
           tmdbTaskRequest={tmdbTaskRequest}
           onTmdbKeyChanged={onTmdbKeyChanged}
+          onQuickLookSaved={onQuickLookSaved}
         />
       );
   }
