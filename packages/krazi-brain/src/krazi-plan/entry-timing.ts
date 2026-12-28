@@ -12,6 +12,11 @@ import type {
   GenerateProgrammingOptions,
   runProgramming,
 } from "./generate-programming.js";
+import {
+  findNightInEffect,
+  hasInfomercialAt,
+  infomercialsHoldUntil,
+} from "./infomercials/window-programs.js";
 import { activeRulesHoldUntil } from "./rules/active-rules.js";
 
 /** Where a run stands right after an entry, with the entry last in `entries`. */
@@ -43,7 +48,7 @@ export function breakTiming(
   options: GenerateProgrammingOptions,
   run: typeof runProgramming,
 ): EntryTiming | undefined {
-  const { breaks } = options;
+  const { breaks, infomercials } = options;
   if (
     breaks === undefined ||
     // Entries still carry what earlier breaks aired after a bucket is emptied,
@@ -65,6 +70,20 @@ export function breakTiming(
             : programsAhead(entry, soFar, startsAt, options, breaks, run),
         reservationStartsAt: startsAt,
         isInReservation: isEntered,
+        nightAt: (instant) =>
+          infomercials === undefined
+            ? null
+            : findNightInEffect(infomercials, instant, options.timeZone),
+        hasInfomercialAt: (instant) =>
+          infomercials !== undefined &&
+          hasInfomercialAt(
+            { ...infomercials, progress: soFar.infomercialProgress },
+            {
+              startsAt: instant,
+              timeZone: options.timeZone,
+              channelSeed: options.channelSeed,
+            },
+          ),
         channelSeed: options.channelSeed,
         timeZone: options.timeZone,
         inputs: breaks,
@@ -79,8 +98,9 @@ export function breakTiming(
  * ends once the programs' own lengths, the entry's included, pass the
  * look-ahead, and always holds the next program when there is one. With a
  * reservation near it lists only what would air before it without breaks,
- * because breaks may push none of that out, each with the last instant its
- * rules still choose it.
+ * because breaks may push none of that out, each with the last instant it would
+ * still be chosen. That run is given the reservations, because the infomercial
+ * window gives way to a show when its next program would cross one.
  */
 function programsAhead(
   entry: GeneratedScheduleEntry,
@@ -90,6 +110,7 @@ function programsAhead(
   breaks: BreakInputs,
   run: typeof runProgramming,
 ): UpcomingProgram[] {
+  const { infomercials } = options;
   const nearStartsAt = isReservationNear(entry.startsAt, reservationStartsAt)
     ? reservationStartsAt
     : null;
@@ -101,11 +122,11 @@ function programsAhead(
   const result = run(
     {
       ...options,
-      reservations: [],
+      reservations: nearStartsAt === null ? [] : options.reservations,
       latestTurn: turnSoFar(options.latestTurn, soFar),
       progress: soFar.progress,
-      infomercials: options.infomercials && {
-        ...options.infomercials,
+      infomercials: infomercials && {
+        ...infomercials,
         progress: soFar.infomercialProgress,
       },
       startsAt: entry.endsAt + guess(toProgram(entry, breaks)),
@@ -126,7 +147,30 @@ function programsAhead(
     return result.entries.map((next) => toProgram(next, breaks));
   }
   let rulesHoldUntil = -Infinity;
-  return result.entries.map((next) => {
+  let { infomercialProgress } = soFar;
+  const ahead = result.entries.filter(
+    ({ startsAt }) => startsAt < nearStartsAt,
+  );
+  return ahead.map((next) => {
+    const program = toProgram(next, breaks);
+    const windowHoldsUntil =
+      infomercials === undefined
+        ? nearStartsAt
+        : infomercialsHoldUntil(
+            { ...infomercials, progress: infomercialProgress },
+            {
+              startsAt: next.startsAt,
+              reservationStartsAt: nearStartsAt,
+              timeZone: options.timeZone,
+              channelSeed: options.channelSeed,
+            },
+            nearStartsAt,
+          );
+    infomercialProgress = next.infomercialProgress ?? infomercialProgress;
+    // No rule is asked where the window airs its own.
+    if (program.isInfomercial === true) {
+      return { ...program, latestStartsAt: windowHoldsUntil - 1 };
+    }
     if (next.startsAt >= rulesHoldUntil) {
       rulesHoldUntil = activeRulesHoldUntil(
         options.rules,
@@ -136,7 +180,10 @@ function programsAhead(
         nearStartsAt,
       );
     }
-    return { ...toProgram(next, breaks), latestStartsAt: rulesHoldUntil - 1 };
+    return {
+      ...program,
+      latestStartsAt: Math.min(rulesHoldUntil, windowHoldsUntil) - 1,
+    };
   });
 }
 

@@ -54,6 +54,7 @@ function simulate(run: number, lateMs: number) {
       settings: defaultBreakSettings,
       programs: programs.slice(index, index + 12),
       reservationStartsAt: null,
+      endsBy: null,
       hasCommercialsOrFiller: true,
     });
     ads += adTime;

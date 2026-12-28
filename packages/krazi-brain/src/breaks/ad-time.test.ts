@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { defaultBreakSettings } from "../testing/break-settings.js";
-import { type AdTimeRequest, planAdTime } from "./ad-time.js";
+import { type AdTimeRequest, planAdTime, planCatchUp } from "./ad-time.js";
 import type {
   AdAmount,
   BreakSettings,
@@ -47,6 +47,7 @@ function adMinutes(
       settings: { ...defaultBreakSettings, ...settings },
       programs,
       reservationStartsAt: room === undefined ? null : startsAt + room * MINUTE,
+      endsBy: null,
       hasCommercialsOrFiller: true,
       ...rest,
     }) / MINUTE
@@ -464,5 +465,30 @@ describe("a movie on before and after only", () => {
       116,
       3,
     );
+  });
+});
+
+describe("the catch-up block's length", () => {
+  const seconds = (past: number, timeZone = "UTC") => {
+    const planned = planCatchUp(EIGHT + past * 1000, timeZone);
+    return planned === null ? null : planned / 1000;
+  };
+
+  it("runs to the next half hour, up to 29 minutes", () => {
+    expect(seconds(17 * 60)).toBe(13 * 60);
+    expect(seconds(47 * 60)).toBe(13 * 60);
+    expect(seconds(31)).toBe(29 * 60);
+    expect(seconds(90)).toBe(28.5 * 60);
+  });
+
+  it("is none within 30 seconds of a half hour", () => {
+    expect(
+      [0, 20, 30, 29.5 * 60, 30 * 60].map((past) => seconds(past)),
+    ).toEqual([null, null, null, null, null]);
+  });
+
+  it("follows the programming timezone's half hours", () => {
+    // Kathmandu is 5:45 ahead, so 8:15 there is a quarter past.
+    expect(seconds(0, "Asia/Kathmandu")).toBe(15 * 60);
   });
 });

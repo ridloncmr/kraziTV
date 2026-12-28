@@ -47,6 +47,12 @@ export const LOOK_AHEAD_MS = 180 * MINUTE_MS;
 /** How far from the half hour a program may start and still be on time. */
 export const ON_TIME_MS = 30_000;
 
+/**
+ * The most the catch-up block may last. A program that ends just too late to be
+ * on time still starts the next one within `ON_TIME_MS` of the half hour.
+ */
+export const MOST_CATCH_UP_MS = 29 * MINUTE_MS;
+
 /** How far apart two breaks inside a program must be. */
 export const LEAST_BETWEEN_BREAKS_MS = {
   show: 5 * MINUTE_MS,
