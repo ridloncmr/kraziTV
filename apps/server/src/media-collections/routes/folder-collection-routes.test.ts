@@ -1,3 +1,5 @@
+import { dirname } from "node:path";
+
 import type { FastifyInstance } from "fastify";
 import { afterEach, expect, it } from "vitest";
 
@@ -18,11 +20,22 @@ const ROOT = rootFixture.path;
 const ADS = `${ROOT}/Clips/Ads`;
 
 // Boots a server over a root holding two ads at different levels, and a
-// folder whose only file was removed.
-async function startServer() {
+// folder whose only file was removed. Other roots hold no files of their own.
+async function startServer(otherRootPaths: readonly string[] = []) {
   const { server } = await startTestServer({
     seed: async (db) => {
-      await db.insertInto("media_roots").values(rootFixture).execute();
+      await db
+        .insertInto("media_roots")
+        .values([
+          rootFixture,
+          ...otherRootPaths.map((path) => ({
+            ...rootFixture,
+            id: path,
+            path,
+            path_key: path,
+          })),
+        ])
+        .execute();
       await db
         .insertInto("media_items")
         .values([
@@ -79,6 +92,15 @@ it("labels a collection of a whole media root by its full path", async () => {
 
   expect((await create(server, ROOT)).body).toMatchObject({
     criterionLabel: ROOT,
+  });
+});
+
+it("labels a folder by its path below the closest of nested media roots", async () => {
+  // The closest root is neither first nor last, so only comparing them finds it.
+  const server = await startServer([`${ROOT}/Clips`, dirname(ROOT)]);
+
+  expect((await create(server, `${ADS}/1980s`)).body).toMatchObject({
+    criterionLabel: "Ads/1980s",
   });
 });
 

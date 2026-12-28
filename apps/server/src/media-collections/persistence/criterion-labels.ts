@@ -81,10 +81,11 @@ export async function labelCriteria(
 function folderLabel(path: string, rootPaths: readonly string[]): string {
   const platform = currentPathPlatform();
   const below = rootPaths
-    .flatMap((root) => mediaPathSegments(root, path, platform)?.length ?? [])
-    .sort((a, b) => a - b)[0];
-  const separator = platform === "win32" ? "\\" : "/";
-  return below === undefined
-    ? path
-    : path.split(separator).slice(-below).join(separator);
+    .flatMap((root) => {
+      const segments = mediaPathSegments(root, path, platform);
+      return segments === undefined ? [] : [segments];
+    })
+    .sort((a, b) => a.length - b.length)[0];
+  // Every separator is one character, so the joined length measures the path.
+  return below === undefined ? path : path.slice(-below.join("/").length);
 }
