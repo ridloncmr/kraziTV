@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { apiRequest, resourcePath } from "../../http/api-client.js";
+import { apiRequest } from "../../http/api-client.js";
 import { ApiError } from "../../http/api-error.js";
 import type { MediaRoot } from "../../http/contracts/media.js";
 import type { RetryScope } from "../../http/contracts/metadata.js";
 import type { ScanStatus } from "../../http/contracts/scan.js";
 import { toError } from "../../http/to-error.js";
+import { scanPath, startNewFilesScan } from "../../scan-jobs/root-scan.js";
 import { isScanRunning } from "../../scan-jobs/scan-running.js";
 
 /** The scan job a progress dialog follows, with the root path its status line names. */
 export interface FollowedScan {
   rootPath: string;
   status: ScanStatus;
-}
-
-/** The scan route of one media root, shared by start, poll, and cancel. */
-export function scanPath(rootId: string): string {
-  return `${resourcePath("media-roots", rootId)}/scan`;
 }
 
 /**
@@ -59,25 +55,31 @@ export function useScanJob(
   }, [roots, followed, acknowledged, staleRoots]);
 
   /**
-   * Opens the dialog only for a job the server holds: the started one, or the
-   * running one a `409` `scan_in_progress` names. Any other rejection is the
-   * page's request feedback, with no dialog. The root's path comes from the
-   * caller, so a root added a moment ago is named before the list refreshes.
+   * Starts a full scan or one of only the new and changed files, as `kind`
+   * says. Opens the dialog only for a job the server holds: the started one,
+   * or the running one a `409` `scan_in_progress` names. Any other rejection
+   * is the page's request feedback, with no dialog. The root's path comes from
+   * the caller, so a root added a moment ago is named before the list
+   * refreshes.
    */
-  async function start(root: Pick<MediaRoot, "id" | "path">): Promise<void> {
+  async function start(
+    root: Pick<MediaRoot, "id" | "path">,
+    kind: "scan" | "new_files",
+  ): Promise<void> {
     const path = scanPath(root.id);
     await follow(
       (signal) =>
-        apiRequest<ScanStatus>(path, { method: "POST", signal }).catch(
-          (failure: unknown) => {
-            if (
-              failure instanceof ApiError &&
-              failure.code === "scan_in_progress"
-            )
-              return apiRequest<ScanStatus>(path, { signal });
-            throw failure;
-          },
-        ),
+        (kind === "new_files"
+          ? startNewFilesScan(root.id, signal)
+          : apiRequest<ScanStatus>(path, { method: "POST", signal })
+        ).catch((failure: unknown) => {
+          if (
+            failure instanceof ApiError &&
+            failure.code === "scan_in_progress"
+          )
+            return apiRequest<ScanStatus>(path, { signal });
+          throw failure;
+        }),
       root.path,
     );
   }

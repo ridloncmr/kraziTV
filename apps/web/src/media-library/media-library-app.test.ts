@@ -1006,6 +1006,171 @@ it("attaches to another client's running scan when the start reports scan_in_pro
   expect(screen.queryByText(/replaced this one/)).toBeNull();
 });
 
+/** A root whose menu offers Scan new files. */
+function scannedRoot(overrides: Partial<MediaRoot> = {}): MediaRoot {
+  return mediaRoot({ lastScannedAt: "2026-12-20T12:00:00.000Z", ...overrides });
+}
+
+/** Chooses Scan new files on the only root and returns its progress dialog. */
+async function startNewFilesScan() {
+  await advance();
+  chooseRootAction("Scan new files");
+  await advance();
+  return screen.getByRole("dialog", { name: "Scanning new files" });
+}
+
+it.each([
+  { newCount: 1, changedCount: 0, words: "1 new file" },
+  { newCount: 1_200, changedCount: 0, words: "1,200 new files" },
+  { newCount: 9, changedCount: 3, words: "12 new or changed files" },
+  { newCount: 0, changedCount: 1, words: "1 new or changed file" },
+])(
+  "says $words wait on a root with $newCount new and $changedCount changed",
+  async ({ newCount, changedCount, words }) => {
+    renderScanLibrary([
+      scannedRoot({
+        newFiles: {
+          newCount,
+          changedCount,
+          lookedAt: "2026-12-28T12:00:00.000Z",
+        },
+      }),
+    ]);
+    await advance();
+
+    const row = screen.getByText("/media").closest("tr")!;
+    expect(within(row).getByText(words)).toBeTruthy();
+  },
+);
+
+it.each([
+  { look: "found nothing", newCount: 0 },
+  { look: "has not answered", newCount: null },
+])("shows no waiting files when the look $look", async ({ newCount }) => {
+  renderScanLibrary([
+    scannedRoot({
+      newFiles:
+        newCount === null
+          ? null
+          : {
+              newCount,
+              changedCount: 0,
+              lookedAt: "2026-12-28T12:00:00.000Z",
+            },
+    }),
+  ]);
+  await advance();
+
+  const row = screen.getByText("/media").closest("tr")!;
+  expect(within(row).queryByText(/new/)).toBeNull();
+});
+
+it.each([
+  { state: "scanned", root: scannedRoot(), offered: true },
+  {
+    state: "disabled",
+    root: scannedRoot({ enabled: false }),
+    offered: false,
+  },
+  { state: "never scanned", root: mediaRoot(), offered: false },
+])(
+  "offers Scan new files after Scan on a $state root: $offered",
+  async ({ root, offered }) => {
+    renderScanLibrary([root]);
+    await advance();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for /media" }));
+
+    const labels = screen
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+    expect(labels[labels.indexOf("Scan") + 1]).toBe(
+      offered ? "Scan new files" : "Look up on TMDB",
+    );
+    expect(labels.includes("Scan new files")).toBe(offered);
+  },
+);
+
+it("asks for a new-files scan and follows the job the server answered with", async () => {
+  const { api, jobStarted } = renderScanLibrary(
+    [scannedRoot()],
+    scanStatus({ id: "new-files-1", kind: "new_files" }),
+  );
+  const dialog = await startNewFilesScan();
+
+  expect(
+    api.requests.find((request) => request.method === "POST"),
+  ).toMatchObject({ path: SCAN_PATH, body: { kind: "new_files" } });
+  expect(jobStarted).toHaveBeenCalledOnce();
+  expect(statusLine(dialog).textContent).toBe(
+    "Looking for media files in /media…",
+  );
+  // The listing has no count of new files yet, so none is claimed.
+  expect(within(dialog).queryByText(/found/)).toBeNull();
+});
+
+it("attaches a refused new-files scan to the full scan already running, under its own title", async () => {
+  const { api, scan } = renderScanLibrary([scannedRoot()]);
+  api.reply(
+    SCAN_PATH,
+    { error: { code: "scan_in_progress", message: "Already being scanned" } },
+    "POST",
+    409,
+  );
+  scan.status = scanStatus({ id: "full", phase: "probing" });
+  await advance();
+  chooseRootAction("Scan new files");
+  await advance();
+
+  expect(
+    screen.getByRole("dialog", { name: "Scanning media root" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+const NOTHING_NEW = "No new or changed files were found.";
+const ONE_COPYING =
+  "1 file was added in the last 15 minutes and may still be copying. Try again in a few minutes.";
+const THREE_COPYING =
+  "3 files were added in the last 15 minutes and may still be copying. Try again in a few minutes.";
+
+it.each([
+  { discoveredCount: 0, recentCount: 0, notes: [NOTHING_NEW] },
+  { discoveredCount: 2, recentCount: 0, notes: [] },
+  { discoveredCount: 0, recentCount: 1, notes: [ONE_COPYING] },
+  { discoveredCount: 2, recentCount: 1, notes: [ONE_COPYING] },
+  { discoveredCount: 0, recentCount: 3, notes: [THREE_COPYING] },
+  { discoveredCount: 2, recentCount: 3, notes: [THREE_COPYING] },
+])(
+  "ends a new-files scan that found $discoveredCount and left $recentCount with $notes",
+  async ({ discoveredCount, recentCount, notes }) => {
+    const { scan } = renderScanLibrary(
+      [scannedRoot()],
+      scanStatus({ kind: "new_files" }),
+    );
+    const dialog = await startNewFilesScan();
+    scan.status = scanStatus({
+      kind: "new_files",
+      phase: "completed",
+      summary: scanSummary({ discoveredCount, recentCount, missingCount: 4 }),
+    });
+    await advance(1_000);
+
+    // Inside the live region, so a screen reader hears it with the outcome.
+    expect(
+      [...statusRegion(dialog).children].map((line) => line.textContent),
+    ).toEqual(["Scan completed.", ...notes]);
+    expect(
+      [...dialog.querySelectorAll(".facts dt")].map(
+        (term) => `${term.textContent} ${term.nextElementSibling?.textContent}`,
+      ),
+    ).toEqual([
+      `Files found ${discoveredCount}`,
+      "Could not be read 0",
+      "Missing 4",
+    ]);
+  },
+);
+
 it("reports other start rejections in the page feedback and opens no dialog", async () => {
   const { api } = renderScanLibrary([mediaRoot()]);
   api.reply(
