@@ -1,0 +1,302 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { MediaRoot } from "../http/contracts/media.js";
+import { openShortcut, renderDesktopShell } from "../testing/auth-fixtures.js";
+import { BrowserApi } from "../testing/browser-api.js";
+import { severalRecommendations } from "../testing/collection-api.js";
+import { DAY_MS, elapse } from "../testing/fake-time.js";
+import { regainFocus } from "../testing/regain-focus.js";
+import {
+  idleRoot,
+  lookingUpRoot,
+  mediaRoot,
+  scanStatus,
+  waitingRoot,
+} from "../testing/scan-fixtures.js";
+import { settleTray } from "../testing/tray-boot.js";
+import {
+  storedReminder,
+  storeReminder,
+  trayBalloon,
+  trayIcon,
+} from "../testing/tray-queries.js";
+
+// Gregg's reminder that the daily look found files (spec 0013 of the MVP).
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+const STORAGE_KEY = "krazitv.newFilesReminder";
+const ROOTS = "/media-roots";
+const RECOMMENDATIONS = "/media-collections/recommendations";
+const FOUND = /files? found$/;
+const QUARTER_HOUR_MS = 15 * 60 * 1_000;
+
+/** Starts the desktop on `roots`, with nothing for an earlier reminder to say. */
+const start = (roots: readonly MediaRoot[]) =>
+  settleTray({ configured: true, roots, recommendations: [] });
+
+/** Boots like `start` and returns the API, so a test can change what it says. */
+async function startWithApi(roots: readonly MediaRoot[]) {
+  vi.useFakeTimers();
+  const api = new BrowserApi();
+  api.reply("/health", { status: "ok" });
+  api.reply("/metadata/tmdb-key", { configured: true });
+  api.reply(RECOMMENDATIONS, []);
+  api.reply(ROOTS, roots);
+  renderDesktopShell(api);
+  await elapse(0);
+  return api;
+}
+
+/** A root whose completed scan cleared what waited on it. */
+const scannedRoot = (name: string) => ({
+  ...waitingRoot(name, 0),
+  newFiles: null,
+  scan: scanStatus({ rootId: name, kind: "new_files", phase: "completed" }),
+});
+
+it.each([
+  [
+    [waitingRoot("TV Shows", 12)],
+    "12 new files found",
+    "They were added to TV Shows since your last scan. kraziTV will read only these.",
+  ],
+  [
+    [waitingRoot("TV Shows", 1)],
+    "1 new file found",
+    "It was added to TV Shows since your last scan. kraziTV will read only this one.",
+  ],
+  [
+    [waitingRoot("TV Shows", 700), waitingRoot("Movies", 534)],
+    "1,234 new files found",
+    "They were added to TV Shows and Movies since your last scan. kraziTV will read only these.",
+  ],
+  [
+    [waitingRoot("TV Shows", 1), waitingRoot("Movies", 1), waitingRoot("K", 1)],
+    "3 new files found",
+    "They were added to 3 folders since your last scan. kraziTV will read only these.",
+  ],
+  [
+    [waitingRoot("TV Shows", 10, 2), waitingRoot("Movies", 0)],
+    "12 new or changed files found",
+    "They were added to or changed in TV Shows since your last scan. kraziTV will read only these.",
+  ],
+  [
+    [waitingRoot("TV Shows", 0, 1)],
+    "1 new or changed file found",
+    "It was added to or changed in TV Shows since your last scan. kraziTV will read only this one.",
+  ],
+  [
+    [waitingRoot("a/TV", 1), waitingRoot("b/TV", 1)],
+    "2 new files found",
+    "They were added to 2 folders since your last scan. kraziTV will read only these.",
+  ],
+  [
+    [{ ...waitingRoot("drive", 2), path: "D:\\" }],
+    "2 new files found",
+    "They were added to D:\\ since your last scan. kraziTV will read only these.",
+  ],
+])("words what waits and where: %#", async (roots, title, sentence) => {
+  await start(roots);
+
+  const balloon = trayBalloon(title)!;
+  within(balloon).getByText(sentence);
+  within(balloon).getByText("More paperwork. It was only a matter of time.");
+  within(balloon).getByRole("button", { name: "Scan new files" });
+  // Its answers are the usual ones; waiting for a number is Collections ready's.
+  expect(within(balloon).queryByRole("spinbutton")).toBeNull();
+});
+
+it.each([
+  ["nothing waits", [waitingRoot("a", 0)]],
+  ["no look has answered", [mediaRoot()]],
+  ["the root is disabled", [{ ...waitingRoot("a", 12), enabled: false }]],
+  [
+    "a scan runs on another root",
+    [
+      waitingRoot("a", 12),
+      mediaRoot({ id: "b", scan: scanStatus({ phase: "probing" }) }),
+    ],
+  ],
+  [
+    "a lookup runs on another root",
+    [waitingRoot("a", 12), lookingUpRoot("b", 1, 2)],
+  ],
+])("stays away while %s", async (_, roots) => {
+  await start(roots);
+
+  expect(trayIcon(FOUND)).toBeNull();
+  expect(trayBalloon(FOUND)).toBeNull();
+});
+
+it("waits for the reminders before it, so one of them never spends its automatic open", async () => {
+  vi.useFakeTimers();
+  const api = new BrowserApi();
+  api.reply("/health", { status: "ok" });
+  api.hold("/metadata/tmdb-key");
+  api.hold(RECOMMENDATIONS);
+  api.reply(ROOTS, [waitingRoot("a", 12)]);
+  renderDesktopShell(api);
+  await elapse(0);
+  expect(trayBalloon(FOUND)).toBeNull();
+  api.release("/metadata/tmdb-key", { configured: true });
+  await elapse(0);
+  expect(trayBalloon(FOUND)).toBeNull();
+
+  api.release(RECOMMENDATIONS, severalRecommendations("series", 2));
+  await elapse(0);
+  expect(trayBalloon("kraziTV found 2 shows")).toBeTruthy();
+
+  // Once those are decided, it still has its own.
+  api.reply(RECOMMENDATIONS, []);
+  regainFocus();
+  await elapse(0);
+  expect(trayBalloon("12 new files found")).toBeTruthy();
+});
+
+it("still opens when an earlier reminder's read fails", async () => {
+  await settleTray({ configured: true, roots: [waitingRoot("a", 12)] });
+
+  expect(trayBalloon("12 new files found")).toBeTruthy();
+});
+
+it.each([
+  ["as many", 12, 0, false],
+  ["more", 15, 0, true],
+  ["more, but within the 7 days", 15, Number.MAX_SAFE_INTEGER, false],
+])(
+  "answered at 12, with %s waiting, opens by itself only for files not found then",
+  async (_, count, remindAfter, opens) => {
+    storeReminder(STORAGE_KEY, { remindAfter, answeredCount: 12 });
+    await start([waitingRoot("a", count)]);
+
+    // The icon shows either way, so the owner can still open it.
+    expect(trayIcon(FOUND)).toBeTruthy();
+    expect(trayBalloon(FOUND) !== null).toBe(opens);
+  },
+);
+
+it("counts files found after a scan cleared the earlier ones as new", async () => {
+  const api = await startWithApi([waitingRoot("a", 12)]);
+  fireEvent.click(
+    within(trayBalloon(FOUND)!).getByRole("button", {
+      name: "Remind me later",
+    }),
+  );
+  const stored = storedReminder(STORAGE_KEY) as { remindAfter: number };
+  expect(stored).toEqual({
+    remindAfter: Date.now() + 7 * DAY_MS,
+    answeredCount: 12,
+  });
+
+  api.reply(ROOTS, [scannedRoot("a")]);
+  regainFocus();
+  await elapse(0);
+  expect(storedReminder(STORAGE_KEY)).toEqual({ ...stored, answeredCount: 0 });
+
+  cleanup();
+  vi.setSystemTime(Date.now() + 7 * DAY_MS);
+  api.reply(ROOTS, [waitingRoot("a", 3)]);
+  renderDesktopShell(api);
+  await elapse(0);
+  expect(trayBalloon("3 new files found")).toBeTruthy();
+});
+
+it("keeps the answered count while a restarted server has not looked yet", async () => {
+  const answered = { remindAfter: 0, answeredCount: 12 };
+  storeReminder(STORAGE_KEY, answered);
+  const api = await startWithApi([
+    { ...waitingRoot("a", 0), newFiles: null, scan: null },
+  ]);
+  expect(storedReminder(STORAGE_KEY)).toEqual(answered);
+
+  api.reply(ROOTS, [waitingRoot("a", 12)]);
+  await elapse(QUARTER_HOUR_MS);
+  await elapse(0);
+  expect(trayIcon("12 new files found")).toBeTruthy();
+  expect(trayBalloon(FOUND)).toBeNull();
+});
+
+it("stays closed after Don't remind me, while Media Library still counts and scans", async () => {
+  storeReminder(STORAGE_KEY, { never: true });
+  await start([waitingRoot("a", 12)]);
+  expect(trayIcon("12 new files found")).toBeTruthy();
+  expect(trayBalloon(FOUND)).toBeNull();
+  expect(storedReminder(STORAGE_KEY)).toEqual({ never: true });
+
+  const library = openShortcut("Media Library");
+  await elapse(0);
+  within(library).getByText("12 new files");
+  fireEvent.click(
+    within(library).getByRole("button", { name: "Actions for /media/a" }),
+  );
+  screen.getByRole("menuitem", { name: "Scan new files" });
+});
+
+it("scans every enabled root with files waiting, skips a busy one, and opens no dialog", async () => {
+  const api = await startWithApi([
+    waitingRoot("a", 12),
+    waitingRoot("busy", 3),
+    waitingRoot("none", 0),
+    { ...waitingRoot("off", 5), enabled: false },
+  ]);
+  api.reply(
+    "/media-roots/busy/scan",
+    { error: { code: "scan_in_progress", message: "Busy" } },
+    "POST",
+    409,
+  );
+  api.reply("/media-roots/a/scan", scanStatus(), "POST", 202);
+  const reads = api.requestsTo(ROOTS).length;
+
+  fireEvent.click(
+    within(trayBalloon("15 new files found")!).getByRole("button", {
+      name: "Scan new files",
+    }),
+  );
+  await elapse(0);
+
+  expect(
+    api.requests
+      .filter(({ method }) => method === "POST")
+      .map(({ path, body }) => [path, body]),
+  ).toEqual([
+    ["/media-roots/a/scan", { kind: "new_files" }],
+    ["/media-roots/busy/scan", { kind: "new_files" }],
+  ]);
+  expect(api.requestsTo(ROOTS)).toHaveLength(reads + 1);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(storedReminder(STORAGE_KEY)).toEqual({
+    remindAfter: Date.now() + 7 * DAY_MS,
+    answeredCount: 15,
+  });
+});
+
+it("hears about a look within 15 minutes in a browser left open, and only while the page shows", async () => {
+  const visibility = vi.spyOn(document, "visibilityState", "get");
+  const api = await startWithApi([idleRoot("a")]);
+  const library = openShortcut("Media Library");
+  await elapse(0);
+  api.reply(ROOTS, [waitingRoot("a", 12)]);
+  await elapse(QUARTER_HOUR_MS - 1_000);
+  expect(trayIcon(FOUND)).toBeNull();
+
+  await elapse(1_000);
+  await elapse(0);
+  expect(trayBalloon("12 new files found")).toBeTruthy();
+  // An open Media Library agrees with Gregg at once.
+  within(library).getByText("12 new files");
+
+  visibility.mockReturnValue("hidden");
+  fireEvent(document, new Event("visibilitychange"));
+  const reads = api.requestsTo(ROOTS).length;
+  await elapse(2 * QUARTER_HOUR_MS);
+  expect(api.requestsTo(ROOTS)).toHaveLength(reads);
+});

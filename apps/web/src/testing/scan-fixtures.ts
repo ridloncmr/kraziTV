@@ -110,3 +110,23 @@ export function idleRoot(id: string, notLookedUp = 0): MediaRoot {
     },
   });
 }
+
+/**
+ * A scanned root at `/media/<name>` where the daily look found files waiting,
+ * with every cataloged file looked up.
+ */
+export function waitingRoot(
+  name: string,
+  newCount: number,
+  changedCount = 0,
+): MediaRoot {
+  return {
+    ...idleRoot(name),
+    lastScannedAt: "2026-12-27T12:00:00.000Z",
+    newFiles: {
+      newCount,
+      changedCount,
+      lookedAt: "2026-12-28T12:00:00.000Z",
+    },
+  };
+}

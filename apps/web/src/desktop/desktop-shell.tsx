@@ -10,8 +10,10 @@ import { useResource } from "../http/resources/use-resource.js";
 import { CANT_REACH_WORDS } from "../http/api-client.js";
 import { ProgramContents } from "../program-host/program-contents.js";
 import { useQuickLookFollow } from "../quick-look/use-quick-look-follow.js";
+import { useWaitingFilesRefresh } from "../quick-look/use-waiting-files-refresh.js";
 import { lookUpEveryRoot } from "../scan-jobs/every-root-lookup.js";
 import { anyRootJobRunning } from "../scan-jobs/scan-running.js";
+import { scanWaitingRoots } from "../scan-jobs/waiting-roots-scan.js";
 import {
   filesLeftToLookUp,
   lookupsRunning,
@@ -41,6 +43,9 @@ const TASKBAR_HEIGHT_PX = 32;
 /** How often the shell re-reads the media roots while a scan, a lookup, or a followed look runs. */
 const JOB_POLL_MS = 3_000;
 
+/** How often it re-reads them otherwise, so a browser left open hears what the daily look found. */
+const IDLE_POLL_MS = 15 * 60 * 1_000;
+
 /** Reads the desktop area above the taskbar from the browser window. */
 function usableViewport(): DesktopViewport {
   return {
@@ -61,7 +66,8 @@ function usableViewport(): DesktopViewport {
  * roots and then the key through `onTmdbKeyChanged`, and a program that
  * starts a scan or lookup re-reads the roots through `onScanJobStarted`, so
  * the tray follows the job. A look the owner turns on there
- * is followed the same way until it ends. Each time the library settles with
+ * is followed the same way until it ends, and a waiting count that changes
+ * reloads the open windows. Each time the library settles with
  * nothing left to look up, it also reads the collection recommendations for the
  * Collections ready reminder, which counts nothing until that read answers,
  * and re-reads them through
@@ -101,18 +107,19 @@ export function DesktopShell({
   );
   const tmdbKey = useResource<TmdbKeyStatus>("/metadata/tmdb-key", pageVisible);
   const quickLook = useQuickLookFollow(pageVisible, JOB_POLL_MS);
-  // Polled only while some root's job runs, so the tray's lookup count
+  // Polled quickly while some root's job runs, so the tray's lookup count
   // moves and the reminders see the jobs end, or while a look the owner just
-  // turned on runs; otherwise read as the page starts, shows again, or a
-  // program says it started a job.
+  // turned on runs; otherwise slowly, and as the page starts, shows again, or
+  // a program says it started a job.
   const [jobsRunning, setJobsRunning] = useState(false);
   const mediaRoots = useResource<MediaRoot[]>(
     "/media-roots",
     pageVisible,
-    jobsRunning || quickLook.following ? JOB_POLL_MS : 0,
+    jobsRunning || quickLook.following ? JOB_POLL_MS : IDLE_POLL_MS,
   );
   const anyJobRunning = anyRootJobRunning(mediaRoots.data ?? []);
   if (anyJobRunning !== jobsRunning) setJobsRunning(anyJobRunning);
+  useWaitingFilesRefresh(mediaRoots.data);
   // Set while a changed key waits for the roots read it asked for. Read
   // together, the key could land first beside roots from before its lookup
   // started, and Files not looked up would hold for a moment and spend its
@@ -152,6 +159,11 @@ export function DesktopShell({
     recommendations.data === outdatedRecommendations
       ? undefined
       : recommendations.data;
+  // A failed read counts as answered, so it never silences New files found.
+  const earlierRemindersAnswered =
+    (tmdbKey.data ?? tmdbKey.error) !== undefined &&
+    (!settled ||
+      (currentRecommendations ?? recommendations.error) !== undefined);
   // Counts requests to open Account Settings on the TMDB task, so a repeat
   // request still reaches a window that is already open. It restarts at 0
   // when that window closes, so a later plain open shows its home page.
@@ -310,11 +322,14 @@ export function DesktopShell({
                 tmdbKey: tmdbKey.data,
                 mediaRoots: mediaRoots.data,
                 recommendations: currentRecommendations,
+                earlierAnswered: earlierRemindersAnswered,
                 setUpTmdb: () => openProgram("account", "set-up-tmdb"),
                 // The tray lives in the shell, so it re-reads the roots itself.
                 lookUpFiles: () => void lookUpEveryRoot(refreshMediaRoots),
                 makeCollections: () =>
                   openProgram("collections", "discover-collections"),
+                scanNewFiles: (roots) =>
+                  void scanWaitingRoots(roots, refreshMediaRoots),
               })}
               status={lookupsRunning(mediaRoots.data)}
             />

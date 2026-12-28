@@ -28,8 +28,8 @@ const MOST_AFTER_NEW = 99;
  * opens by itself at most once per desktop start, the first time it leads
  * with its condition holding and its stored choice due, which may be
  * mid-session. It never blocks a window and never takes focus by itself.
- * A reminder with a count also offers **Remind me after** a number of new
- * ones, counted from the fewest it has been seen with since. While no
+ * A reminder may also offer **Remind me after** a number of new ones,
+ * counted from the fewest it has been seen with since. While no
  * reminder shows, a `status` such as running lookups takes the
  * icon: its balloon opens only when asked and has only ✕, with nothing to
  * answer or store.
@@ -77,8 +77,8 @@ export function TrayReminders({
     ),
   );
   useEffect(() => {
-    // Lowers each Remind me after answer's fewest seen whether or not its
-    // reminder shows, since everything decided is when it falls furthest.
+    // Lowers each answer's stored count whether or not its reminder shows,
+    // since everything decided or scanned is when it falls furthest.
     for (const [storageKey, count] of JSON.parse(counts) as [string, number][])
       recordCountSeen(storageKey, count);
   }, [counts]);
@@ -169,7 +169,7 @@ export function TrayReminders({
               </button>
             </div>
           )}
-          {lead && leadCount !== undefined && (
+          {lead?.offersAfterNew && leadCount !== undefined && (
             <RemindAfterNew
               choose={(afterNew) =>
                 close(() =>
