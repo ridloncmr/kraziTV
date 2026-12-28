@@ -192,16 +192,77 @@ describe("the catch-up block", () => {
     expect(after(first).length).toBeLessThanOrEqual(8);
   });
 
-  it("runs to the half hour even past To", () => {
-    const entries = generate({
-      infomercials: nightly(infomercials(4, 10), {
+  it("stays within 29 minutes when its clips do not divide them", () => {
+    const [first, second] = generate({
+      startsAt: at("1:38:40"),
+      breaks: breakInputs({ commercials: bucketClips("ad", 60, 45) }),
+    });
+
+    // From 2:00:40 a 39th ad would come nearer the target, but end at 29:15.
+    expect(after(first)).toHaveLength(38);
+    expect(second?.startsAt).toBe(at("2:29:10"));
+  });
+
+  it("leaves out a clip that would end it over 30 seconds late", () => {
+    const [first, second] = generate({
+      breaks: breakInputs({ commercials: bucketClips("ad", 60, 140) }),
+    });
+
+    // A sixth would end at 2:31, nearer the half hour than five do.
+    expect(after(first)).toHaveLength(5);
+    expect(second?.startsAt).toBe(at("2:28:40"));
+  });
+
+  it.each([
+    {
+      name: "none ends by To",
+      bucket: nightly(infomercials(4, 10), {
         window: { startMinute: 120, endMinute: 140 },
+      }),
+    },
+    {
+      name: "none is allowed at that hour",
+      bucket: nightly([
+        infomercial("info-1", 28, {
+          hours: [{ startMinute: 240, endMinute: 300 }],
+        }),
+      ]),
+    },
+  ])("gives none when $name", ({ bucket }) => {
+    const plain = generate({ infomercials: undefined });
+    const [first, second] = generate({ infomercials: bucket });
+
+    expect(after(first).length).toBeLessThanOrEqual(8);
+    expect(second?.mediaItemId).toBe("e2");
+    expect(second?.startsAt).toBe(plain[1]?.startsAt);
+  });
+
+  it("gives none when an infomercial fits before To only without it", () => {
+    const [first, second] = generate({
+      infomercials: nightly(infomercials(4, 10), {
+        window: { startMinute: 120, endMinute: 155 },
       }),
     });
 
+    expect(after(first).length).toBeLessThanOrEqual(8);
+    expect(second && isInfomercial(second)).toBe(true);
+    expect(second?.endsAt).toBeLessThanOrEqual(at("2:35"));
+  });
+
+  it("gives none to a Special's program airing at From", () => {
+    const parts = numberedMedia("part", 2, 27);
+    const entries = generate({
+      startsAt: at("1:50"),
+      reservations: [
+        itemsReservation("special", at("1:50"), at("2:44"), parts),
+      ],
+    });
+
+    expect(entries[0]?.breaks).toBeUndefined();
+    expect(entries[0]?.endsAt).toBe(at("2:17"));
     expect(entries[1]).toMatchObject({
-      mediaItemId: "e2",
-      startsAt: at("2:30"),
+      mediaItemId: "part2",
+      startsAt: at("2:17"),
     });
   });
 
@@ -366,12 +427,16 @@ describe("break planning near a Special, with the window", () => {
   const beforeSpecial = (
     lineup: Partial<GenerateProgrammingOptions>,
     startsAt: number,
+    settings: Partial<BreakSettings> = {},
   ) => {
     const run = (breaks: BreakInputs | undefined) =>
       generate({ ...lineup, breaks, reservations: [special(startsAt)] }).filter(
         (entry) => entry.startsAt < startsAt,
       );
-    return { plain: run(undefined), withBreaks: run(breakInputs()) };
+    return {
+      plain: run(undefined),
+      withBreaks: run(breakInputs(ADS, settings)),
+    };
   };
 
   it("keeps a show that starts just before From ahead of it", () => {
@@ -405,6 +470,28 @@ describe("break planning near a Special, with the window", () => {
 
     expect(plain.map(isInfomercial)).toEqual([true, false, false]);
     expect(ids(withBreaks)).toEqual(ids(plain));
+  });
+
+  it("keeps a show ahead of a shorter infomercial once a long one stops waiting", () => {
+    const { plain, withBreaks } = beforeSpecial(
+      {
+        startsAt: at("3:37"),
+        channelSeed: 8,
+        programmingSeed: 7,
+        infomercials: nightly([
+          infomercial("info-1", 60),
+          infomercial("info-2", 10),
+        ]),
+      },
+      at("4:24"),
+      { clockAlignment: "every_show" },
+    );
+
+    // From just after 4:00 the hour-long one no longer ends by To, so it would
+    // lose its turn to the short one, which would air in place of e2.
+    expect(ids(plain)).toEqual(["e1", "e2"]);
+    expect(ids(withBreaks)).toEqual(ids(plain));
+    expect(withBreaks[1]?.startsAt).toBeLessThanOrEqual(at("4:00"));
   });
 
   it("stays off air until the Special once a show is deferred before From", () => {

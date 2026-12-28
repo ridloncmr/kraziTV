@@ -32,7 +32,10 @@ export interface FillBreakRequest {
   buckets: ChannelBuckets;
   progress: ClipProgress;
   longestBreakMinutes: number;
-  /** The most the break may last when a reservation follows, or null. */
+  /**
+   * The most the break may last, or null when nothing limits it. A reservation
+   * ahead, the infomercial window's **To**, and the catch-up block each do.
+   */
   hardLimitMs: number | null;
   /**
    * Whether commercials and filler may air again once each allowed one has.

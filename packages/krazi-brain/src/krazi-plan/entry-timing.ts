@@ -14,6 +14,7 @@ import type {
 } from "./generate-programming.js";
 import {
   findNightInEffect,
+  hasInfomercialAt,
   infomercialsHoldUntil,
 } from "./infomercials/window-programs.js";
 import { activeRulesHoldUntil } from "./rules/active-rules.js";
@@ -73,6 +74,16 @@ export function breakTiming(
           infomercials === undefined
             ? null
             : findNightInEffect(infomercials, instant, options.timeZone),
+        hasInfomercialAt: (instant) =>
+          infomercials !== undefined &&
+          hasInfomercialAt(
+            { ...infomercials, progress: soFar.infomercialProgress },
+            {
+              startsAt: instant,
+              timeZone: options.timeZone,
+              channelSeed: options.channelSeed,
+            },
+          ),
         channelSeed: options.channelSeed,
         timeZone: options.timeZone,
         inputs: breaks,

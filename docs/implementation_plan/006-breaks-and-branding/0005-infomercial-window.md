@@ -265,8 +265,9 @@ block, whose commercials and filler may repeat, and breaks after infomercials en
 on the half hour or at **To**. Near a Special, breaks push out nothing the window
 or a show would have aired without them. Decided without the owner: the block
 stops short of the half hour where going on would push out a program before a
-near Special; it runs to the half hour even past **To**; a clip that would end it
-over 30 seconds late stays out; and one commercial and one filler clip take turns,
+near Special; no block airs on a night when no infomercial could start after it,
+since none is allowed at that hour or none ends by **To**; a clip that would end
+it over 30 seconds late stays out; and one commercial and one filler clip take turns,
 since spec 0005 has a channel with few ads still reach the half hour, so the
 Scope's single-clip rule now speaks of the channel and not of a bucket.
 
@@ -281,8 +282,9 @@ there until **To**.
   rates. Its mid-show breaks are placed as usual.
 - It is skipped when the program already ends within 30 seconds of a half
   hour, when the clock is on **Never**, when Commercials and Filler are both
-  empty, when the bucket gives no window, and when the program belongs to a
-  Special.
+  empty, when the bucket gives no window, when the program belongs to a
+  Special, and when no infomercial could start after it, going by their hours and
+  **To**.
 - It never runs past a Special's start.
 - When every commercial and filler clip allowed at that hour has played in it and
   time is left, they may repeat in the cycle's next order, never the same one twice

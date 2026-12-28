@@ -13,7 +13,12 @@ import {
   roomForBreaks,
 } from "./ad-time.js";
 import { placeBreaks } from "./break-placement.js";
-import { breakLength, CLIPS_START, fillBreak } from "./clips/fill-break.js";
+import {
+  breakLength,
+  CLIPS_START,
+  fillBreak,
+  type FillBreakRequest,
+} from "./clips/fill-break.js";
 import type {
   BreakInputs,
   ChannelBuckets,
@@ -40,6 +45,8 @@ interface EntryBreaksRequest {
   isInReservation: boolean;
   /** The night of the infomercial window in effect at an instant, or null. */
   nightAt: (instant: number) => { opensAt: number; closesAt: number } | null;
+  /** Whether the window has an infomercial it could start at an instant. */
+  hasInfomercialAt: (instant: number) => boolean;
   channelSeed: number;
   timeZone: string;
   inputs: BreakInputs;
@@ -51,7 +58,8 @@ interface EntryBreaksRequest {
  * Every entry carries the clip progress as it leaves it, breaks or none, so
  * regeneration can resume after any of them. A program the infomercial window
  * airs plays whole, and the show airing when it opens is followed by the
- * catch-up block (breaks and branding spec 0005).
+ * catch-up block when an infomercial can start after it (breaks and branding
+ * spec 0005).
  */
 export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
   const { entry, previous, ahead, inputs } = request;
@@ -111,12 +119,10 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
         ? planCatchUp(startsAt, request.timeZone)
         : null;
     const plan =
-      catchUpMs !== null
-        ? { offsetMs: null, targetMs: catchUpMs }
-        : place.offsetMs === null
-          ? withMissed(place, missedMs, nextMovieShareMs > 0)
-          : place;
-    const result = fillBreak({
+      place.offsetMs === null
+        ? withMissed(place, missedMs, nextMovieShareMs > 0)
+        : place;
+    const ordinary: FillBreakRequest = {
       planned: plan,
       startsAt,
       timeZone: request.timeZone,
@@ -124,23 +130,23 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       buckets,
       progress,
       longestBreakMinutes: settings.longestBreakMinutes,
-      // A long clip that would end the catch-up block late is no help, however
-      // near it comes, because shorter ones can repeat.
-      hardLimitMs:
-        catchUpMs === null
-          ? leftMs
-          : Math.min(
-              leftMs ?? Infinity,
-              catchUpMs + ON_TIME_MS,
-              MOST_CATCH_UP_MS,
-            ),
-      mayRepeatClips: catchUpMs !== null,
+      hardLimitMs: leftMs,
+      mayRepeatClips: false,
       previousProgramEndsAt:
         previous === undefined
           ? inputs.previousProgramEndsAt
           : programEndsAt(previous),
       nextProgramMs: next?.durationMs ?? null,
-    });
+    };
+    const catchUp =
+      catchUpMs === null ? null : fillCatchUp(ordinary, catchUpMs);
+    // The block is only there to start an infomercial on the half hour, so
+    // where none could start after it the ordinary break airs instead.
+    const result =
+      catchUp !== null &&
+      request.hasInfomercialAt(startsAt + breakLength(catchUp.filled))
+        ? catchUp
+        : fillBreak(ordinary);
     progress = result.progress;
     missedMs += plan.targetMs - breakLength(result.filled);
     if (result.filled.clips.length === 0) continue;
@@ -156,6 +162,27 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       ? { clipProgress: progress }
       : {}),
   };
+}
+
+/**
+ * Fills the catch-up block in place of an ordinary break. A long clip that
+ * would end it late is no help, however near it comes, because shorter ones
+ * can repeat.
+ */
+function fillCatchUp(
+  ordinary: FillBreakRequest,
+  catchUpMs: number,
+): ReturnType<typeof fillBreak> {
+  return fillBreak({
+    ...ordinary,
+    planned: { offsetMs: null, targetMs: catchUpMs },
+    hardLimitMs: Math.min(
+      ordinary.hardLimitMs ?? Infinity,
+      catchUpMs + ON_TIME_MS,
+      MOST_CATCH_UP_MS,
+    ),
+    mayRepeatClips: true,
+  });
 }
 
 /**

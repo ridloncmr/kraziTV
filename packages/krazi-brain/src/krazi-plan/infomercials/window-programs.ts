@@ -175,6 +175,21 @@ function chooseInfomercial(
 }
 
 /**
+ * Whether the window has an infomercial to start at an instant, going by its
+ * hours and **To** alone. A Special only delays one, so it is not asked about.
+ */
+export function hasInfomercialAt(
+  inputs: InfomercialInputs,
+  context: Omit<ChoiceContext, "reservationStartsAt">,
+): boolean {
+  const choice = chooseInfomercial(inputs, {
+    ...context,
+    reservationStartsAt: undefined,
+  });
+  return choice !== null && choice.next !== null;
+}
+
+/**
  * Returns when the window would first air something other than it does at
  * `startsAt`, or `until` when it airs the same all the way there. A show it
  * leaves the time to counts as the same, so a program that starts before then
