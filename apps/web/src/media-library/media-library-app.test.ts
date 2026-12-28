@@ -13,6 +13,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { WindowDialogFrame } from "../controls/dialogs/window-dialog.js";
 import { displayTime } from "../controls/formatting/display-time.js";
 import type { FolderListing, MediaRoot } from "../http/contracts/media.js";
+import type { ScanStatus } from "../http/contracts/scan.js";
 import { adminFixtures, UNREADABLE } from "../testing/admin-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
 import {
@@ -1688,4 +1689,116 @@ it("says a lookup the server no longer holds is a lookup", async () => {
   expect(statusLine(dialog).textContent).toBe(
     "This lookup is no longer running on the server. The catalog may be unchanged; look up again.",
   );
+});
+
+const actionsButton = () =>
+  screen.getByRole("button", { name: "Actions for /media" });
+
+/** Completes the followed job, so its dialog can close; `counts` fill its summary. */
+async function complete(
+  scan: { status: ScanStatus },
+  counts: Parameters<typeof scanSummary>[0] = {},
+) {
+  scan.status = {
+    ...scan.status,
+    phase: "completed",
+    summary: scanSummary(counts),
+  };
+  await advance(1_000);
+}
+
+it.each([
+  { action: "Scan", kind: "scan" as const },
+  { action: "Scan new files", kind: "new_files" as const },
+  { action: "Look up on TMDB", kind: "retry" as const },
+])(
+  "returns focus to the root's menu when $action's dialog closes, by OK or Escape",
+  async ({ action, kind }) => {
+    const root = scannedRoot();
+    const { api, scan } = renderScanLibrary(
+      [{ ...root, matchCounts: { ...root.matchCounts, notLookedUp: 1 } }],
+      scanStatus({ kind }),
+    );
+    api.handle(
+      "/metadata/lookup-retries",
+      () => api.response(scan.status, 202),
+      "POST",
+    );
+    await advance();
+    for (const [id, close] of [
+      ["ok", () => fireEvent.click(screen.getByRole("button", { name: "OK" }))],
+      [
+        "escape",
+        () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }),
+      ],
+    ] as const) {
+      scan.status = scanStatus({ id, kind });
+      api.reply(SCAN_PATH, scan.status, "POST", 202);
+      chooseRootAction(action);
+      await advance();
+      await complete(scan);
+      close();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(actionsButton());
+      await advance();
+      expect(document.activeElement).toBe(actionsButton());
+    }
+  },
+);
+
+it("returns focus to the root's menu when its first scan took the row's Scan button away", async () => {
+  const { api, scan } = renderScanLibrary([mediaRoot()]);
+  await advance();
+  const button = screen.getByRole("button", { name: "Scan /media" });
+  button.focus();
+  fireEvent.click(button);
+  await advance();
+  await complete(scan);
+  api.reply("/media-roots", [scannedRoot()]);
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+  await advance();
+
+  expect(screen.queryByRole("button", { name: "Scan /media" })).toBeNull();
+  expect(document.activeElement).toBe(actionsButton());
+});
+
+it("returns focus to the media roots list when the scanned root is gone", async () => {
+  const { api, scan } = renderScanLibrary([mediaRoot()]);
+  await startScan();
+  await complete(scan);
+  api.reply("/media-roots", []);
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+  await advance();
+
+  expect(document.activeElement).toBe(
+    screen.getByRole("group", { name: "Media roots" }),
+  );
+});
+
+it("returns focus to the root once the Review matches a scan opened closes", async () => {
+  const { api, scan } = renderScanLibrary([mediaRoot()]);
+  api.reply("/metadata/match-reviews", { steps: [] });
+  await startScan();
+  await complete(scan, { ambiguousCount: 1 });
+  fireEvent.click(screen.getByRole("button", { name: "Review matches…" }));
+  await advance();
+  const review = screen.getByRole("dialog");
+  expect(review.contains(document.activeElement)).toBe(true);
+  fireEvent.keyDown(review, { key: "Escape" });
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(actionsButton());
+});
+
+it("leaves focus alone on list refreshes after the one that follows the scan", async () => {
+  const { scan } = renderScanLibrary([mediaRoot()]);
+  await startScan();
+  await complete(scan);
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+  await advance();
+  actionsButton().blur();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await advance();
+
+  expect(document.activeElement).toBe(document.body);
 });
