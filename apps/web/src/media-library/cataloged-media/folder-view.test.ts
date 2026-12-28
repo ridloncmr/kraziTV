@@ -70,7 +70,7 @@ async function showLibrary() {
       children: createElement(MediaLibraryApp, {
         visible: true,
         openProgram: vi.fn(),
-        onScanJobStarted: vi.fn(),
+        onMediaRootsChanged: vi.fn(),
       }),
     }),
   );
