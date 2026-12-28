@@ -265,12 +265,13 @@ Complete on 2026-12-28. `deriveBreakPoints` in
 marks, and owner edits into break points, and `hasEnoughChapterMarks` beside it
 is the skip rule. Every number and the trust table are in
 `detection-thresholds.ts`, with `BREAK_RULES_VERSION`. Decided without the owner:
-a chapter mark with a candidate near it moves to that candidate's instant and
-stays a chapter point; a trusted point that gives way within 60 seconds is
-dropped, not kept as possible; the owner's points never give way; and marks
-count as evenly spaced from three up, within 0.1 s. A candidate with no black
-stands for silence alone, which `findCandidates` does not return yet, so a
-chapter with only silence near it is trusted as a chapter alone.
+a chapter mark moves only to a candidate near it that is both black and silent,
+and stays a chapter point; black alone or silence alone near a mark is kept as
+its evidence and never moves it; a trusted point that gives way within 60
+seconds is dropped, not kept as possible; the owner's points never give way;
+and marks count as evenly spaced from three up, within 0.1 s. A candidate with
+no black stands for silence alone, which `findCandidates` does not return;
+BRK-005 adds it.
 
 **Goal**: One pure function turns evidence into break points, each trusted,
 possible, or dropped.
@@ -322,6 +323,10 @@ one 90 s away.
 - `detectBreaks(path, facts, tools, stop)` composes BRK-002 and BRK-003 and
   returns candidates, loudness, and how long it took. It never applies trust;
   callers pass the evidence to BRK-004.
+- It adds each ranked silence that met no black to the candidates, at the middle
+  of the silence with `blackMs` 0, after `findCandidates` returns. That includes
+  silences whose picture was never decoded. BRK-004 needs them to know a chapter
+  mark has silence near it, and BRK-007 to pick marks with neither.
 - Export from `packages/media` only what the server and the scripts import.
 - An integration suite generates a fixture with silent fades to black, dark
   scenes with sound, and quiet scenes with a picture, and one with no audio.
@@ -345,8 +350,9 @@ one 90 s away.
   BRK-012 can tell a pause from a failure.
 
 **Verification**: `npm run test:ffmpeg --workspace @krazitv/media`: on the
-fixture only the silent fades are trusted; the no-audio fixture yields possible breaks only; a stop mid-file
-leaves no FFmpeg process.
+fixture only the silent fades are trusted, and a quiet scene with a picture is
+returned with `blackMs` 0; the no-audio fixture yields possible breaks only; a
+stop mid-file leaves no FFmpeg process.
 
 **Docs impact**: `CONTRIBUTING.md` if the `test:ffmpeg` description changes.
 
@@ -498,6 +504,10 @@ can be read back.
 - It waits while any catalog scan runs. `isScanning(rootId)` in
   `catalog-scanner.ts` is per root, so this adds one method that answers for
   every root.
+- Of the candidates with `blackMs` 0, it stores only those near (BRK-004's 3 s)
+  one of the item's stored chapter marks. The rules always drop the rest, and an
+  episode can have 282 silences. `detectBreaks` cannot filter them, since it
+  never reads chapters.
 - `POST` a check for one item; `GET` an item's break points, derived through
   BRK-004 from stored candidates and chapters, with its scan state.
 - The earlier candidates stay until the new ones commit, and stay if it fails.
@@ -526,9 +536,10 @@ pause, owner edits.
   `app.ts` too. If it is still open, the second to merge rebases.
 
 **Verification**: With a fake detector: a check stores candidates and the scan
-row atomically; a failed check keeps the old ones; a check requested during a
-catalog scan starts only after it ends; shutdown mid-check leaves no row half
-written; the `GET` reflects a raised rules version without a decode.
+row atomically; silence alone is stored near a chapter mark and nowhere else; a
+failed check keeps the old ones; a check requested during a catalog scan starts
+only after it ends; shutdown mid-check leaves no row half written; the `GET`
+reflects a raised rules version without a decode.
 
 **Docs impact**: None.
 

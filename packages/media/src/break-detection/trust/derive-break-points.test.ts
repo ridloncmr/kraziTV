@@ -70,8 +70,8 @@ describe("deriveBreakPoints", () => {
       {
         name: "a chapter with black near it",
         evidence: {
-          candidates: [candidate(AT_MS, dark)],
-          chapters: [mark(AT_MS + 3_000)],
+          candidates: [candidate(AT_MS + 3_000, dark)],
+          chapters: [mark(AT_MS)],
         },
         show: ["chapter", "trusted"],
         movie: ["chapter", "trusted"],
@@ -79,8 +79,8 @@ describe("deriveBreakPoints", () => {
       {
         name: "a chapter with silence near it",
         evidence: {
-          candidates: [candidate(AT_MS, silent)],
-          chapters: [mark(AT_MS - 3_000)],
+          candidates: [candidate(AT_MS - 3_000, silent)],
+          chapters: [mark(AT_MS)],
         },
         show: ["chapter", "trusted"],
         movie: ["chapter", "trusted"],
@@ -145,6 +145,55 @@ describe("deriveBreakPoints", () => {
         trust: "trusted",
       },
     ]);
+  });
+
+  describe("a chapter mark with evidence near it", () => {
+    const chapter = mark(AT_MS);
+
+    it("moves to a moment both black and silent", () => {
+      const fade = candidate(AT_MS + 2_900, { blackMs: 100 });
+
+      expect(derive({ candidates: [fade], chapters: [chapter] })).toEqual([
+        { ...fade, chapter, origin: "chapter", trust: "trusted" },
+      ]);
+    });
+
+    it.each([
+      { name: "silence", evidence: { blackMs: 0, silenceMs: 500 } },
+      { name: "black", evidence: { blackMs: 900, silenceMs: null } },
+    ])("stays put beside $name alone, and keeps it", ({ evidence }) => {
+      expect(
+        derive({
+          candidates: [candidate(AT_MS + 2_900, evidence)],
+          chapters: [chapter],
+        }),
+      ).toEqual([
+        {
+          instantMs: AT_MS,
+          ...evidence,
+          chapter,
+          origin: "chapter",
+          trust: "trusted",
+        },
+      ]);
+    });
+
+    it("lends no trust to longer black with sound once it has a silent fade", () => {
+      expect(
+        summary(
+          derive({
+            candidates: [
+              candidate(AT_MS, { blackMs: 800, silenceMs: 900 }),
+              candidate(AT_MS + 2_900, { blackMs: 900, silenceMs: null }),
+            ],
+            chapters: [chapter],
+          }),
+        ),
+      ).toEqual([
+        [AT_MS, "chapter", "trusted"],
+        [AT_MS + 2_900, "found", "possible"],
+      ]);
+    });
   });
 
   it.each([

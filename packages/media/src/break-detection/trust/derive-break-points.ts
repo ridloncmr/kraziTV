@@ -1,5 +1,6 @@
 import type { ChapterMark } from "../../probe/contracts.js";
 import type {
+  BreakCandidate,
   BreakDetectionFacts,
   BreakEvidence,
   BreakPoint,
@@ -29,17 +30,12 @@ export function deriveBreakPoints(
 
   const marks = usableChapterMarks(chapters, facts);
   // The owner's instant is exact, so nearby evidence describes it, never moves it.
-  const owned = edits.addedMs.map((instantMs): BreakPoint => {
-    const candidate = nearest(candidates, instantMs, (each) => each.instantMs);
-    return {
-      instantMs,
-      blackMs: candidate?.blackMs ?? 0,
-      silenceMs: candidate?.silenceMs ?? null,
-      chapter: nearestMark(marks, instantMs),
-      origin: "owner",
-      trust: "trusted",
-    };
-  });
+  const owned = edits.addedMs.map((instantMs): BreakPoint => ({
+    ...evidenceNear(candidates, instantMs),
+    chapter: nearestMark(marks, instantMs),
+    origin: "owner",
+    trust: "trusted",
+  }));
 
   // The owner has settled these instants. A rescan can find the same pause a
   // little to one side, so whatever is near one is settled too.
@@ -51,23 +47,28 @@ export function deriveBreakPoints(
       isOpen(instantMs) && isPastIgnoredEdges(instantMs, facts),
   );
   const openMarks = marks.filter(({ startMs }) => isOpen(startMs));
-  // A mark near a candidate becomes that candidate's evidence, so the break
-  // falls in the dark instead of seconds away from it.
-  const lone = openMarks.filter(
+  // Only a moment both dark and silent is a better instant than a mark's own.
+  // Dialogue pauses every few seconds, so weaker evidence never moves a mark.
+  const pauses = found.filter(isDarkAndSilent);
+  const weaker = found.filter((candidate) => !isDarkAndSilent(candidate));
+  const unmoved = openMarks.filter(
     ({ startMs }) =>
-      !found.some(({ instantMs }) => isWithin(NEAR_MS, instantMs, startMs)),
+      !pauses.some(({ instantMs }) => isWithin(NEAR_MS, instantMs, startMs)),
   );
   const moments: Moment[] = [
-    ...found.map((candidate) => ({
-      ...candidate,
-      chapter: nearestMark(openMarks, candidate.instantMs),
+    ...pauses.map((pause) => ({
+      ...pause,
+      chapter: nearestMark(openMarks, pause.instantMs),
     })),
-    ...lone.map((chapter) => ({
-      instantMs: chapter.startMs,
-      blackMs: 0,
-      silenceMs: null,
+    ...unmoved.map((chapter) => ({
+      ...evidenceNear(weaker, chapter.startMs),
       chapter,
     })),
+    // Evidence near an unmoved mark describes that mark. The rest stands alone,
+    // even near a mark that moved, whose trust it must not borrow.
+    ...weaker
+      .filter(({ instantMs }) => nearestMark(unmoved, instantMs) === null)
+      .map((candidate) => ({ ...candidate, chapter: null })),
   ];
   const judged = moments.flatMap((moment): BreakPoint[] => {
     const trust = verdict(moment)[facts.isMovie ? "movie" : "show"];
@@ -122,6 +123,24 @@ function thinCrowded(
     if (!isCrowded) kept.push(point);
   }
   return kept;
+}
+
+/** Whether a moment has both signs of a real pause, not just one. */
+function isDarkAndSilent({ blackMs, silenceMs }: BreakCandidate): boolean {
+  return blackMs > 0 && silenceMs !== null;
+}
+
+/** Describes a fixed instant by the closest evidence near it, never moving it. */
+function evidenceNear(
+  candidates: readonly BreakCandidate[],
+  instantMs: number,
+): BreakCandidate {
+  const candidate = nearest(candidates, instantMs, (each) => each.instantMs);
+  return {
+    instantMs,
+    blackMs: candidate?.blackMs ?? 0,
+    silenceMs: candidate?.silenceMs ?? null,
+  };
 }
 
 /** The closest item that is near an instant, or undefined when none is. */
