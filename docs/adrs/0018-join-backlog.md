@@ -286,6 +286,9 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
   what follows it. That is why the `zerolatency` figure is shorter. At 2 s, a
   program tuned at its start aired a full second past a late cut; at 1.5 s,
   about half a second.
+- **A special cancelled just before its cut, which the worker notices only at or
+  after that instant, restarts the program on air and repeats about 2 s of it**,
+  a length reasoned from the read-ahead and the restart's startup, not measured.
 - **A machine with about 24 processors or more can still lose a little** of a
   program tuned at its very start. There x264's frame threads alone hold up to
   1.4 s of film, so the 1.5 s may fall a few tenths short.
