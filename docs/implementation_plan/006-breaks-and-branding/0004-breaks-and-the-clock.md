@@ -1071,17 +1071,25 @@ two browsers, in this ticket's Status block.
   `programmingTimezoneChange` in `schedules/timezone-change.ts` look only at
   `programming_rules`. Widen both, in one shared query INFO-005 can add its
   window to.
-- No synchronous hold of generation lasts longer than 500 ms on the development
-  machine. `generateProgramming` never yields, and every channel's stream shares
-  its event loop. SignalPackager gives up on a process silent for 5 s
-  (`DEFAULT_OUTPUT_STALL_TIMEOUT_MS`), so a healthy channel could get a
-  stand-in. The limit is a tenth of that, for slower hosts. The implementation
-  notes have the timings and the callers that hold longest.
-- No one transaction that generates lasts longer than 1 s on the development
-  machine, however often it yields. The server has one SQLite connection, so
-  every playout read waits for the whole transaction. A worker asks for its
-  next item 3 s ahead (`PREPARE_LEAD_MS`), so a longer one could make it miss a
-  program boundary. The limit is a third of that, for slower hosts.
+- Generation never makes a stream wait more than about 250 ms on the development
+  machine, whether for a synchronous hold or a transaction, or for one after the
+  other. `generateProgramming` never yields, and every stream shares its event
+  loop. The server has one SQLite connection, so every playout read, and the
+  commit at a boundary, waits for a whole transaction however often it yields.
+  - The reason is startup time. A worker looks up its next item 3 s ahead
+    (`PREPARE_LEAD_MS`) and starts its FFmpeg process only when the answer
+    comes. On the development machine a clip then took 1.20 to 1.99 s to be
+    ready, and a show returning from a break 2.09 to 2.75 s
+    (`docs/knowledge_base/break-splice-spike.md`). That leaves 0.25 s at worst,
+    and a slower host has less.
+  - The other way out is to look up the next item earlier than 3 s ahead, so a
+    wait does not use up startup time. The limit can then grow by the time
+    gained. An item cannot be looked up before the start of the item ahead of
+    it, so after a 3 s clip or segment nothing is gained: size the limit for
+    that case too.
+    Do not change `PREPARE_LEAD_MS` itself for this; the break point rule above
+    and BKT-004 read it.
+  - The implementation notes have the timings and the callers that wait longest.
 
 **Out of scope**: Screens.
 
@@ -1154,11 +1162,13 @@ and no rules, so a clip's hours move with it; and a channel with neither rules
 nor anything in a bucket is left untouched. A timed check, its numbers on the
 PR: with the clips and lengths of the table above, an input change that
 regenerates 20 channels, a timezone change, and a preview of 4-minute programs
-each run while a channel streams, no hold passes 500 ms, no transaction passes
-1 s, and the stream gets no stand-in. The channel crosses a program boundary
-during the 20-channel regeneration, and its next program starts on time. The clamp near a program's ends and
-the rule for programs under 6 s are tested here, because placeBreaks uses points
-at or past an end as given.
+each run while a channel streams, no wait for a hold or a transaction passes the
+limit in Scope, and the stream gets no stand-in. During the 20-channel
+regeneration the channel crosses a program boundary and a show's return from a
+break. At each, the next FFmpeg process is ready before the boundary and the
+commit is on time. The clamp near a program's ends and the rule for programs
+under 6 s are tested here, because placeBreaks uses points at or past an end as
+given.
 
 **Docs impact**: `wiki/Breaks.md`: remove the sentence saying nothing airs yet,
 and say that a clip shorter than 3 seconds never airs, and that a break you put
