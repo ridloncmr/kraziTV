@@ -9,10 +9,8 @@ import {
   createFfmpegSignalPackager,
   DEFAULT_BROADCAST_PROFILE,
   SystemRuntime,
-  type BroadcastProfile,
   type SignalLogger,
   type SignalPackager,
-  type SignalPlayoutItem,
 } from "../../src/index.js";
 import { offAirSignalItem } from "../../src/testing/off-air-signal-item.js";
 import {
@@ -21,6 +19,7 @@ import {
 } from "../../src/testing/program-signal-item.js";
 import { RecordingLogger } from "../../src/testing/recording-logger.js";
 import { listRenderNodes } from "../../src/video-encoder/render-nodes.js";
+import { airItems } from "../aired-items.js";
 import {
   decodeCapture,
   expectSteadyRate,
@@ -34,11 +33,7 @@ import {
   silentLogger,
   TONE_IN_EVERY_SPEAKER,
   videoFacts,
-  wait,
 } from "../real-ffmpeg.js";
-
-/** How long before its commit each item is prepared. */
-const LEAD_MS = 2_000;
 
 const FILM_CLIP = {
   size: { width: 1920, height: 802 },
@@ -143,44 +138,10 @@ const packagerOn = (
   });
 };
 
-/** The item as the schedule would hand it over, airing in `delayMs`. */
-const dueIn = (item: SignalPlayoutItem, delayMs: number): SignalPlayoutItem =>
-  item.kind === "program"
-    ? { ...item, airsAt: Date.now() + Math.round(delayMs) }
-    : item;
-
-/** Airs the items back to back, each committed when the one before it is due to end. */
-async function broadcast(
-  packager: SignalPackager,
-  items: readonly { item: SignalPlayoutItem; airtimeMs: number }[],
-  profile: BroadcastProfile = DEFAULT_BROADCAST_PROFILE,
-): Promise<Buffer> {
-  const [first, ...rest] = items;
-  if (first === undefined) throw new Error("Nothing to broadcast");
-  let boundaryAt = performance.now();
-  const session = packager.start(dueIn(first.item, 0), profile);
-  const chunks: Buffer[] = [];
-  session.output.on("data", (chunk: Buffer) => chunks.push(chunk));
-  await session.ready;
-  boundaryAt += first.airtimeMs;
-  for (const { item, airtimeMs } of rest) {
-    await wait(boundaryAt - LEAD_MS - performance.now());
-    const preparation = await session.prepare(
-      dueIn(item, boundaryAt - performance.now()),
-    );
-    await wait(boundaryAt - performance.now());
-    preparation.commit();
-    boundaryAt += airtimeMs;
-  }
-  await wait(boundaryAt - performance.now());
-  await session.stop();
-  return Buffer.concat(chunks);
-}
-
 describe("real VAAPI broadcast", () => {
   it("splices a program to a software card to a program of another size and rate", async () => {
     const logger = new RecordingLogger();
-    const capture = await broadcast(packagerOn(logger), [
+    const capture = await airItems(packagerOn(logger), [
       // Joined in progress, so its first seconds burst as a tune's do. It airs
       // for nine seconds because a boundary soon after a tune cuts whatever a
       // busy graphics chip has not encoded yet (ADR 0018).
@@ -250,7 +211,7 @@ describe("real VAAPI broadcast", () => {
 
   it("airs both the first item and a prepared one in software on a render node that does not exist", async () => {
     const logger = new RecordingLogger();
-    const capture = await broadcast(
+    const capture = await airItems(
       packagerOn(logger, "/dev/dri/renderD-missing"),
       [
         {
@@ -295,7 +256,7 @@ describe("real VAAPI broadcast", () => {
       ...TONE_IN_EVERY_SPEAKER,
     );
     const logger = new RecordingLogger();
-    const capture = await broadcast(
+    const capture = await airItems(
       packagerOn(logger, "/dev/dri/renderD-missing"),
       [
         {
@@ -335,7 +296,7 @@ describe("real VAAPI broadcast", () => {
   }, 60_000);
 
   it("runs a black tail to the end of its airtime at the program's size", async () => {
-    const capture = await broadcast(packagerOn(), [
+    const capture = await airItems(packagerOn(), [
       {
         item: programOf(TV_CLIP, { playDurationMs: 2_000, blackTailMs: 4_000 }),
         airtimeMs: 7_500,
@@ -353,7 +314,7 @@ describe("real VAAPI broadcast", () => {
   it("keeps airing a recording whose picture changes size and pixel format partway", async () => {
     const recording = await makeChangingRecording();
     const logger = new RecordingLogger();
-    const capture = await broadcast(packagerOn(logger), [
+    const capture = await airItems(packagerOn(logger), [
       {
         item: programSignalItem({
           mediaPath: recording,

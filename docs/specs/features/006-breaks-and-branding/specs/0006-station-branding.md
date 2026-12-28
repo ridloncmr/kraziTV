@@ -63,8 +63,9 @@ It works without a logo, using the channel's name instead.
   profile, which a running channel keeps until it restarts. kraziMorph adds it to
   the packaging plan, sized from the canvas height so it looks the same at any
   resolution. Every item is already re-encoded, so it needs no new mode.
-- For hardware encoding, the plan must draw the bug before frames reach the
-  graphics chip, or on it. The spec's spike measures the cost.
+- For hardware encoding, the bug is drawn before frames reach the graphics chip.
+  FFmpeg scales the logo once per program, so this does not slow encoding
+  measurably.
 - A generated clip is described by its background, music, words, and logo. It is
   rendered once to a file in kraziTV's data folder and reused until one of
   those changes. `{show}` makes one clip per TV series the channel can
@@ -103,8 +104,8 @@ It works without a logo, using the channel's name instead.
 
 ## Open Questions
 
-- How much does drawing the bug slow hardware encoding? A spike measures it
-  before that part is planned.
+None. BRAND-001 measured what the bug costs to draw, in the
+[plan](../../../../implementation_plan/006-breaks-and-branding/0006-station-branding.md).
 
 ## Acceptance Criteria
 
