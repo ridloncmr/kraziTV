@@ -29,7 +29,7 @@ export async function showMediaLibrary(
     createElement(MediaLibraryApp, {
       visible: true,
       openProgram: vi.fn(),
-      onScanJobStarted: vi.fn(),
+      onMediaRootsChanged: vi.fn(),
     }),
   );
   await screen.findByText(items[0].title);

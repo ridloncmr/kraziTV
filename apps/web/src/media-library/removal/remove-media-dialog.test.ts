@@ -98,6 +98,7 @@ async function findSelectionDelete() {
 function renderLibrary(
   openProgram: (id: ProgramId) => void = () => {},
   root = mediaRoot(),
+  onMediaRootsChanged = () => {},
 ) {
   const api = new BrowserApi();
   api.reply("/media-roots", [root]);
@@ -107,7 +108,7 @@ function renderLibrary(
     createElement(MediaLibraryApp, {
       visible: true,
       openProgram,
-      onScanJobStarted: () => {},
+      onMediaRootsChanged,
     }),
   );
   return api;
@@ -184,6 +185,31 @@ it("keeps Delete… disabled until a row is selected, and previews the selection
   expect(
     api.requests.find((request) => request.path === PREVIEW)?.body,
   ).toEqual({ target: { mediaItemIds: ["a"] } });
+});
+
+it("tells the shell once a deletion commits, so its tray counts only the files still waiting", async () => {
+  const changed = vi.fn();
+  const api = renderLibrary(undefined, undefined, changed);
+  const dialog = await openItemRemoval(api, impact());
+  api.hold(REMOVE, "POST");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(api.requestsTo(REMOVE)).toHaveLength(1));
+  expect(changed).not.toHaveBeenCalled();
+
+  await act(async () =>
+    api.release(
+      REMOVE,
+      {
+        removedItemCount: 1,
+        finishing: [],
+        interruptedChannelIds: [],
+        stopFailedChannelIds: [],
+        affectedChannelIds: [],
+      },
+      "POST",
+    ),
+  );
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
 });
 
 it("previews a root removal with its path and item count", async () => {

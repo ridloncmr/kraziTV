@@ -40,9 +40,19 @@ interface QuickLookOptions {
   log: Pick<FastifyBaseLogger, "info" | "error">;
 }
 
+/**
+ * The files a look found on one root. Kept by path key, not counted, so one
+ * the owner deletes later stops counting at once.
+ */
+interface FoundFiles {
+  newPathKeys: readonly string[];
+  changedPathKeys: readonly string[];
+  lookedAt: number;
+}
+
 /** How a look at one root ended; `reason` is for the log, never the owner. */
 type RootLook =
-  { kind: "looked"; found: WaitingFiles } | { kind: "skipped"; reason: string };
+  { kind: "looked"; found: FoundFiles } | { kind: "skipped"; reason: string };
 
 /**
  * Notices new and changed files without being asked: a pass 5 minutes after
@@ -52,7 +62,7 @@ type RootLook =
  */
 export class QuickLookService {
   readonly #options: QuickLookOptions;
-  readonly #waiting = new Map<string, WaitingFiles>();
+  readonly #waiting = new Map<string, FoundFiles>();
   /** Roots scanned since their look began, whose answer is out of date. */
   readonly #scannedSince = new Set<string>();
   /**
@@ -110,17 +120,54 @@ export class QuickLookService {
     return { enabled: this.#enabled, looking: this.#running !== undefined };
   }
 
-  /** What waits on a root, or undefined before its first look or while off. */
-  waitingFiles(rootId: string): WaitingFiles | undefined {
-    return this.#waiting.get(rootId);
+  /**
+   * What waits on each root; one is absent until a look or a completed scan
+   * has answered for it, and again once the look is turned off. Deleted files
+   * are left out here rather than when the owner deletes them, so one deleted
+   * while a look runs is left out too.
+   */
+  async waitingFiles(): Promise<ReadonlyMap<string, WaitingFiles>> {
+    const rootIds = [...this.#waiting.keys()];
+    const rows =
+      rootIds.length === 0
+        ? []
+        : await this.#options.db
+            .selectFrom("deleted_media_files")
+            .select(["media_root_id", "path_key"])
+            .where("media_root_id", "in", rootIds)
+            .execute();
+    const deleted = new Map(rootIds.map((id) => [id, new Set<string>()]));
+    for (const row of rows) deleted.get(row.media_root_id)?.add(row.path_key);
+    // Read again after the wait, so a scan that completed during it counts.
+    return new Map(
+      [...this.#waiting].map(([rootId, found]) => {
+        const count = (pathKeys: readonly string[]) =>
+          pathKeys.filter((key) => !deleted.get(rootId)?.has(key)).length;
+        return [
+          rootId,
+          {
+            newCount: count(found.newPathKeys),
+            changedCount: count(found.changedPathKeys),
+            lookedAt: found.lookedAt,
+          },
+        ];
+      }),
+    );
   }
 
   /**
-   * Forgets a root's result because a completed scan has cataloged it. A look
-   * already under way read the root before that, so its answer is dropped too.
+   * Forgets a root's files because a completed scan has cataloged them. It
+   * then has none waiting, which is said even while the look is off: an absent
+   * root is one nobody has answered for, and the web app tells the two apart.
+   * A look already under way read the root before that, so its answer is
+   * dropped too.
    */
   forget(rootId: string): void {
-    this.#waiting.delete(rootId);
+    this.#waiting.set(rootId, {
+      newPathKeys: [],
+      changedPathKeys: [],
+      lookedAt: this.#options.now(),
+    });
     this.#scannedSince.add(rootId);
   }
 
@@ -188,8 +235,8 @@ export class QuickLookService {
       }
       this.#waiting.set(root.id, look.found);
       totals.looked += 1;
-      totals.newCount += look.found.newCount;
-      totals.changedCount += look.found.changedCount;
+      totals.newCount += look.found.newPathKeys.length;
+      totals.changedCount += look.found.changedPathKeys.length;
     }
     log.info(totals, "Quick look finished");
   }
@@ -263,8 +310,8 @@ export class QuickLookService {
       return {
         kind: "looked",
         found: {
-          newCount: result.newFiles.length,
-          changedCount: result.changedFiles.length,
+          newPathKeys: result.newFiles.map(({ pathKey }) => pathKey),
+          changedPathKeys: result.changedFiles.map(({ pathKey }) => pathKey),
           lookedAt: now(),
         },
       };
