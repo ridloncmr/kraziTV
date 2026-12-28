@@ -53,6 +53,19 @@ describe("SavedProbeRepository", () => {
     await expect(saved.find(rootFixture.id)).resolves.toEqual(new Map());
   });
 
+  it("reads a result saved before chapters were read as not having them yet", async () => {
+    const { db, saved } = await setup();
+    const { chapters: _, ...older } = PROBE_RESULT;
+    await db
+      .updateTable("saved_probes")
+      .set({ result: JSON.stringify(older) })
+      .execute();
+
+    await expect(saved.find(rootFixture.id)).resolves.toEqual(
+      new Map([["a", { ...older, chapters: null }]]),
+    );
+  });
+
   it("forgets a root's results with the root", async () => {
     const { db, saved } = await setup();
     await db

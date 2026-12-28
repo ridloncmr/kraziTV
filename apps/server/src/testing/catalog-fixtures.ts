@@ -70,6 +70,7 @@ export const itemFixture: Insertable<MediaItemTable> = {
   probed_file_size: null,
   probed_file_modified_at: null,
   source_facts_version: null,
+  chapters_version: null,
 };
 
 /**
