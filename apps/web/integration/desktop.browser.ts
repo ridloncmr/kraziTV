@@ -107,6 +107,7 @@ async function startScanServer(
           },
         },
         removals: catalogRemovals,
+        breakScans: { lookAgain: () => {} },
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: collectionMaintenance,

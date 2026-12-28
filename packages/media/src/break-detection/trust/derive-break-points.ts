@@ -12,6 +12,7 @@ import {
   VERDICTS,
 } from "../detection-thresholds.js";
 import { isPastIgnoredEdges } from "../ignored-edges.js";
+import { isWithin } from "../time-spans.js";
 import { usableChapterMarks } from "./usable-chapter-marks.js";
 
 /** An instant and its evidence, before the rules say what it is worth. */
@@ -164,9 +165,4 @@ function nearestMark(
     .filter(({ startMs }) => isWithin(NEAR_MS, startMs, instantMs))
     .sort((a, b) => distance(a) - distance(b));
   return closest ?? null;
-}
-
-/** Whether two instants are at most a distance apart. */
-function isWithin(distanceMs: number, a: number, b: number): boolean {
-  return Math.abs(a - b) <= distanceMs;
 }

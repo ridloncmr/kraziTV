@@ -123,6 +123,7 @@ async function setup(roots: string[], probeTimeoutMs = 30_000) {
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,
+        breakScans: { lookAgain: () => {} },
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: new RecordingCollectionMaintenance(),

@@ -28,3 +28,8 @@ export function mergeSpans(spans: readonly TimeSpan[]): TimeSpan[] {
   }
   return merged;
 }
+
+/** Whether two instants are at most a distance apart. */
+export function isWithin(distanceMs: number, a: number, b: number): boolean {
+  return Math.abs(a - b) <= distanceMs;
+}

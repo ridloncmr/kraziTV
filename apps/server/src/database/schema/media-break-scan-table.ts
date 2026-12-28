@@ -1,0 +1,24 @@
+import type { Generated } from "kysely";
+
+/** How looking for breaks in one media item last went. */
+export interface MediaBreakScanTable {
+  media_item_id: string;
+  /** `unchecked` has a row only for what else is known, such as `no_breaks`. */
+  state: "unchecked" | "checked" | "failed";
+  /** The catalog's size and modified time for the file last checked, even if that failed. */
+  probed_file_size: number | null;
+  probed_file_modified_at: number | null;
+  /** The rules that gathered the stored candidates; null when none ever were. */
+  rules_version: number | null;
+  /** From the last check that succeeded; null when it gave no one figure. */
+  loudness_lufs: number | null;
+  /** When the last check ended, whether or not it failed. */
+  finished_at: number | null;
+  /** How long the last check that succeeded took. */
+  took_ms: number | null;
+  tries: Generated<number>;
+  /** Set only while `state` is `failed`. */
+  failure_reason: string | null;
+  /** 1 when the owner keeps the file whole. */
+  no_breaks: Generated<number>;
+}

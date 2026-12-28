@@ -128,6 +128,7 @@ async function startServer(
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,
+        breakScans: { lookAgain: () => {} },
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: new RecordingCollectionMaintenance(),

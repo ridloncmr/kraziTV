@@ -65,6 +65,8 @@ import type { PlayoutService } from "./playout/playout-service.js";
 import { registerScheduleRoutes } from "./schedules/routes/schedule-routes.js";
 import type { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "./schedules/schedule-service.js";
+import type { BreakScanService } from "./break-scan/break-scan-service.js";
+import { registerBreakScanRoutes } from "./break-scan/routes/break-scan-routes.js";
 import type { QuickLookService } from "./quick-look/quick-look-service.js";
 import { registerQuickLookRoutes } from "./quick-look/quick-look-routes.js";
 import type { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
@@ -104,6 +106,8 @@ export type ServerDependencies = {
   trackMappings: TrackMappingService;
   /** Started once the server is ready and shut down before the database closes. */
   metadataRefresh: Pick<MetadataRefreshService, "checkNow" | "shutdown">;
+  /** Checks files for breaks once the server is ready; stopped at shutdown. */
+  breakScans: BreakScanService;
   /** Looks for new files once the server listens; stopped at shutdown. */
   quickLook: QuickLookService;
   mediaRoots: MediaRootRepository;
@@ -225,6 +229,7 @@ function registerRoutes(
     dependencies.mediaRoots,
   );
   registerMediaItemRoutes(server, dependencies.mediaItems);
+  registerBreakScanRoutes(server, dependencies.breakScans);
   registerSourceHintRoutes(
     server,
     dependencies.sourceHints,
@@ -351,8 +356,10 @@ export function buildServer(
   // Scan jobs are cancelled first so every ffprobe child closes, and a
   // committing job finishes, before onClose releases the database. The TMDB
   // refresh stops the same way, finishing a commit already under way, and
-  // so does collection maintenance. A running encoder check ends with its
-  // FFmpeg process, and a running quick look without storing its answer.
+  // so does collection maintenance. A check for breaks ends with its FFmpeg
+  // process and starts over at the next boot. A running encoder check ends
+  // with its FFmpeg process, and a running quick look without storing its
+  // answer.
   // Channel streams shut down here too: a live stream response never ends on
   // its own, so the server could not finish closing while one is open. Both
   // steps settle before the database closes, even when one fails; a failure
@@ -361,6 +368,7 @@ export function buildServer(
     const results = await Promise.allSettled([
       dependencies.scanner.shutdown(),
       dependencies.metadataRefresh.shutdown(),
+      dependencies.breakScans.shutdown(),
       dependencies.quickLook.shutdown(),
       dependencies.collectionMaintenance.shutdown(),
       dependencies.channelStreams.shutdown(),
@@ -375,10 +383,11 @@ export function buildServer(
 
   // Deletes sessions that expired while the server was down, purges removed
   // media whose airing ended meanwhile, then repairs schedules that lapsed,
-  // before it serves traffic, and starts the TMDB refresh and a collection
-  // maintenance pass. Each logs failures instead of blocking startup. Only an
-  // unreadable setting stops it, since ignoring one could put a chip the owner
-  // turned off back on the air, or wake drives the owner lets sleep.
+  // before it serves traffic, and starts the TMDB refresh, a collection
+  // maintenance pass, and the checks for breaks left waiting. Each logs
+  // failures instead of blocking startup. Only an unreadable setting stops it,
+  // since ignoring one could put a chip the owner turned off back on the air,
+  // or wake drives the owner lets sleep.
   server.addHook("onReady", async () => {
     await dependencies.videoEncoder.load();
     await dependencies.quickLook.load();
@@ -388,6 +397,7 @@ export function buildServer(
     await dependencies.schedules.ensureAllEnabled(server.log);
     // Runs in the background, so a slow TMDB never delays startup.
     dependencies.metadataRefresh.checkNow();
+    dependencies.breakScans.lookAgain();
     // Converges automatic collections with facts committed while the server
     // was down, or by a pass that failed before it stopped.
     void dependencies.collectionMaintenance.request();

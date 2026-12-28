@@ -12,7 +12,7 @@ export const CHAPTERS_VERSION = 1;
 
 /**
  * Reads one item's chapter marks in file order. An item whose chapters were
- * never read has none here; `findItemsWithUnreadChapters` tells the two apart.
+ * never read has none here; `haveChaptersBeenRead` tells the two apart.
  */
 export async function findChapters(
   db: Kysely<DatabaseSchema>,
@@ -24,6 +24,20 @@ export async function findChapters(
     .where("media_item_id", "=", mediaItemId)
     .orderBy("position")
     .execute();
+}
+
+/** Whether a scan has read one item's chapters, even if it found none. */
+export async function haveChaptersBeenRead(
+  db: Kysely<DatabaseSchema>,
+  mediaItemId: string,
+): Promise<boolean> {
+  const row = await db
+    .selectFrom("media_items")
+    .select("id")
+    .where("id", "=", mediaItemId)
+    .where("chapters_version", "=", CHAPTERS_VERSION)
+    .executeTakeFirst();
+  return row !== undefined;
 }
 
 /**
