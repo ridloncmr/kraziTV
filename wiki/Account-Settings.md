@@ -2,7 +2,8 @@
 
 kraziTV has one account: the person who administers it. Account Settings
 is where you change its name, picture, and password, where the TMDB key
-lives, and where you choose what encodes your channels.
+lives, and where you choose what encodes your channels and whether kraziTV
+looks for new files every day.
 
 ![Account Settings](images/account-settings.png)
 
@@ -79,6 +80,24 @@ and click it again.
 
 A fast enough graphics chip also adds larger sizes to
 [the Broadcast tab](My-Channels#the-broadcast-tab).
+
+## Looking for new files
+
+kraziTV looks through your media folders once a day for files you added or
+changed since the last scan. It only checks names, sizes, and dates, so it
+takes little time, and it adds nothing by itself: [Media Library](Media-Library)
+says what is waiting, and you decide when to scan. The first look comes five
+minutes after kraziTV starts.
+
+Looking wakes drives that have gone to sleep. To let them sleep, choose **Look
+for new files**, untick **Look for new files every day**, and click **Save**.
+Media Library then stops saying what is waiting. **Scan new files** there still
+works, so you can add new files whenever you like.
+
+Tick the box again and kraziTV looks right away. What it finds shows as soon as
+it has finished, with no need to reload the page. That usually takes a few
+seconds, but it can take several minutes when a drive is slow to answer. You can
+close Account Settings while it looks.
 
 ---
 
