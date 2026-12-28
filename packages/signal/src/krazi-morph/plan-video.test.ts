@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
-import { fillerSignalItem } from "../testing/filler-signal-item.js";
+import { offAirSignalItem } from "../testing/off-air-signal-item.js";
 import { programSignalItem } from "../testing/program-signal-item.js";
 import {
   SOFTWARE_ENCODER,
@@ -25,7 +25,7 @@ const NVENC: CurrentEncoder = {
 const program = programSignalItem();
 /** A program whose session, when it starts one, bursts the join backlog. */
 const joined = programSignalItem({ mediaOffsetMs: 90_000 });
-const filler = fillerSignalItem();
+const offAir = offAirSignalItem();
 
 const plan = (
   item: SignalPlayoutItem,
@@ -134,7 +134,7 @@ describe("planVideo", () => {
       "with a black tail",
       programSignalItem({ mediaOffsetMs: 90_000, blackTailMs: 5_000 }),
     ],
-    ["on filler", filler],
+    ["on off-air time", offAir],
   ])("keeps the effort for a session starting %s", (_label, item) => {
     expect(plan(item, SOFTWARE_ENCODER, {}, true).reasons.at(-1)).toEqual({
       rule: "effort",
@@ -152,13 +152,16 @@ describe("planVideo", () => {
   it.each([
     ["VAAPI", VAAPI],
     ["NVENC", NVENC],
-  ])("encodes filler in software even with %s active", (_label, encoder) => {
-    expect(plan(filler, encoder)).toEqual({
-      value: { encoder: "libx264", preset: "medium", crf: 23 },
-      reasons: [
-        { rule: "quality", crf: 23 },
-        { rule: "effort", preset: "medium" },
-      ],
-    });
-  });
+  ])(
+    "encodes off-air time in software even with %s active",
+    (_label, encoder) => {
+      expect(plan(offAir, encoder)).toEqual({
+        value: { encoder: "libx264", preset: "medium", crf: 23 },
+        reasons: [
+          { rule: "quality", crf: 23 },
+          { rule: "effort", preset: "medium" },
+        ],
+      });
+    },
+  );
 });

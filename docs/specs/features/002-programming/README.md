@@ -77,7 +77,7 @@ implementation. Detailed delivery sequencing belongs in the implementation plans
 
 ## Resolved Decisions
 
-- Exact boundaries, filler, and their coverage and revisions: [ADR 0014](../../../adrs/0014-planned-filler-coverage.md).
+- Exact boundaries, off-air time, and their coverage and revisions: [ADR 0024](../../../adrs/0024-planned-off-air-coverage.md).
 - Manual programming's interruption: [ADR 0015](../../../adrs/0015-scheduled-interruption.md); its downstream reflow: [ADR 0009](../../../adrs/0009-programming-blocks.md)'s 2026-10-16 amendment.
 
 ## Release Scope And Deferred Work

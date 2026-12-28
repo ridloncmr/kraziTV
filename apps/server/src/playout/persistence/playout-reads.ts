@@ -30,9 +30,9 @@ import {
   listReservedTimeRanges,
 } from "./playout-repository.js";
 
-// Each read loads exactly what kraziBrain's filler and cut derivation needs
-// (ADR 0014, ADR 0015) through the caller's executor: a deferred snapshot for
-// playout reads, or the transition coordinator's immediate transaction, so
+// Each read loads exactly what kraziBrain's off-air time and cut derivation
+// needs (ADR 0024, ADR 0015) through the caller's executor: a deferred snapshot
+// for playout reads, or the transition coordinator's immediate transaction, so
 // both answer what airs from the same rows. No read here, and no read
 // elsewhere, finds an entry by instant in SQL alone: a cut entry and the
 // reservation that cut it both cover the instants after the cut in storage.
@@ -43,13 +43,14 @@ type Executor = Kysely<DatabaseSchema>;
 interface PlayoutReadScope {
   channelId: string;
   scheduleRevision: number;
-  /** Where planned filler with no earlier program starts. */
+  /** Where planned off-air time with no earlier program starts. */
   anchorTime: number;
 }
 
 /**
- * Derives what the channel transmits at `at`, a program or planned filler,
- * from the entry around it, the next one, and the reservations still to end.
+ * Derives what the channel transmits at `at`, a program or planned off-air
+ * time, from the entry around it, the next one, and the reservations still to
+ * end.
  */
 export async function readChannelStateAt(
   trx: Executor,
@@ -67,8 +68,8 @@ export async function readChannelStateAt(
 
 /**
  * Selects up to `count` contiguous items after the cursor. A program cursor
- * reads from its entry; a filler cursor from its last instant, which names
- * it. One entry past the count lets the last filler find its end.
+ * reads from its entry; an off-air cursor from its last instant, which names
+ * it. One entry past the count lets the last off-air interval find its end.
  */
 export async function readFollowing(
   trx: Executor,
@@ -104,7 +105,7 @@ export async function readFollowing(
 
 /**
  * Lists everything the channel transmits overlapping `[start, end)`,
- * programs and planned filler, from the entries in the window and the one
+ * programs and planned off-air time, from the entries in the window and the one
  * on each side of it.
  */
 export async function readTimeline(
@@ -150,7 +151,7 @@ export async function readGuideEntries(
 }
 
 /**
- * Finds what holds the airtime at `at`, a program or planned filler, with
+ * Finds what holds the airtime at `at`, a program or planned off-air time, with
  * its cut: what transition revalidation and an interruption read. Undefined
  * in an unexplained gap or on a channel with no schedule. A write that
  * replaces a reservation passes its ID as `excludeReservationId`, so neither
@@ -199,19 +200,19 @@ async function findAiringSpan(
 }
 
 /**
- * Finds the playout item airing at `at`, a program or planned filler,
+ * Finds the playout item airing at `at`, a program or planned off-air time,
  * whose end is where regeneration may rebuild from: nothing airing is ever
- * changed by a routine edit (ADR 0003, ADR 0014). A program cut by an
+ * changed by a routine edit (ADR 0003, ADR 0024). A program cut by an
  * interrupting reservation ends at the cut (ADR 0015). Nothing airs at the
- * instant an interrupting reservation starts: everything stored from then on
- * is its programming or what it displaced, all of it regenerable, as when one
- * starting now cuts an entry that itself only starts now. Airing
- * filler ends where an interrupting reservation starts inside it: before
- * that reservation's programs are generated, derivation would merge the
- * filler across it. Filler at or past the end of coverage is not airing
- * either: that time was never generated, so a reservation ahead only makes
- * lapsed coverage look planned, and gap repair must rebuild from now rather
- * than from past the reservation.
+ * instant an interrupting reservation starts: everything stored from then on is
+ * its programming or what it displaced, all of it regenerable, as when one
+ * starting now cuts an entry that itself only starts now. An airing off-air
+ * interval ends where an interrupting reservation starts inside it: before that
+ * reservation's programs are generated, derivation would merge the off-air time
+ * across it. Off-air time at or past the end of coverage is not airing either:
+ * that time was never generated, so a reservation ahead only makes lapsed
+ * coverage look planned, and gap repair must rebuild from now rather than from
+ * past the reservation.
  */
 export async function findAiringItem(
   trx: Executor,
@@ -219,7 +220,7 @@ export async function findAiringItem(
   at: number,
   options: { excludeReservationId?: string } = {},
 ): Promise<
-  { kind: "program" | "filler"; startsAt: number; endsAt: number } | undefined
+  { kind: "program" | "off_air"; startsAt: number; endsAt: number } | undefined
 > {
   const { excludeReservationId } = options;
   const startsNow = await findInterruptionStart(
@@ -234,11 +235,11 @@ export async function findAiringItem(
   if (state === undefined) return undefined;
   const airing = await findAiringSpan(trx, state, at, excludeReservationId);
   if (airing === undefined) return undefined;
-  if (airing.kind === "filler" && at >= state.lastGeneratedThrough) {
+  if (airing.kind === "off_air" && at >= state.lastGeneratedThrough) {
     return undefined;
   }
   const cutAt =
-    airing.kind === "filler"
+    airing.kind === "off_air"
       ? await findInterruptionStart(
           trx,
           channelId,
@@ -255,8 +256,8 @@ export async function findAiringItem(
 }
 
 /**
- * Lists the reservation ranges a read of `entries` from `at` needs: every
- * one ending after the earliest instant either names, so filler from `at` on
+ * Lists the reservation ranges a read of `entries` from `at` needs: every one
+ * ending after the earliest instant either names, so off-air time from `at` on
  * is explained and a reservation ended early still cuts its own program.
  */
 async function listRangesFor(

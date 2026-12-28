@@ -135,7 +135,7 @@ export class ReservationRepository {
     }
     const stale = await findStalePreview(trx, channelId, guards);
     if (stale !== undefined) return stale;
-    const conflict = await findAiringFillerConflict(trx, current, now);
+    const conflict = await findAiringOffAirConflict(trx, current, now);
     if (conflict !== undefined) return conflict;
     const range = await resolveReservationRange(
       trx,
@@ -165,12 +165,12 @@ export class ReservationRepository {
   }
 
   /**
-   * Ends a running reservation early by moving its end earlier, the only
-   * change a started one takes (programming spec 0007). Letting the airing
-   * program finish ends it with that program, or now during its filler; a
-   * chosen instant must fall from now through the current end, and inside
-   * a program it cuts that program there (ADR 0015). The end becomes
-   * explicit; an end that does not move writes nothing.
+   * Ends a running reservation early by moving its end earlier, the only change
+   * a started one takes (programming spec 0007). Letting the airing program
+   * finish ends it with that program, or now during its off-air interval; a
+   * chosen instant must fall from now through the current end, and inside a
+   * program it cuts that program there (ADR 0015). The end becomes explicit; an
+   * end that does not move writes nothing.
    */
   async endEarly(
     trx: Executor,
@@ -219,7 +219,7 @@ export class ReservationRepository {
 
   /**
    * Deletes a reservation; one owned by another channel is not found, and
-   * one the airing filler leads into is refused. Its block stays as
+   * one the airing off-air interval leads into is refused. Its block stays as
    * history, and regeneration after what airs returns its range to ordinary
    * programming.
    */
@@ -231,7 +231,7 @@ export class ReservationRepository {
   ): Promise<DeleteReservationResult> {
     const [current] = await readReservations(trx, channelId, { reservationId });
     if (current === undefined) return { kind: "not_found" };
-    const conflict = await findAiringFillerConflict(trx, current, now);
+    const conflict = await findAiringOffAirConflict(trx, current, now);
     if (conflict !== undefined) return conflict;
     await settleAiredCuts(trx, [current], now);
     const deleted = await trx
@@ -246,29 +246,29 @@ export class ReservationRepository {
 }
 
 /**
- * Returns a refusal when planned filler airing at `now` depends on the
- * reservation, by leading into it or covering part of its range: changing
- * or removing it would change the airing filler's end and on-screen resume
- * time, which routine edits never do (programming spec 0006, ADR 0014). An
- * interrupting reservation that has not started cuts the airing item, which
+ * Returns a refusal when a planned off-air interval airing at `now` depends on
+ * the reservation, by leading into it or covering part of its range: changing
+ * or removing it would change the airing off-air interval's end and on-screen
+ * resume time, which routine edits never do (programming spec 0006, ADR 0024).
+ * An interrupting reservation that has not started cuts the airing item, which
  * was the owner's explicit choice to move that end (ADR 0015), so editing or
  * cancelling one is never refused here.
  */
-async function findAiringFillerConflict(
+async function findAiringOffAirConflict(
   trx: Executor,
   reservation: SavedReservation,
   now: number,
 ): Promise<
-  Extract<ReservationRefusal, { kind: "airing_filler_conflict" }> | undefined
+  Extract<ReservationRefusal, { kind: "airing_off_air_conflict" }> | undefined
 > {
   if (reservation.interrupts && reservation.startsAt > now) return undefined;
   const airing = await findAiringItem(trx, reservation.channelId, now);
   if (
-    airing?.kind === "filler" &&
+    airing?.kind === "off_air" &&
     reservation.startsAt <= airing.endsAt &&
     airing.startsAt < reservation.endsAt
   ) {
-    return { kind: "airing_filler_conflict", fillerEndsAt: airing.endsAt };
+    return { kind: "airing_off_air_conflict", offAirEndsAt: airing.endsAt };
   }
   return undefined;
 }
@@ -295,8 +295,8 @@ async function findStalePreview(
 }
 
 /**
- * Returns when the program airing inside a running reservation ends, or
- * `now` when its filler airs or nothing of it does, so letting what airs
+ * Returns when the program airing inside a running reservation ends, or `now`
+ * when its off-air interval airs or nothing of it does, so letting what airs
  * finish never runs the reservation past that program.
  */
 async function findAiringProgramEnd(

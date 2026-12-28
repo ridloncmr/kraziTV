@@ -377,8 +377,8 @@ export class ScheduleService {
 
   /**
    * Rebuilds a scheduled channel from the regeneration boundary in the
-   * caller's transaction. What airs is never touched (ADR 0003, ADR 0014):
-   * entries from the end of the airing program or planned filler, or from
+   * caller's transaction. What airs is never touched (ADR 0003, ADR 0024):
+   * entries from the end of the airing program or planned off-air time, or from
    * now when nothing airs, are replaced. A withdrawn cut's entries are
    * deleted first, so they cannot hide the restored airing item, and any
    * entry starting after now but before the boundary goes too: only a

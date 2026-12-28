@@ -36,8 +36,8 @@ interface ScheduleEntry {
   endsAt: string;
   program: GuideProgram;
 }
-/** Planned filler: transmitted, but never a schedule entry or XMLTV programme. */
-interface FillerInterval {
+/** Planned off-air time: transmitted, but never a schedule entry. */
+interface OffAirInterval {
   startsAt: string;
   endsAt: string;
   /** When programming resumes, worded by the server in the programming timezone. */
@@ -46,7 +46,7 @@ interface FillerInterval {
 export interface ScheduleWindow {
   scheduleRevision: number;
   entries: ScheduleEntry[];
-  fillerIntervals: FillerInterval[];
+  offAirIntervals: OffAirInterval[];
 }
 type CurrentItem =
   | {
@@ -56,7 +56,7 @@ type CurrentItem =
       endsAt: string;
       offsetMs?: number;
     }
-  | (FillerInterval & { type: "filler"; offsetMs?: number });
+  | (OffAirInterval & { type: "off_air"; offsetMs?: number });
 export interface ChannelState {
   evaluatedAt: string;
   currentItem: CurrentItem | null;

@@ -1,4 +1,4 @@
-import { listPlannedFiller } from "@krazitv/krazi-brain";
+import { listPlannedOffAir } from "@krazitv/krazi-brain";
 
 import { toApiTimestamp } from "../../http/api-timestamp.js";
 import type {
@@ -98,13 +98,13 @@ export function describeRefusal(refusal: ReservationRefusal): {
         earliestEndsAt: toApiTimestamp(refusal.earliestEndsAt),
         latestEndsAt: toApiTimestamp(refusal.latestEndsAt),
       };
-    case "airing_filler_conflict":
+    case "airing_off_air_conflict":
       return {
         status: 409,
         code: refusal.kind,
         message:
-          "The filler airing now depends on this reservation, so changing it would change what airs",
-        fillerEndsAt: toApiTimestamp(refusal.fillerEndsAt),
+          "The off-air interval airing now depends on this reservation, so changing it would change what airs",
+        offAirEndsAt: toApiTimestamp(refusal.offAirEndsAt),
       };
     case "reservation_crosses_airing":
       return {
@@ -136,13 +136,14 @@ export function describeRefusal(refusal: ReservationRefusal): {
 }
 
 /**
- * Explains a previewed reservation: its exact range, the programs it airs,
- * the planned filler before it and inside its range, the ordinary program
- * deferred past it, and the ordinary program that resumes after it. The start is an exact commitment, unlike a
- * programming rule's soft calendar preference. Beyond the horizon the
- * ordinary programming around it is not planned yet, so nothing is shown
- * before it or displaced, and a collection's programs are estimated: they
- * depend on progress when generation reaches them (programming spec 0007).
+ * Explains a previewed reservation: its exact range, the programs it airs, the
+ * planned off-air interval before it and inside its range, the ordinary program
+ * deferred past it, and the ordinary program that resumes after it. The start
+ * is an exact commitment, unlike a programming rule's soft calendar preference.
+ * Beyond the horizon the ordinary programming around it is not planned yet, so
+ * nothing is shown before it or displaced, and a collection's programs are
+ * estimated: they depend on progress when generation reaches them (programming
+ * spec 0007).
  */
 export function toApiReservationPreview(
   channelId: string,
@@ -151,19 +152,20 @@ export function toApiReservationPreview(
   const reserved = preview.entries.filter(
     (entry) => entry.programmingBlockId === preview.reservationBlockId,
   );
-  const filler = listPlannedFiller({
+  const offAir = listPlannedOffAir({
     channelId,
     scheduleRevision: preview.scheduleRevision ?? 0,
     reservations: preview.reservations,
-    // Nothing before the boundary is previewed, so filler starts there at the earliest.
+    // Nothing before the boundary is previewed, so off-air time starts there at
+    // the earliest.
     anchorTime: preview.boundary,
     window: { start: preview.boundary, end: preview.endsAt },
     entries: preview.entries,
   });
-  const before = filler.find(
+  const before = offAir.find(
     (interval) => interval.startsAt < preview.startsAt,
   );
-  const inside = filler.find(
+  const inside = offAir.find(
     (interval) => interval.startsAt >= preview.startsAt,
   );
   const resumes = preview.beyondHorizon
@@ -173,7 +175,8 @@ export function toApiReservationPreview(
           entry.startsAt >= preview.endsAt &&
           entry.programmingBlockId !== preview.reservationBlockId,
       );
-  // The program a lead-in filler pushed past the special is the one resuming.
+  // The program a lead-in off-air interval pushed past the special is the one
+  // resuming.
   const deferred = before === undefined ? undefined : resumes;
   const interval = (item: { startsAt: number; endsAt: number }) => ({
     startsAt: toApiTimestamp(item.startsAt),
@@ -195,9 +198,9 @@ export function toApiReservationPreview(
       ...interval(entry),
       estimated: preview.beyondHorizon && preview.sourceKind === "collection",
     })),
-    fillerBefore:
+    offAirBefore:
       before === undefined || preview.beyondHorizon ? null : interval(before),
-    fillerInside: inside === undefined ? null : interval(inside),
+    offAirInside: inside === undefined ? null : interval(inside),
     deferredProgram:
       deferred === undefined
         ? null

@@ -34,7 +34,7 @@ export function xmltvProgramme(
 }
 
 /**
- * Shapes one planned filler interval for XMLTV as **Off air**, so a Plex
+ * Shapes one planned off-air interval for XMLTV as **Off air**, so a Plex
  * guide shows why nothing is listed and when programming resumes, worded as
  * the on-screen message is (ADR 0022). It carries no category, artwork, or
  * episode, since nothing airs.

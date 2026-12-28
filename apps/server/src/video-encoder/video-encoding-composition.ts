@@ -17,7 +17,7 @@ interface VideoEncodingCompositionOptions {
   log: FastifyBaseLogger;
   runtime: Clock & TimerScheduler;
   ffmpegPath: string;
-  fillerFontFile: string | undefined;
+  offAirFontFile: string | undefined;
 }
 
 /**
@@ -29,7 +29,7 @@ export function composeVideoEncoding({
   log,
   runtime,
   ffmpegPath,
-  fillerFontFile,
+  offAirFontFile,
 }: VideoEncodingCompositionOptions): {
   videoEncoder: VideoEncoderService;
   packager: SignalPackager;
@@ -46,7 +46,7 @@ export function composeVideoEncoding({
     timers: runtime,
     clock: runtime,
     ffmpegPath,
-    fillerFontFile,
+    offAirFontFile,
     currentEncoder: () => videoEncoder.currentEncoder(),
     encoderEvidence: encoderState,
   });

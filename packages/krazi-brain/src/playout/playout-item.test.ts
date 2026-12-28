@@ -29,7 +29,7 @@ function programsOnly(entries: readonly PlayoutEntry[]) {
 // Builds the example channel's timeline from the given entries.
 function timeline(entries: readonly PlayoutEntry[]): string[] {
   return buildPlayoutTimeline(programsOnly(entries)).map((item) =>
-    item.type === "program" ? item.scheduleEntryId : "filler",
+    item.type === "program" ? item.scheduleEntryId : "off_air",
   );
 }
 

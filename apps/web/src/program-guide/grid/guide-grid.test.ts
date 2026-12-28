@@ -44,7 +44,7 @@ const channelRows = () => [
     .querySelectorAll<HTMLElement>(":scope > li"),
 ];
 
-// Northwoods TV at 19:30, mid-episode, with planned filler before a movie
+// Northwoods TV at 19:30, mid-episode, with planned off-air time before a movie
 // reserved at 20:00; the second channel has nothing in its window.
 function guideApi() {
   vi.spyOn(Date, "now").mockReturnValue(Date.parse(at("19:30")));
@@ -80,14 +80,14 @@ function guideApi() {
         program: { ...bareProgram, title: "Reserved Movie" },
       },
     ],
-    fillerIntervals: [
+    offAirIntervals: [
       { startsAt: at("19:45"), endsAt: at("20:00"), resumeTime: "8:00 PM" },
     ],
   });
   api.reply("/channels/two/schedule", {
     scheduleRevision: 1,
     entries: [],
-    fillerIntervals: [],
+    offAirIntervals: [],
   });
   vi.stubGlobal("fetch", api.fetch);
   return api;

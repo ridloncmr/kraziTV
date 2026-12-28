@@ -39,7 +39,7 @@ interface ChannelStreamCompositionOptions {
   playout: PlayoutService;
   channels: Pick<ChannelRepository, "findById">;
   log: FastifyBaseLogger;
-  /** Where filler's resume time is worded. */
+  /** Where the off-air resume time is worded. */
   programmingTimezone: string;
   packager: SignalPackager;
   /** One source for both, so worker sleeps and transition checks agree. */

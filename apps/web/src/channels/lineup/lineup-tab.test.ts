@@ -514,7 +514,7 @@ it("removes a show only after a confirmation that names it", async () => {
   expect(api.requestsTo("/channels/one/programming/rebuild")).toHaveLength(1);
 });
 
-it("removes a show without asking while filler airs", async () => {
+it("removes a show without asking while the channel is off air", async () => {
   const { api } = await openLineup(
     [favoritesAssignment("chronological")],
     [],
@@ -522,7 +522,7 @@ it("removes a show without asking while filler airs", async () => {
       api.reply("/channels/one/now", {
         ...adminFixtures.now,
         currentItem: {
-          type: "filler",
+          type: "off_air",
           startsAt: "2026-10-05T14:50:00.000Z",
           endsAt: "2026-10-05T15:10:00.000Z",
           resumeTime: "11:10 AM",

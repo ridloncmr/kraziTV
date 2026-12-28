@@ -117,7 +117,7 @@ describe("real FFmpeg native canvas", () => {
     expectSteadyRate(items[2]?.frames ?? [], FILM);
   }, 60_000);
 
-  it("keeps a 4:3 program's canvas and rate through its black tail and the filler after it", async () => {
+  it("keeps a 4:3 program's canvas and rate through its black tail and the off-air interval after it", async () => {
     const MEDIA_MS = 2_000;
     const message = "Programming resumes at 12:00 PM";
     const { startsAt, capture, commits } = await captureBroadcast(
@@ -127,7 +127,7 @@ describe("real FFmpeg native canvas", () => {
           durationMs: MEDIA_MS,
         }),
         {
-          kind: "filler",
+          kind: "off_air",
           channelId: CHANNEL,
           scheduleRevision: 7,
           startsAt: at + ITEM_MS,
@@ -142,7 +142,7 @@ describe("real FFmpeg native canvas", () => {
       },
     );
     expect(commits.map((commit) => commit.cursor)).toEqual([
-      { kind: "filler", endsAt: startsAt + ITEM_MS + LAST_ITEM_MS },
+      { kind: "off_air", endsAt: startsAt + ITEM_MS + LAST_ITEM_MS },
     ]);
 
     const { frames } = decodeCapture(capture);
@@ -150,15 +150,15 @@ describe("real FFmpeg native canvas", () => {
 
     // Picture, then a tail of pure black, then black with the card's text.
     const tailAt = frames.findIndex((frame) => frame.brightness <= 16);
-    const fillerAt = frames.findIndex(
+    const offAirAt = frames.findIndex(
       (frame, index) => index > tailAt && frame.brightness > 16,
     );
     expect(tailAt).toBe((MEDIA_MS / 1_000) * 15);
     // The boundary cuts the tail short by however long the first process took
     // to start, so only its first half second is certain.
-    expect(fillerAt - tailAt).toBeGreaterThan(7);
-    expectSteadyRate(frames.slice(0, fillerAt), 15);
-    expectSteadyRate(frames.slice(fillerAt), 15);
+    expect(offAirAt - tailAt).toBeGreaterThan(7);
+    expectSteadyRate(frames.slice(0, offAirAt), 15);
+    expectSteadyRate(frames.slice(offAirAt), 15);
 
     // The longest card message has black on both sides, so no letter is lost.
     const lastSecond = (frames.at(-1)?.atS ?? 0) - 1;

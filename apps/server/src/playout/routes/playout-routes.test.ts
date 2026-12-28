@@ -363,16 +363,16 @@ describe("broadcast in GET /channels/:id/now", () => {
     });
   });
 
-  it("names filler by its start alone", async () => {
+  it("names off-air time by its start alone", async () => {
     const { server, streams } = await startBroadcastServer();
     streams.broadcasts.set(CHANNEL_ID, {
       ...AIRING_PROGRAM,
-      item: { kind: "filler", startsAt: T0 },
+      item: { kind: "off_air", startsAt: T0 },
     });
 
     const { body } = await send(server, "GET", NOW_URL);
 
-    expect(body.broadcast.item).toEqual({ type: "filler", startsAt: iso(T0) });
+    expect(body.broadcast.item).toEqual({ type: "off_air", startsAt: iso(T0) });
   });
 
   it("is null for a channel without a worker while another airs", async () => {

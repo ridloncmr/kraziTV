@@ -6,6 +6,7 @@ import type { ChannelScheduleStateTable } from "./channel-schedule-state-table.j
 import type { ChannelTable } from "./channel-table.js";
 import type { CollectionRecommendationDecisionTable } from "./collection-recommendation-decision-table.js";
 import type { ContentFactsTable } from "./content-facts-table.js";
+import type { DeletedMediaFileTable } from "./deleted-media-file-table.js";
 import type { MetadataCorrectionTable } from "./metadata-correction-table.js";
 import type { MetadataMatchCandidateTable } from "./metadata-match-candidate-table.js";
 import type { MetadataMatchTable } from "./metadata-match-table.js";
@@ -36,6 +37,7 @@ export interface DatabaseSchema {
   media_items: MediaItemTable;
   media_item_source_hints: MediaItemSourceHintsTable;
   saved_probes: SavedProbeTable;
+  deleted_media_files: DeletedMediaFileTable;
   media_collections: MediaCollectionTable;
   media_collection_items: MediaCollectionItemTable;
   media_collection_exclusions: MediaCollectionExclusionTable;

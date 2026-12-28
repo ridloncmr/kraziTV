@@ -5,7 +5,10 @@ import type {
 import type { ChannelId, ScheduleEntryId } from "../playout/contracts.js";
 import type { Clock, TimestampMs } from "../runtime/clock.js";
 
-/** One persisted program, or one derived filler, as revalidation sees it. */
+/**
+ * One persisted program, or one derived off-air interval, as revalidation sees
+ * it.
+ */
 export type CoordinatedScheduleEntry =
   | {
       kind: "program";
@@ -13,7 +16,7 @@ export type CoordinatedScheduleEntry =
       startsAt: TimestampMs;
       endsAt: TimestampMs;
     }
-  | { kind: "filler"; startsAt: TimestampMs; endsAt: TimestampMs };
+  | { kind: "off_air"; startsAt: TimestampMs; endsAt: TimestampMs };
 
 type CoordinatedSchedule = {
   revision: number;
@@ -40,7 +43,7 @@ export class InMemoryTransitionCoordinator implements TransitionCoordinator {
 
   /**
    * Commits only a candidate that covers boundary time under the current
-   * revision: a program by its entry, a filler by its end.
+   * revision: a program by its entry, an off-air interval by its end.
    */
   async commitPreparedTransition(
     candidate: TransitionCandidate,
@@ -57,8 +60,8 @@ export class InMemoryTransitionCoordinator implements TransitionCoordinator {
       covering?.kind === "program"
         ? cursor.kind === "program" &&
           covering.scheduleEntryId === cursor.scheduleEntryId
-        : covering?.kind === "filler" &&
-          cursor.kind === "filler" &&
+        : covering?.kind === "off_air" &&
+          cursor.kind === "off_air" &&
           covering.endsAt === cursor.endsAt;
     if (
       schedule === undefined ||

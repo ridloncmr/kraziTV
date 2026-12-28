@@ -24,19 +24,20 @@ import { assignmentShowLabel, listNames } from "./picks/show-labels.js";
 import { useMemberNames } from "./use-member-names.js";
 
 /**
- * The Lineup tab: the channel's shows, its programming source assignments,
- * as a read-only list in saved order, badging a wheel (a show of several
- * members that share its turns) and naming the rules that select each show. **Add shows…** adds several at once, from
- * the empty state until the first show exists; a selected show opens in
- * **Properties** or is removed after a confirmation; shows keep the order
- * they were added, so there are no reorder controls. Every accepted write
- * calls `changed`. A write that changes what airs has already regenerated
- * after the airing program, so the lineup then asks what should happen to
- * that program, as the Rules tab does, once the dialog that made it closes;
- * while nothing or filler airs the write applies silently. Play order, At
- * a time, and Marathons hold short words of the app's choosing, so they
- * stay on one line at their own width; the Show column and the owner-named
- * Rules wrap instead, keeping each show on one row at the window's size.
+ * The Lineup tab: the channel's shows, its programming source assignments, as a
+ * read-only list in saved order, badging a wheel (a show of several members
+ * that share its turns) and naming the rules that select each show. **Add
+ * shows…** adds several at once, from the empty state until the first show
+ * exists; a selected show opens in **Properties** or is removed after a
+ * confirmation; shows keep the order they were added, so there are no reorder
+ * controls. Every accepted write calls `changed`. A write that changes what
+ * airs has already regenerated after the airing program, so the lineup then
+ * asks what should happen to that program, as the Rules tab does, once the
+ * dialog that made it closes; while nothing airs or it is off air the write
+ * applies silently. Play order, At a time, and Marathons hold short words of
+ * the app's choosing, so they stay on one line at their own width; the Show
+ * column and the owner-named Rules wrap instead, keeping each show on one row
+ * at the window's size.
  */
 export function LineupTab({
   channelId,
@@ -73,7 +74,7 @@ export function LineupTab({
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<SourceAssignment>();
   // The airing program the rebuild question is open about; none while
-  // nothing or filler airs, so such a write never asks.
+  // nothing airs or it is off air, so such a write never asks.
   const [rebuilding, setRebuilding] = useState<string>();
   // Refreshes after a write that changed what airs, and asks about the airing program.
   const applied = () => {

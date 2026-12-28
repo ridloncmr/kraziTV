@@ -291,7 +291,7 @@ export async function recordRebuildKey(
  * Advances a channel's schedule revision once for a commit that changed
  * planned transmission without regenerating it, such as a purge of ended
  * entries or a reservation write whose regeneration changed no entry (ADR
- * 0014). The programming revision advances with it only when the commit
+ * 0024). The programming revision advances with it only when the commit
  * changed what a reservation preview shows: a reservation write does, a
  * purge of ended entries does not. A channel without a schedule has no
  * revision to advance.
