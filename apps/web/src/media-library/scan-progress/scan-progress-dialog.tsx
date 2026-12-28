@@ -16,8 +16,19 @@ import {
   MATCH_STATE_LABELS,
 } from "../content-metadata/match-state-label.js";
 import { ScanAnimation } from "./scan-animation.js";
+import { scanPath } from "../../scan-jobs/root-scan.js";
 import { isScanRunning } from "../../scan-jobs/scan-running.js";
-import { scanPath, type FollowedScan } from "./use-scan-job.js";
+import type { FollowedScan } from "./use-scan-job.js";
+
+/**
+ * What each kind of job is called. A lookup retry also looks up files never
+ * looked up, so its words never say "retry".
+ */
+const DIALOG_TITLES: Record<ScanStatus["kind"], string> = {
+  scan: "Scanning media root",
+  new_files: "Scanning new files",
+  retry: "Looking up files on TMDB",
+};
 
 /** The codes a poll answers with once the server no longer holds the job. */
 const LOST_CODES = new Set(["scan_not_found", "media_root_not_found"]);
@@ -68,6 +79,10 @@ export function ScanProgressDialog({
   // Items this scan left needing the owner's choice, which offer Review
   // matches; only a completed scan reports them.
   const needChoice = completed ? (polled.summary?.ambiguousCount ?? 0) : 0;
+  const newFilesNote =
+    completed && polled.kind === "new_files" && polled.summary
+      ? newFilesLine(polled.summary)
+      : null;
   // Read once the scan completes, so its summary can say why titles come
   // from file names; a failed read says nothing rather than guess.
   const tmdbKey = useResource<TmdbKeyStatus>(
@@ -118,13 +133,7 @@ export function ScanProgressDialog({
     polled.phase === "committing" || reply?.phase === "committing";
   return (
     <WindowDialog
-      // A lookup retry also looks up files never looked up, so its words never
-      // say "retry".
-      title={
-        job.status.kind === "retry"
-          ? "Looking up files on TMDB"
-          : "Scanning media root"
-      }
+      title={DIALOG_TITLES[job.status.kind]}
       busy={running}
       onClose={onAcknowledge}
     >
@@ -154,6 +163,7 @@ export function ScanProgressDialog({
           polled.summary?.discoveredCount === 0 && (
             <p>{noFilesFoundLine(polled.summary.supportedExtensions)}</p>
           )}
+        {newFilesNote && <p>{newFilesNote}</p>}
       </div>
       {running && <ScanProgress status={polled} />}
       {completed && polled.summary && (
@@ -195,15 +205,15 @@ export function ScanProgressDialog({
  * what the lookups decided, in the match review's own words so the counts
  * name the states the item rows and Filter show. A retry never discovers or
  * probes, so it lists lookups only; a scan that looked nothing up lists files
- * only. Probed files are the found files that could be read, so they are not
- * listed again.
+ * only. A new-files scan's found files are the new and changed ones. Probed
+ * files are the found files that could be read, so they are not listed again.
  */
 function summaryFacts(
   status: ScanStatus,
   summary: NonNullable<ScanStatus["summary"]>,
 ): [label: string, count: number][] {
   const files: [string, number][] =
-    status.kind === "scan"
+    status.kind !== "retry"
       ? [
           ["Files found", summary.discoveredCount],
           [AVAILABILITY_LABELS.probe_failed, summary.probeFailedCount],
@@ -232,6 +242,20 @@ const EXTENSION_LIST = new Intl.ListFormat("en-US", { type: "conjunction" });
  */
 function noFilesFoundLine(extensions: readonly string[]): string {
   return `No video files found. kraziTV looks for ${EXTENSION_LIST.format(extensions)} in this folder and its subfolders.`;
+}
+
+/**
+ * What a completed new-files scan says beyond its counts. Files it left
+ * because they were just written come first, so an owner who added one a
+ * minute ago never reads that nothing was found.
+ */
+function newFilesLine(
+  summary: NonNullable<ScanStatus["summary"]>,
+): string | null {
+  const { recentCount, discoveredCount } = summary;
+  if (recentCount > 0)
+    return `${displayCount(recentCount)} ${recentCount === 1 ? "file was" : "files were"} added in the last 15 minutes and may still be copying. Try again in a few minutes.`;
+  return discoveredCount === 0 ? "No new or changed files were found." : null;
 }
 
 /**
@@ -278,6 +302,10 @@ function statusLine(
  */
 function ScanProgress({ status }: { status: ScanStatus }) {
   const step = progressStep(status);
+  // A new-files scan has no count until its listing ends, and "0 found" would
+  // read as an answer.
+  const uncounted =
+    status.kind === "new_files" && status.phase === "discovering";
   return (
     <>
       {step?.last && <p className="path-cell">{step.last}</p>}
@@ -285,11 +313,13 @@ function ScanProgress({ status }: { status: ScanStatus }) {
         label={status.kind === "retry" ? "Lookup progress" : "Scan progress"}
         progress={step && { value: step.done, max: Math.max(step.total, 1) }}
       />
-      <p>
-        {step
-          ? `${displayCount(step.done)} of ${displayCount(step.total)} ${step.unit}`
-          : `${displayCount(status.discoveredCount)} found`}
-      </p>
+      {!uncounted && (
+        <p>
+          {step
+            ? `${displayCount(step.done)} of ${displayCount(step.total)} ${step.unit}`
+            : `${displayCount(status.discoveredCount)} found`}
+        </p>
+      )}
     </>
   );
 }
