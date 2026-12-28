@@ -5,7 +5,7 @@ import {
   SHUFFLE_START,
   type ShuffleProgress,
   takeNext,
-  takeNextHoldingOnce,
+  takeNextHoldingAtMost,
   type TurnVerdict,
 } from "./shuffle-cycle.js";
 
@@ -301,31 +301,58 @@ describe("the shuffle cycle", () => {
     }
   });
 
-  it("passes an item over for one to avoid once at most, where asked", () => {
-    for (let seed = 0; seed < 200; seed += 1) {
-      for (const size of [2, 3, 4]) {
+  it("holds an item to avoid back so many times at most, where asked", () => {
+    for (let seed = 0; seed < 100; seed += 1) {
+      for (const [size, most] of [
+        [2, 1],
+        [2, 5],
+        [3, 2],
+        [4, 3],
+      ] as const) {
         const set = items(size);
         let progress = SHUFFLE_START;
-        let passedOver: string | null = null;
-        for (let step = 0; step < 60; step += 1) {
-          const drawn = hash32(`avoid:${seed}:${step}`) % size;
-          const avoid = new Set([`item-${drawn}`]);
+        const passedOver = new Map<string, number>();
+        for (let step = 0; step < 80; step += 1) {
+          const drawn = hash32(`avoid:${seed}:${step}`) % (size - 1);
           const [due = ""] = play(set, 1, { seed, from: progress }).ids;
-          const next = takeNextHoldingOnce(
+          const next = takeNextHoldingAtMost(
+            most,
             set,
             seed,
             progress,
             () => "play",
-            avoid,
+            new Set([`item-${drawn}`]),
           );
-          const wasPassedOver = next?.item.mediaItemId !== due;
+          const played = next?.item.mediaItemId ?? "";
 
-          if (wasPassedOver) expect(due).not.toBe(passedOver);
-          passedOver = wasPassedOver ? due : null;
+          // It gives way only once an item has waited as often as it may.
+          if (played === `item-${drawn}`) {
+            expect(progress.timesHeldBack?.[played]).toBe(most);
+          }
+          passedOver.delete(played);
+          if (played !== due) {
+            passedOver.set(due, (passedOver.get(due) ?? 0) + 1);
+            expect(passedOver.get(due)).toBeLessThanOrEqual(most);
+          }
           progress = next?.progress ?? progress;
+          expect(progress.timesHeldBack?.[played]).toBeUndefined();
         }
       }
     }
+  });
+
+  it("counts no turn an item could not have taken anyway", () => {
+    const next = takeNextHoldingAtMost(
+      1,
+      items(3),
+      7,
+      SHUFFLE_START,
+      ({ mediaItemId }) => (mediaItemId === "item-0" ? "hold" : "play"),
+      new Set(["item-0", "item-1"]),
+    );
+
+    expect(next?.item.mediaItemId).toBe("item-2");
+    expect(next?.progress.timesHeldBack?.["item-0"]).toBeUndefined();
   });
 
   it("ends the search on a stop rather than play the last item again", () => {

@@ -1,6 +1,7 @@
 // CLOCK-006: programs come out of generation timed with their breaks.
 import { describe, expect, it } from "vitest";
 
+import { MOST_BREAKS_HELD_BACK } from "../breaks/clips/bumpers-for.js";
 import { CLIPS_START } from "../breaks/clips/fill-break.js";
 import type {
   BreakInputs,
@@ -848,7 +849,8 @@ describe("a show's own bumper", () => {
       generateInChunks(
         options({
           createBlockId: sequentialBlockIds(),
-          through: at(4 * 24 * 60),
+          through: at(7 * 24 * 60),
+          maxEntries: 1000,
           assignments: [
             {
               ...episodes(22, 6, "a"),
@@ -885,15 +887,20 @@ describe("a show's own bumper", () => {
     const inG = breaks.filter(({ show }) => show === "g");
 
     expect(breaks.some(({ isAfter }) => isAfter)).toBe(false);
-    expect(inG.length).toBeGreaterThan(60);
+    const owners = [...inG.keys()].filter(
+      (index) => inG[index]?.id === "owner-0",
+    );
+    expect(owners.length).toBeGreaterThan(5);
     // Its own may end one cycle and start the next while the owner's is held.
-    for (const index of inG.keys()) {
-      expect(inG.slice(index, index + 3).map(({ id }) => id)).not.toEqual([
-        "own-g-0",
-        "own-g-0",
-        "own-g-0",
-      ]);
+    for (const [turn, index] of owners.entries()) {
+      expect(index - (owners[turn - 1] ?? -1)).toBeLessThanOrEqual(
+        MOST_BREAKS_HELD_BACK + 2,
+      );
     }
+    const repeats = breaks.filter(({ id }, index) => {
+      return id === breaks[index - 1]?.id;
+    });
+    expect(repeats.length).toBeLessThan(breaks.length * 0.02);
     expect(run(7)).toEqual(inOne);
   });
 

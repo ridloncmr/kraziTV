@@ -8,7 +8,7 @@ import {
   EMPTY_BUCKETS,
 } from "../../testing/channel-buckets.js";
 import type { BumperClip, ClipProgress } from "../contracts.js";
-import { bumpersFor } from "./bumpers-for.js";
+import { bumpersFor, MOST_BREAKS_HELD_BACK } from "./bumpers-for.js";
 import { CLIPS_START, fillBreak } from "./fill-break.js";
 
 const MINUTE = 60_000;
@@ -32,8 +32,8 @@ interface Visit {
 }
 
 /**
- * Fills one break after another. Names the coming-back bumper of each, and
- * those the program's cycle held before it.
+ * Fills one break after another. Names the coming-back bumper of each, how
+ * often the program's cycle had held it back before it, and every bumper aired.
  */
 function comeBacks(
   bumpers: readonly BumperClip[],
@@ -43,7 +43,7 @@ function comeBacks(
   let progress = from;
   const aired = visits.map(({ key, isMidShow = true }) => {
     const { cycleKey } = bumpersFor(bumpers, "in", key);
-    const held = progress.shuffles[cycleKey]?.heldMediaItemIds ?? [];
+    const before = progress.shuffles[cycleKey]?.timesHeldBack ?? {};
     const result = fillBreak({
       planned: {
         offsetMs: isMidShow ? 10 * MINUTE : null,
@@ -66,10 +66,15 @@ function comeBacks(
       nextProgramMs: null,
     });
     ({ progress } = result);
+    const id = isMidShow ? result.filled.clips.at(-1)?.mediaItemId : undefined;
+    const both = result.filled.clips
+      .filter(({ kind }) => kind === "bumper")
+      .map(({ mediaItemId }) => mediaItemId);
     return {
       key,
-      held,
-      id: isMidShow ? result.filled.clips.at(-1)?.mediaItemId : undefined,
+      id,
+      heldBack: id === undefined ? 0 : (before[id] ?? 0),
+      both,
     };
   });
   return { aired: aired.filter(({ id }) => id !== undefined), progress };
@@ -190,42 +195,53 @@ describe("a series' cycle", () => {
       ]);
     });
 
-    it("holds it once only, though the break before aired it again", () => {
-      expect(idsAfter(bumpers, "agaag")).toEqual([
-        "owner-0",
-        "own-g-0",
-        "own-a-0",
-        "owner-0",
-        "owner-0",
-      ]);
-    });
+    it.each([
+      ["with a bumper of its own", bumpers, "g", "own-g-0"],
+      [
+        "with none of its own",
+        [...OWNERS.slice(0, 1), ...own("a"), ...GENERAL],
+        "c",
+        "general-0",
+      ],
+    ])(
+      "airs it in a show %s once it was held back so many times",
+      (_, from, show, other) => {
+        // The show's turn mostly comes just after "a" aired the owner's.
+        const cycle = MOST_BREAKS_HELD_BACK + 1;
+        const aired = idsAfter(from, `aa${show}`.repeat(4 * cycle)).filter(
+          (__, index) => index % 3 === 2,
+        );
+        const owners = [...aired.keys()].filter(
+          (index) => aired[index] === "owner-0",
+        );
 
-    it("holds it once only for a show with no bumper of its own", () => {
-      const withGeneral = [...OWNERS.slice(0, 1), ...own("a"), ...GENERAL];
-      const aired = idsAfter(withGeneral, "aac".repeat(40)).filter(
-        (_, index) => index % 3 === 2,
-      );
+        expect(aired.filter((id) => id === other)).toHaveLength(
+          aired.length - owners.length,
+        );
+        expect(owners.length).toBeGreaterThanOrEqual(3);
+        for (const [turn, index] of owners.entries()) {
+          expect(index - (owners[turn - 1] ?? -1)).toBeLessThanOrEqual(
+            cycle + 1,
+          );
+        }
+      },
+    );
 
-      expect(aired.filter((id) => id === "owner-0").length).toBeGreaterThan(15);
-      expect(aired.filter((id) => id === "general-0").length).toBeGreaterThan(
-        15,
-      );
-    });
+    it.each(["in", null] as const)(
+      "hardly ever repeats the last break's, for bumpers facing %s",
+      (direction) => {
+        const six = keys.slice(0, 6);
+        const { aired } = comeBacks(
+          [...bumperClips("owner", 3, direction), ...six.flatMap(own)],
+          programsOf(six, 600, false),
+        );
+        const repeats = aired.filter(({ both }, index) =>
+          both.some((id) => aired[index - 1]?.both.includes(id)),
+        );
 
-    it("airs what a show held at its next break, and repeats nothing else", () => {
-      const { aired } = comeBacks(
-        fifty,
-        programsOf(keys.slice(0, 6), 600, false),
-      );
-      const repeats = aired.filter(
-        ({ id }, index) => id === aired[index - 1]?.id,
-      );
-
-      expect(repeats.length).toBeGreaterThan(10);
-      for (const { id, held } of repeats) expect(held).toContain(id);
-      const afterHolding = aired.filter(({ held }) => held.length > 0);
-      expect(afterHolding.length).toBeGreaterThan(repeats.length);
-      for (const { id, held } of afterHolding) expect(id).toBe(held[0]);
-    });
+        expect(aired.every(({ both }) => both.length > 0)).toBe(true);
+        expect(repeats.length).toBeLessThan(aired.length * 0.02);
+      },
+    );
   });
 });

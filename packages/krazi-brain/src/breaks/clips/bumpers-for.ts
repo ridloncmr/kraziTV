@@ -1,15 +1,24 @@
 import type { BumperClip } from "../contracts.js";
 
+/**
+ * How many of a show's breaks may hold a bumper back because the break before
+ * aired it, before it airs there anyway. Fewer makes bumpers air in two breaks
+ * running more often; more makes the held one wait longer. This is the fewest
+ * that kept such breaks under 2% in the lineups BRAND-014 measured.
+ */
+export const MOST_BREAKS_HELD_BACK = 17;
+
 /** The bumpers that can serve one side of a break, and the shuffle they share. */
 interface ServingBumpers {
   cycleKey: string;
   clips: readonly BumperClip[];
   /**
-   * Whether the last break may hold a bumper back at one turn only. True once a
-   * series has a bumper of its own, because its cycle and the others then share
-   * the owner's bumpers, and one could always be just before another's turn.
+   * Whether the last break may hold a bumper back only so many times. True once
+   * a series has a bumper of its own, because its cycle and the others then
+   * share the owner's bumpers, and one could always be just before another's
+   * turn.
    */
-  holdsOnce: boolean;
+  limitsHolding: boolean;
 }
 
 /**
@@ -38,7 +47,7 @@ export function bumpersFor(
     clips: facing.filter(
       ({ madeFor }) => madeFor === undefined || madeFor.seriesKey === ownKey,
     ),
-    holdsOnce: bumpers.some(
+    limitsHolding: bumpers.some(
       ({ madeFor }) => typeof madeFor?.seriesKey === "string",
     ),
   };

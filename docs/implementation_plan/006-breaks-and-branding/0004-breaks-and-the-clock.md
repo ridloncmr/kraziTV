@@ -739,7 +739,9 @@ entry, and goes when the entry goes, except shuffle progress.
   such series come to about 260 KB an entry, or 40 MB for 72 hours. The key is
   text, so BRAND-014 adds keys with no migration. The held clips in a row can be
   most of a bucket: 449 of 500 in a test whose filler was nearly all 22-minute
-  cartoons.
+  cartoons. A bumper key's row also stores `timesHeldBack`, a count for each held
+  bumper that has one, and most have none. Without it a restored show would start
+  its wait again.
 - Do not tie progress rows to their entry with a cascading delete. Purge deletes
   ended entries, and the newest row for a key may belong to one. Purge may delete
   a progress row only when an entry that has also ended has a newer one for its

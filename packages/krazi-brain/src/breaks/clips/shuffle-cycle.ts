@@ -22,6 +22,11 @@ export interface ShuffleProgress {
    * their turn in it came. That turn is spent, so none plays twice in a cycle.
    */
   earlyMediaItemIds: readonly string[];
+  /**
+   * How many turns each held item has lost to `takeNextHoldingAtMost` alone
+   * since it last played. Absent when none has, as in every other shuffle.
+   */
+  timesHeldBack?: Readonly<Record<string, number>>;
 }
 
 /** Where every shuffle starts. */
@@ -85,39 +90,59 @@ export function takeNext<Item extends ShuffleItem>(
 }
 
 /**
- * Finds the next item as `takeNext` does, but lets `avoid` pass an item over
- * once at most: one already held plays, avoided or not. For several cycles that
- * share items, where one could play an item just before another's turn for it
- * every time, and the other would never play it.
+ * Finds the next item as `takeNext` does, but lets `avoid` hold an item back at
+ * `mostTimes` turns only, and then plays it, avoided or not. For several cycles
+ * that share items, where one could play an item just before another's turn for
+ * it every time, and the other would never play it.
  */
-export function takeNextHoldingOnce<Item extends ShuffleItem>(
+export function takeNextHoldingAtMost<Item extends ShuffleItem>(
+  mostTimes: number,
   items: readonly Item[],
   seed: number,
   progress: ShuffleProgress,
   judge: (item: Item) => TurnVerdict,
   avoid: ReadonlySet<string>,
 ): Taken<Item> | null {
-  const due = takeNext(items, seed, progress, judge);
-  if (due === null) return null;
-  const { mediaItemId } = due.item;
-  if (
-    !avoid.has(mediaItemId) ||
-    progress.heldMediaItemIds.includes(mediaItemId)
-  ) {
-    return due;
-  }
-  const taken = takeNext(items, seed, progress, judge, avoid);
-  if (
-    taken === null ||
-    taken.item.mediaItemId === mediaItemId ||
-    taken.progress.heldMediaItemIds.includes(mediaItemId)
-  ) {
-    return taken;
-  }
-  // The last to play can go again before the search reaches the one it passes
-  // over, which must still count as held.
-  const heldMediaItemIds = [...taken.progress.heldMediaItemIds, mediaItemId];
-  return { ...taken, progress: { ...taken.progress, heldMediaItemIds } };
+  const before = progress.timesHeldBack ?? {};
+  const avoided = new Set(
+    [...avoid].filter((id) => (before[id] ?? 0) < mostTimes),
+  );
+  const taken = takeNext(items, seed, progress, judge, avoided);
+  if (taken === null) return null;
+
+  const playedId = taken.item.mediaItemId;
+  const held = new Set(taken.progress.heldMediaItemIds);
+  // The last to play can go again before the search reaches the item whose turn
+  // it was, which must still count as held.
+  const due = takeNext(items, seed, progress, judge)?.item.mediaItemId;
+  if (due !== undefined && due !== playedId && avoided.has(due)) held.add(due);
+
+  // The last to play here waits a turn anyway, so that is not counted.
+  const lostTurn = new Set(
+    items
+      .filter(
+        (item) =>
+          avoided.has(item.mediaItemId) &&
+          item.mediaItemId !== progress.lastMediaItemId &&
+          judge(item) === "play",
+      )
+      .map(idOf),
+  );
+  const timesHeldBack = Object.fromEntries(
+    [...held].flatMap((id) => {
+      const times = (before[id] ?? 0) + (lostTurn.has(id) ? 1 : 0);
+      return times > 0 ? [[id, times] as const] : [];
+    }),
+  );
+  const { timesHeldBack: _, ...rest } = taken.progress;
+  return {
+    item: taken.item,
+    progress: {
+      ...rest,
+      heldMediaItemIds: [...held],
+      ...(Object.keys(timesHeldBack).length > 0 ? { timesHeldBack } : {}),
+    },
+  };
 }
 
 /**

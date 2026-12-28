@@ -8,12 +8,12 @@ import type {
   FilledBreak,
   PlannedBreak,
 } from "../contracts.js";
-import { bumpersFor } from "./bumpers-for.js";
+import { bumpersFor, MOST_BREAKS_HELD_BACK } from "./bumpers-for.js";
 import { clipsAllowedAt } from "./clip-hours.js";
 import {
   SHUFFLE_START,
   takeNext,
-  takeNextHoldingOnce,
+  takeNextHoldingAtMost,
   type TurnVerdict,
 } from "./shuffle-cycle.js";
 
@@ -123,14 +123,15 @@ function chooseClips(
    * hours, and never one already in the break unless repeats are let in. One
    * the last break aired is placed only when no other can be. Returns nothing,
    * and uses up no turn, when none can. Unless told otherwise it takes one clip
-   * that fits the hard limit, and holds those too long for it.
+   * that fits the hard limit, holds those too long for it, and sets no limit on
+   * how often the last break may hold one back.
    */
   function place(
     kind: BreakClip["kind"],
     cycleKey: string,
     clips: readonly BucketClip[],
     judge: (clip: BucketClip) => TurnVerdict = takesOne(),
-    take: typeof takeNextHoldingOnce<BucketClip> = takeNext,
+    take: typeof takeNext<BucketClip> = takeNext,
   ): BreakClip[] {
     const next = take(
       clips,
@@ -250,15 +251,18 @@ function chooseClips(
 
   /** Places a bumper from the shuffle of those that can serve this break. */
   function placeBumper(direction: "out" | "in"): BreakClip[] {
-    const { cycleKey, clips, holdsOnce } = bumpersFor(
+    const { cycleKey, clips, limitsHolding } = bumpersFor(
       buckets.bumpers,
       direction,
       request.programSeriesKey,
     );
-    const take = holdsOnce
-      ? takeNextHoldingOnce<BucketClip>
-      : takeNext<BucketClip>;
-    return place("bumper", cycleKey, clips, takesOne(), take);
+    return place(
+      "bumper",
+      cycleKey,
+      clips,
+      takesOne(),
+      limitsHolding ? takeBumper : takeNext,
+    );
   }
 
   const isMidShow = planned.offsetMs !== null;
@@ -326,6 +330,23 @@ export function hasCommercialsOrFiller({
 export function breakLength({ clips }: FilledBreak): number {
   return clips.reduce((sum, { durationMs }) => sum + durationMs, 0);
 }
+
+/** Takes a bumper's turn, so that none is held back from a show for good. */
+const takeBumper: typeof takeNext<BucketClip> = (
+  clips,
+  seed,
+  progress,
+  judge,
+  avoid = new Set(),
+) =>
+  takeNextHoldingAtMost(
+    MOST_BREAKS_HELD_BACK,
+    clips,
+    seed,
+    progress,
+    judge,
+    avoid,
+  );
 
 /** The top of the local hour nearest a break's start; at half past, the next. */
 function nearestHour({ startsAt, timeZone }: FillBreakRequest): number {

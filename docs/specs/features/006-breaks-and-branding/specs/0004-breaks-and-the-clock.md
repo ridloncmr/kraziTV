@@ -133,8 +133,9 @@ minutes or more counts as one.
   airs twice in one break, nor in two breaks running while another could air,
   whichever buckets it is in. One too long for the breaks that come keeps its
   claim until one can take it, however many cycles pass. Once any series has a
-  bumper of its own, a bumper already held at a show's last break airs at its
-  next, even in two breaks running, so no show goes without one for good.
+  bumper of its own, a bumper held back because the break before aired it, at 17
+  of a show's breaks without airing there, airs at that show's next break anyway,
+  so no show goes without one for good.
   Bumpers going to a break and coming back have separate cycles, and a **Coming
   back** bumper never airs between shows.
 - Filler airs only between shows: while the time left is longer than **Longest
