@@ -139,14 +139,10 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       nextProgramMs: next?.durationMs ?? null,
     };
     const catchUp =
-      catchUpMs === null ? null : fillCatchUp(ordinary, catchUpMs);
-    // The block is only there to start an infomercial on the half hour, so
-    // where none could start after it the ordinary break airs instead.
-    const result =
-      catchUp !== null &&
-      request.hasInfomercialAt(startsAt + breakLength(catchUp.filled))
-        ? catchUp
-        : fillBreak(ordinary);
+      catchUpMs === null
+        ? null
+        : fillCatchUp(ordinary, catchUpMs, request.hasInfomercialAt);
+    const result = catchUp ?? fillBreak(ordinary);
     progress = result.progress;
     missedMs += plan.targetMs - breakLength(result.filled);
     if (result.filled.clips.length === 0) continue;
@@ -165,24 +161,35 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
 }
 
 /**
- * Fills the catch-up block in place of an ordinary break. A long clip that
- * would end it late is no help, however near it comes, because shorter ones
- * can repeat.
+ * Fills the catch-up block in place of an ordinary break, or returns null where
+ * no infomercial could start after it, since starting one on the half hour is
+ * all it is for. Clips that end seconds before an infomercial's hours open would
+ * miss it, so the block then runs on for as long as it is still on time. A long
+ * clip that would end it late is no help, however near it comes, because shorter
+ * ones can repeat.
  */
 function fillCatchUp(
   ordinary: FillBreakRequest,
   catchUpMs: number,
-): ReturnType<typeof fillBreak> {
-  return fillBreak({
-    ...ordinary,
-    planned: { offsetMs: null, targetMs: catchUpMs },
-    hardLimitMs: Math.min(
-      ordinary.hardLimitMs ?? Infinity,
-      catchUpMs + ON_TIME_MS,
-      MOST_CATCH_UP_MS,
-    ),
-    mayRepeatClips: true,
-  });
+  hasInfomercialAt: EntryBreaksRequest["hasInfomercialAt"],
+): ReturnType<typeof fillBreak> | null {
+  const latestMs = catchUpMs + ON_TIME_MS;
+  for (const targetMs of [catchUpMs, latestMs]) {
+    const result = fillBreak({
+      ...ordinary,
+      planned: { offsetMs: null, targetMs },
+      hardLimitMs: Math.min(
+        ordinary.hardLimitMs ?? Infinity,
+        latestMs,
+        MOST_CATCH_UP_MS,
+      ),
+      mayRepeatClips: true,
+    });
+    if (hasInfomercialAt(ordinary.startsAt + breakLength(result.filled))) {
+      return result;
+    }
+  }
+  return null;
 }
 
 /**

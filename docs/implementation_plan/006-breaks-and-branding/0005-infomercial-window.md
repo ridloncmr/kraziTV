@@ -266,8 +266,9 @@ on the half hour or at **To**. Near a Special, breaks push out nothing the windo
 or a show would have aired without them. Decided without the owner: the block
 stops short of the half hour where going on would push out a program before a
 near Special; no block airs on a night when no infomercial could start after it,
-since none is allowed at that hour or none ends by **To**; a clip that would end
-it over 30 seconds late stays out; and one commercial and one filler clip take turns,
+since none is allowed at that hour or none ends by **To**; a block that would end
+seconds before infomercials are allowed runs on, up to 30 seconds past the half
+hour, to reach them; a clip that would end it over 30 seconds late stays out; and one commercial and one filler clip take turns,
 since spec 0005 has a channel with few ads still reach the half hour, so the
 Scope's single-clip rule now speaks of the channel and not of a bucket.
 

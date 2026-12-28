@@ -249,6 +249,31 @@ describe("the catch-up block", () => {
     expect(second?.endsAt).toBeLessThanOrEqual(at("2:35"));
   });
 
+  it.each([
+    ["2:17:00", "02:30:00"],
+    ["2:17:10", "02:30:10"],
+    // One ad fewer would end these ten seconds before the hours open.
+    ["2:17:20", "02:30:20"],
+    ["2:17:50", "02:30:20"],
+  ])(
+    "reaches infomercials allowed only from 2:30 when the show ends at %s",
+    (endsAt, startsAt) => {
+      const [first, second] = generate({
+        startsAt: at(endsAt) - 22 * MINUTE,
+        infomercials: nightly(
+          infomercials(4).map((item) => ({
+            ...item,
+            hours: [{ startMinute: 150, endMinute: 300 }],
+          })),
+        ),
+      });
+
+      expect(after(first).length).toBeGreaterThan(20);
+      expect(second && isInfomercial(second)).toBe(true);
+      expect(second && clock(second.startsAt)).toBe(startsAt);
+    },
+  );
+
   it("gives none to a Special's program airing at From", () => {
     const parts = numberedMedia("part", 2, 27);
     const entries = generate({
