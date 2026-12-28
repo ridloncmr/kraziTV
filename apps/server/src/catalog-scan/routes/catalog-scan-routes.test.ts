@@ -79,7 +79,7 @@ async function startServer(options: ServerOptions = {}) {
         .values([rootFixture, OTHER_ROOT])
         .execute();
     },
-    overrides: (db, { mediaRoots, schedules, catalogRemovals }) => {
+    overrides: (db, { mediaRoots, schedules, catalogRemovals, quickLook }) => {
       const real = new CatalogScanWriter(db);
       // A wrapper replaces only the scan's commit; retries keep the real one.
       const scanWriter = options.writer?.(real) ?? real;
@@ -104,6 +104,7 @@ async function startServer(options: ServerOptions = {}) {
           },
           removals: catalogRemovals,
           metadataRefresh: new IdleMetadataRefresh(),
+          quickLook,
           collections: new RecordingCollectionMaintenance(),
           log,
           now: () => (time += 1_000),
@@ -716,7 +717,10 @@ describe("scan schedule maintenance", () => {
           source: "chronological",
         });
       },
-      overrides: (db, { mediaRoots, schedules, catalogRemovals }) => ({
+      overrides: (
+        db,
+        { mediaRoots, schedules, catalogRemovals, quickLook },
+      ) => ({
         scanner: new CatalogScanner({
           metadata: withoutTmdbKey(),
           roots: mediaRoots,
@@ -730,6 +734,7 @@ describe("scan schedule maintenance", () => {
           schedules,
           removals: catalogRemovals,
           metadataRefresh: new IdleMetadataRefresh(),
+          quickLook,
           collections: new RecordingCollectionMaintenance(),
           log: recordingLog(),
         }),

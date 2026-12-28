@@ -12,6 +12,7 @@ import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { MediaRootTable } from "../database/schema/media-root-table.js";
 import type { CollectionMaintenance } from "../media-collections/maintenance/collection-maintenance.js";
 import { MediaRootRepository } from "../media-roots/media-root-repository.js";
+import type { QuickLookService } from "../quick-look/quick-look-service.js";
 import type { ScanStatus } from "../catalog-scan/contracts.js";
 import type { RetryScope } from "../content-metadata/contracts.js";
 import { CatalogScanner } from "../catalog-scan/scanner/catalog-scanner.js";
@@ -52,7 +53,8 @@ interface SetupOptions {
 
 /**
  * Wires a scanner with real persistence and the real TMDB client over a
- * scripted TMDB. The prober is returned so a test can spy on its probes.
+ * scripted TMDB. The prober is returned so a test can spy on its probes, and
+ * `forgotten` lists each root whose waiting files the scanner cleared.
  */
 export async function setupEnrichmentScan(options: SetupOptions) {
   const { db } = await openTestDatabase();
@@ -64,14 +66,16 @@ export async function setupEnrichmentScan(options: SetupOptions) {
     options.durations,
   );
   const collections = new RecordingCollectionMaintenance();
+  const forgotten: string[] = [];
   const scanner = enrichmentScanner(
     db,
     withScriptedTmdb(db, client),
     options,
+    { forget: (rootId) => void forgotten.push(rootId) },
     prober,
     collections,
   );
-  return { db, scanner, tmdb, prober, collections };
+  return { db, scanner, tmdb, prober, collections, forgotten };
 }
 
 /**
@@ -88,7 +92,7 @@ export async function startEnrichmentServer(
   const { server, db, dependencies } = await startTestServer({
     logger: options.logger,
     seed: (db) => seedEnrichment(db, options.key ?? true),
-    overrides: (db, { collectionMaintenance: collections }) => {
+    overrides: (db, { collectionMaintenance: collections, quickLook }) => {
       // One key service for the key routes and the scanner, as index.ts
       // shares it, so a test can save the owner's key through Set up TMDB's
       // route after a keyless scan and the next lookup reads it.
@@ -100,6 +104,7 @@ export async function startEnrichmentServer(
           db,
           scripted,
           options,
+          quickLook,
           undefined,
           collections,
         ),
@@ -201,6 +206,7 @@ function enrichmentScanner(
   db: Kysely<DatabaseSchema>,
   { metadata }: ReturnType<typeof withScriptedTmdb>,
   { files, probeFailures = [], durations, tmdb: wrap }: SetupOptions,
+  quickLook: Pick<QuickLookService, "forget">,
   prober: MediaProber = metadataProber(ROOT, probeFailures, durations),
   collections: Pick<
     CollectionMaintenance,
@@ -218,6 +224,7 @@ function enrichmentScanner(
     schedules: { ensureAllEnabled: async () => {} },
     removals: { purge: async () => {} },
     metadataRefresh: new IdleMetadataRefresh(),
+    quickLook,
     collections,
     log: recordingLog(),
     metadata: {
