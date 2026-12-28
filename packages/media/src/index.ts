@@ -46,6 +46,10 @@ export {
 export { BREAK_RULES_VERSION } from "./break-detection/detection-thresholds.js";
 export { deriveBreakPoints } from "./break-detection/trust/derive-break-points.js";
 export { dropLoneSilences } from "./break-detection/trust/drop-lone-silences.js";
+export {
+  hasEnoughChapterMarks,
+  usableChapterMarks,
+} from "./break-detection/trust/usable-chapter-marks.js";
 export { hasChanged, isUnchanged } from "./probe/compare-file-stamps.js";
 export { createMediaProber } from "./create-media-prober.js";
 export type {

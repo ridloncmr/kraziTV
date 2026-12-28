@@ -64,7 +64,7 @@ describe("deriveBreakPoints", () => {
       {
         name: "shorter black with silence",
         evidence: { candidates: [candidate(AT_MS, { blackMs: 499 })] },
-        show: ["found", "trusted"],
+        show: ["found", "possible"],
         movie: ["found", "possible"],
       },
       {
@@ -433,7 +433,7 @@ describe("deriveBreakPoints", () => {
 
     expect(
       derive({
-        candidates: [dark, candidate(edgeMs + 40_000, { blackMs: 200 })],
+        candidates: [dark, candidate(edgeMs + 40_000, { blackMs: 600 })],
         chapters: [chapter],
       }),
     ).toEqual([
@@ -460,7 +460,7 @@ describe("deriveBreakPoints", () => {
 
   describe("trusted points close together", () => {
     it("replaces a lone chapter 40 seconds from a black and silent point, not 90", () => {
-      const found = candidate(AT_MS, { blackMs: 100 });
+      const found = candidate(AT_MS, { blackMs: 500 });
 
       expect(
         summary(
@@ -492,9 +492,9 @@ describe("deriveBreakPoints", () => {
     });
 
     it("keeps the longer black, and a point crowded only by one that lost", () => {
-      const first = candidate(AT_MS, { blackMs: 200, silenceMs: 5_000 });
-      const middle = candidate(AT_MS + 60_000, { blackMs: 300 });
-      const last = candidate(AT_MS + 120_000, { blackMs: 400 });
+      const first = candidate(AT_MS, { blackMs: 600, silenceMs: 5_000 });
+      const middle = candidate(AT_MS + 60_000, { blackMs: 700 });
+      const last = candidate(AT_MS + 120_000, { blackMs: 800 });
 
       expect(summary(derive({ candidates: [first, middle] }))).toEqual([
         [middle.instantMs, "found", "trusted"],

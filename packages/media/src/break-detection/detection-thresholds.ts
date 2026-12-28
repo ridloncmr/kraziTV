@@ -7,7 +7,7 @@ import type { BreakTrust } from "./contracts.js";
  * Raise this with every change to anything in this file, or to how a break
  * point is found or judged, so results from older rules can be told apart.
  */
-export const BREAK_RULES_VERSION = 5;
+export const BREAK_RULES_VERSION = 6;
 
 /** Sound below this level counts as silence. */
 export const SILENCE_DB = -45;
@@ -41,7 +41,10 @@ export const ENOUGH_BLACK_SILENCES = 2;
 export const NEAR_MS = 3_000;
 /** Of two trusted points this close together, only the better one is kept. */
 export const CROWDED_MS = 60_000;
-/** Black at least this long counts as long; a movie's short fades mark scenes. */
+/**
+ * Black at least this long counts as long. In the accuracy test, shorter black
+ * was mostly someone walking past the camera, or a movie's change of scene.
+ */
 export const LONG_BLACK_MS = 500;
 
 /**
@@ -74,7 +77,7 @@ export const VERDICTS = {
   chapterWithBlackOrSilence: { show: "trusted", movie: "trusted" },
   chapterAlone: { show: "trusted", movie: "trusted" },
   longBlackWithSilence: { show: "trusted", movie: "trusted" },
-  shortBlackWithSilence: { show: "trusted", movie: "possible" },
+  shortBlackWithSilence: { show: "possible", movie: "possible" },
   blackAlone: { show: "possible", movie: "possible" },
   silenceAlone: { show: "dropped", movie: "dropped" },
 } as const satisfies Record<
