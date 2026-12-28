@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { mediaPathSegments, normalizeMediaPath } from "./media-path.js";
+import {
+  mediaFolderKey,
+  mediaPathSegments,
+  normalizeMediaPath,
+} from "./media-path.js";
 
 describe("normalizeMediaPath on Windows", () => {
   it("gives drive-letter and case variants one identity", () => {
@@ -135,5 +139,48 @@ describe("mediaPathSegments", () => {
     ["a case variant on POSIX", "/mnt/tv", "/mnt/TV/a.mkv"],
   ])("returns undefined for a path %s", (_label, root, path) => {
     expect(mediaPathSegments(root, path, "posix")).toBeUndefined();
+  });
+});
+
+describe("mediaFolderKey", () => {
+  it("gives a folder's key and the prefix every key below it starts with", () => {
+    const folder = mediaFolderKey("/mnt/media", "/mnt/media/TV/", "posix");
+
+    expect(folder).toEqual({
+      path: "/mnt/media/TV",
+      pathKey: "/mnt/media/TV",
+      keyPrefix: "/mnt/media/TV/",
+    });
+    expect("/mnt/media/TV Shows/a.mkv".startsWith(folder!.keyPrefix)).toBe(
+      false,
+    );
+  });
+
+  it("gives case variants of a Windows folder one key and prefix", () => {
+    expect(
+      mediaFolderKey("C:\\Media", "c:/media/TV Shows/Weeds", "win32"),
+    ).toEqual({
+      path: "C:\\media\\TV Shows\\Weeds",
+      pathKey: "c:\\media\\tv shows\\weeds",
+      keyPrefix: "c:\\media\\tv shows\\weeds\\",
+    });
+  });
+
+  it("accepts the media root itself, without doubling a bare root's separator", () => {
+    expect(mediaFolderKey("C:\\Media", "c:\\media", "win32")?.keyPrefix).toBe(
+      "c:\\media\\",
+    );
+    expect(mediaFolderKey("D:\\", "d:\\", "win32")?.keyPrefix).toBe("d:\\");
+    expect(mediaFolderKey("/", "/", "posix")?.keyPrefix).toBe("/");
+  });
+
+  it.each([
+    ["outside the root", "/mnt/movies"],
+    ["a sibling sharing the root's prefix", "/mnt/media2"],
+    ["the root's parent", "/mnt"],
+    ["climbing out of the root", "/mnt/media/../movies"],
+    ["relative", "TV"],
+  ])("returns undefined for a folder %s", (_label, folder) => {
+    expect(mediaFolderKey("/mnt/media", folder, "posix")).toBeUndefined();
   });
 });
