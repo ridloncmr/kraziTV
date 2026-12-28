@@ -8,8 +8,14 @@ import type {
   FilledBreak,
   PlannedBreak,
 } from "../contracts.js";
+import { bumpersFor, MOST_BREAKS_HELD_BACK } from "./bumpers-for.js";
 import { clipsAllowedAt } from "./clip-hours.js";
-import { SHUFFLE_START, takeNext, type TurnVerdict } from "./shuffle-cycle.js";
+import {
+  SHUFFLE_START,
+  takeNext,
+  takeNextHoldingAtMost,
+  type TurnVerdict,
+} from "./shuffle-cycle.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -29,6 +35,8 @@ export interface FillBreakRequest {
   timeZone: string;
   /** The channel's persisted seed, which every shuffle's order comes from. */
   channelSeed: number;
+  /** The series of the program the break belongs to, or null when it has none. */
+  programSeriesKey: string | null;
   buckets: ChannelBuckets;
   progress: ClipProgress;
   longestBreakMinutes: number;
@@ -100,7 +108,11 @@ function chooseClips(
   const limitMs = request.hardLimitMs ?? Infinity;
   const isAllowed = clipsAllowedAt(startsAt, timeZone);
   const lastBreak = new Set(request.progress.lastBreakMediaItemIds);
-  let { shuffles } = request.progress;
+  /**
+   * Only the shuffles this break has played from. A channel can have hundreds,
+   * one for each series, too many to copy with every clip.
+   */
+  let played: ClipProgress["shuffles"] = {};
   let placed: ReadonlySet<string> = new Set();
   let lengthMs = 0;
   /** Null until the filler that goes ahead of them is in. */
@@ -111,18 +123,20 @@ function chooseClips(
    * hours, and never one already in the break unless repeats are let in. One
    * the last break aired is placed only when no other can be. Returns nothing,
    * and uses up no turn, when none can. Unless told otherwise it takes one clip
-   * that fits the hard limit, and holds those too long for it.
+   * that fits the hard limit, holds those too long for it, and sets no limit on
+   * how often the last break may hold one back.
    */
   function place(
     kind: BreakClip["kind"],
     cycleKey: string,
     clips: readonly BucketClip[],
     judge: (clip: BucketClip) => TurnVerdict = takesOne(),
+    take: typeof takeNext<BucketClip> = takeNext,
   ): BreakClip[] {
-    const next = takeNext(
+    const next = take(
       clips,
       hash32(`clips:${channelSeed}:${cycleKey}`),
-      shuffles[cycleKey] ?? SHUFFLE_START,
+      played[cycleKey] ?? request.progress.shuffles[cycleKey] ?? SHUFFLE_START,
       (clip) => {
         if (!isAllowed(clip)) return "lose_turn";
         return placed.has(clip.mediaItemId) ? "hold" : judge(clip);
@@ -131,7 +145,7 @@ function chooseClips(
     );
     if (next === null) return [];
     const { mediaItemId, durationMs } = next.item;
-    shuffles = { ...shuffles, [cycleKey]: next.progress };
+    played = { ...played, [cycleKey]: next.progress };
     placed = new Set([...placed, mediaItemId]);
     lengthMs += durationMs;
     return [{ mediaItemId, kind, durationMs }];
@@ -201,10 +215,10 @@ function chooseClips(
    */
   function missWithoutFiller(): number {
     if (commercials !== null) return leftMs();
-    const before = { shuffles, placed, lengthMs };
+    const before = { played, placed, lengthMs };
     placeCommercials();
     const missMs = Math.abs(leftMs());
-    ({ shuffles, placed, lengthMs } = before);
+    ({ played, placed, lengthMs } = before);
     return missMs;
   }
 
@@ -235,21 +249,26 @@ function chooseClips(
     return [...filler, ...(commercials ?? [])];
   }
 
-  /** Places a bumper from the shuffle of those that can face this way. */
+  /** Places a bumper from the shuffle of those that can serve this break. */
   function placeBumper(direction: "out" | "in"): BreakClip[] {
+    const { cycleKey, clips, limitsHolding } = bumpersFor(
+      buckets.bumpers,
+      direction,
+      request.programSeriesKey,
+    );
     return place(
       "bumper",
-      `bumper:${direction}`,
-      buckets.bumpers.filter(
-        (bumper) => bumper.direction === null || bumper.direction === direction,
-      ),
+      cycleKey,
+      clips,
+      takesOne(),
+      limitsHolding ? takeBumper : takeNext,
     );
   }
 
   const isMidShow = planned.offsetMs !== null;
   // Between shows a bumper airs only where nothing else could fill the break.
-  const hasTimeFillers = buckets.commercials.length + buckets.filler.length > 0;
-  const goingOut = isMidShow || !hasTimeFillers ? placeBumper("out") : [];
+  const goingOut =
+    isMidShow || !hasCommercialsOrFiller(buckets) ? placeBumper("out") : [];
   const comingBack = isMidShow ? placeBumper("in") : [];
   const promo = place("promo", "promo", buckets.promos);
   const stationId = airsStationId
@@ -291,15 +310,43 @@ function chooseClips(
         placed.size > 0
           ? [...new Set([...earlier, ...placed])]
           : request.progress.lastBreakMediaItemIds,
-      shuffles,
+      shuffles: { ...request.progress.shuffles, ...played },
     },
   };
+}
+
+/**
+ * Whether a channel has anything to fill a break's time with. Its other clips
+ * air once a break at most, so without these no break has a length to reach.
+ */
+export function hasCommercialsOrFiller({
+  commercials,
+  filler,
+}: ChannelBuckets): boolean {
+  return commercials.length > 0 || filler.length > 0;
 }
 
 /** How long a break lasts: exactly as long as its clips. */
 export function breakLength({ clips }: FilledBreak): number {
   return clips.reduce((sum, { durationMs }) => sum + durationMs, 0);
 }
+
+/** Takes a bumper's turn, so that none is held back from a show for good. */
+const takeBumper: typeof takeNext<BucketClip> = (
+  clips,
+  seed,
+  progress,
+  judge,
+  avoid = new Set(),
+) =>
+  takeNextHoldingAtMost(
+    MOST_BREAKS_HELD_BACK,
+    clips,
+    seed,
+    progress,
+    judge,
+    avoid,
+  );
 
 /** The top of the local hour nearest a break's start; at half past, the next. */
 function nearestHour({ startsAt, timeZone }: FillBreakRequest): number {

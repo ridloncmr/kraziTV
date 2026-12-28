@@ -146,7 +146,7 @@
     {
       "rule": "grouping",
       "files": ["packages/krazi-brain/src/schedule/"],
-      "reason": "Every file serves one capability, pure schedule generation: generate-schedule-entries.ts builds the entries, playback-selection.ts picks each member in its playback mode, ordered-view.ts orders a collection for that mode, regeneration.ts finds the regeneration boundary and restores playback progress, schedule-policy.ts holds the horizon and duration floor, and seeded-hash.ts derives the seeds.",
+      "reason": "Every file serves one capability, pure schedule generation: generate-schedule-entries.ts builds the entries, playback-selection.ts picks each member in its playback mode, ordered-view.ts orders a collection for that mode, regeneration.ts finds the regeneration boundary and restores playback progress, schedule-policy.ts holds the horizon and duration floor, series-key.ts names the series a program belongs to, and seeded-hash.ts derives the seeds.",
       "source": "AGENTS.md (source layout: group only \"more than four source files spanning more than one capability, or more than eight source files in total\")"
     },
     {
@@ -366,6 +366,13 @@
       "symbol": "BUILT_IN_MUSIC",
       "reason": "The list of built-in music ships before the server reads it: BRAND-011 offers it to the owner. Remove this exception then; the audit reports it as stale.",
       "source": "docs/implementation_plan/006-breaks-and-branding/0006-station-branding.md (BRAND-002: \"A list, exported from packages/signal\")"
+    },
+    {
+      "rule": "unused-package-export",
+      "files": ["packages/krazi-brain/src/index.ts"],
+      "symbol": "seriesKey",
+      "reason": "kraziBrain names a series before the server has bumpers to name one for: BRAND-011 keys a clip's series with it. Remove this exception then; the audit reports it as stale.",
+      "source": "docs/implementation_plan/006-breaks-and-branding/0006-station-branding.md (BRAND-014: \"Export one series-key function from kraziBrain\")"
     }
   ]
 }

@@ -132,7 +132,10 @@ minutes or more counts as one.
   until the next cycle, so night-only ads never hold up the day's. A clip never
   airs twice in one break, nor in two breaks running while another could air,
   whichever buckets it is in. One too long for the breaks that come keeps its
-  claim until one can take it, however many cycles pass.
+  claim until one can take it, however many cycles pass. Once any series has a
+  bumper of its own, a bumper held back because the break before aired it, at 17
+  of a show's breaks without airing there, airs at that show's next break anyway,
+  so no show goes without one for good.
   Bumpers going to a break and coming back have separate cycles, and a **Coming
   back** bumper never airs between shows.
 - Filler airs only between shows: while the time left is longer than **Longest
@@ -192,9 +195,12 @@ minutes or more counts as one.
   kind, duration.
 - `schedule_entries.ends_at` now includes breaks; `duration_ms` keeps the
   media's length.
-- Shuffle progress per bucket and cycle key, and what the last break aired,
-  stored with each entry as it stood after that entry's breaks, so regeneration
-  restores it from the last kept entry. Clip rows cannot rebuild it.
+- What the last break aired, stored with each entry as it stood after that
+  entry's breaks.
+- Shuffle progress: one row per channel, cycle key and entry sequence number,
+  only for the keys that entry's breaks moved. Regeneration reads each key's
+  newest row up to the last kept entry. The rows are not deleted with the entry,
+  because an ended one may hold a key's newest. Clip rows cannot rebuild it.
 - A measured loudness per media item.
 
 ## Architecture Boundaries
