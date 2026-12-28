@@ -31,6 +31,9 @@ export function buildFfprobeArguments(path: string): string[] {
       "stream_tags=language",
       // attached_pic tells real video from an audio file's cover art.
       "stream_disposition=attached_pic,forced,default",
+      // Read from the header with the rest, so chapters cost no decoding.
+      "chapter=start_time",
+      "chapter_tags=title",
     ].join(":"),
     "-i",
     path,

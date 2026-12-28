@@ -5,6 +5,7 @@ import {
 
 import type {
   AudioFacts,
+  ChapterMark,
   FileStamp,
   MediaProbeResult,
   Ratio,
@@ -51,6 +52,7 @@ export function parseFfprobeOutput(
     subtitleTracks: streams
       .filter((stream) => stream.codec_type === "subtitle")
       .map(parseSubtitleTrack),
+    chapters: parseChapters(document.chapters),
   };
 }
 
@@ -133,6 +135,21 @@ function parseSubtitleTrack(
 }
 
 /**
+ * Reads the chapter marks, dropping any without a usable start. Unlike a
+ * malformed stream list, a malformed chapter list is only an empty one, because
+ * a file plays the same without its chapters.
+ */
+function parseChapters(chapters: unknown): ChapterMark[] {
+  if (!Array.isArray(chapters)) return [];
+  return chapters.filter(isRecord).flatMap((chapter) => {
+    const startMs = parseMilliseconds(chapter.start_time);
+    if (startMs === undefined) return [];
+    const { tags } = chapter;
+    return [{ startMs, title: isRecord(tags) ? textOrNull(tags.title) : null }];
+  });
+}
+
+/**
  * Collapses ffprobe's four interlaced orders into one, because deinterlacing
  * does not depend on which field leads. Any other value is unknown.
  */
@@ -178,30 +195,33 @@ function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && isPositiveSafeInteger(value);
 }
 
-// ffprobe's JSON writer prints durations as plain decimal seconds, e.g. "1320.042000".
+// ffprobe's JSON writer prints times as plain decimal seconds, e.g. "1320.042000".
 const DECIMAL_SECONDS = /^(\d+)(?:\.(\d+))?$/;
 
 /**
- * Rounds once to the nearest millisecond (halves up) and accepts only positive
- * safe integers. Rounding the decimal digits directly avoids float drift that
- * would turn "0.500500" into 500 ms instead of 501 ms.
+ * Rounds a time once to the nearest millisecond (halves up), or returns
+ * undefined unless it is a non-negative safe integer. Rounding the decimal
+ * digits directly avoids float drift that would turn "0.500500" into 500 ms
+ * instead of 501 ms.
  */
-function parseDurationMs(duration: unknown): number {
+function parseMilliseconds(seconds: unknown): number | undefined {
   const match =
-    typeof duration === "string" ? DECIMAL_SECONDS.exec(duration) : null;
-  if (!match) {
-    throw invalidMetadata(
-      `ffprobe reported an unusable duration: ${String(duration)}`,
-    );
-  }
+    typeof seconds === "string" ? DECIMAL_SECONDS.exec(seconds) : null;
+  if (!match) return undefined;
 
   const [, wholeSeconds = "", fraction = ""] = match;
   const fractionDigits = fraction.padEnd(4, "0");
   const roundUp = fractionDigits[3] >= "5" ? 1 : 0;
-  const durationMs =
+  const milliseconds =
     Number(wholeSeconds) * 1000 + Number(fractionDigits.slice(0, 3)) + roundUp;
 
-  if (!Number.isSafeInteger(durationMs) || durationMs <= 0) {
+  return isNonNegativeSafeInteger(milliseconds) ? milliseconds : undefined;
+}
+
+/** Reads the one fact a probe cannot do without, so zero is unusable too. */
+function parseDurationMs(duration: unknown): number {
+  const durationMs = parseMilliseconds(duration);
+  if (durationMs === undefined || durationMs === 0) {
     throw invalidMetadata(
       `ffprobe reported an unusable duration: ${String(duration)}`,
     );
