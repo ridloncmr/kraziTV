@@ -126,6 +126,11 @@ left out of the look. The cost is that healthy roots may wait for a dead drive
 to answer. Each pass first gives earlier looks 10 minutes to finish, so a drive
 that was only slow is not skipped.
 
+A held thread also keeps the server from exiting when it is stopped. Once the
+clean shutdown has finished, a process still alive 5 seconds later logs one line
+and ends itself. In a container without an init it cannot, and the container's
+own stop timeout ends it.
+
 ### Scanning new files
 
 A new scan job kind, `new_files`, beside `scan` and `retry`:

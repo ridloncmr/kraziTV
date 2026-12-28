@@ -253,9 +253,28 @@ try {
   throw error;
 }
 
-// Cancels scans, then closes Fastify and SQLite through its hooks, when the operator stops the process.
-function shutdown(): void {
-  void server.close();
+/** Below the ten seconds Docker gives a container to stop. */
+const EXIT_GRACE_MS = 5_000;
+
+/**
+ * Cancels scans, then closes Fastify and SQLite through its hooks, when the
+ * operator stops the process. Node then exits by itself unless a file read on
+ * a dead drive still holds one of its threads. `process.exit()` waits for that
+ * thread too, so the process ends itself by repeating the signal, whose
+ * handler has already run its one time. The timer never delays a normal exit.
+ * As PID 1 in a container the repeated signal is ignored, and the container's
+ * own stop timeout ends the process.
+ */
+function shutdown(signal: NodeJS.Signals): void {
+  void server.close().then(() => {
+    setTimeout(() => {
+      // The shared logger writes on the same threads, too late or never here.
+      pino(pino.destination({ sync: true })).warn(
+        "A drive stopped answering, so kraziTV is ending itself",
+      );
+      process.kill(process.pid, signal);
+    }, EXIT_GRACE_MS).unref();
+  });
 }
 
 process.once("SIGINT", shutdown);
