@@ -126,6 +126,52 @@ describe("removeFromCatalog", () => {
     ).resolves.toEqual([{ media_item_id: "c" }]);
   });
 
+  it("drops everything about the removed items' breaks, keeping the rest", async () => {
+    const db = await setup();
+    const ids = ["a", "c"].map((id) => ({ media_item_id: id }));
+    await db
+      .insertInto("media_break_scans")
+      .values(ids.map((id) => ({ ...id, state: "unchecked" as const })))
+      .execute();
+    await db
+      .insertInto("media_break_candidates")
+      .values(
+        ids.map((id) => ({
+          ...id,
+          position: 0,
+          instant_ms: 60_000,
+          black_ms: 500,
+          silence_ms: null,
+        })),
+      )
+      .execute();
+    await db
+      .insertInto("media_break_requests")
+      .values(
+        ids.map((id) => ({
+          ...id,
+          goes_first: 1,
+          runs_while_paused: 1,
+          requested_at: FIXTURE_TIME,
+        })),
+      )
+      .execute();
+
+    await runImmediateTransaction(db, (trx) =>
+      removeFromCatalog(trx, { mediaItemIds: ["a"] }, LATER),
+    );
+
+    for (const table of [
+      "media_break_scans",
+      "media_break_candidates",
+      "media_break_requests",
+    ] as const) {
+      await expect(
+        db.selectFrom(table).select("media_item_id").execute(),
+      ).resolves.toEqual([{ media_item_id: "c" }]);
+    }
+  });
+
   it("drops the removed items' chapters and marks them not read, keeping the rest", async () => {
     const db = await setup();
     await db.updateTable("media_items").set({ chapters_version: 1 }).execute();

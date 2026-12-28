@@ -223,6 +223,7 @@ function enrichmentScanner(
     writer: new CatalogScanWriter(db),
     schedules: { ensureAllEnabled: async () => {} },
     removals: { purge: async () => {} },
+    breakScans: { lookAgain: () => {} },
     metadataRefresh: new IdleMetadataRefresh(),
     quickLook,
     collections,

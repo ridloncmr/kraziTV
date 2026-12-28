@@ -50,6 +50,7 @@ import { broadcastSoundMigration } from "./042-broadcast-sound.js";
 import { savedProbesMigration } from "./043-saved-probes.js";
 import { quickLookMigration } from "./044-quick-look.js";
 import { mediaChaptersMigration } from "./045-media-chapters.js";
+import { breakScansMigration } from "./046-break-scans.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 
 const migrations: Readonly<Record<string, Migration>> = Object.freeze({
@@ -98,6 +99,7 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "043_saved_probes": savedProbesMigration,
   "044_quick_look": quickLookMigration,
   "045_media_chapters": mediaChaptersMigration,
+  "046_break_scans": breakScansMigration,
 });
 
 class CommittedMigrationProvider implements MigrationProvider {

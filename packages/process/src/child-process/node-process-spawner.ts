@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { constants, setPriority } from "node:os";
 
 import type {
   ProcessExit,
@@ -7,14 +8,26 @@ import type {
   SpawnedProcess,
 } from "./contracts.js";
 
+interface NodeProcessSpawnerOptions {
+  /** Replaces Node's spawn, so adapter tests are deterministic. */
+  spawnChild?: typeof spawn;
+  /**
+   * Runs every child at the lowest priority, for background work that must
+   * give way to everything else. A child whose priority cannot be set runs at
+   * the normal one, and `onFailure` hears why.
+   */
+  lowPriority?: { onFailure: (error: unknown) => void };
+}
+
 /** Adapts Node child-process events to the process port. */
 export class NodeProcessSpawner implements ProcessSpawner {
-  /** Allows deterministic adapter tests while using Node spawn in production. */
-  constructor(private readonly spawnChild: typeof spawn = spawn) {}
+  /** Spawns at normal priority with Node's own spawn unless told otherwise. */
+  constructor(private readonly options: NodeProcessSpawnerOptions = {}) {}
 
   /** Spawns without a shell and treats stdio closure as verified completion. */
   spawn(request: ProcessSpawnRequest): SpawnedProcess {
-    const child = this.spawnChild(request.command, [...request.args], {
+    const { spawnChild = spawn, lowPriority } = this.options;
+    const child = spawnChild(request.command, [...request.args], {
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
@@ -22,6 +35,15 @@ export class NodeProcessSpawner implements ProcessSpawner {
 
     if (child.stdout === null || child.stderr === null) {
       throw new Error("Spawned process did not expose piped output streams");
+    }
+
+    // A child that never started has no pid, and no pid means this process.
+    if (lowPriority !== undefined && child.pid !== undefined) {
+      try {
+        setPriority(child.pid, constants.priority.PRIORITY_LOW);
+      } catch (error) {
+        lowPriority.onFailure(error);
+      }
     }
 
     const exited = new Promise<ProcessExit>((resolve, reject) => {

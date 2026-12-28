@@ -7,8 +7,8 @@ import { targetItemIds } from "../removal-target.js";
 
 /**
  * Marks the target removed at `now`, a root together with its items, drops
- * the items' source hints and chapters, so a scan that brings a file back
- * starts without them, and takes the items out of every collection, leaving
+ * the items' source hints, chapters, and breaks, so a scan that brings a file
+ * back starts without them, and takes the items out of every collection, leaving
  * each affected collection's remaining members at contiguous zero-based
  * positions in their previous order. Items removed on their own are
  * remembered as deleted files, since a purge deletes their rows and their
@@ -60,7 +60,13 @@ export async function removeFromCatalog(
     .where("id", "in", items)
     .where("removed_at", "is", null)
     .execute();
-  for (const table of ["media_item_source_hints", "media_chapters"] as const) {
+  for (const table of [
+    "media_item_source_hints",
+    "media_chapters",
+    "media_break_scans",
+    "media_break_candidates",
+    "media_break_requests",
+  ] as const) {
     await trx.deleteFrom(table).where("media_item_id", "in", items).execute();
   }
   await trx
