@@ -1,14 +1,14 @@
-import type { StopReason } from "../../child-process/run-child-process.js";
+import type { StopReason } from "./run-child-process.js";
 
 /**
- * Runs one probe under one stop, which the caller's `signal` or the end of
+ * Runs one piece of work under one stop, which the caller's `signal` or the end of
  * `timeoutMs` aborts with its reason, so both reach whichever step is running.
  * `signal` must not have aborted already.
  */
-export async function withinProbeBudget<T>(
+export async function withinBudget<T>(
   timeoutMs: number,
   signal: AbortSignal | undefined,
-  probe: (stop: AbortController) => Promise<T>,
+  work: (stop: AbortController) => Promise<T>,
 ): Promise<T> {
   const stop = new AbortController();
   const onAbort = (): void => stop.abort("cancelled" satisfies StopReason);
@@ -18,7 +18,7 @@ export async function withinProbeBudget<T>(
     timeoutMs,
   );
   try {
-    return await probe(stop);
+    return await work(stop);
   } finally {
     clearTimeout(timeoutTimer);
     signal?.removeEventListener("abort", onAbort);
