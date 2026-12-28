@@ -345,9 +345,11 @@ faded out.
 | `goldberg-variation-19.m4a` | [The Open Goldberg Variations](https://archive.org/details/OpenGoldbergVariations), Variation 19                                                  | Kimiko Ishizaka, piano; J. S. Bach, BWV 988 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 The Open Goldberg Variations' own
-[release page](https://kimikoishizaka.bandcamp.com/album/j-s-bach-open-goldberg-variations-bwv-988-piano)
-says: "All tracks are provided without copyright (Creative Commons Zero). All
-uses permitted." NASA does not endorse kraziTV.
+[project site, archived in 2012](https://web.archive.org/web/20120601103832/http://www.opengoldbergvariations.org/),
+says: "The Open Goldberg Variations by Kimiko Ishizaka are free to download
+and share. They are governed by the Creative Commons Zero license, which means
+that they are a part of the public domain."
+NASA does not endorse kraziTV.
 
 ## Docker Image
 
