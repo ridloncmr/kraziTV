@@ -197,6 +197,9 @@ export class BreakScanRepository {
    * do so forever, and answers whether to go on. One that has had every try is
    * given up instead: kraziTV stopped during the last one, or its end would
    * have been stored. One removed since it was chosen is not checked either.
+   *
+   * A retry leaves the item unchecked rather than failed until it ends, so one
+   * cut off by a crash is seen to have never ended.
    */
   startTry(target: BreakCheckTarget, now: number): Promise<boolean> {
     const { mediaItemId } = target;
@@ -224,7 +227,13 @@ export class BreakScanRepository {
         .insertInto("media_break_scans")
         .values({ media_item_id: mediaItemId, state: "unchecked", tries: 1 })
         .onConflict((conflict) =>
-          conflict.column("media_item_id").doUpdateSet({ tries: tries + 1 }),
+          conflict.column("media_item_id").doUpdateSet({
+            tries: tries + 1,
+            ...(last?.state === "failed" && {
+              state: "unchecked",
+              failure_reason: null,
+            }),
+          }),
         )
         .execute();
       return true;

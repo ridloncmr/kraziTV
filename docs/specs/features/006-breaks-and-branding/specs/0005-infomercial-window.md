@@ -61,7 +61,8 @@ and is built with that tab. Nothing else in this spec waits for it.
   channel is not on time, one break of commercials and filler runs to the next
   half hour, up to 29 minutes. It is the only break allowed past the limits in
   [spec 0004](0004-breaks-and-the-clock.md). It is skipped when **Line up with
-  the clock** is **Never**, or when there are no commercials or filler. It is also
+  the clock** is **Never**, when there are no commercials or filler, or when no
+  infomercial could start after it, by its hours and **To**. It is also
   the only break that may repeat a clip, once every one allowed at that hour has
   played, and never back to back.
 - Within the window, breaks between infomercials line up every half hour.

@@ -326,6 +326,38 @@ describe("BreakScanService, retrying", () => {
     expect((await service.read("a"))?.breakPoints).toEqual([]);
   });
 
+  it("stops using them too when the new file's retry ends in a crash", async () => {
+    const context = await setUp();
+    const { service, detector } = context;
+    await service.request("a");
+    (await context.started(1)).resolve({ ...FOUND, candidates: [FADE] });
+    await context.ended({ state: "checked" });
+    detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    await context.catalogNewVersion();
+    service.lookAgain();
+    (await context.started(2)).reject(failure());
+    await context.ended({ state: "failed", tries: 1 });
+    await context.passAnHour();
+    await context.started(3);
+
+    const rebooted = new ControlledBreakDetector();
+    const next = context.boot(rebooted);
+    next.lookAgain();
+
+    await vi.waitFor(async () =>
+      expect(await context.scanRows()).toMatchObject([
+        {
+          state: "failed",
+          tries: 2,
+          failure_reason: "kraziTV stopped during the last check of this file",
+        },
+      ]),
+    );
+    expect((await next.read("a"))?.breakPoints).toEqual([]);
+    await next.shutdown();
+    expect(rebooted.started).toEqual([]);
+  });
+
   it("keeps what it found in an unchanged file that then failed twice", async () => {
     const context = await setUp();
     const { service } = context;

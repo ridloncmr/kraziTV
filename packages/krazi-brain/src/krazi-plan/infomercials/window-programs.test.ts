@@ -7,6 +7,12 @@ import type { GeneratedScheduleEntry } from "../../schedule/contracts.js";
 import { defaultBreakSettings } from "../../testing/break-settings.js";
 import { bucketClips, EMPTY_BUCKETS } from "../../testing/channel-buckets.js";
 import {
+  infomercial,
+  infomercials,
+  isInfomercial,
+  nightly,
+} from "../../testing/infomercials.js";
+import {
   collectionAssignment,
   generatedProgramming,
   generateInChunks,
@@ -19,7 +25,7 @@ import {
   itemsReservation,
 } from "../../testing/reservations.js";
 import { numberedMedia, scheduleMedia } from "../../testing/schedule-media.js";
-import type { Infomercial, InfomercialInputs } from "../contracts.js";
+import type { Infomercial } from "../contracts.js";
 import { breakTiming } from "../entry-timing.js";
 import {
   generateProgramming,
@@ -37,25 +43,6 @@ const at = (time: string, day = 0) => {
   return MIDNIGHT + day * DAY + (hours * 60 + minutes) * MINUTE;
 };
 
-/** An infomercial of `minutes`, allowed at any hour unless given its own. */
-const infomercial = (
-  id: string,
-  minutes: number,
-  overrides: Partial<Infomercial> = {},
-): Infomercial => ({
-  mediaItemId: id,
-  title: `Title ${id}`,
-  status: "available",
-  durationMs: minutes * MINUTE,
-  hours: null,
-  ...overrides,
-});
-
-const infomercials = (count: number, minutes = 28) =>
-  Array.from({ length: count }, (_, index) =>
-    infomercial(`info-${index + 1}`, minutes),
-  );
-
 /** One of each kind of program a window from 2:00 to 5:00 could never air. */
 const neverAirs = [
   infomercial("info-gone", 28, { status: "missing" }),
@@ -63,17 +50,6 @@ const neverAirs = [
   infomercial("info-unknown", 0, { durationMs: null }),
   infomercial("info-long", 181),
 ];
-
-/** A window from 2:00 to 5:00 airing `programs`. */
-const nightly = (
-  programs: readonly Infomercial[],
-  overrides: Partial<InfomercialInputs> = {},
-): InfomercialInputs => ({
-  window: { startMinute: 120, endMinute: 300 },
-  programs,
-  progress: null,
-  ...overrides,
-});
 
 const show = (prefix: string, minutes: number, programs = 3, count = 40) =>
   collectionAssignment(
@@ -109,8 +85,6 @@ function options(
 const generate = (overrides: Partial<GenerateProgrammingOptions> = {}) =>
   generatedProgramming(generateProgramming(options(overrides)));
 
-const isInfomercial = ({ mediaItemId }: { mediaItemId: string }) =>
-  mediaItemId.startsWith("info-");
 const ids = (entries: readonly GeneratedScheduleEntry[]) =>
   entries.map(({ mediaItemId }) => mediaItemId);
 /** The infomercials aired on each night, by the day it falls in. */
