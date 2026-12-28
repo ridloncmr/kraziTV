@@ -207,10 +207,9 @@ export class CatalogScanWriter {
 
 /**
  * Records a full scan on its root: the scan time, and the end of the saved
- * probes, which the catalog now holds, and of the deleted files, which the
- * scan brought back when they are still on the drive. A scan that listed no
- * files keeps the deleted ones, since an unmounted drive looks the same and
- * says nothing about them.
+ * probes, which the catalog now holds, and of the deleted-file entries of the
+ * files it listed, which it brought back. Other entries stay, since a file may
+ * be unlisted only because its drive or subfolder is unmounted.
  */
 async function recordFullScan(
   trx: Transaction<DatabaseSchema>,
@@ -225,10 +224,14 @@ async function recordFullScan(
     .deleteFrom("saved_probes")
     .where("media_root_id", "=", rootId)
     .execute();
-  if (candidates.length === 0) return;
   await trx
     .deleteFrom("deleted_media_files")
     .where("media_root_id", "=", rootId)
+    .where(
+      "path_key",
+      "in",
+      jsonIdList(candidates.map(({ pathKey }) => pathKey)),
+    )
     .execute();
 }
 

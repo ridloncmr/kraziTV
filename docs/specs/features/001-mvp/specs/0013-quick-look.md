@@ -150,10 +150,11 @@ discovering -> probing -> enriching -> committing -> completed
 
 - `server_settings` gains whether the daily look runs, true by default.
 - `deleted_media_files`: media root and path key. Written when the owner deletes
-  an item, since a purge removes its row. A completed full scan clears the root's
-  entries, and they go with their root. One that lists no files keeps them, since
-  an unmounted drive looks the same and the files the owner deleted may still be on
-  it.
+  an item, since a purge removes its row. A completed full scan clears the
+  entries of the files it listed, which it brought back, and entries go with
+  their root. The rest stay, since a file may be unlisted only because its drive
+  or subfolder is unmounted. So a new file put where a deleted one was really
+  erased also waits for a full **Scan**.
 - The look's results live only in memory. A restart looks again.
 
 ## Architecture Boundaries

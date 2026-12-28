@@ -136,7 +136,8 @@ row, so the look and **Scan new files** can leave it out.
   for an item target, in one set-based statement. A root target records
   nothing, since its entries would go with the root.
 - A completed full scan's commit deletes the root's entries, in the same
-  transaction, beside its `saved_probes` delete.
+  transaction, beside its `saved_probes` delete. LOOK-003 narrowed this to the
+  entries of the files the scan listed.
 
 **Out of scope**: Reading the table (LOOK-002). The setting's service and
 routes (LOOK-004).
@@ -255,8 +256,8 @@ writing anything.
 
 Complete on 2026-12-27. `POST /media-roots/:id/scan` with `kind: "new_files"`
 probes and looks up only new and changed files, marks missing ones, and reports
-how many may still be copying. Decided without the owner: a full scan that
-lists no files keeps the deleted files, and a file whose last probe failed
+how many may still be copying. Decided without the owner: a full scan
+forgets only the deleted files it listed, and a file whose last probe failed
 waits for a full scan even when it had been read before.
 
 **Goal**: `POST /media-roots/:id/scan` with `kind: "new_files"` adds and updates

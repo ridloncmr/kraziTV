@@ -541,6 +541,33 @@ describe("scanning only new files", () => {
     ]);
   });
 
+  it("still leaves out a deleted file after a full scan while its subfolder was unmounted", async () => {
+    const root = await scannedRoot("Alpha.mkv");
+    const tv = root.file("TV");
+    await mkdir(tv);
+    await writeFile(join(tv, "Bravo.mkv"), "media");
+    await writeFile(join(tv, "Charlie.mkv"), "media");
+    await root.fullScan("Alpha.mkv", "Bravo.mkv", "Charlie.mkv");
+    const [, bravo] = await root.items();
+    await send(root.server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: [bravo.id] },
+    });
+    // Outside the root, so the scan lists Alpha alone.
+    const unmounted = `${dirname(tv)}-tv`;
+    await rename(tv, unmounted);
+    await mkdir(tv);
+    await root.fullScan("Alpha.mkv");
+    await rm(tv, { recursive: true });
+    await rename(unmounted, tv);
+
+    await root.scanNewFiles(["Charlie.mkv"]);
+
+    expect(await root.items()).toMatchObject([
+      { title: "Alpha", status: "available" },
+      { title: "Charlie", status: "available" },
+    ]);
+  });
+
   it("counts files written a minute ago, and neither probes them nor marks them missing", async () => {
     const root = await scannedRoot("Alpha.mkv", "Bravo.mkv");
     const before = await root.items();
