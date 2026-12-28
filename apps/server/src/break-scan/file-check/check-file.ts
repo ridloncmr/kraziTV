@@ -44,11 +44,15 @@ interface FileCheckTools extends FileDecoders {
 
 /**
  * How checking a file ended. Only an outcome says something about the file:
- * `not_needed` is one kraziTV chose whose own marks are breaks enough, and
- * `root_unreadable` one whose media root cannot be read.
+ * `not_needed` is one kraziTV chose whose own marks are breaks enough,
+ * `root_unreadable` one whose media root cannot be read, and `file_missing` one
+ * whose root can be read while the file's own state cannot.
  */
 type FileCheckEnd =
-  BreakCheckOutcome | { kind: "not_needed" } | { kind: "root_unreadable" };
+  | BreakCheckOutcome
+  | { kind: "not_needed" }
+  | { kind: "root_unreadable" }
+  | { kind: "file_missing" };
 
 /**
  * Looks through one file and says how that went; rejects only when its chapters
@@ -66,12 +70,11 @@ export async function checkFile(
   const stamp = await roots.readStamp(target, calledOff);
   if (stamp === undefined) return { kind: "root_unreadable" };
 
-  const end =
-    // Without a state to compare, no result could be kept.
+  const end: FileCheckEnd =
     stamp.fileSize === null
-      ? { kind: "file_changed" as const, stamp }
+      ? { kind: "file_missing" }
       : await lookThrough(target, stamp, calledOff, tools);
-  if (end.kind !== "failed" && end.kind !== "file_changed") return end;
+  if (end.kind === "found" || end.kind === "not_needed") return end;
   return (await roots.isReadable(target, calledOff))
     ? end
     : { kind: "root_unreadable" };
@@ -84,16 +87,32 @@ async function lookThrough(
   calledOff: AbortSignal,
   tools: FileCheckTools,
 ): Promise<FileCheckEnd> {
+  const end = await openFile(target, before, calledOff, tools);
+  if (end.kind === "not_needed") return end;
+  const after = await tools.roots.readStamp(target, calledOff);
+  if (after === undefined) return { kind: "root_unreadable" };
+  if (after.fileSize === null) return { kind: "file_missing" };
+  return isUnchanged(before, after)
+    ? end
+    : { kind: "file_changed", stamp: before };
+}
+
+/** Runs ffprobe when the chapters are unread, then FFmpeg, under one time limit. */
+async function openFile(
+  target: BreakCheckTarget,
+  stamp: FileState["stamp"],
+  calledOff: AbortSignal,
+  tools: FileCheckTools,
+): Promise<BreakCheckOutcome | { kind: "not_needed" }> {
   const { path, facts } = target;
   const limit = startCheckTimeLimit(facts.durationMs, calledOff, tools.timers);
-  let outcome: BreakCheckOutcome;
   try {
     if (target.hasUnreadChapters) {
       const read = await limit.run((stop) =>
         tools.readChapters(path, stop.signal),
       );
       // Without them kraziTV cannot tell whether to decode the file.
-      if ("error" in read) return failed(read.error, before);
+      if ("error" in read) return failed(read.error, stamp);
       const usesChapterMarks = await tools.saveChapters(
         target.mediaItemId,
         read.value,
@@ -105,18 +124,12 @@ async function lookThrough(
       if (calledOff.aborted) return { kind: "not_needed" };
     }
     const run = await limit.run((stop) => tools.detect(path, facts, stop));
-    outcome =
-      "error" in run
-        ? failed(run.error, before)
-        : { kind: "found", found: run.value, stamp: before };
+    return "error" in run
+      ? failed(run.error, stamp)
+      : { kind: "found", found: run.value, stamp };
   } finally {
     limit.cancel();
   }
-  const after = await tools.roots.readStamp(target, calledOff);
-  if (after === undefined) return { kind: "root_unreadable" };
-  return isUnchanged(before, after)
-    ? outcome
-    : { kind: "file_changed", stamp: before };
 }
 
 /** Words a failure for the owner: only the media package's own errors are meant for them. */

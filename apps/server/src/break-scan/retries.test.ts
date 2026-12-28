@@ -1,6 +1,7 @@
 import { BreakDetectionError, type FileState } from "@krazitv/media";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LONGEST_TIMER_MS } from "../runtime/longest-timer.js";
 import {
   setUpBreakScanChannel,
   STAMP,
@@ -13,6 +14,7 @@ import {
 } from "../testing/catalog-fixtures.js";
 import { ControlledBreakDetector } from "../testing/controlled-break-detector.js";
 import { flushMicrotasks } from "../testing/flush-microtasks.js";
+import { createBarrier } from "../testing/test-barrier.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -25,6 +27,8 @@ const TWO_MARKS = [
   { startMs: 40 * MINUTE, title: "Act Two" },
   { startMs: 80 * MINUTE, title: "Act Three" },
 ];
+/** What the disk says of a file it does not have. */
+const GONE: FileState["stamp"] = { fileSize: null, fileModifiedAt: null };
 const failure = () => new BreakDetectionError("FFmpeg exited with code 1");
 
 /** Starts the channel setup with "a" as the only file its channel plays. */
@@ -77,6 +81,20 @@ async function setUp(maxRunning = 1) {
     findLeft.mockRestore();
   };
   return { ...context, ended, passAnHour, failTwice, startsNothing };
+}
+
+/** Catalogs "other" on a second media root. */
+async function addOtherRoot({ db }: Awaited<ReturnType<typeof setUp>>) {
+  await db.insertInto("media_roots").values(animeRootFixture).execute();
+  await db
+    .insertInto("media_items")
+    .values(
+      itemFixtureAt("other", "/media/anime/other.mkv", {
+        ...STAMP,
+        media_root_id: animeRootFixture.id,
+      }),
+    )
+    .execute();
 }
 
 /** A drive that answers nothing until the test says so. */
@@ -416,17 +434,8 @@ describe("BreakScanService, with a media root that cannot be read", () => {
 
   it("passes over a silent drive, never asking it twice at once, and checks other files", async () => {
     const context = await setUp(2);
-    const { db, timers } = context;
-    await db.insertInto("media_roots").values(animeRootFixture).execute();
-    await db
-      .insertInto("media_items")
-      .values(
-        itemFixtureAt("other", "/media/anime/other.mkv", {
-          ...STAMP,
-          media_root_id: animeRootFixture.id,
-        }),
-      )
-      .execute();
+    const { timers } = context;
+    await addOtherRoot(context);
     const detector = new ControlledBreakDetector();
     const drive = silentDrive(detector);
     const service = context.boot(
@@ -493,11 +502,340 @@ describe("BreakScanService, with a media root that cannot be read", () => {
     await expect(context.scanRows()).resolves.toMatchObject([{ tries: 0 }]);
   });
 
-  it("counts a failure on a root that can be read, though the file is gone", async () => {
-    const context = await setUp();
-    context.detector.stamp = { fileSize: null, fileModifiedAt: null };
-    context.service.lookAgain();
+  it.each(["another media root", "the same media root"])(
+    "checks the root's other files after a request on %s ended its rest",
+    async (where) => {
+      const context = await setUp();
+      const { service, detector, timers } = context;
+      await context.addToChannel("b");
+      await addOtherRoot(context);
+      const { stamp } = detector;
+      detector.stamp = GONE;
+      detector.isRootListed = false;
+      service.lookAgain();
+      await vi.waitFor(() => expect(timers.delays).toEqual([REST_MS]));
 
+      detector.stamp = stamp;
+      detector.isRootListed = true;
+      const asked = where === "another media root" ? "other" : "d";
+      await service.request(asked);
+
+      await context.checkAll();
+      expect(context.checked()).toEqual([asked, "a", "b"]);
+    },
+  );
+
+  it("never passes over the files of a resting root one by one", async () => {
+    const context = await setUp();
+    const { service, detector, breaks, timers } = context;
+    await context.addToChannel("b");
+    await context.addToChannel("c");
+    await addOtherRoot(context);
+    await context.addToChannel("other");
+    const readStamp = async (path: string) =>
+      path.startsWith("/media/anime")
+        ? detector.readState()
+        : { stamp: GONE, changedAt: null };
+    const assertListed = () =>
+      Promise.reject(new Error("Its entries are gone"));
+    const findLeft = vi.spyOn(breaks, "findLeft");
+    const next = context.boot(
+      Object.assign(new ControlledBreakDetector(), {
+        detect: detector.detect,
+        readState: readStamp,
+        assertListed,
+      }),
+    );
+
+    next.lookAgain();
+    (await context.started(1)).resolve(FOUND);
+    await vi.waitFor(async () =>
+      expect((await service.read("other"))?.state).toBe("checked"),
+    );
+    // Listed again meanwhile, as when a scan of another root ends.
+    expect(context.checked()).toEqual(["other"]);
+    expect(findLeft.mock.calls.map(([id]) => id)).toEqual(["a", "other"]);
+    expect(timers.delays).toContain(REST_MS);
+    await next.shutdown();
+  });
+});
+
+describe("BreakScanService, with a file that was replaced", () => {
+  it.each([
+    ["the first check crashed", ["crash"]],
+    ["both checks crashed", ["crash", "crash"]],
+    ["the first failed and the retry crashed", ["failure", "crash"]],
+    [
+      "the first failed and a shutdown stopped the retry",
+      ["failure", "shutdown"],
+    ],
+  ])("gives the new version both its tries after %s", async (_, ends) => {
+    const context = await setUp();
+    let { detector, service } = context;
+    /** Waits for the check after the ones the current service had started. */
+    const next = async (before: number) => {
+      await vi.waitFor(() => expect(detector.started).toHaveLength(before + 1));
+      return detector.started[before];
+    };
+    const fails = async (before: number, tries: number) => {
+      (await next(before))?.reject(failure());
+      await vi.waitFor(async () =>
+        expect(await context.scanRows()).toMatchObject([
+          { state: "failed", tries },
+        ]),
+      );
+    };
+    for (const end of ends) {
+      service.lookAgain();
+      if (end === "failure") {
+        await fails(0, 1);
+        await context.passAnHour();
+        continue;
+      }
+      await next(detector.started.length === 0 ? 0 : 1);
+      // A service left as it is stands for a crash.
+      if (end === "shutdown") await service.shutdown();
+      detector = new ControlledBreakDetector();
+      service = context.boot(detector);
+    }
+
+    detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    await context.catalogNewVersion();
+    service.lookAgain();
+    await fails(0, 1);
+    await context.passAnHour();
+    await fails(1, 2);
+    await service.shutdown();
+  });
+
+  it.each(["had a check cut off", "was checked"])(
+    "gives a new version that crashes up after two tries, when the old one %s",
+    async (how) => {
+      const context = await setUp();
+      await context.service.request("a");
+      const old = await context.started(1);
+      if (how === "was checked") {
+        old.resolve({ ...FOUND, candidates: [FADE] });
+        await context.ended({ state: "checked" });
+      }
+      await context.catalogNewVersion();
+      const stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+      for (const tries of [1, 2]) {
+        const crashing = new ControlledBreakDetector();
+        crashing.stamp = stamp;
+        context.boot(crashing).lookAgain();
+        await vi.waitFor(() => expect(crashing.started).toHaveLength(1));
+        await expect(context.scanRows()).resolves.toMatchObject([{ tries }]);
+      }
+
+      const last = new ControlledBreakDetector();
+      last.stamp = stamp;
+      const service = context.boot(last);
+      service.lookAgain();
+      await vi.waitFor(async () =>
+        expect(await context.scanRows()).toMatchObject([
+          { state: "failed", tries: 2, probed_file_size: 900 },
+        ]),
+      );
+      await service.shutdown();
+      expect(last.started).toEqual([]);
+    },
+  );
+
+  it.each(["during", "after"])(
+    "keeps the request of a file replaced during its retry and cataloged %s it",
+    async (when) => {
+      const context = await setUp();
+      const { service, detector, clock, timers } = context;
+      const catalogNewVersion = () =>
+        context.setItem("d", {
+          probed_file_size: 900,
+          probed_file_modified_at: 2_600,
+        });
+      await context.setItem("a", { status: "missing" });
+      await service.request("d");
+      (await context.started(1)).reject(failure());
+      await vi.waitFor(() => expect(timers.delays).toEqual([HOUR]));
+      clock.advance(HOUR);
+      timers.fire(HOUR);
+      const retry = await context.started(2);
+      detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+      if (when === "during") await catalogNewVersion();
+      retry.resolve(FOUND);
+      if (when === "after") {
+        await expect(context.settled("d")).resolves.toMatchObject({
+          state: "failed",
+          failureReason: "The file changed during the check",
+        });
+        // Nothing new to check until a scan catalogs it.
+        clock.advance(2 * HOUR);
+        service.lookAgain();
+        await flushMicrotasks(20);
+        expect(detector.started).toHaveLength(2);
+        await catalogNewVersion();
+        service.lookAgain();
+      }
+
+      const next = await context.started(3);
+      await expect(context.scanRows()).resolves.toMatchObject([{ tries: 1 }]);
+      next.resolve(FOUND);
+      await expect(context.settled("d")).resolves.toMatchObject({
+        state: "checked",
+      });
+    },
+  );
+});
+
+describe("BreakScanService, with a file that is not on the disk", () => {
+  it.each([
+    ["before its check", "kraziTV chose"],
+    ["before its check", "the owner asked for"],
+    ["while its chapters are read", "kraziTV chose"],
+    ["while it is decoded", "kraziTV chose"],
+    ["while it is decoded", "the owner asked for"],
+    ["during its retry", "kraziTV chose"],
+  ])(
+    "counts no try when it goes %s, and checks one %s once it is back, unchanged",
+    async (when, who) => {
+      const context = await setUp();
+      const { detector, breaks, timers, clock } = context;
+      let { service } = context;
+      const { stamp } = detector;
+      const goes = () => {
+        detector.stamp = GONE;
+      };
+      if (when === "before its check") goes();
+      if (when === "while its chapters are read") {
+        const readChapters = vi
+          .fn(async (): Promise<[]> => [])
+          .mockImplementationOnce(async () => {
+            goes();
+            throw failure();
+          });
+        service = context.boot(Object.assign(detector, { readChapters }));
+      }
+      if (who === "kraziTV chose") service.lookAgain();
+      else await service.request("a");
+      if (when === "during its retry") {
+        (await context.started(1)).reject(failure());
+        await context.ended({ state: "failed", tries: 1 });
+        await context.passAnHour();
+      }
+      if (when === "while it is decoded" || when === "during its retry") {
+        const check = await context.started(detector.started.length + 1);
+        goes();
+        check.reject(new BreakDetectionError("No such file"));
+      }
+      const tries = when === "during its retry" ? 1 : 0;
+      await vi.waitFor(() => expect(timers.delays).toEqual([HOUR]));
+      await context.ended({ state: "unchecked", tries, failure_reason: null });
+
+      // Away for hours, it is looked for once an hour and never counts a try.
+      const started = detector.started.length;
+      const startTry = vi.spyOn(breaks, "startTry");
+      for (const looks of [1, 2, 3]) {
+        clock.advance(HOUR);
+        timers.fire(HOUR);
+        await vi.waitFor(() => expect(startTry).toHaveBeenCalledTimes(looks));
+        await vi.waitFor(() => expect(timers.delays).toEqual([HOUR]));
+        await flushMicrotasks(20);
+        expect(startTry).toHaveBeenCalledTimes(looks);
+      }
+      await context.ended({ state: "unchecked", tries });
+
+      detector.stamp = stamp;
+      clock.advance(HOUR);
+      timers.fire(HOUR);
+      (await context.started(started + 1)).resolve(FOUND);
+      await context.ended({ state: "checked", tries: 0 });
+      await vi.waitFor(() => expect(timers.delays).toEqual([]));
+      await service.shutdown();
+    },
+  );
+
+  it.each(["a scan ends", "the owner asks for it"])(
+    "looks for it at once when %s",
+    async (what) => {
+      const context = await setUp();
+      const { service, detector, timers } = context;
+      const { stamp } = detector;
+      detector.stamp = GONE;
+      service.lookAgain();
+      await vi.waitFor(() => expect(timers.delays).toEqual([HOUR]));
+
+      detector.stamp = stamp;
+      if (what === "a scan ends") service.lookAgain();
+      else await service.request("a");
+
+      (await context.started(1)).resolve(FOUND);
+      await context.ended({ state: "checked" });
+    },
+  );
+
+  it("goes on to the other files, and leaves no timer after a shutdown", async () => {
+    const context = await setUp();
+    const { detector } = context;
+    await context.addToChannel("b");
+    const readState = async (path: string) =>
+      path.endsWith("/a.mkv")
+        ? { stamp: GONE, changedAt: null }
+        : detector.readState();
+    const service = context.boot(
+      Object.assign(new ControlledBreakDetector(), {
+        detect: detector.detect,
+        readState,
+      }),
+    );
+    service.lookAgain();
+    expect((await context.started(1)).path).toBe("/media/movies/b.mkv");
+    expect(context.timers.delays).toContain(HOUR);
+
+    await service.shutdown();
+    expect(context.timers.delays).toEqual([]);
+  });
+});
+
+describe("BreakScanService, at the edges of its timers", () => {
+  it("checks a requested file whose retry comes due while others are passed over first", async () => {
+    const context = await setUp();
+    const { service, breaks, clock, timers } = context;
+    await context.setItem("a", { status: "missing" });
+    await service.request("d");
+    (await context.started(1)).reject(failure());
+    await vi.waitFor(() => expect(timers.delays).toEqual([HOUR]));
+
+    await context.setItem("a", { status: "available" });
+    const barrier = createBarrier();
+    const findLeft = breaks.findLeft.bind(breaks);
+    vi.spyOn(breaks, "findLeft").mockImplementationOnce(async (...given) => {
+      const target = await findLeft(...given);
+      await barrier.wait();
+      return target;
+    });
+    service.lookAgain();
+    await barrier.reached;
+    clock.advance(HOUR);
+    barrier.release();
+
+    await context.started(2);
+    await context.checkAll();
+    expect(context.checked()).toEqual(["d", "d", "a"]);
+  });
+
+  it("sets no timer longer than Node keeps", async () => {
+    const context = await setUp();
+    const { service, clock, timers } = context;
+    await context.setItem("a", { duration_ms: 1_000 * 24 * HOUR });
+    service.lookAgain();
+    const check = await context.started(1);
+    expect(timers.delays).toEqual([LONGEST_TIMER_MS]);
+
+    // The check ends before a clock that ran far ahead is set right.
+    clock.advance(1_000 * 24 * HOUR);
+    check.reject(failure());
     await context.ended({ state: "failed", tries: 1 });
+    clock.advance(-1_000 * 24 * HOUR);
+    service.lookAgain();
+    await vi.waitFor(() => expect(timers.delays).toEqual([LONGEST_TIMER_MS]));
   });
 });

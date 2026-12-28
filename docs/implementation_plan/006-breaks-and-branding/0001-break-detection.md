@@ -725,7 +725,10 @@ is then left alone until the owner asks or the file changes. Decided without
 the owner: **Try again** is the existing `POST /media-items/:id/breaks/check`,
 which gives a file both tries again; a request outlives a first failure, so the
 retry is still the owner's, but reads as over meanwhile; a check may take the
-file's length plus ten minutes; a media root that is empty, cannot be listed,
+file's length plus ten minutes; a file that is not on the disk, though its
+media root can be read, counts no try and is looked for again an hour later, or
+once a scan ends, a channel's shows change, or the owner asks for it; a media
+root that is empty, cannot be listed,
 or does not answer within a minute rests for ten minutes, or until a scan ends,
 a channel's shows change, or the owner asks for a check; and once a replaced
 file has failed twice, what was found in the old one is deleted. A file whose

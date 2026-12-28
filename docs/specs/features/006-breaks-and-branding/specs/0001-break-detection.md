@@ -362,7 +362,8 @@ in this spec. The fixture keeps times only, never media.
   failure too. After the second failure it is marked **Couldn't be checked**,
   stays playable, and waits for **Try again** or a change to the file.
 - A media root that cannot be read is not the file's fault. Its files keep
-  waiting and no try is counted.
+  waiting and no try is counted. The same goes for a file that is not on the
+  disk while its root can be read: it is checked once it is back.
 - A try is counted when it starts, and taken back on a pause or a normal
   shutdown. A file that crashes the server therefore cannot do it forever.
 - **Time left** is the media minutes remaining, times the seconds each minute

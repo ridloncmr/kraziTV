@@ -16,22 +16,24 @@ import { sortByAirtime } from "./sort-by-airtime.js";
 /**
  * Works out which files kraziTV should check unasked, in the order to check
  * them: the channels' shows that have not been checked since they last changed,
- * or whose retry is due, and that do not use their chapter marks. Nothing on a disabled media root is
- * chosen. A file whose chapters were never read is listed, since only reading
- * them can tell. Yields as it goes: SQLite answers on this thread, which every
- * channel on the air shares, and a library holds thousands of files. What
- * changes meanwhile is caught when a file's turn comes.
+ * or whose retry is due, and that do not use their chapter marks. Nothing on a
+ * disabled media root is chosen, nor on one that cannot be read now. A file
+ * whose chapters were never read is listed, since only reading them can tell.
+ * Yields as it goes: SQLite answers on this thread, which every channel on the
+ * air shares, and a library holds thousands of files. What changes meanwhile is
+ * caught when a file's turn comes.
  */
 export async function findFilesLeft(
   db: Kysely<DatabaseSchema>,
   channelIds: readonly string[],
   now: number,
+  unreadableRootIds: readonly string[],
 ): Promise<string[]> {
   const shows = await findChannelShows(db, channelIds, now);
   const left: string[] = [];
   for (const chunk of parameterChunks(shows)) {
     await yieldToEventLoop();
-    left.push(...(await findUnchecked(db, chunk, now)));
+    left.push(...(await findUnchecked(db, chunk, now, unreadableRootIds)));
   }
   if (left.length === 0) return [];
   await yieldToEventLoop();
@@ -49,6 +51,7 @@ async function findUnchecked(
   db: Kysely<DatabaseSchema>,
   mediaItemIds: readonly string[],
   now: number,
+  unreadableRootIds: readonly string[],
 ): Promise<string[]> {
   const rows = await db
     .selectFrom("media_items as items")
@@ -65,6 +68,7 @@ async function findUnchecked(
       "scans.probed_file_modified_at as checked_file_modified_at",
     ])
     .where("items.id", "in", jsonIdList(mediaItemIds))
+    .where("items.media_root_id", "not in", jsonIdList(unreadableRootIds))
     .where("items.status", "=", "available")
     .where("items.removed_at", "is", null)
     .where("roots.enabled", "=", toSqliteBoolean(true))

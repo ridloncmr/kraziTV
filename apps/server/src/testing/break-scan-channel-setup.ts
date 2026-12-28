@@ -72,11 +72,11 @@ export async function setUpBreakScanChannel(maxRunning = 1) {
         const started = detector.started.slice(settled);
         settled += started.length;
         for (const check of started) check.resolve(FOUND);
-        const left = await breaks.findFilesLeft(channelIds, clock.now());
+        const left = await breaks.findFilesLeft(channelIds, clock.now(), []);
         expect(left).toEqual([]);
         await expect(
           breaks.findNextRequested({
-            checkingIds: [],
+            exceptIds: [],
             unreadableRootIds: [],
             now: clock.now(),
           }),

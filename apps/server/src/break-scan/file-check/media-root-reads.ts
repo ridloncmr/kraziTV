@@ -59,14 +59,18 @@ export class MediaRootReads {
 
   /**
    * Lets every root be tried again, since something may have changed. One that
-   * still owes an answer stays, or it would hold a second file call.
+   * still owes an answer stays, or it would hold a second file call. Answers
+   * whether any was resting, so its files can be listed again.
    */
-  release(): void {
+  release(): boolean {
+    let isAnyReleased = false;
     for (const [rootId, rest] of this.#resting) {
       if (this.#underWay.has(rootId)) continue;
       rest.cancel();
       this.#resting.delete(rootId);
+      isAnyReleased = true;
     }
+    return isAnyReleased;
   }
 
   /** Cancels every timer, so none runs after a shutdown. */

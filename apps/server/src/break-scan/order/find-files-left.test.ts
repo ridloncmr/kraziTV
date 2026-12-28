@@ -126,7 +126,7 @@ describe("findFilesLeft", () => {
     };
     setImmediate(count);
 
-    const left = await findFilesLeft(db, [channelFixture.id], FIXTURE_TIME);
+    const left = await findFilesLeft(db, [channelFixture.id], FIXTURE_TIME, []);
     isDone = true;
 
     expect(left).toHaveLength(LIBRARY_SIZE);

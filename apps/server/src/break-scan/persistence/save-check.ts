@@ -17,8 +17,7 @@ import type { BreakCheckOutcome } from "../contracts.js";
 import { isCheckCurrent, isKnownStamp, MAX_TRIES } from "./needs-check.js";
 
 /** Shown to the owner, who can ask again. */
-const FILE_CHANGED_REASON =
-  "The file changed or could not be read during the check";
+const FILE_CHANGED_REASON = "The file changed during the check";
 
 /** How a check that is being stored ended, whether or not it said so itself. */
 type StoredOutcome =
@@ -46,7 +45,8 @@ export function findLastCheck(
 
 /**
  * Stores how one check ended, inside the caller's transaction, and ends the
- * item's request unless its retry is still to come. `stamp` names the version
+ * item's request unless its retry is still to come, or the file was replaced:
+ * the new version is what the owner wants checked. `stamp` names the version
  * of the file that was checked; an unknown one names none, so the row keeps the
  * version it had, and with it what an earlier check of that version found.
  */
@@ -66,7 +66,8 @@ export async function saveCheck(
           stamp,
           outcome.kind === "failed" ? outcome.reason : FILE_CHANGED_REASON,
         );
-  if (end.state === "checked" || end.tries >= MAX_TRIES) {
+  const isOver = end.state === "checked" || end.tries >= MAX_TRIES;
+  if (isOver && outcome.kind !== "file_changed") {
     await trx
       .deleteFrom("media_break_requests")
       .where("media_item_id", "=", mediaItemId)

@@ -5,7 +5,7 @@ export interface MediaBreakScanTable {
   media_item_id: string;
   /** `unchecked` has a row only for what else is known, such as `no_breaks`. */
   state: "unchecked" | "checked" | "failed";
-  /** The catalog's size and modified time for the file last checked, even if that failed. */
+  /** The catalog's size and modified time for the file last checked, set as that check starts. */
   probed_file_size: number | null;
   probed_file_modified_at: number | null;
   /**

@@ -1,6 +1,8 @@
 import { BreakDetectionError } from "@krazitv/media";
 import type { TimerScheduler } from "@krazitv/signal";
 
+import { LONGEST_TIMER_MS } from "../../runtime/longest-timer.js";
+
 /**
  * What a check may take beyond the file's own length. A check takes a small
  * part of that length on an idle machine, so only one that is stuck, or a
@@ -36,10 +38,14 @@ export function startCheckTimeLimit(
 ): CheckTimeLimit {
   const stop = new AbortController();
   let isOver = false;
-  const timer = timers.setTimeout(() => {
-    isOver = true;
-    stop.abort();
-  }, fileDurationMs + SPARE_MS);
+  const timer = timers.setTimeout(
+    () => {
+      isOver = true;
+      stop.abort();
+    },
+    // Only a file whose length is wrong reaches the longest one.
+    Math.min(fileDurationMs + SPARE_MS, LONGEST_TIMER_MS),
+  );
   const onCalledOff = (): void => stop.abort();
   calledOff.addEventListener("abort", onCalledOff, { once: true });
   if (calledOff.aborted) onCalledOff();

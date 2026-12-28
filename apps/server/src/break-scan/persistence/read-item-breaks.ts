@@ -42,14 +42,22 @@ export async function readItemBreaks(
         fileSize: item.probed_file_size,
         fileModifiedAt: item.probed_file_modified_at,
       };
+      const isCurrent = isCheckCurrent(
+        {
+          fileSize: item.checked_file_size,
+          fileModifiedAt: item.checked_file_modified_at,
+        },
+        catalogStamp,
+      );
       const stored = {
         state: item.state ?? "unchecked",
         finishedAt: item.finished_at,
         failureReason: item.failure_reason,
-        // A request outlives a first failure, for the retry an hour later.
+        // A request outlives a first failure, for the retry an hour later. A
+        // file that changed since does not wait for that.
         isRequested:
           item.requested_at !== null &&
-          !(item.state === "failed" && (item.tries ?? 0) > 0),
+          !(item.state === "failed" && (item.tries ?? 0) > 0 && isCurrent),
         noBreaks,
         isEdited: noBreaks || own.length > 0,
         // A file kept whole has no break point that could have moved.
@@ -80,15 +88,7 @@ export async function readItemBreaks(
         durationMs: item.duration_ms,
         isMovie: item.content_type === "movie",
       };
-      const isChecked =
-        item.rules_version !== null &&
-        isCheckCurrent(
-          {
-            fileSize: item.checked_file_size,
-            fileModifiedAt: item.checked_file_modified_at,
-          },
-          catalogStamp,
-        );
+      const isChecked = item.rules_version !== null && isCurrent;
       const usesChapterMarks =
         !isChecked && hasEnoughChapterMarks(marks, facts);
       const evidence = {

@@ -232,9 +232,7 @@ describe("BreakScanService, unasked", () => {
     await context.checkAll();
     detector.stamp = { fileSize: null, fileModifiedAt: null };
     await service.request("a");
-    await vi.waitFor(async () =>
-      expect(await service.read("a")).toMatchObject({ state: "failed" }),
-    );
+    await vi.waitFor(() => expect(context.timers.delays).toEqual([HOUR]));
 
     await setItem("a", STAMP);
 
@@ -252,9 +250,7 @@ describe("BreakScanService, unasked", () => {
     const { stamp } = detector;
     detector.stamp = { fileSize: null, fileModifiedAt: null };
     service.lookAgain();
-    await vi.waitFor(async () =>
-      expect(await service.read("a")).toMatchObject({ state: "failed" }),
-    );
+    await vi.waitFor(() => expect(context.timers.delays).toEqual([HOUR]));
     expect(context.checked()).toEqual([]);
 
     detector.stamp = stamp;

@@ -91,17 +91,17 @@ export class BreakScanRepository {
   }
 
   /**
-   * Reads the requested item to check next, passing over those being checked,
-   * those on a media root that cannot be read, and those that failed and wait
-   * for their retry. One whose file went missing since it was asked for keeps
-   * waiting too, and is found once a scan sees the file.
+   * Reads the requested item to check next, passing over the ones given, those
+   * on a media root that cannot be read, and those that failed, until their
+   * retry is due or the file changes. One a scan marked missing since it was
+   * asked for keeps waiting too, and is found once a scan sees the file.
    */
   async findNextRequested({
-    checkingIds,
+    exceptIds,
     unreadableRootIds,
     now,
   }: {
-    checkingIds: readonly string[];
+    exceptIds: readonly string[];
     unreadableRootIds: readonly string[];
     now: number;
   }): Promise<BreakCheckTarget | undefined> {
@@ -112,7 +112,7 @@ export class BreakScanRepository {
         "items.id",
       )
       .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
-      .where("items.id", "not in", jsonIdList(checkingIds))
+      .where("items.id", "not in", jsonIdList(exceptIds))
       .where("items.media_root_id", "not in", jsonIdList(unreadableRootIds))
       .where((eb) =>
         eb.or([
@@ -120,7 +120,27 @@ export class BreakScanRepository {
           eb("scans.state", "!=", "failed"),
           // Asked for since it failed.
           eb("scans.tries", "=", 0),
-          eb("scans.finished_at", "<=", now - RETRY_DELAY_MS),
+          eb.and([
+            eb("scans.tries", "<", MAX_TRIES),
+            eb("scans.finished_at", "<=", now - RETRY_DELAY_MS),
+          ]),
+          // Changed since, as `isCheckCurrent` tells.
+          eb.and([
+            eb("items.probed_file_size", "is not", null),
+            eb("items.probed_file_modified_at", "is not", null),
+            eb.or([
+              eb(
+                "scans.probed_file_size",
+                "is not",
+                eb.ref("items.probed_file_size"),
+              ),
+              eb(
+                "scans.probed_file_modified_at",
+                "is not",
+                eb.ref("items.probed_file_modified_at"),
+              ),
+            ]),
+          ]),
         ]),
       )
       .orderBy("requests.goes_first", "desc")
@@ -130,9 +150,16 @@ export class BreakScanRepository {
     return row && toTarget(row, { isRequested: true });
   }
 
-  /** Lists the files to check unasked on these channels, in the order to check them. */
-  findFilesLeft(channelIds: readonly string[], now: number): Promise<string[]> {
-    return findFilesLeft(this.#db, channelIds, now);
+  /**
+   * Lists the files to check unasked on these channels, in the order to check
+   * them, without those on a media root that cannot be read.
+   */
+  findFilesLeft(
+    channelIds: readonly string[],
+    now: number,
+    unreadableRootIds: readonly string[],
+  ): Promise<string[]> {
+    return findFilesLeft(this.#db, channelIds, now, unreadableRootIds);
   }
 
   /**
@@ -185,7 +212,10 @@ export class BreakScanRepository {
    * have been stored. One removed since it was chosen is not checked either.
    *
    * A retry leaves the item unchecked rather than failed until it ends, so one
-   * cut off by a crash is seen to have never ended.
+   * cut off by a crash is seen to have never ended. The row names the version of
+   * the file its tries are of from the start of the first one: a check that
+   * never ends could not name it, and the tries would count against the next
+   * version, or, if they did not, a version that crashes would never run out.
    */
   startTry(target: BreakCheckTarget, now: number): Promise<boolean> {
     const { mediaItemId } = target;
@@ -199,8 +229,7 @@ export class BreakScanRepository {
       if (item === undefined) return false;
       const last = await findLastCheck(trx, mediaItemId);
       // What an earlier version of the file did says nothing about this one.
-      const isOtherFile =
-        last?.state === "failed" && !isCheckCurrent(last, target);
+      const isOtherFile = last !== undefined && !isCheckCurrent(last, target);
       const tries = last === undefined || isOtherFile ? 0 : last.tries;
       if (tries >= MAX_TRIES) {
         await saveCheck(trx, mediaItemId, now, target, {
@@ -209,16 +238,27 @@ export class BreakScanRepository {
         });
         return false;
       }
+      const version = {
+        probed_file_size: target.fileSize,
+        probed_file_modified_at: target.fileModifiedAt,
+      };
       await trx
         .insertInto("media_break_scans")
-        .values({ media_item_id: mediaItemId, state: "unchecked", tries: 1 })
+        .values({
+          media_item_id: mediaItemId,
+          state: "unchecked",
+          tries: 1,
+          ...(isKnownStamp(target) && version),
+        })
         .onConflict((conflict) =>
           conflict.column("media_item_id").doUpdateSet({
             tries: tries + 1,
-            ...(last?.state === "failed" && {
+            ...((isOtherFile || last?.state === "failed") && {
               state: "unchecked",
               failure_reason: null,
             }),
+            // No check has succeeded on the version the row now names.
+            ...(isOtherFile && { ...version, rules_version: null }),
           }),
         )
         .execute();
@@ -247,8 +287,9 @@ export class BreakScanRepository {
 
   /**
    * Saves how a check ended and ends its request, if it had one, in one
-   * transaction. A first failure keeps the request, for the retry. Nothing is
-   * written once the item was removed.
+   * transaction. A first failure keeps the request, for the retry, and a file
+   * that changed keeps it for its new version. Nothing is written once the item
+   * was removed.
    *
    * What was found counts only for the file the check started with, so a file a
    * scan cataloged anew meanwhile is recorded as changed. A scan that only
