@@ -99,7 +99,7 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       buckets.promos.length +
         buckets.bumpers.length +
         buckets.stationIds.length >
-      0,
+        0 || inputs.generatedPromos !== undefined,
   });
 
   const roomMs = roomForBreaks(adTime);
@@ -128,7 +128,9 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       timeZone: request.timeZone,
       channelSeed: request.channelSeed,
       programSeriesKey: inputs.seriesKeys?.get(entry.mediaItemId) ?? null,
+      programShowKey: inputs.showKeys?.get(entry.mediaItemId) ?? null,
       buckets,
+      generatedPromos: inputs.generatedPromos ?? null,
       progress,
       longestBreakMinutes: settings.longestBreakMinutes,
       hardLimitMs: leftMs,
@@ -154,7 +156,8 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
     ...entry,
     endsAt: entry.startsAt + entry.durationMs + breaksMs,
     ...(breaks.length > 0 ? { breaks } : {}),
-    // A break that airs anything names its clips, so none named means none yet.
+    // A break names every clip it airs but a held spot, which moves no shuffle,
+    // so none named means no progress yet.
     ...(progress.lastBreakMediaItemIds.length > 0
       ? { clipProgress: progress }
       : {}),
@@ -245,10 +248,13 @@ function withMissed(
   };
 }
 
-/** Whether any bucket holds a clip, without which no entry has breaks. */
-export function hasClips(buckets: ChannelBuckets): boolean {
-  return Object.values(buckets).some(
-    (clips: ChannelBuckets[keyof ChannelBuckets]) => clips.length > 0,
+/** Whether a break could air anything, without which no entry has breaks. */
+export function hasClips({ buckets, generatedPromos }: BreakInputs): boolean {
+  return (
+    generatedPromos !== undefined ||
+    Object.values(buckets).some(
+      (clips: ChannelBuckets[keyof ChannelBuckets]) => clips.length > 0,
+    )
   );
 }
 

@@ -1,4 +1,5 @@
 import type { TimeWindow } from "../calendar/contracts.js";
+import type { HeldPromoClip } from "../promos/contracts.js";
 import type { ShuffleProgress } from "./clips/shuffle-cycle.js";
 
 /** How often a channel tries to start a program on the half hour. */
@@ -65,8 +66,8 @@ export interface BreakClip {
 export interface FilledBreak {
   /** The offset into the program's media, or null for the break after it. */
   offsetMs: number | null;
-  /** In the order they air. */
-  clips: readonly BreakClip[];
+  /** In the order they air. At most one is a held spot. */
+  clips: readonly (BreakClip | HeldPromoClip)[];
 }
 
 /** A clip one of the channel's buckets can air. */
@@ -97,13 +98,25 @@ export interface ChannelBuckets {
   stationIds: readonly BucketClip[];
 }
 
+/** What a channel that makes its own promos may hold a spot for. */
+export interface GeneratedPromos {
+  /** Local hours a break must start in to hold one; null means any time. */
+  hours: BucketClip["hours"];
+  /**
+   * The lineup's shows a promo may advertise, by show key. Leave out shows that
+   * air only under a rule, or a spot could be held that nothing can fill.
+   */
+  promotableShowKeys: ReadonlySet<string>;
+}
+
 /** What one break hands to the next. */
 export interface ClipProgress {
   /**
    * Every clip of the last break that aired any, whichever bucket it came
    * from. It is kept once, not by shuffle: a shuffle that sits out for many
    * breaks would go on naming clips from one long past, and hold them back in
-   * every other bucket they are in.
+   * every other bucket they are in. A held spot names nothing, so a break with
+   * nothing else leaves this as it was.
    */
   lastBreakMediaItemIds: readonly string[];
   /**
@@ -135,4 +148,12 @@ export interface BreakInputs {
    * none is simply absent; without the map, no program has a series.
    */
   seriesKeys?: ReadonlyMap<string, string>;
+  /** Absent means the channel makes no promos of its own. */
+  generatedPromos?: GeneratedPromos;
+  /**
+   * The show each program is of, by media item. Keys are opaque here: programs
+   * with equal ones are the same show. A program missing from it holds no spot,
+   * because a promo there might advertise the show it interrupts.
+   */
+  showKeys?: ReadonlyMap<string, string>;
 }

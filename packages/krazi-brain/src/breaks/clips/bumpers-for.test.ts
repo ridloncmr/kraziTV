@@ -53,11 +53,13 @@ function comeBacks(
       timeZone: "UTC",
       channelSeed: 42,
       programSeriesKey: key,
+      programShowKey: null,
       buckets: {
         ...EMPTY_BUCKETS,
         commercials: bucketClips("ad", 20),
         bumpers,
       },
+      generatedPromos: null,
       progress,
       longestBreakMinutes: 3,
       hardLimitMs: null,
@@ -66,7 +68,8 @@ function comeBacks(
       nextProgramMs: null,
     });
     ({ progress } = result);
-    const id = isMidShow ? result.filled.clips.at(-1)?.mediaItemId : undefined;
+    const last = result.filled.clips.at(-1);
+    const id = isMidShow ? (last?.mediaItemId ?? undefined) : undefined;
     const both = result.filled.clips
       .filter(({ kind }) => kind === "bumper")
       .map(({ mediaItemId }) => mediaItemId);
