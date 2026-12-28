@@ -417,3 +417,52 @@ describe("ad time before a reservation", () => {
     }
   });
 });
+
+describe("a movie on before and after only", () => {
+  const around: Partial<BreakSettings> = {
+    movieBreaks: "before_and_after_only",
+  };
+
+  it("lands on its half hour with only the ads that air after it", () => {
+    // Half of an 88-minute movie's light amount is 2.93 minutes, and a quarter
+    // less than that still reaches 9:30.
+    expect(adMinutes([movie(87), ...shows(12)], around)).toBeCloseTo(3, 3);
+    expect(adMinutes([movie(87), ...shows(12)])).toBeCloseTo(5.8, 3);
+  });
+
+  it("never counts on more than 5 minutes after it", () => {
+    const heavy = { ...around, adsInMovies: "heavy" } as const;
+
+    expect(adMinutes([movie(115), ...shows(12)], heavy)).toBeCloseTo(5, 3);
+    expect(adMinutes([movie(112), ...shows(12)], heavy)).toBeCloseTo(5, 3);
+  });
+
+  it("counts what the next movie puts before itself, so that movie starts on time", () => {
+    const every = { ...around, clockAlignment: "every_show" } as const;
+
+    // 22 minutes of show and 8 of ads, whichever program they belong to.
+    expect(adMinutes([show(22), movie(90), ...shows(12)], every)).toBeCloseTo(
+      8,
+      3,
+    );
+  });
+
+  it("gives a show ahead of it that much more on never", () => {
+    const never = { ...around, clockAlignment: "never" } as const;
+    const alone = adMinutes(shows(12), never);
+
+    expect(adMinutes([show(22), movie(90), ...shows(12)], never)).toBeCloseTo(
+      alone + 3,
+      3,
+    );
+  });
+
+  it("fits both halves before a reservation", () => {
+    const every = { ...around, clockAlignment: "every_show" } as const;
+
+    expect(endsOf([show(22), movie(90)], 2, every, 0, 116).at(-1)).toBeCloseTo(
+      116,
+      3,
+    );
+  });
+});

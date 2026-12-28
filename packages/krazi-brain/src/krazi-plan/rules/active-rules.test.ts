@@ -5,7 +5,7 @@ import {
   programmingRule as rule,
 } from "../../testing/programming-assignments.js";
 import { scheduleMedia } from "../../testing/schedule-media.js";
-import { decideRule, ruleScope } from "./active-rules.js";
+import { activeRulesHoldUntil, decideRule, ruleScope } from "./active-rules.js";
 
 const DECEMBER_4 = Date.parse("2026-12-04T12:00:00Z"); // a Friday
 const MOVIE = scheduleMedia("movie", { durationMs: 90 * 60_000 });
@@ -135,6 +135,49 @@ describe("decideRule", () => {
     expect(decideRule([], ASSIGNMENTS, DECEMBER_4, "UTC").validUntil).toBe(
       Number.POSITIVE_INFINITY,
     );
+  });
+});
+
+describe("activeRulesHoldUntil", () => {
+  const noon = DECEMBER_4;
+  const hour = 60 * 60_000;
+  /** A rule for the hours from `from` to `to` that day. */
+  const between = (
+    id: string,
+    sources: string[],
+    from: number,
+    to: number,
+    priority = 1,
+  ) =>
+    rule(id, sources, {
+      priority,
+      conditions: { window: { startMinute: from * 60, endMinute: to * 60 } },
+    });
+  const holdUntil = (rules: Parameters<typeof decideRule>[0]) =>
+    (activeRulesHoldUntil(rules, ASSIGNMENTS, noon, "UTC", noon + 6 * hour) -
+      noon) /
+    hour;
+
+  it("is when a rule takes over or the active one stops", () => {
+    expect(holdUntil([between("later", ["parks"], 14, 16)])).toBe(2);
+    expect(holdUntil([between("now", ["parks"], 11, 15)])).toBe(3);
+  });
+
+  it("passes over rules that change nothing, and stops at the limit", () => {
+    const changesNothing = [
+      between("no-shows", [], 13, 14),
+      between("unusable", ["empty"], 13, 15),
+    ];
+    const allDay = between("all-day", ["office"], 6, 23, 2);
+
+    expect(holdUntil(changesNothing)).toBe(6);
+    expect(holdUntil([allDay, between("outranked", ["parks"], 14, 16)])).toBe(
+      6,
+    );
+    expect(
+      holdUntil([...changesNothing, between("later", ["parks"], 16, 17)]),
+    ).toBe(4);
+    expect(holdUntil([])).toBe(6);
   });
 });
 
