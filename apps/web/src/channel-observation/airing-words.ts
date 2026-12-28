@@ -1,13 +1,13 @@
 import type { ChannelState } from "../http/contracts/channels.js";
 
 /**
- * Names what airs: a program by its title, planned filler as Off air with
+ * Names what airs: a program by its title, planned off-air time as Off air with
  * the resume time the server worded in the programming timezone.
  */
 export function airingLabel(
   item: NonNullable<ChannelState["currentItem"]>,
 ): string {
-  return item.type === "filler"
+  return item.type === "off_air"
     ? `Off air — programming resumes at ${item.resumeTime}`
     : item.title;
 }

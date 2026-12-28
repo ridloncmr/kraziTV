@@ -20,8 +20,8 @@ export type CreateFfmpegSignalPackagerOptions = {
   ffmpegPath: string;
   terminationGraceMs?: number;
   itemReadinessTimeoutMs?: number;
-  /** The server's resolved `FFMPEG_FONT_FILE`, for filler messages. */
-  fillerFontFile?: string | undefined;
+  /** The server's resolved `FFMPEG_FONT_FILE`, for off-air messages. */
+  offAirFontFile?: string | undefined;
   /** What programs encode with now, read once per plan; unset is software. */
   currentEncoder?: () => CurrentEncoder;
   /** Told how hardware items fare; the server's encoder state. */
@@ -41,7 +41,7 @@ export function createFfmpegSignalPackager(
     ffmpegPath: options.ffmpegPath,
     terminationGraceMs: options.terminationGraceMs,
     itemReadinessTimeoutMs: options.itemReadinessTimeoutMs,
-    fillerFontFile: options.fillerFontFile,
+    offAirFontFile: options.offAirFontFile,
     currentEncoder: options.currentEncoder,
     encoderEvidence: options.encoderEvidence,
   });

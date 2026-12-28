@@ -45,8 +45,8 @@ const SCHEDULE = `/channels/${CHANNEL_ID}/schedule`;
 // 01:00 UTC on 2024-01-01 is 7:00 PM the evening before in Chicago.
 const TIME_ZONE = "America/Chicago";
 
-// The episode scenario with a 90-minute movie reserved at 60: episodes
-// 0-22 and 22-45, filler 45-60 because the third would end at 69, the movie
+// The episode scenario with a 90-minute movie reserved at 60: episodes 0-22 and
+// 22-45, off-air time 45-60 because the third would end at 69, the movie
 // 60-150, and the third episode after it.
 async function reservedMovie(
   options: { entriesPerTransaction?: number; endsAt?: number } = {},
@@ -69,15 +69,15 @@ async function reservedMovie(
 }
 
 // What the schedule window between `from` and `to` lists: programs by item
-// and start, and planned filler apart from them.
+// and start, and planned off-air time apart from them.
 async function windowShape(server: FastifyInstance, from: number, to: number) {
   const { body } = await send(server, "GET", windowUrl(SCHEDULE, from, to));
   return {
     programs: (body.entries as { mediaItemId: string; startsAt: string }[]).map(
       ({ mediaItemId, startsAt }) => `${mediaItemId}@${startsAt}`,
     ),
-    filler: (
-      body.fillerIntervals as { startsAt: string; endsAt: string }[]
+    offAir: (
+      body.offAirIntervals as { startsAt: string; endsAt: string }[]
     ).map(({ startsAt, endsAt }) => `${startsAt}/${endsAt}`),
   };
 }
@@ -120,15 +120,15 @@ describe("spec 0006 acceptance", () => {
     });
   });
 
-  it("produces no filler when a program ends exactly at the reservation", async () => {
+  it("produces no off-air interval when a program ends exactly at the reservation", async () => {
     const context = await startScheduleScenarioServer();
     const movie = await insertMovie(context.db);
     await reserveItems(context.server, at(45), [movie]);
 
-    const { filler, programs } = await windowShape(context.server, T0, at(140));
+    const { offAir, programs } = await windowShape(context.server, T0, at(140));
 
     expect(programs).toContain(`${movie}@${iso(at(45))}`);
-    expect(filler).toEqual([]);
+    expect(offAir).toEqual([]);
   });
 
   it("covers every required remainder with continuous transmission", async () => {
@@ -148,9 +148,9 @@ describe("spec 0006 acceptance", () => {
     expect(items.map(({ type }) => type)).toEqual([
       "program",
       "program",
-      "filler",
+      "off_air",
       "program",
-      "filler",
+      "off_air",
       "program",
       "program",
     ]);
@@ -160,12 +160,12 @@ describe("spec 0006 acceptance", () => {
     }
   });
 
-  it("transmits filler worded in the programming timezone, needing no clip or cataloged media", async () => {
+  it("transmits off-air time worded in the programming timezone, needing no clip or cataloged media", async () => {
     const { server } = await reservedMovie();
 
-    // The black screen itself is proven by integration/filler.test.ts.
+    // The black screen itself is proven by integration/off-air.test.ts.
     expect((await nowAt(server, 50)).currentItem).toMatchObject({
-      type: "filler",
+      type: "off_air",
       resumeTime: "7:00 PM",
     });
   });
@@ -186,11 +186,11 @@ describe("spec 0006 acceptance", () => {
     const explicit = await reservedMovie({ endsAt: at(170) });
 
     expect(
-      (await windowShape(explicit.server, at(140), at(180))).filler,
+      (await windowShape(explicit.server, at(140), at(180))).offAir,
     ).toEqual([`${iso(at(150))}/${iso(at(170))}`]);
   });
 
-  it("shows planned filler as Off air, in the guide window and in XMLTV, never as a schedule entry", async () => {
+  it("shows planned off-air time as Off air, in the guide window and in XMLTV, never as a schedule entry", async () => {
     const { server } = await reservedMovie();
 
     const shape = await windowShape(server, at(30), at(70));
@@ -198,9 +198,10 @@ describe("spec 0006 acceptance", () => {
       (await server.inject("/plex/xmltv.xml")).body,
     );
 
-    expect(shape.filler).toEqual([`${iso(at(45))}/${iso(at(60))}`]);
+    expect(shape.offAir).toEqual([`${iso(at(45))}/${iso(at(60))}`]);
     expect(shape.programs).toHaveLength(2);
-    // Plex lists the filler as Off air in its place, between the programs.
+    // Plex lists the off-air interval as Off air in its place, between the
+    // programs.
     expect(guide.slice(0, 4).map(({ start }) => start)).toEqual(
       [0, 22, 45, 60].map((minutes) => xmltvTimestamp(at(minutes))),
     );
@@ -210,12 +211,12 @@ describe("spec 0006 acceptance", () => {
     });
   });
 
-  it("joins a viewer tuning during filler at its offset, with the reserved program next", async () => {
+  it("joins a viewer tuning during off-air time at its offset, with the reserved program next", async () => {
     const { server, movie } = await reservedMovie();
 
     expect(await nowAt(server, 50)).toMatchObject({
       currentItem: {
-        type: "filler",
+        type: "off_air",
         startsAt: iso(at(45)),
         endsAt: iso(at(60)),
         offsetMs: 5 * MINUTE,
@@ -224,7 +225,7 @@ describe("spec 0006 acceptance", () => {
     });
   });
 
-  it("never reports planned filler as a schedule gap or repairs it", async () => {
+  it("never reports planned off-air time as a schedule gap or repairs it", async () => {
     const { server, db, clock } = await reservedMovie();
     clock.set(at(50));
     const before = await readScheduleEntries(db, CHANNEL_ID);
@@ -232,14 +233,14 @@ describe("spec 0006 acceptance", () => {
     const now = await nowAt(server, 50);
 
     expect(now.reason).toBeUndefined();
-    expect(now.currentItem).toMatchObject({ type: "filler" });
+    expect(now.currentItem).toMatchObject({ type: "off_air" });
     // Gap repair would regenerate from now; extending the horizon only
     // appends, so every entry from before the read stands unchanged.
     const after = await readScheduleEntries(db, CHANNEL_ID);
     expect(after.slice(0, before.length)).toEqual(before);
   });
 
-  it("gives concurrent coverage requests the same filler identity", async () => {
+  it("gives concurrent coverage requests the same off-air identity", async () => {
     const { server } = await reservedMovie();
 
     const shapes = await Promise.all(
@@ -247,15 +248,15 @@ describe("spec 0006 acceptance", () => {
     );
 
     for (const shape of shapes) expect(shape).toEqual(shapes[0]);
-    expect(shapes[0]?.filler).toEqual([`${iso(at(45))}/${iso(at(60))}`]);
+    expect(shapes[0]?.offAir).toEqual([`${iso(at(45))}/${iso(at(60))}`]);
   });
 
-  it("invalidates a stale filler preparation while preserving what airs", async () => {
+  it("invalidates a stale off-air preparation while preserving what airs", async () => {
     const { server, db, clock } = await reservedMovie();
     clock.set(at(50));
     const prepared = {
       channelId: CHANNEL_ID,
-      cursor: { kind: "filler" as const, endsAt: at(60) },
+      cursor: { kind: "off_air" as const, endsAt: at(60) },
       scheduleRevision: (await readOnlyScheduleState(db)).schedule_revision,
     };
 
@@ -272,12 +273,12 @@ describe("spec 0006 acceptance", () => {
       }).commitPreparedTransition(prepared, () => undefined),
     ).resolves.toBe("stale");
     expect((await nowAt(server, 50)).currentItem).toMatchObject({
-      type: "filler",
+      type: "off_air",
       endsAt: iso(at(60)),
     });
   });
 
-  it("refuses an edit that would change airing filler and keeps its resume time through routine ones", async () => {
+  it("refuses an edit that would change the airing off-air interval and keeps its resume time through routine ones", async () => {
     const { server, clock, reservation } = await reservedMovie();
     clock.set(at(50));
 
@@ -290,16 +291,16 @@ describe("spec 0006 acceptance", () => {
     );
 
     expect(refused.body.error).toMatchObject({
-      code: "airing_filler_conflict",
+      code: "airing_off_air_conflict",
     });
     expect((await nowAt(server, 50)).currentItem).toMatchObject({
-      type: "filler",
+      type: "off_air",
       endsAt: iso(at(60)),
       resumeTime: "7:00 PM",
     });
   });
 
-  it("keeps the schedule and its filler across a restart and in any chunk size", async () => {
+  it("keeps the schedule and its off-air interval across a restart and in any chunk size", async () => {
     const whole = await reservedMovie();
     const expected = await windowShape(whole.server, T0, at(600));
     const restarted = await startScheduleServer(

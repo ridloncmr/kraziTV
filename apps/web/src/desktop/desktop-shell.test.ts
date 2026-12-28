@@ -957,12 +957,12 @@ it("gives TV the keys when the Program Guide's airing program card opens it", as
         program: { ...bareProgram, title: "Northwoods Nights" },
       },
     ],
-    fillerIntervals: [],
+    offAirIntervals: [],
   });
   api.reply("/channels/two/schedule", {
     scheduleRevision: 1,
     entries: [],
-    fillerIntervals: [],
+    offAirIntervals: [],
   });
 
   open("Program Guide");

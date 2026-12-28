@@ -53,7 +53,7 @@ describe("GET /channels/:id/schedule", () => {
     expect(status).toBe(200);
     expect(body).toEqual({
       scheduleRevision: 1,
-      fillerIntervals: [],
+      offAirIntervals: [],
       entries: [
         {
           id: "entry-001",
@@ -213,7 +213,7 @@ describe("GET /channels/:id/schedule", () => {
       send(server, "GET", windowUrl(SCHEDULE_URL, T0, T0 + HOUR)),
     ).resolves.toEqual({
       status: 200,
-      body: { scheduleRevision: null, entries: [], fillerIntervals: [] },
+      body: { scheduleRevision: null, entries: [], offAirIntervals: [] },
     });
   });
 

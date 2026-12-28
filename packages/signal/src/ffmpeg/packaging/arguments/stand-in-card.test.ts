@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fillerSignalItem } from "../../../testing/filler-signal-item.js";
+import { offAirSignalItem } from "../../../testing/off-air-signal-item.js";
 import { programSignalItem } from "../../../testing/program-signal-item.js";
 import { standInCard } from "./stand-in-card.js";
 
@@ -16,7 +16,7 @@ describe("standInCard", () => {
         }),
       ),
     ).toEqual({
-      kind: "filler",
+      kind: "off_air",
       channelId: "channel-1",
       message: "Programming offline",
       startsAt: 1_000,
@@ -24,11 +24,11 @@ describe("standInCard", () => {
     });
   });
 
-  it("covers filler's airtime without its promise of when programming resumes", () => {
+  it("covers off-air time's airtime without its promise of when programming resumes", () => {
     expect(
-      standInCard(fillerSignalItem({ airtimeMs: 4_000, startsAt: 2_000 })),
+      standInCard(offAirSignalItem({ airtimeMs: 4_000, startsAt: 2_000 })),
     ).toEqual({
-      kind: "filler",
+      kind: "off_air",
       channelId: "channel-1",
       message: "Programming offline",
       startsAt: 2_000,

@@ -10,7 +10,7 @@ const MEDIA_CHECK_TIMEOUT_MS = 2_000;
 
 /**
  * Answers whether a program's media can be read, within the check's
- * timeout; filler reads nothing. A check that errors or stays unanswered
+ * timeout; off-air time reads nothing. A check that errors or stays unanswered
  * counts as present, so only a clear "missing" skips FFmpeg.
  */
 export async function isItemMediaPresent(
@@ -23,7 +23,7 @@ export async function isItemMediaPresent(
     timers: TimerScheduler;
   },
 ): Promise<boolean> {
-  if (item.kind === "filler") return true;
+  if (item.kind === "off_air") return true;
   let timer: ScheduledTask | undefined;
   const unanswered = new Promise<boolean>((resolve) => {
     timer = timers.setTimeout(() => resolve(true), MEDIA_CHECK_TIMEOUT_MS);

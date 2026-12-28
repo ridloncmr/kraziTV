@@ -28,8 +28,8 @@ import { behaviorWords, describeWhen } from "./rule-words.js";
  * order decides whose settings a show they share uses, so a rule moves up
  * or down only among rules of its priority. Each accepted edit has already
  * regenerated after the airing program; while one airs, the question that
- * follows can also stop it and rebuild from now, and while nothing or
- * filler airs the edit applies silently.
+ * follows can also stop it and rebuild from now, and while nothing airs or
+ * the channel is off air the edit applies silently.
  */
 export function RulesEditor({
   channelId,
@@ -61,7 +61,7 @@ export function RulesEditor({
   const [editing, setEditing] = useState<string>();
   const [deleting, setDeleting] = useState<ProgrammingRule>();
   // The airing program the rebuild question is open about; none while
-  // nothing or filler airs, so such an edit never asks.
+  // nothing airs or it is off air, so such an edit never asks.
   const [rebuilding, setRebuilding] = useState<string>();
   // Closes any dialog, refreshes what the edit changed, and asks about the airing program.
   const saved = () => {

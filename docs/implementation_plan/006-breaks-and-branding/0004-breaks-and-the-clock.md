@@ -120,7 +120,7 @@ six in the ADR, and the rule for a cut that is written into an entry
 | Playout reads          | `apps/server/src/playout/persistence/playout-reads.ts`, `playout-snapshot.ts`                                                                                             | Reads an entry's breaks and clips in the same snapshot as the entry.                                                         |
 | Signal mapping         | `apps/server/src/channels/runtime/signal-playout-mapping.ts`, `sqlite-transition-coordinator.ts`                                                                          | Maps segments and clips, and revalidates a transition by entry and position.                                                 |
 | Worker's view of items | `packages/signal/src/channel-worker/playout-projection.ts`, `transition-loop.ts`                                                                                          | Follows a cursor with a position. One item is still prepared ahead ([ADR 0016](../../adrs/0016-prepared-ffmpeg-process.md)). |
-| Canvas                 | `packages/signal/src/krazi-morph/plan-packaging.ts` (`planFrame`, the `previous_item` rule filler uses), `krazi-morph/contracts.ts`                                       | A clip in any of a show's breaks takes that show's canvas and frame rate, scaled to fit with bars.                           |
+| Canvas                 | `packages/signal/src/krazi-morph/plan-packaging.ts` (`planFrame`, the `previous_item` rule off-air time uses), `krazi-morph/contracts.ts`                                 | A clip in any of a show's breaks takes that show's canvas and frame rate, scaled to fit with bars.                           |
 | FFmpeg arguments       | `packages/signal/src/ffmpeg/packaging/arguments/ffmpeg-arguments.ts`                                                                                                      | A volume gain. Nothing applies one today.                                                                                    |
 | Entry times check      | `apps/server/src/database/migrations/005-schedules.ts` (`schedule_entries_times`: `ends_at = starts_at + duration_ms`); rebuild precedent `019-ordered-playback-modes.ts` | CLOCK-009 rebuilds `schedule_entries` so an entry may end after its media does. SQLite cannot alter a check.                 |
 | Written cut            | `apps/server/src/reservations/persistence/reservation-rows.ts` (sets `ends_at` and `duration_ms` to the cut)                                                              | For an entry with breaks it sets `ends_at` only and deletes the break rows past the cut (CLOCK-009).                         |
@@ -213,8 +213,7 @@ any code depends on it.
   per break.
 - It says what it changes in
   [ADR 0003](../../adrs/0003-materialized-schedule-entries.md),
-  CLIP-001's successor to
-  [ADR 0014](../../adrs/0014-planned-filler-coverage.md),
+  [ADR 0024](../../adrs/0024-planned-off-air-coverage.md),
   [ADR 0015](../../adrs/0015-scheduled-interruption.md), and
   [ADR 0016](../../adrs/0016-prepared-ffmpeg-process.md), and each of those
   gains a dated amendment line pointing to it.

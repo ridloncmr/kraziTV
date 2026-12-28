@@ -1,5 +1,5 @@
 // Programming spec 0006: routine edits never change what airs, including
-// planned filler, and a preparation an edit made stale never commits.
+// planned off-air time, and a preparation an edit made stale never commits.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SqliteTransitionCoordinator } from "../channels/runtime/sqlite-transition-coordinator.js";
@@ -36,9 +36,10 @@ const COLLECTION_ID = collectionFixture.id;
 const RESERVATIONS = `/channels/${CHANNEL_ID}/reservations`;
 const ASSIGNMENT = `/channels/${CHANNEL_ID}/programming-assignments/${assignmentFixture.id}`;
 
-// Episodes 0-22 and 22-45, filler 45-60, a 90-minute movie reserved at 60,
-// and a later reservation at 300; the clock then stands inside the filler.
-async function duringFiller() {
+// Episodes 0-22 and 22-45, off-air time 45-60, a 90-minute movie reserved at
+// 60, and a later reservation at 300; the clock then stands inside the off-air
+// interval.
+async function duringOffAir() {
   const context = await startScheduleScenarioServer();
   const movie = await insertMovie(context.db);
   const leadsInto = await reserveItems(context.server, at(60), [movie]);
@@ -57,18 +58,18 @@ async function duringFiller() {
   return { ...context, movie, leadsInto, later, now, revision };
 }
 
-const AIRING_FILLER = {
-  type: "filler",
+const AIRING_OFF_AIR = {
+  type: "off_air",
   startsAt: iso(at(45)),
   endsAt: iso(at(60)),
   resumeTime: "1:00 AM",
 };
 
-describe("edits while planned filler airs", () => {
-  it("keeps the airing filler's end and resume time through an assignment edit, rebuilding only after it", async () => {
-    const { server, db, now, revision } = await duringFiller();
-    // An eight-minute program would fit in the filler if regeneration
-    // started now rather than at the filler's end.
+describe("edits while the channel is off air", () => {
+  it("keeps the airing off-air interval's end and resume time through an assignment edit, rebuilding only after it", async () => {
+    const { server, db, now, revision } = await duringOffAir();
+    // An eight-minute program would fit in the off-air interval if regeneration
+    // started now rather than at the off-air interval's end.
     await insertCollectionOfItems(db, "shorts", [8 * MINUTE]);
     const before = await readScheduleEntries(db, CHANNEL_ID);
     const revisionBefore = await revision();
@@ -81,10 +82,11 @@ describe("edits while planned filler airs", () => {
     );
 
     expect(edited.status).toBe(200);
-    expect((await now()).currentItem).toMatchObject(AIRING_FILLER);
+    expect((await now()).currentItem).toMatchObject(AIRING_OFF_AIR);
     // Completing a horizon of short programs may commit more than one chunk.
     expect(await revision()).toBeGreaterThan(revisionBefore);
-    // Everything before the filler's end stands; the rebuild starts there.
+    // Everything before the off-air interval's end stands; the rebuild starts
+    // there.
     const after = await readScheduleEntries(db, CHANNEL_ID);
     const kept = (entries: typeof before) =>
       entries.filter((entry) => entry.starts_at < at(60)).map(({ id }) => id);
@@ -108,10 +110,10 @@ describe("edits while planned filler airs", () => {
     },
     { name: "deleting", request: () => ["DELETE", undefined] as const },
   ])(
-    "refuses $name the reservation the airing filler leads into, changing nothing",
+    "refuses $name the reservation the airing off-air interval leads into, changing nothing",
     async ({ request }) => {
       const { server, db, movie, leadsInto, now, revision } =
-        await duringFiller();
+        await duringOffAir();
       const before = await readScheduleEntries(db, CHANNEL_ID);
       const revisionBefore = await revision();
       const [method, body] = request(movie);
@@ -123,19 +125,19 @@ describe("edits while planned filler airs", () => {
 
       expect(refused.status).toBe(409);
       expect(refused.body.error).toMatchObject({
-        code: "airing_filler_conflict",
-        fillerEndsAt: iso(at(60)),
+        code: "airing_off_air_conflict",
+        offAirEndsAt: iso(at(60)),
       });
       expect(await revision()).toBe(revisionBefore);
       await expect(readScheduleEntries(db, CHANNEL_ID)).resolves.toEqual(
         before,
       );
-      expect((await now()).currentItem).toMatchObject(AIRING_FILLER);
+      expect((await now()).currentItem).toMatchObject(AIRING_OFF_AIR);
     },
   );
 
-  it("refuses a new reservation starting before the airing filler ends", async () => {
-    const { server, movie } = await duringFiller();
+  it("refuses a new reservation starting before the airing off-air interval ends", async () => {
+    const { server, movie } = await duringOffAir();
 
     const refused = await saveReservation(server, "POST", RESERVATIONS, {
       startsAt: iso(at(55)),
@@ -149,17 +151,17 @@ describe("edits while planned filler airs", () => {
     });
   });
 
-  it("lets a later reservation change, changing its future filler but not the airing one", async () => {
-    const { server, later, movie, now } = await duringFiller();
-    const fillerBefore = async () =>
+  it("lets a later reservation change, changing its future off-air interval but not the airing one", async () => {
+    const { server, later, movie, now } = await duringOffAir();
+    const offAirBefore = async () =>
       (
         await send(
           server,
           "GET",
           windowUrl(`/channels/${CHANNEL_ID}/schedule`, at(200), at(400)),
         )
-      ).body.fillerIntervals as { endsAt: string }[];
-    expect((await fillerBefore()).map(({ endsAt }) => endsAt)).toContain(
+      ).body.offAirIntervals as { endsAt: string }[];
+    expect((await offAirBefore()).map(({ endsAt }) => endsAt)).toContain(
       iso(at(300)),
     );
 
@@ -169,14 +171,14 @@ describe("edits while planned filler airs", () => {
     });
 
     expect(moved.status).toBe(200);
-    const ends = (await fillerBefore()).map(({ endsAt }) => endsAt);
+    const ends = (await offAirBefore()).map(({ endsAt }) => endsAt);
     expect(ends).toContain(iso(at(330)));
     expect(ends).not.toContain(iso(at(300)));
-    expect((await now()).currentItem).toMatchObject(AIRING_FILLER);
+    expect((await now()).currentItem).toMatchObject(AIRING_OFF_AIR);
   });
 
-  it("reports a filler or program prepared before an edit as stale", async () => {
-    const { server, db, clock, revision } = await duringFiller();
+  it("reports an off-air interval or program prepared before an edit as stale", async () => {
+    const { server, db, clock, revision } = await duringOffAir();
     const coordinator = new SqliteTransitionCoordinator(db, clock.now, {
       writeAuthorityWaitMs: 1_000,
     });
@@ -197,7 +199,7 @@ describe("edits while planned filler airs", () => {
       coordinator.commitPreparedTransition(
         {
           channelId: CHANNEL_ID,
-          cursor: { kind: "filler", endsAt: at(60) },
+          cursor: { kind: "off_air", endsAt: at(60) },
           scheduleRevision: preparedUnder,
         },
         commit,
@@ -220,21 +222,21 @@ describe("edits while planned filler airs", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
-  it("keeps the airing filler and the reserved movie when the last assignment is deleted", async () => {
-    const { server, db, now } = await duringFiller();
+  it("keeps the airing off-air interval and the reserved movie when the last assignment is deleted", async () => {
+    const { server, db, now } = await duringOffAir();
 
     const deleted = await send(server, "DELETE", ASSIGNMENT);
 
     expect(deleted.status).toBe(204);
-    expect((await now()).currentItem).toMatchObject(AIRING_FILLER);
+    expect((await now()).currentItem).toMatchObject(AIRING_OFF_AIR);
     const entries = await readScheduleEntries(db, CHANNEL_ID);
     expect(entries.find((entry) => entry.starts_at === at(60))).toMatchObject({
       media_item_id: "movies-1",
     });
   });
 
-  it("previews programming from the airing filler's end, not from now", async () => {
-    const { server, db } = await duringFiller();
+  it("previews programming from the airing off-air interval's end, not from now", async () => {
+    const { server, db } = await duringOffAir();
     // An eight-minute program would fit before 60 if the preview started now.
     await insertCollectionOfItems(db, "shorts", [8 * MINUTE]);
     await send(server, "PATCH", ASSIGNMENT, collectionAssignment("shorts"));
@@ -254,7 +256,7 @@ describe("edits while planned filler airs", () => {
   });
 });
 
-describe("edits while a reservation's own tail filler airs", () => {
+describe("edits while a reservation's own off-air tail airs", () => {
   // The movie airs 60-150 in a range reserved to 170; the clock stands in
   // the unused tail.
   async function duringTail() {
@@ -278,16 +280,17 @@ describe("edits while a reservation's own tail filler airs", () => {
 
     expect(refused.status).toBe(409);
     expect(refused.body.error).toMatchObject({
-      code: "airing_filler_conflict",
-      fillerEndsAt: iso(at(170)),
+      code: "airing_off_air_conflict",
+      offAirEndsAt: iso(at(170)),
     });
   });
 
-  it("refuses a reservation at exactly the filler's end that would merge into it, saving nothing", async () => {
+  it("refuses a reservation at exactly the off-air interval's end that would merge into it, saving nothing", async () => {
     const { server, db } = await duringTail();
     const revisionBefore = (await readOnlyScheduleState(db)).schedule_revision;
 
-    // Nothing in an empty collection fits, so its range would extend the airing filler.
+    // Nothing in an empty collection fits, so its range would extend the airing
+    // off-air interval.
     const refused = await saveReservation(server, "POST", RESERVATIONS, {
       startsAt: iso(at(170)),
       endsAt: iso(at(180)),
@@ -300,8 +303,8 @@ describe("edits while a reservation's own tail filler airs", () => {
 
     expect(refused.status).toBe(409);
     expect(refused.body.error).toMatchObject({
-      code: "airing_filler_conflict",
-      fillerEndsAt: iso(at(170)),
+      code: "airing_off_air_conflict",
+      offAirEndsAt: iso(at(170)),
     });
     await expect(send(server, "GET", RESERVATIONS)).resolves.toMatchObject({
       body: [expect.objectContaining({ startsAt: iso(at(60)) })],

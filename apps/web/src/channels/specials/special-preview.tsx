@@ -7,7 +7,7 @@ import { specialWords } from "./special-words.js";
 
 /**
  * Shows what saving a special would air, exactly as the server previewed
- * it: its range, its programs, the filler before and inside it, the
+ * it: its range, its programs, the off-air interval before and inside it, the
  * ordinary program it pushes later, what resumes after it, and every
  * conflict in the owner's words, or the server's for a conflict the web app
  * has no words for. Beyond the horizon the surrounding schedule is planned
@@ -59,11 +59,11 @@ export function SpecialPreview({ preview }: { preview: Preview }) {
       {preview.programs?.length === 0 && (
         <p>No program fits; the channel is off air for the whole range.</p>
       )}
-      {preview.fillerBefore && (
-        <p>Off air before it: {range(preview.fillerBefore)}.</p>
+      {preview.offAirBefore && (
+        <p>Off air before it: {range(preview.offAirBefore)}.</p>
       )}
-      {preview.fillerInside && (
-        <p>Off air inside it: {range(preview.fillerInside)}.</p>
+      {preview.offAirInside && (
+        <p>Off air inside it: {range(preview.offAirInside)}.</p>
       )}
       {preview.deferredProgram && (
         <p>

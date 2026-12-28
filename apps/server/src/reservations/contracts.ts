@@ -96,8 +96,11 @@ export type ReservationRefusal =
       earliestEndsAt: number;
       latestEndsAt: number;
     }
-  /** The filler airing now depends on this reservation, so changing it would change what airs. */
-  | { kind: "airing_filler_conflict"; fillerEndsAt: number }
+  /**
+   * The off-air interval airing now depends on this reservation, so changing it
+   * would change what airs.
+   */
+  | { kind: "airing_off_air_conflict"; offAirEndsAt: number }
   | { kind: "reservation_crosses_airing"; airingEndsAt: number }
   /** Carries the other reservation's range, so the owner is told which one by its time. */
   | {
@@ -126,7 +129,7 @@ export type UpdateReservationResult =
 /**
  * When a running reservation should end instead (ADR 0015): at a chosen
  * instant from now through its current end, or when the program airing in
- * it ends, which is now during its filler.
+ * it ends, which is now during its off-air interval.
  */
 export type EarlyEnd = { endsAt: number | "now" } | { after: "airing" };
 
@@ -146,7 +149,7 @@ export type EndReservationResult =
 export type DeleteReservationResult =
   | { kind: "deleted" }
   | { kind: "not_found" }
-  | Extract<ReservationRefusal, { kind: "airing_filler_conflict" }>;
+  | Extract<ReservationRefusal, { kind: "airing_off_air_conflict" }>;
 
 /**
  * What saving a reservation would air, computed without writing: its range,
@@ -170,7 +173,7 @@ export type ReservationPreview =
     }
   | {
       kind: "preview";
-      /** The schedule the preview's filler is derived under. */
+      /** The schedule the preview's off-air time is derived under. */
       scheduleRevision: number | null;
       /** The token a save made from this preview carries. */
       programmingRevision: number | null;

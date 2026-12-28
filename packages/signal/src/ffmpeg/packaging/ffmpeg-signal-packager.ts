@@ -58,8 +58,10 @@ type FfmpegSignalPackagerDependencies = {
   /** How much output a prepared process may hold before its commit (ADR 0016). */
   preparedOutputLimitBytes?: number;
   createReadinessInspector?: () => OutputReadinessInspector;
-  /** The font filler messages are drawn in; unset uses fontconfig's default. */
-  fillerFontFile?: string | undefined;
+  /**
+   * The font off-air messages are drawn in; unset uses fontconfig's default.
+   */
+  offAirFontFile?: string | undefined;
   /** What programs encode with now, read once per plan; unset is software. */
   currentEncoder?: (() => CurrentEncoder) | undefined;
   /** Told how hardware items fare, so an encoder that keeps failing is turned off. */
@@ -237,8 +239,8 @@ export class FfmpegSignalPackager implements SignalPackager {
   }
 
   /**
-   * Starts the offline card, planned as the filler it is following the item
-   * it replaces: it keeps that picture's size and rate, but never its
+   * Starts the offline card, planned as the off-air interval it is following
+   * the item it replaces: it keeps that picture's size and rate, but never its
    * hardware encoder, which may be what failed. Its plan is logged under that
    * item, as a software retry's is.
    */
@@ -268,7 +270,7 @@ export class FfmpegSignalPackager implements SignalPackager {
     startsSession: boolean,
   ): readonly string[] {
     return buildFfmpegArguments(item, plan, {
-      fontFile: this.dependencies.fillerFontFile,
+      fontFile: this.dependencies.offAirFontFile,
       startsSession,
     });
   }
