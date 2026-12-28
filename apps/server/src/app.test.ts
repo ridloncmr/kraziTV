@@ -26,6 +26,7 @@ import type { ReservationRepository } from "./reservations/persistence/reservati
 import type { PlayoutService } from "./playout/playout-service.js";
 import type { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "./schedules/schedule-service.js";
+import type { BreakScanService } from "./break-scan/break-scan-service.js";
 import type { QuickLookService } from "./quick-look/quick-look-service.js";
 import type { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
 import type { ChannelStreams } from "./channels/contracts.js";
@@ -59,10 +60,14 @@ function createDependencies(
     trackMappings: {} as TrackMappingService,
     collectionMaintenance: new RecordingCollectionMaintenance(),
     metadataRefresh: new IdleMetadataRefresh(),
+    breakScans: {
+      lookAgain: () => undefined,
+      shutdown: async () => undefined,
+    } as Partial<BreakScanService> as BreakScanService,
     quickLook: {
       load: async () => undefined,
       shutdown: async () => undefined,
-      waitingFiles: () => undefined,
+      waitingFiles: async () => new Map(),
     } as Partial<QuickLookService> as QuickLookService,
     mediaRoots: {} as MediaRootRepository,
     scanner: scanner as CatalogScanner,
@@ -300,6 +305,30 @@ describe("buildServer", () => {
     expect(events).toEqual([
       "refresh started",
       "refresh stopped",
+      "database closed",
+    ]);
+  });
+
+  it("starts checks for breaks once ready and stops them before closing the database", async () => {
+    const events: string[] = [];
+    const dependencies = createDependencies({
+      close: async () => void events.push("database closed"),
+    });
+    dependencies.breakScans = {
+      lookAgain: () => void events.push("breaks started"),
+      shutdown: async () => void events.push("breaks stopped"),
+    } as Partial<BreakScanService> as BreakScanService;
+    const server = buildServer(dependencies, {
+      logger: false,
+      plex: plexSettingsFixture,
+    });
+
+    await server.ready();
+    await server.close();
+
+    expect(events).toEqual([
+      "breaks started",
+      "breaks stopped",
       "database closed",
     ]);
   });

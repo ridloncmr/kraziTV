@@ -1,16 +1,10 @@
 import { useRef, useState } from "react";
-import { displayCount } from "../controls/formatting/display-count.js";
-import { displayDuration } from "../controls/formatting/display-duration.js";
-import { fileName } from "../controls/formatting/file-name.js";
 import { displayTime } from "../controls/formatting/display-time.js";
-import { withIds } from "../controls/selection/id-selection.js";
-import { Pager } from "../controls/pager/pager.js";
 import { RequestFeedback } from "../controls/dialogs/request-feedback.js";
 import { RowMenu } from "../controls/popups/row-menu.js";
-import { useRangeToggle } from "../controls/selection/use-range-toggle.js";
 import type { ProgramId, ProgramTask } from "../desktop/contracts.js";
 import { resourcePath } from "../http/api-client.js";
-import type { MediaFilter, MediaRoot } from "../http/contracts/media.js";
+import type { MediaRoot } from "../http/contracts/media.js";
 import type {
   RetryScope,
   ReviewStep,
@@ -18,10 +12,8 @@ import type {
 } from "../http/contracts/metadata.js";
 import { useRefreshScope } from "../http/resources/refresh-scope.js";
 import { useMutation, useResource } from "../http/resources/use-resource.js";
-import { useMediaItemPage } from "../media-search/use-media-item-page.js";
-import { AVAILABILITY_LABELS } from "../media-availability/availability-label.js";
-import { keysInUse } from "../catalog-filter/catalog-filter-dialog.js";
-import { matchStateLabel } from "./content-metadata/match-state-label.js";
+import { CatalogedMedia } from "./cataloged-media/cataloged-media.js";
+import { useCatalogBrowsing } from "./cataloged-media/use-catalog-browsing.js";
 import {
   MediaLibraryDialogs,
   type MediaLibraryDialog,
@@ -32,8 +24,6 @@ import { ScanProgressDialog } from "./scan-progress/scan-progress-dialog.js";
 import { useReturnToRoot } from "./scan-progress/use-return-to-root.js";
 import { useScanJob } from "./scan-progress/use-scan-job.js";
 
-const PAGE_SIZE = 50;
-
 /**
  * Configures discovery locations, starts background scans, displays catalog
  * facts and each item's content metadata, and removes roots or selected
@@ -43,7 +33,7 @@ const PAGE_SIZE = 50;
 export function MediaLibraryApp({
   visible,
   openProgram,
-  onScanJobStarted,
+  onMediaRootsChanged,
 }: {
   visible: boolean;
   /**
@@ -51,28 +41,27 @@ export function MediaLibraryApp({
    * My Channels, where a special blocking a removal is resolved.
    */
   openProgram: (id: ProgramId, task?: ProgramTask) => void;
-  /** Tells the shell a scan or lookup started, so its tray follows the job. */
-  onScanJobStarted: () => void;
+  /**
+   * Tells the shell a scan or lookup started, files were deleted, or a root
+   * was enabled or disabled, so its tray follows the job and the files still
+   * waiting.
+   */
+  onMediaRootsChanged: () => void;
 }) {
   const roots = useResource<MediaRoot[]>("/media-roots", visible);
   // Whether a TMDB key is set, read as the tray reminder reads it; a failed
   // read only hides the Set up TMDB link and leaves Look up on TMDB off.
   const tmdbKey = useResource<TmdbKeyStatus>("/metadata/tmdb-key", visible);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<MediaFilter>({});
-  const media = useMediaItemPage(search, PAGE_SIZE, visible, { filter });
-  const filtersInUse = keysInUse(filter);
-  const list = useRef<HTMLDivElement>(null);
+  const browsing = useCatalogBrowsing(visible);
   // Counts the Review matches steps; a failed read only hides the button.
   const review = useResource<{ steps: ReviewStep[] }>(
     "/metadata/match-reviews",
     visible,
   );
-  const reviewCount = review.data?.steps.length ?? 0;
   const mutation = useMutation();
   // Refresh reloads open dialogs too, not just the lists.
   const { refresh: refreshWindow } = useRefreshScope();
-  const scan = useScanJob(roots.data, onScanJobStarted);
+  const scan = useScanJob(roots.data, onMediaRootsChanged);
   // Which request the feedback reports, so an earlier root write's success
   // never reads as the result of a scan start.
   const [lastRequest, setLastRequest] = useState<"root" | "scan" | "removal">(
@@ -84,17 +73,8 @@ export function MediaLibraryApp({
   const [dialog, setDialog] = useState<MediaLibraryDialog>({ kind: "none" });
   const rootList = useRef<HTMLFieldSetElement>(null);
   useReturnToRoot(rootList, scan.followed, roots.data, dialog.kind !== "none");
-  // Selection is transient desktop shell state; it survives paging and search.
+  // Selection is transient desktop shell state; it survives paging, search, and opening folders.
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const range = useRangeToggle(
-    media.data?.items.map((item) => item.id) ?? [],
-    (id) => chosen.has(id),
-    choose,
-  );
-  /** Chooses or releases catalog rows for removal. */
-  function choose(ids: string[], on: boolean) {
-    setChosen(withIds(chosen, ids, on));
-  }
   /**
    * Starts a root's scan, from its row, its menu, or the add dialog, and
    * follows it in the progress dialog. Every file is read unless `kind` says
@@ -118,6 +98,7 @@ export function MediaLibraryApp({
     setNotice(feedback);
     setChosen(new Set());
     refresh();
+    onMediaRootsChanged();
   }
   /** Enables or disables a root, then says what that means for its files. */
   function toggleRoot(root: MediaRoot) {
@@ -134,13 +115,14 @@ export function MediaLibraryApp({
             : `Enabled ${root.path}. Scans and refreshes include it again.`,
         );
         refresh();
+        onMediaRootsChanged();
       },
     );
   }
   /** Refreshes projections after a write without guessing new catalog availability. */
   function refresh() {
     roots.refresh();
-    media.refresh();
+    browsing.refresh();
     review.refresh();
   }
   return (
@@ -173,7 +155,7 @@ export function MediaLibraryApp({
         error={
           (lastRequest === "scan" ? scan.error : mutation.error) ??
           roots.error ??
-          media.error
+          browsing.error
         }
         message={lastRequest === "scan" ? undefined : notice}
       />
@@ -298,134 +280,20 @@ export function MediaLibraryApp({
           </div>
         )}
       </fieldset>
-      <div className="sticky-list-header">
-        <h2>
-          Cataloged media{" "}
-          <small>({displayCount(media.data?.total ?? 0)})</small>
-        </h2>
-        <label className="search-field">
-          Find media
-          <input
-            type="search"
-            value={search}
-            placeholder="Title or path"
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-        <div className="list-toolbar">
-          <div
-            className="row-actions filter-actions"
-            role="group"
-            aria-label="Matches"
-          >
-            <button onClick={() => setDialog({ kind: "filter" })}>
-              {filtersInUse > 0 ? `Filter (${filtersInUse})…` : "Filter…"}
-            </button>
-            <button
-              disabled={reviewCount === 0}
-              onClick={() => setDialog({ kind: "review" })}
-            >
-              Review matches ({reviewCount})
-            </button>
-          </div>
-          {media.data && (
-            <Pager
-              offset={media.offset}
-              limit={PAGE_SIZE}
-              total={media.data.total}
-              list={list}
-              onChange={media.setOffset}
-            />
-          )}
-          <div className="row-actions" role="group" aria-label="Selected media">
-            <button
-              disabled={chosen.size === 0}
-              onClick={() =>
-                setDialog({
-                  kind: "remove",
-                  subject: { kind: "items", mediaItemIds: [...chosen] },
-                })
-              }
-            >
-              Delete…
-            </button>
-            <button
-              disabled={chosen.size === 0}
-              onClick={() => setChosen(new Set())}
-            >
-              Clear selection
-            </button>
-          </div>
-        </div>
-      </div>
-      {media.data?.total === 0 && (
-        <p className="empty-state">
-          {search.trim()
-            ? "No cataloged media matches this search."
-            : filtersInUse > 0
-              ? "No cataloged media matches these filters."
-              : "The catalog is empty. Scan an enabled media root to discover media."}
-        </p>
-      )}
-      {media.data && media.data.items.length > 0 && (
-        <div ref={list} className="table-scroll" aria-busy={media.loading}>
-          <table>
-            <thead>
-              <tr>
-                <th>Select</th>
-                <th>Title / path</th>
-                <th>Availability</th>
-                <th>Duration</th>
-                <th>Match</th>
-              </tr>
-            </thead>
-            <tbody>
-              {media.data.items.map((item) => (
-                <tr
-                  key={item.id}
-                  className={`clickable-row${chosen.has(item.id) ? " selected-row" : ""}`}
-                  {...range.row(item.id)}
-                >
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${item.title}`}
-                      checked={chosen.has(item.id)}
-                      onChange={range.checkbox(item.id)}
-                    />
-                  </td>
-                  <td>
-                    {item.title}
-                    {/* The file alone; Details shows the whole path, and why a file could not be read. */}
-                    <small className="secondary path-cell">
-                      {fileName(item.path)}
-                    </small>
-                  </td>
-                  <td>{AVAILABILITY_LABELS[item.status]}</td>
-                  <td>{displayDuration(item.durationMs)}</td>
-                  <td>
-                    <div className="match-cell">
-                      <span>{matchStateLabel(item.metadata)}</span>
-                      <button
-                        aria-label={`Details for ${item.title}`}
-                        onClick={() => setDialog({ kind: "details", item })}
-                      >
-                        Details…
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <CatalogedMedia
+        browsing={browsing}
+        roots={roots.data}
+        chosen={chosen}
+        onChosen={setChosen}
+        reviewCount={review.data?.steps.length ?? 0}
+        onDialog={setDialog}
+      />
       <MediaLibraryDialogs
         dialog={dialog}
         onDialog={setDialog}
-        filter={filter}
+        filter={browsing.filter}
         roots={roots.data}
-        onFilter={setFilter}
+        onFilter={browsing.setFilter}
         onScan={startScan}
         onRetry={retryLookups}
         onRemoved={removed}

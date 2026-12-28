@@ -50,7 +50,7 @@ it("pages the catalog on the server and restarts at the first page for a new sea
     createElement(MediaLibraryApp, {
       visible: true,
       openProgram: () => {},
-      onScanJobStarted: () => {},
+      onMediaRootsChanged: () => {},
     }),
   );
 
@@ -83,7 +83,7 @@ it.each([
       createElement(MediaLibraryApp, {
         visible: true,
         openProgram,
-        onScanJobStarted: () => {},
+        onMediaRootsChanged: () => {},
       }),
     );
     await screen.findByText(/No media roots yet/);
@@ -155,7 +155,7 @@ it("keeps the current rows on screen while the next page loads", async () => {
     createElement(MediaLibraryApp, {
       visible: true,
       openProgram: () => {},
-      onScanJobStarted: () => {},
+      onMediaRootsChanged: () => {},
     }),
   );
   await screen.findByText("Alpha");
@@ -190,7 +190,7 @@ it("keeps a rejected path in its dialog, then lists the added root", async () =>
     createElement(MediaLibraryApp, {
       visible: true,
       openProgram: () => {},
-      onScanJobStarted: () => {},
+      onMediaRootsChanged: () => {},
     }),
   );
   fireEvent.click(
@@ -260,7 +260,7 @@ it("words a relative path in Browse and a root still airing after its delete, ne
     createElement(MediaLibraryApp, {
       visible: true,
       openProgram: () => {},
-      onScanJobStarted: () => {},
+      onMediaRootsChanged: () => {},
     }),
   );
   fireEvent.click(
@@ -305,7 +305,7 @@ it("offers to scan an added root, with Scan focused, and opens the progress dial
     createElement(MediaLibraryApp, {
       visible: true,
       openProgram: () => {},
-      onScanJobStarted: () => {},
+      onMediaRootsChanged: () => {},
     }),
   );
   fireEvent.click(
@@ -363,7 +363,7 @@ it("raises Scan in the row of a never-scanned root only, starting the same scan 
     createElement(MediaLibraryApp, {
       visible: true,
       openProgram: () => {},
-      onScanJobStarted: () => {},
+      onMediaRootsChanged: () => {},
     }),
   );
 
@@ -410,7 +410,7 @@ it("fills the path by browsing server folders from the typed path", async () => 
     createElement(MediaLibraryApp, {
       visible: true,
       openProgram: () => {},
-      onScanJobStarted: () => {},
+      onMediaRootsChanged: () => {},
     }),
   );
   fireEvent.click(
@@ -467,7 +467,7 @@ function renderScanLibrary(
         createElement(MediaLibraryApp, {
           visible,
           openProgram: () => {},
-          onScanJobStarted: jobStarted,
+          onMediaRootsChanged: jobStarted,
         }),
       ),
     );

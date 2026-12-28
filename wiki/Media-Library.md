@@ -41,8 +41,8 @@ files" under the last scan means files are waiting to be added; see
   its own, and Gregg's **Look them up** balloon offers it for files left
   over (see [The desktop](The-Desktop#the-tray-and-gregg)), so you mostly
   need it after TMDB was unreachable.
-- **Disable** stops scans and background refreshes for that root. Its files
-  stay in the catalog.
+- **Disable** stops scans and background refreshes for that root, and Gregg
+  stops mentioning new files there. Its files stay in the catalog.
 - **Delete…** removes the root and all of its files from the catalog. The
   files on disk are untouched.
 
@@ -89,18 +89,26 @@ Once a day, kraziTV looks through each enabled root that has been scanned and
 compares what is there with the catalog. It opens no files and changes nothing.
 When something is waiting, the root's row says so: "12 new files", or "12 new
 or changed files" when some are files you already had that are now different.
-The count goes away once the root is scanned. Gregg also tells you from the
+The count goes away once the root is scanned, and a file you delete from
+kraziTV leaves it at once. Gregg also tells you from the
 tray, and his **Scan new files** scans every root with files waiting at once
 (see [The desktop](The-Desktop#the-tray-and-gregg)).
 
 Choose **Scan new files** in the root's menu to add them. It works whether or
-not a count shows, so you can use it right after adding an episode. It marks
-files that are gone as **Missing**, as a full scan does.
+not a count shows, so you need not wait for the daily look. It marks files that
+are gone as **Missing**, as a full scan does.
 
 A file written in the last 15 minutes may still be copying, so the daily look
 and **Scan new files** both leave it for later. The progress dialog says how
-many it left; try again in a few minutes. If there was nothing to add, it says
+many it left; try again in a few minutes. If you replaced an episode with a
+file of another name, the old one is already **Missing** and the new one is
+added on that next try. If there was nothing to add, it says
 "No new or changed files were found."
+
+When a folder's drive is disconnected or does not answer, the daily look tries
+it again the next day. Its row keeps the last count, and the look never marks
+its files as **Missing**. Drives that do not answer can hold up the look at
+your other folders until they do.
 
 Use **Scan** instead when:
 
@@ -110,6 +118,11 @@ Use **Scan** instead when:
 - you want back a file you deleted from kraziTV. **Scan new files** skips it.
   It also skips a new file saved with the same name in the same folder as one
   you deleted, and a full **Scan** picks that up too.
+
+Before kraziTV had the daily look, it kept no record of the files you deleted.
+Any that are still on the drive count as new, so **Scan new files** brings them
+back. Delete them again and it leaves them out from then on, or move them out of
+the folder.
 
 ## Matching on TMDB
 
@@ -258,6 +271,26 @@ A file kraziTV has not read the picture of yet matches none of the first
 three. Tick **Needs rescan** under **Details** to see those files, then run a
 full **Scan** of their root. A file with no release year is in no decade.
 
+## Browsing by folder
+
+**View** above the list switches between **All files**, one list of
+everything, and **Folders**, which goes through your media the way it sits on
+the drive.
+
+**Folders** starts at your media roots. Click one to see its folders, then its
+files, one level at a time. Each folder says how many cataloged files are in it
+and in every folder below it. The path above the list shows where you are;
+click any part of it to go back to that level.
+
+- **Find media** and **Filter…** look through the open folder and every folder
+  below it. Clear both to get the folder back.
+- Files you tick stay ticked as you move between folders, so you can gather
+  files from several and delete them together.
+- Only folders holding cataloged files are listed. If one is missing, **Scan**
+  its root.
+- An unplugged drive can still be browsed, because the folders come from the
+  catalog and not from the drive.
+
 ## Deleting media
 
 Select rows and click **Delete…**, or delete a whole root from its row
@@ -270,7 +303,9 @@ play, it says so before you confirm. A file that a show plays directly, or
 that a special uses, cannot be deleted until you change that first.
 
 A deleted file whose path still exists comes back on the next full **Scan** of
-its root; **Scan new files** leaves it out. To keep files out for good, move them out of the root.
+its root; **Scan new files** leaves it out, except as
+[New files](#new-files) says. To keep files out for good, move them out of the
+root.
 
 ## Keeping TMDB data fresh
 

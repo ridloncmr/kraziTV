@@ -2,6 +2,7 @@ import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
+import type { BreakScanService } from "../break-scan/break-scan-service.js";
 import type { CollectionMaintenance } from "../media-collections/maintenance/collection-maintenance.js";
 import type { ScheduleLog } from "../schedules/contracts.js";
 import { effectiveNow } from "../schedules/schedule-coverage.js";
@@ -27,6 +28,8 @@ interface CatalogRemovalServiceOptions {
   isScanning: (rootId: string) => boolean;
   /** Asked for a pass after a removal commits; the removal itself already left every collection. */
   collections: Pick<CollectionMaintenance, "request">;
+  /** Told what left after a removal commits, so no check goes on decoding it. */
+  breakScans: Pick<BreakScanService, "stopRemoved">;
 }
 
 /**
@@ -40,6 +43,7 @@ export class CatalogRemovalService {
   readonly #schedules: ScheduleService;
   readonly #isScanning: (rootId: string) => boolean;
   readonly #collections: Pick<CollectionMaintenance, "request">;
+  readonly #breakScans: CatalogRemovalServiceOptions["breakScans"];
 
   // The scan check is a function so this domain never depends on how scans run.
   constructor(
@@ -50,6 +54,7 @@ export class CatalogRemovalService {
     this.#schedules = options.schedules;
     this.#isScanning = options.isScanning;
     this.#collections = options.collections;
+    this.#breakScans = options.breakScans;
   }
 
   /**
@@ -175,7 +180,10 @@ export class CatalogRemovalService {
           };
         },
       );
-    if (outcome.kind === "removed") void this.#collections.request();
+    if (outcome.kind === "removed") {
+      void this.#collections.request();
+      this.#breakScans.stopRemoved(request.target);
+    }
     return outcome;
   }
 }

@@ -40,26 +40,19 @@ function rootsWaiting(mediaRoots: readonly MediaRoot[]): MediaRoot[] {
 }
 
 /**
- * How many files wait on the enabled roots, for the stored answer to compare
- * with. Undefined until some root has been looked at or scanned since the
- * server started: the server forgets what a look found when it restarts, and
- * a 0 from then would make files the owner already answered count as new. One
- * answered root is enough, because a drive that never answers would
- * otherwise keep the count unknown for good.
+ * How many files wait on each enabled root, for the stored answer to compare
+ * with. A root no look or scan has answered for is left out: the server
+ * forgets what a look found when it restarts or the look is turned off, and a
+ * 0 from then would make files the owner already answered count as new.
  */
-function knownWaitingCount(
+function waitingByRoot(
   mediaRoots: readonly MediaRoot[],
-): number | undefined {
-  const enabled = mediaRoots.filter((root) => root.enabled);
-  const known = enabled.some(
-    ({ newFiles, scan }) =>
-      newFiles !== null ||
-      // A completed scan clears what waited, so null then means none.
-      (scan !== null && scan.kind !== "retry" && scan.phase === "completed"),
+): Record<string, number> {
+  return Object.fromEntries(
+    mediaRoots.flatMap(({ id, enabled, newFiles }) =>
+      enabled && newFiles !== null ? [[id, waitingCount(newFiles)]] : [],
+    ),
   );
-  return known
-    ? enabled.reduce((sum, root) => sum + waitingCount(root.newFiles), 0)
-    : undefined;
 }
 
 /**
@@ -74,8 +67,8 @@ function knownWaitingCount(
  * before it have settled, so it never opens ahead of one of them, nor just
  * before a lookup one of them started closes it. Collections ready counts only
  * recommendations still to decide, not ones already saved as manual
- * collections. Both count, so each is due again only when it finds more than
- * the fewest seen since the owner last answered it.
+ * collections. Both count, New files found by root, so each is due again only
+ * when it finds more than the fewest seen since the owner last answered it.
  */
 export function trayReminders({
   tmdbKey,
@@ -160,7 +153,7 @@ export function trayReminders({
       words: newFilesFoundWords(waiting),
       shows: newFilesFound,
       holds: newFilesFound && earlierSettled,
-      count: knownWaitingCount(mediaRoots ?? []),
+      count: waitingByRoot(mediaRoots ?? []),
       act: () => scanNewFiles(waiting),
     },
   ];

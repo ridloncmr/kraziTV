@@ -1,4 +1,8 @@
-import type { DiscoveredMediaFile, FileState } from "@krazitv/media";
+import {
+  hasChanged,
+  type DiscoveredMediaFile,
+  type FileState,
+} from "@krazitv/media";
 
 import type { CatalogedFiles } from "./cataloged-files.js";
 
@@ -71,12 +75,7 @@ function compareWithCatalog(
   if (deleted.has(pathKey)) return "none";
   const item = cataloged.get(pathKey);
   if (item === undefined || item.missing) return "new";
-  if (item.fileSize === null || item.fileModifiedAt === null) return "none";
-  if (stamp.fileSize === null || stamp.fileModifiedAt === null) return "none";
-  return item.fileSize === stamp.fileSize &&
-    item.fileModifiedAt === stamp.fileModifiedAt
-    ? "none"
-    : "changed";
+  return hasChanged(item, stamp) ? "changed" : "none";
 }
 
 /**

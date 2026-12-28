@@ -1,3 +1,5 @@
+import type { FoundCount } from "./reminder-state.js";
+
 /** What one reminder's balloon and tray icon say. */
 export interface TrayReminderWords {
   /** The balloon's title, and the tray icon's name and tooltip while it leads. */
@@ -35,9 +37,10 @@ export interface TrayReminder {
    * there are more than when the owner last answered it (decision 24);
    * stored with each answer. Undefined for a reminder that ignores counts,
    * and while the count is not known, such as while files are left to look up
-   * or the read made for the latest settle has not answered.
+   * or the read made for the latest settle has not answered. A reminder that
+   * counts by place leaves out only the places it does not know.
    */
-  count?: number;
+  count?: FoundCount;
   /** Whether a reminder with a count also offers **Remind me after** a number of new ones. */
   offersAfterNew?: true;
   /** The main action, run after the balloon closes and snoozes. */

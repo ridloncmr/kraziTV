@@ -14,6 +14,7 @@ import {
 } from "@krazitv/media";
 import type { FastifyBaseLogger } from "fastify";
 
+import type { BreakScanService } from "../../break-scan/break-scan-service.js";
 import type { CatalogRemovalService } from "../../catalog-removal/catalog-removal-service.js";
 import type { MetadataMatchRepository } from "../../content-metadata/persistence/metadata-match-repository.js";
 import type { TmdbKeyService } from "../../content-metadata/tmdb-key/tmdb-key-service.js";
@@ -89,6 +90,8 @@ interface CatalogScannerOptions {
   metadataRefresh: Pick<MetadataRefreshService, "checkNow">;
   /** Told when a scan completes, so files it cataloged stop reading as waiting. */
   quickLook: Pick<QuickLookService, "forget">;
+  /** Told as every job ends, because looking for breaks waits for scans. */
+  breakScans: Pick<BreakScanService, "lookAgain">;
   /**
    * Asked for a pass as every job ends, since a scan or lookup retry may
    * change the catalog and facts automatic collections match on. A job that
@@ -136,6 +139,7 @@ export class CatalogScanner {
   readonly #removals: CatalogScannerOptions["removals"];
   readonly #metadataRefresh: CatalogScannerOptions["metadataRefresh"];
   readonly #quickLook: CatalogScannerOptions["quickLook"];
+  readonly #breakScans: CatalogScannerOptions["breakScans"];
   readonly #collections: CatalogScannerOptions["collections"];
   readonly #metadata: CatalogScannerOptions["metadata"];
   readonly #log: CatalogScannerOptions["log"];
@@ -157,6 +161,7 @@ export class CatalogScanner {
     this.#removals = options.removals;
     this.#metadataRefresh = options.metadataRefresh;
     this.#quickLook = options.quickLook;
+    this.#breakScans = options.breakScans;
     this.#collections = options.collections;
     this.#metadata = options.metadata;
     this.#log = options.log;
@@ -270,6 +275,17 @@ export class CatalogScanner {
   }
 
   /**
+   * Reports whether any root is being scanned, for work that would compete
+   * with a scan for the drives and processor. A lookup retry reads no files,
+   * so it does not count.
+   */
+  isAnyRootScanning(): boolean {
+    return [...this.#jobs.values()].some(
+      ({ status }) => isRunning(status) && status.kind !== "retry",
+    );
+  }
+
+  /**
    * Requests cancellation of the root's job and returns its status. Only a
    * discovering, probing, or enriching job is cancelled; a committing job
    * finishes.
@@ -343,8 +359,9 @@ export class CatalogScanner {
    * `scan_failed`, so the promise shutdown awaits always resolves. Every job
    * asks collection maintenance for a pass over what it may have committed.
    * Once the job is terminal its root is free, so the TMDB refresh is asked
-   * to check. A completed scan of either kind also clears the root's waiting
-   * files; a lookup retry lists nothing, so it leaves them.
+   * to check, and files waiting to be checked for breaks may start. A
+   * completed scan of either kind also clears the root's waiting files; a
+   * lookup retry lists nothing, so it leaves them.
    */
   async #run(
     job: ScanJob,
@@ -378,6 +395,7 @@ export class CatalogScanner {
       this.#quickLook.forget(job.status.rootId);
     }
     this.#metadataRefresh.checkNow();
+    this.#breakScans.lookAgain();
   }
 
   // Lists every file, counting them as they are found, and catalogs them all.

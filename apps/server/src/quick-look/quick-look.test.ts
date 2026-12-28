@@ -1,6 +1,6 @@
 // Spec 0013: the daily look over HTTP, a real temporary SQLite file, and real
 // media folders. Only ffprobe, the timers, and the clock are replaced.
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { readFileState } from "@krazitv/media";
@@ -28,6 +28,7 @@ import { IdleMetadataRefresh } from "../testing/idle-metadata-refresh.js";
 import { manualClock } from "../testing/manual-clock.js";
 import { ManualTimers } from "../testing/manual-timers.js";
 import { RecordingCollectionMaintenance } from "../testing/recording-collection-maintenance.js";
+import { countQueries } from "../testing/query-counter.js";
 import { recordingLog } from "../testing/recording-log.js";
 import { withoutTmdbKey } from "../testing/scan-metadata.js";
 import { settleWithin } from "../testing/settle-within.js";
@@ -35,6 +36,7 @@ import { createBarrier } from "../testing/test-barrier.js";
 import {
   cleanUpTestEnvironment,
   createTemporaryDirectory,
+  openTestDatabase,
   startTestServer,
 } from "../testing/test-environment.js";
 import { QuickLookService } from "./quick-look-service.js";
@@ -79,14 +81,17 @@ function rootRows(folders: Awaited<ReturnType<typeof makeFolders>>) {
 /**
  * Starts a listening server over the given scanned roots. `beforeListing`
  * runs before each look reads its root, so a test can hold or fail it, and
- * `reads` replaces a look's own file calls.
+ * `own` replaces a look's own file calls, or its database connection.
  */
 async function startServer(
   folders: Awaited<ReturnType<typeof makeFolders>>,
   roots: string[],
   beforeListing: (rootId: string) => Promise<void> = async () => {},
-  reads: Pick<FindNewFilesOptions, "discover" | "readState"> = {},
+  own: Pick<FindNewFilesOptions, "discover" | "readState"> & {
+    db?: Kysely<DatabaseSchema>;
+  } = {},
 ) {
+  const { db: ownDb, ...reads } = own;
   const prober = new ControlledProber();
   const timers = new ManualTimers();
   // An hour ahead of the files a test writes, so none may still be copying.
@@ -110,7 +115,7 @@ async function startServer(
         return findNewFiles(root, { db, ...options, ...reads });
       };
       const quickLook = new QuickLookService({
-        db,
+        db: ownDb ?? db,
         roots: mediaRoots,
         findNewFiles: find,
         isScanning: (rootId): boolean => scanner.isScanning(rootId),
@@ -128,6 +133,7 @@ async function startServer(
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,
+        breakScans: { lookAgain: () => {} },
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: new RecordingCollectionMaintenance(),
@@ -264,6 +270,93 @@ describe("daily look", () => {
   });
 });
 
+describe("files the look leaves out", () => {
+  it("waits for a file still being copied until 15 minutes after its last write", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Copying.mkv");
+    const app = await startServer(folders, ["tv"]);
+    const copying = join(folders.folder("tv"), "Copying.mkv");
+    const aMinuteAgo = (app.clock.now() - MINUTE) / 1_000;
+    await utimes(copying, aMinuteAgo, aMinuteAgo);
+
+    await app.look(FIRST_LOOK);
+    await expect(app.newFiles("tv")).resolves.toMatchObject({ newCount: 0 });
+
+    app.clock.advance(15 * MINUTE);
+    await app.look(DAY);
+    await expect(app.newFiles("tv")).resolves.toMatchObject({ newCount: 1 });
+  });
+
+  it("never reports a file whose probe failed or one the owner deleted", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Broken.mkv");
+    await folders.addFile("tv", "Deleted.mkv");
+    const app = await startServer(folders, ["tv"]);
+    await app.db
+      .insertInto("media_items")
+      .values([
+        itemFixtureAt("broken", join(folders.folder("tv"), "Broken.mkv"), {
+          media_root_id: "tv",
+          status: "probe_failed",
+          probe_error: "unreadable",
+        }),
+        itemFixtureAt("deleted", join(folders.folder("tv"), "Deleted.mkv"), {
+          media_root_id: "tv",
+        }),
+      ])
+      .execute();
+    const removal = await send(app.server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: ["deleted"] },
+    });
+    expect(removal.status).toBe(200);
+
+    for (const delay of [FIRST_LOOK, DAY]) {
+      await app.look(delay);
+      await expect(app.newFiles("tv")).resolves.toMatchObject({
+        newCount: 0,
+        changedCount: 0,
+      });
+    }
+  });
+
+  it("stops counting a new or changed file as soon as the owner deletes it", async () => {
+    const folders = await makeFolders("tv");
+    for (const file of ["Changed.mkv", "Back.mkv", "Added.mkv"]) {
+      await folders.addFile("tv", file);
+    }
+    const app = await startServer(folders, ["tv"]);
+    await app.db
+      .insertInto("media_items")
+      .values([
+        itemFixtureAt("changed", join(folders.folder("tv"), "Changed.mkv"), {
+          media_root_id: "tv",
+          probed_file_size: 1,
+          probed_file_modified_at: 1,
+        }),
+        itemFixtureAt("back", join(folders.folder("tv"), "Back.mkv"), {
+          media_root_id: "tv",
+          status: "missing",
+        }),
+      ])
+      .execute();
+    await app.look(FIRST_LOOK);
+    await expect(app.newFiles("tv")).resolves.toMatchObject({
+      newCount: 2,
+      changedCount: 1,
+    });
+
+    const removal = await send(app.server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: ["changed", "back"] },
+    });
+    expect(removal.status).toBe(200);
+
+    await expect(app.newFiles("tv")).resolves.toMatchObject({
+      newCount: 1,
+      changedCount: 0,
+    });
+  });
+});
+
 describe("skipped roots", () => {
   it.each([
     {
@@ -312,6 +405,37 @@ describe("skipped roots", () => {
       await expect(app.newFiles("zz")).resolves.toMatchObject({ newCount: 1 });
     },
   );
+
+  it("keeps the last result of a root that lists no files while the catalog has some, marking nothing missing", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Old.mkv");
+    await folders.addFile("tv", "Added.mkv");
+    const app = await startServer(folders, ["tv"]);
+    await app.db
+      .insertInto("media_items")
+      .values(
+        itemFixtureAt("old", join(folders.folder("tv"), "Old.mkv"), {
+          media_root_id: "tv",
+        }),
+      )
+      .execute();
+    await app.look(FIRST_LOOK);
+    const last = await app.newFiles("tv");
+    expect(last).toMatchObject({ newCount: 1 });
+    const before = await readCatalog(app.db);
+
+    // An unmounted drive leaves its empty folder behind.
+    await rm(folders.folder("tv"), { recursive: true });
+    await mkdir(folders.folder("tv"));
+    app.clock.advance(DAY);
+    await app.look(DAY);
+
+    await expect(app.newFiles("tv")).resolves.toEqual(last);
+    expect(app.skips()).toEqual([
+      { rootId: "tv", reason: expect.stringContaining("lists no files") },
+    ]);
+    await expect(readCatalog(app.db)).resolves.toEqual(before);
+  });
 
   it("keeps the last result of a root that is being scanned", async () => {
     const folders = await makeFolders("tv");
@@ -500,10 +624,48 @@ describe("scans and the look", () => {
       await expect(waitForScan(app.server, "tv")).resolves.toMatchObject({
         phase: "completed",
       });
-      await expect(app.newFiles("tv")).resolves.toBeNull();
+      await expect(app.newFiles("tv")).resolves.toMatchObject({
+        newCount: 0,
+        changedCount: 0,
+      });
       await expect(app.newFiles("movies")).resolves.not.toBeNull();
     },
   );
+
+  it("never shows a completed scan beside the files it cleared when it ends while the roots are read", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Added.mkv");
+    // The look's own connection, so holding its read never holds the scan.
+    const own = countQueries(
+      (await openTestDatabase(folders.dataDirectory)).db,
+    );
+    const app = await startServer(folders, ["tv"], undefined, { db: own.db });
+    await app.look(FIRST_LOOK);
+    await send(app.server, "POST", "/media-roots/tv/scan");
+    await app.prober.waitForStarted(1);
+
+    const connection = createBarrier();
+    const held = own.db.connection().execute(() => connection.wait());
+    try {
+      await connection.reached;
+      const before = own.count();
+      const roots = send(app.server, "GET", "/media-roots");
+      await vi.waitFor(() => expect(own.count()).toBe(before + 1));
+      app.prober.resolveAll(PROBE_RESULT);
+      await expect(waitForScan(app.server, "tv")).resolves.toMatchObject({
+        phase: "completed",
+      });
+      connection.release();
+
+      // Still running, so the web app asks again.
+      await expect(roots).resolves.toMatchObject({
+        body: [{ scan: { phase: "probing" }, newFiles: { newCount: 0 } }],
+      });
+    } finally {
+      connection.release();
+      await held;
+    }
+  });
 
   it.each(["scan", "new_files"])(
     "keeps a root's result when a %s fails or is cancelled",
@@ -556,7 +718,10 @@ describe("scans and the look", () => {
       await app.passEnds();
       if (!finishFirst) await finish();
 
-      await expect(app.newFiles("tv")).resolves.toBeNull();
+      await expect(app.newFiles("tv")).resolves.toMatchObject({
+        newCount: 0,
+        changedCount: 0,
+      });
       expect(app.skips()).toEqual([
         { rootId: "tv", reason: "scanned during the look" },
       ]);
@@ -626,6 +791,25 @@ describe("turning the look off and on", () => {
     expect(app.looked).toEqual(["tv"]);
     await expect(app.newFiles("tv")).resolves.toMatchObject({ newCount: 1 });
     expect(app.timers.delays).toEqual([DAY]);
+  });
+
+  it("says nothing waits after a scan while off, and nothing at all for a root not scanned since", async () => {
+    const folders = await makeFolders("movies", "tv");
+    await folders.addFile("tv", "Added.mkv");
+    const app = await startServer(folders, ["movies", "tv"]);
+    await app.look(FIRST_LOOK);
+    await send(app.server, "PUT", URL, { enabled: false });
+
+    await send(app.server, "POST", "/media-roots/tv/scan");
+    await app.prober.waitForStarted(1);
+    app.prober.resolveAll(PROBE_RESULT);
+    await waitForScan(app.server, "tv");
+
+    await expect(app.newFiles("tv")).resolves.toMatchObject({
+      newCount: 0,
+      changedCount: 0,
+    });
+    await expect(app.newFiles("movies")).resolves.toBeNull();
   });
 
   it("waits for a slow drive when turned off and on, instead of skipping it for a day", async () => {

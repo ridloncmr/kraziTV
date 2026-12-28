@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
@@ -33,6 +33,8 @@ import { findNewFiles } from "../../server/src/catalog-scan/new-files/find-new-f
 import { findStoredDetections } from "../../server/src/media-items/persistence/stored-detections.js";
 import { SavedProbeRepository } from "../../server/src/catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../../server/src/catalog-scan/writer/catalog-scan-writer.js";
+import { QuickLookService } from "../../server/src/quick-look/quick-look-service.js";
+import { ManualTimers } from "../../server/src/testing/manual-timers.js";
 import {
   createBarrier,
   type TestBarrier,
@@ -60,12 +62,15 @@ test.afterEach(async ({ page }) => {
  * the test settles each probe. With `holdCommit`, a completed commit waits
  * in `committing` until the test releases `commit`. Without `tmdb` no key
  * can be saved and nothing is looked up; with it, Set up TMDB saves the key
- * that scripted TMDB accepts, and scans and lookups use it.
+ * that scripted TMDB accepts, and scans and lookups use it. With `now`,
+ * scans and the daily look tell the time by it; the look's own timers never
+ * fire, so only turning the setting on starts one.
  */
 async function startScanServer(
   options: {
     holdCommit?: boolean;
     tmdb?: ReturnType<typeof scriptedTmdb>;
+    now?: () => number;
   } = {},
 ) {
   const controlled = new ControlledProber();
@@ -75,38 +80,45 @@ async function startScanServer(
     plex: { publicBaseUrl: "http://northwoods.lan:3000" },
     overrides: (
       db,
-      {
-        mediaRoots,
-        schedules,
-        catalogRemovals,
-        collectionMaintenance,
-        quickLook,
-      },
+      { mediaRoots, schedules, catalogRemovals, collectionMaintenance },
     ) => {
       const tmdb = options.tmdb && withScriptedTmdb(db, options.tmdb.client);
+      const now = options.now ?? Date.now;
+      const quickLook = new QuickLookService({
+        db,
+        roots: mediaRoots,
+        findNewFiles: (root, options) => findNewFiles(root, { db, ...options }),
+        isScanning: (rootId): boolean => scanner.isScanning(rootId),
+        timers: new ManualTimers(),
+        now,
+        log: recordingLog(),
+      });
+      const scanner = new CatalogScanner({
+        roots: mediaRoots,
+        prober: controlled,
+        findNewFiles: (root, options) => findNewFiles(root, { db, ...options }),
+        findStoredDetections: (rootId) => findStoredDetections(db, rootId),
+        savedProbes: new SavedProbeRepository(db),
+        writer: new CatalogScanWriter(db),
+        schedules: {
+          ensureAllEnabled: async (log) => {
+            await held?.wait();
+            await schedules.ensureAllEnabled(log);
+          },
+        },
+        removals: catalogRemovals,
+        breakScans: { lookAgain: () => {} },
+        metadataRefresh: new IdleMetadataRefresh(),
+        quickLook,
+        collections: collectionMaintenance,
+        metadata: tmdb?.metadata ?? withoutTmdbKey(),
+        log: recordingLog(),
+        now,
+      });
       return {
         ...(tmdb && { tmdbKeys: tmdb.tmdbKeys }),
-        scanner: new CatalogScanner({
-          roots: mediaRoots,
-          prober: controlled,
-          findNewFiles: (root, options) =>
-            findNewFiles(root, { db, ...options }),
-          findStoredDetections: (rootId) => findStoredDetections(db, rootId),
-          savedProbes: new SavedProbeRepository(db),
-          writer: new CatalogScanWriter(db),
-          schedules: {
-            ensureAllEnabled: async (log) => {
-              await held?.wait();
-              await schedules.ensureAllEnabled(log);
-            },
-          },
-          removals: catalogRemovals,
-          metadataRefresh: new IdleMetadataRefresh(),
-          quickLook,
-          collections: collectionMaintenance,
-          metadata: tmdb?.metadata ?? withoutTmdbKey(),
-          log: recordingLog(),
-        }),
+        quickLook,
+        scanner,
       };
     },
   });
@@ -951,6 +963,90 @@ test("looks up a first scan once TMDB is set up, then offers its collections fro
       name: "Create automatic collection from Firefly",
     }),
   ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+// Spec 0013: a file added after a scan is noticed, announced once by Media
+// Library and Gregg, and added in one click that reads that file alone.
+test("notices a new file, then scans only that file from Gregg's balloon", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Past the 15 minutes a file just written is left alone for.
+  const { server, prober: controlled } = await startScanServer({
+    now: () => Date.now() + 20 * 60_000,
+  });
+  await injectBrowserApi(page, server);
+  const directory = join(await createTemporaryDirectory(), "TV Shows");
+  await mkdir(directory);
+  const alpha = join(directory, "Alpha.mp4");
+  await writeFile(alpha, "test media");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+
+  const { media, scanning, statusLine } = await scanNewRoot(page, directory);
+  await controlled.waitForStarted(1);
+  // With its real size and time stored, the look finds this file unchanged.
+  const { size, mtimeMs } = await stat(alpha);
+  controlled.resolveAll({
+    ...PROBE_RESULT,
+    fileSize: size,
+    fileModifiedAt: Math.trunc(mtimeMs),
+  });
+  await expect(statusLine).toHaveText("Scan completed.");
+  await scanning.getByRole("button", { name: "OK", exact: true }).click();
+  const bravo = join(directory, "Bravo.mp4");
+  await writeFile(bravo, "test media");
+
+  // Turning the daily look back on looks right away, so nothing waits a day.
+  // Media Library covers the desktop shortcut, so this opens from Start.
+  await page.getByRole("button", { name: "start", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Start programs" })
+    .getByRole("button", { name: /^Account Settings/ })
+    .click();
+  const settings = page.getByRole("region", {
+    name: "Account Settings",
+    exact: true,
+  });
+  for (const checked of [false, true]) {
+    await settings
+      .getByRole("button", { name: "Look for new files", exact: true })
+      .click();
+    await settings
+      .getByLabel("Look for new files every day")
+      .setChecked(checked);
+    await settings.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      settings.getByRole("button", { name: "Save", exact: true }),
+    ).toBeHidden();
+  }
+
+  // The shell polls the look until it ends; nothing here reloads the page.
+  const balloon = page.getByRole("dialog", {
+    name: "1 new file found",
+    exact: true,
+  });
+  await expect(balloon).toBeVisible({ timeout: 15_000 });
+  await expect(balloon).toHaveAccessibleDescription(
+    "It was added to TV Shows since your last scan. kraziTV will read only this one.",
+  );
+  const count = media.getByText("1 new file", { exact: true });
+  await expect(count).toBeVisible();
+
+  await balloon
+    .getByRole("button", { name: "Scan new files", exact: true })
+    .click();
+  await controlled.waitForStarted(2);
+  controlled.resolveAll(PROBE_RESULT);
+  await expect(count).toBeHidden({ timeout: 15_000 });
+  await expect(balloon).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "1 new file found", exact: true }),
+  ).toHaveCount(0);
+  await expect(media.getByRole("cell", { name: /^Bravo / })).toBeVisible();
+  expect(controlled.started.map(({ path }) => path)).toEqual([alpha, bravo]);
   expect(errors).toEqual([]);
 });
 
