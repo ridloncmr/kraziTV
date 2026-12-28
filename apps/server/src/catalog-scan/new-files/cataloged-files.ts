@@ -5,7 +5,10 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 /** What the catalog knows about one file the owner has not deleted. */
 interface CatalogedFile {
   missing: boolean;
-  /** The file's state when it was probed; null when nothing was stored. */
+  /**
+   * The file's state when it was probed; null when nothing was stored or its
+   * last probe failed.
+   */
   fileSize: number | null;
   fileModifiedAt: number | null;
 }
@@ -20,7 +23,9 @@ export interface CatalogedFiles {
  * Reads what a root's listing is compared with. An item's `removed_at` marks a
  * deleted file until a purge drops its row, and `deleted_media_files` after
  * that. Items are read first, so a file deleted and purged between the two
- * reads is still found in the second.
+ * reads is still found in the second. A failed probe leaves the state of the
+ * last good one in the row, which is left out here: it would report a changed
+ * file that cannot be read as changed forever.
  */
 export async function readCatalogedFiles(
   db: Kysely<DatabaseSchema>,
@@ -50,10 +55,11 @@ export async function readCatalogedFiles(
       deleted.add(item.path_key);
       continue;
     }
+    const probeFailed = item.status === "probe_failed";
     cataloged.set(item.path_key, {
       missing: item.status === "missing",
-      fileSize: item.fileSize,
-      fileModifiedAt: item.fileModifiedAt,
+      fileSize: probeFailed ? null : item.fileSize,
+      fileModifiedAt: probeFailed ? null : item.fileModifiedAt,
     });
   }
   return { cataloged, deleted };

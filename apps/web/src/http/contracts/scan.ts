@@ -1,6 +1,8 @@
 // Wire shape of a catalog scan job's status.
 interface ScanSummary {
   discoveredCount: number;
+  /** New or changed files a `new_files` job left, since they may still be copying. */
+  recentCount: number;
   probedCount: number;
   probeFailedCount: number;
   missingCount: number;
@@ -16,8 +18,11 @@ interface ScanSummary {
 export interface ScanStatus {
   id: string;
   rootId: string;
-  /** A `retry` repeats TMDB lookups only, so it never discovers or probes. */
-  kind: "scan" | "retry";
+  /**
+   * A `new_files` job reads only new and changed files. A `retry` repeats
+   * TMDB lookups only, so it never discovers or probes.
+   */
+  kind: "scan" | "new_files" | "retry";
   phase:
     | "discovering"
     | "probing"
@@ -28,7 +33,10 @@ export interface ScanStatus {
     | "cancelled";
   startedAt: string;
   finishedAt: string | null;
+  /** Files found; a `new_files` job counts only the new and changed ones. */
   discoveredCount: number;
+  /** New or changed files a `new_files` job left, since they may still be copying. */
+  recentCount: number;
   settledCount: number;
   probeFailedCount: number;
   currentPath: string | null;

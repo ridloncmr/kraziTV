@@ -223,6 +223,7 @@ describe("buildServer", () => {
       startedAt: Date.UTC(2024, 0, 1),
       finishedAt: null,
       discoveredCount: 3,
+      recentCount: 0,
       settledCount: 1,
       probeFailedCount: 0,
       currentPath: "/media/a/x.mkv",

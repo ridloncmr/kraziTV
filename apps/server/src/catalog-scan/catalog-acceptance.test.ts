@@ -1,9 +1,13 @@
 // Spec 0002 acceptance: the whole catalog slice over HTTP, a real temporary
-// SQLite file, and a real media directory. Only ffprobe is replaced.
-import { mkdir, rm, writeFile } from "node:fs/promises";
+// SQLite file, and a real media directory. Only ffprobe and the clock are replaced.
+import { mkdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
 
-import { MediaProbeError, type MediaProbeResult } from "@krazitv/media";
+import {
+  MediaProbeError,
+  readFileState,
+  type MediaProbeResult,
+} from "@krazitv/media";
 import type { FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,6 +18,7 @@ import { send, waitForScan } from "../testing/api-requests.js";
 import { ControlledProber } from "../testing/controlled-prober.js";
 import { IdleMetadataRefresh } from "../testing/idle-metadata-refresh.js";
 import { PROBE_RESULT } from "../testing/discovery-fixtures.js";
+import { manualClock, type ManualClock } from "../testing/manual-clock.js";
 import { recordingLog } from "../testing/recording-log.js";
 import {
   cleanUpTestEnvironment,
@@ -24,6 +29,7 @@ import { SavedProbeRepository } from "./progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "./writer/catalog-scan-writer.js";
 import { CatalogScanner } from "./scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "./scanner/concurrency-limited-prober.js";
+import { findNewFiles } from "./new-files/find-new-files.js";
 import { findStoredDetections } from "../media-items/persistence/stored-detections.js";
 import { withoutTmdbKey } from "../testing/scan-metadata.js";
 
@@ -31,6 +37,8 @@ interface RunningServer {
   server: FastifyInstance;
   db: Kysely<DatabaseSchema>;
   prober: ControlledProber;
+  /** An hour ahead of the files a test writes, so none may still be copying. */
+  clock: ManualClock;
 }
 
 type ProbeOutcome = MediaProbeResult | MediaProbeError;
@@ -49,12 +57,14 @@ afterEach(async () => {
 // Composes the server the way index.ts does, swapping only ffprobe for a controlled double.
 async function startServer(dataDirectory: string): Promise<RunningServer> {
   const prober = new ControlledProber();
+  const clock = manualClock(Date.now() + 60 * 60_000);
   const { server, db } = await startTestServer({
     dataDirectory,
     overrides: (db, { mediaRoots, schedules, catalogRemovals }) => ({
       scanner: new CatalogScanner({
         roots: mediaRoots,
         prober: new ConcurrencyLimitedProber(prober, 4),
+        findNewFiles: (root, options) => findNewFiles(root, { db, ...options }),
         findStoredDetections: (rootId) => findStoredDetections(db, rootId),
         savedProbes: new SavedProbeRepository(db),
         writer: new CatalogScanWriter(db),
@@ -64,22 +74,30 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
         collections: new RecordingCollectionMaintenance(),
         metadata: withoutTmdbKey(),
         log: recordingLog(),
+        now: clock.now,
       }),
     }),
   });
   probers.push(prober);
-  return { server, db, prober };
+  return { server, db, prober, clock };
 }
 
 // Starts a scan job, settles each file's probe with the outcome chosen by
-// filename, and returns the job's terminal status, or the refusal when it never started.
+// filename and, as the real prober does, the file's real size and time, and
+// returns the job's terminal status, or the refusal when it never started.
 async function scan(
   { server, prober }: RunningServer,
   rootId: string,
   outcomes: Record<string, ProbeOutcome> = {},
+  body?: { kind: "scan" | "new_files" },
 ) {
   const alreadyStarted = prober.started.length;
-  const started = await send(server, "POST", `/media-roots/${rootId}/scan`);
+  const started = await send(
+    server,
+    "POST",
+    `/media-roots/${rootId}/scan`,
+    body,
+  );
   if (started.status !== 202) return started;
   await prober.waitForStarted(alreadyStarted + Object.keys(outcomes).length);
   for (const probe of prober.started.slice(alreadyStarted)) {
@@ -87,7 +105,11 @@ async function scan(
     if (outcome === undefined)
       throw new Error(`Unexpected probe ${probe.path}`);
     if (outcome instanceof MediaProbeError) probe.reject(outcome);
-    else probe.resolve(outcome);
+    else {
+      const { signal } = new AbortController();
+      const { stamp } = await readFileState(probe.path, { signal });
+      probe.resolve({ ...outcome, ...stamp });
+    }
   }
   return { status: 200, body: await waitForScan(server, rootId) };
 }
@@ -312,5 +334,275 @@ describe("media catalog acceptance", () => {
       .execute();
     await scan(running, rootId, outcomes);
     expect(await titlesByPath()).toEqual(expected);
+  });
+});
+
+// Spec 0013: a new-files scan of a root that a full scan has cataloged.
+describe("scanning only new files", () => {
+  // Starts a server over a real folder of `names` and scans all of it once.
+  async function scannedRoot(...names: string[]) {
+    const workspace = await createTemporaryDirectory();
+    const directory = join(workspace, "Movies");
+    await mkdir(directory);
+    for (const name of names) await writeFile(join(directory, name), "media");
+    const running = await startServer(join(workspace, "data"));
+    const created = await send(running.server, "POST", "/media-roots", {
+      path: directory,
+    });
+    const rootId = (created.body as { id: string }).id;
+    const probing = (files: string[]) =>
+      Object.fromEntries(files.map((file) => [file, PROBE_RESULT]));
+    await scan(running, rootId, probing(names));
+    return {
+      ...running,
+      rootId,
+      file: (name: string) => join(directory, name),
+      items: () => listItems(running),
+      fullScan: (...files: string[]) => scan(running, rootId, probing(files)),
+      /** Fails on a probe of any file but the ones named. */
+      scanNewFiles: async (outcomes: string[] | Record<string, ProbeOutcome>) =>
+        (
+          await scan(
+            running,
+            rootId,
+            Array.isArray(outcomes) ? probing(outcomes) : outcomes,
+            { kind: "new_files" },
+          )
+        ).body,
+    };
+  }
+
+  it("adds one new file with exactly one probe, and records no full scan", async () => {
+    const { prober, clock, file, ...root } = await scannedRoot("Alpha.mkv");
+    const [{ lastScannedAt }] = await listRoots({ ...root, prober, clock });
+    const before = await root.items();
+    clock.advance(1_000);
+    await writeFile(file("Bravo.mkv"), "media");
+
+    expect(await root.scanNewFiles(["Bravo.mkv"])).toMatchObject({
+      kind: "new_files",
+      phase: "completed",
+      discoveredCount: 1,
+      recentCount: 0,
+      settledCount: 1,
+      summary: {
+        discoveredCount: 1,
+        recentCount: 0,
+        probedCount: 1,
+        missingCount: 0,
+      },
+    });
+    expect(prober.started.map(({ path }) => path)).toEqual([
+      file("Alpha.mkv"),
+      file("Bravo.mkv"),
+    ]);
+    expect(await root.items()).toEqual([
+      ...before,
+      expect.objectContaining({ title: "Bravo", status: "available" }),
+    ]);
+    const [scanned] = await listRoots({ ...root, prober, clock });
+    expect(lastScannedAt).not.toBeNull();
+    expect(scanned.lastScannedAt).toBe(lastScannedAt);
+  });
+
+  it("leaves a later full scan to read the added file again", async () => {
+    const root = await scannedRoot("Alpha.mkv");
+    await writeFile(root.file("Bravo.mkv"), "media");
+    await root.scanNewFiles(["Bravo.mkv"]);
+    const before = root.prober.started.length;
+
+    await root.fullScan("Alpha.mkv", "Bravo.mkv");
+
+    // A saved result would let the real prober skip the file.
+    expect(
+      root.prober.started
+        .slice(before)
+        .map(({ path, savedResult }) => ({ path, savedResult })),
+    ).toEqual([
+      { path: root.file("Alpha.mkv"), savedResult: undefined },
+      { path: root.file("Bravo.mkv"), savedResult: undefined },
+    ]);
+  });
+
+  it("probes nothing and completes when nothing is new", async () => {
+    const { prober, ...root } = await scannedRoot("Alpha.mkv");
+    const before = await root.items();
+
+    expect(await root.scanNewFiles([])).toMatchObject({
+      phase: "completed",
+      summary: {
+        discoveredCount: 0,
+        recentCount: 0,
+        probedCount: 0,
+        missingCount: 0,
+      },
+    });
+    expect(prober.started).toHaveLength(1);
+    expect(await root.items()).toEqual(before);
+  });
+
+  it("probes a changed file again and keeps its ID", async () => {
+    const root = await scannedRoot("Alpha.mkv", "Bravo.mkv");
+    const [alpha, bravo] = await root.items();
+    await writeFile(root.file("Alpha.mkv"), "longer media");
+
+    await root.scanNewFiles({
+      "Alpha.mkv": { ...PROBE_RESULT, durationMs: 9_000 },
+    });
+
+    expect(await root.items()).toEqual([
+      expect.objectContaining({ id: alpha.id, durationMs: 9_000 }),
+      bravo,
+    ]);
+  });
+
+  it("reports a changed file that cannot be read once, not every time", async () => {
+    const root = await scannedRoot("Alpha.mkv");
+    await writeFile(root.file("Alpha.mkv"), "broken");
+
+    expect(
+      await root.scanNewFiles({
+        "Alpha.mkv": new MediaProbeError("timed_out", "ffprobe timed out"),
+      }),
+    ).toMatchObject({ summary: { discoveredCount: 1, probeFailedCount: 1 } });
+    expect(await root.scanNewFiles([])).toMatchObject({
+      summary: { discoveredCount: 0, missingCount: 0 },
+    });
+    expect(await root.items()).toMatchObject([{ status: "probe_failed" }]);
+  });
+
+  it("leaves one available item when a file is replaced under a new name", async () => {
+    const root = await scannedRoot("Episode.avi");
+    await rm(root.file("Episode.avi"));
+    await writeFile(root.file("Episode.mkv"), "media");
+
+    expect(await root.scanNewFiles(["Episode.mkv"])).toMatchObject({
+      summary: { discoveredCount: 1, missingCount: 1 },
+    });
+    expect(await root.items()).toMatchObject([
+      { path: root.file("Episode.avi"), status: "missing" },
+      { path: root.file("Episode.mkv"), status: "available" },
+    ]);
+  });
+
+  it("makes a missing file that is back available again", async () => {
+    const root = await scannedRoot("Alpha.mkv", "Bravo.mkv");
+    const before = await root.items();
+    await rename(root.file("Bravo.mkv"), root.file("Bravo.away"));
+    expect(await root.scanNewFiles([])).toMatchObject({
+      summary: { missingCount: 1 },
+    });
+    await rename(root.file("Bravo.away"), root.file("Bravo.mkv"));
+
+    await root.scanNewFiles(["Bravo.mkv"]);
+
+    expect(await root.items()).toMatchObject(
+      before.map(({ id }: { id: string }) => ({ id, status: "available" })),
+    );
+  });
+
+  it("leaves out a file the owner deleted until a full scan brings it back", async () => {
+    const root = await scannedRoot("Alpha.mkv", "Bravo.mkv");
+    const [, bravo] = await root.items();
+    const removal = await send(root.server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: [bravo.id] },
+    });
+    expect(removal.status).toBe(200);
+
+    expect(await root.scanNewFiles([])).toMatchObject({ phase: "completed" });
+    expect(await root.items()).toMatchObject([{ title: "Alpha" }]);
+
+    await root.fullScan("Alpha.mkv", "Bravo.mkv");
+    expect(await root.items()).toMatchObject([
+      { title: "Alpha", status: "available" },
+      { title: "Bravo", status: "available" },
+    ]);
+  });
+
+  it("still leaves out a deleted file after a full scan of an unmounted drive", async () => {
+    const root = await scannedRoot("Alpha.mkv", "Bravo.mkv");
+    const [, bravo] = await root.items();
+    await send(root.server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: [bravo.id] },
+    });
+    // An unmounted drive leaves its empty folder behind.
+    const drive = dirname(root.file("Alpha.mkv"));
+    await rename(drive, `${drive}-unmounted`);
+    await mkdir(drive);
+    await root.fullScan();
+    expect(await root.items()).toMatchObject([{ status: "missing" }]);
+    await rm(drive, { recursive: true });
+    await rename(`${drive}-unmounted`, drive);
+
+    await root.scanNewFiles(["Alpha.mkv"]);
+
+    expect(await root.items()).toMatchObject([
+      { title: "Alpha", status: "available" },
+    ]);
+  });
+
+  it("still leaves out a deleted file after a full scan while its subfolder was unmounted", async () => {
+    const root = await scannedRoot("Alpha.mkv");
+    const tv = root.file("TV");
+    await mkdir(tv);
+    await writeFile(join(tv, "Bravo.mkv"), "media");
+    await writeFile(join(tv, "Charlie.mkv"), "media");
+    await root.fullScan("Alpha.mkv", "Bravo.mkv", "Charlie.mkv");
+    const [, bravo] = await root.items();
+    await send(root.server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: [bravo.id] },
+    });
+    // Outside the root, so the scan lists Alpha alone.
+    const unmounted = `${dirname(tv)}-tv`;
+    await rename(tv, unmounted);
+    await mkdir(tv);
+    await root.fullScan("Alpha.mkv");
+    await rm(tv, { recursive: true });
+    await rename(unmounted, tv);
+
+    await root.scanNewFiles(["Charlie.mkv"]);
+
+    expect(await root.items()).toMatchObject([
+      { title: "Alpha", status: "available" },
+      { title: "Charlie", status: "available" },
+    ]);
+  });
+
+  it("counts files written a minute ago, and neither probes them nor marks them missing", async () => {
+    const root = await scannedRoot("Alpha.mkv", "Bravo.mkv");
+    const before = await root.items();
+    await writeFile(root.file("Bravo.mkv"), "still copying");
+    await writeFile(root.file("Charlie.mkv"), "still copying");
+    const aMinuteAgo = (root.clock.now() - 60_000) / 1_000;
+    await utimes(root.file("Charlie.mkv"), aMinuteAgo, aMinuteAgo);
+    await utimes(root.file("Bravo.mkv"), aMinuteAgo, aMinuteAgo);
+
+    expect(await root.scanNewFiles([])).toMatchObject({
+      phase: "completed",
+      recentCount: 2,
+      summary: { discoveredCount: 0, recentCount: 2, missingCount: 0 },
+    });
+    expect(await root.items()).toEqual(before);
+
+    root.clock.advance(15 * 60_000);
+    expect(await root.scanNewFiles(["Bravo.mkv", "Charlie.mkv"])).toMatchObject(
+      {
+        summary: { discoveredCount: 2, recentCount: 0, probedCount: 2 },
+      },
+    );
+  });
+
+  it("fails without marking anything missing when a cataloged root lists no files", async () => {
+    const root = await scannedRoot("Alpha.mkv");
+    const before = await root.items();
+    await rm(root.file("Alpha.mkv"));
+
+    expect(await root.scanNewFiles([])).toMatchObject({
+      kind: "new_files",
+      phase: "failed",
+      error: { code: "media_root_unavailable" },
+      summary: null,
+    });
+    expect(await root.items()).toEqual(before);
   });
 });
