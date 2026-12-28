@@ -67,7 +67,8 @@ the run; see **Left For The Owner** in the run order.
 **If CLOCK-001 finds a visible fault both ways**, it records the fault and
 recommends the way with the smaller one. CLOCK-002 chooses that way and names
 the fault as a known limit, and the fault is listed for the owner. No ticket
-stops.
+stops. The fault it found is in today's code and has its own ticket, FIX-001,
+so CLOCK-002 names no limit for it.
 
 ### Choices The Spec Leaves Open
 
@@ -147,13 +148,15 @@ Test helpers to reuse: `packages/krazi-brain/src/testing/` (`playout-entries.ts`
 
 **Status**
 
-Complete on 2026-12-27. One FFmpeg process per clip is recommended: both ways
-played cleanly in Chromium and Firefox, but a missing clip costs one process
-per break the whole break
-([the note](../../knowledge_base/break-splice-spike.md)). One fault shows both
-ways: the first break after a cold tune loses the last two seconds of the show
-before it. CLOCK-002 decides whether that gets a ticket or is a known limit.
-Plex is left for the owner.
+Complete on 2026-12-27. One FFmpeg process per clip is recommended
+([the note](../../knowledge_base/break-splice-spike.md)). Both ways played
+cleanly in Chromium and Firefox, but one unreadable clip costs one process per
+break the whole break, a viewer who tunes in during a break gets no backlog from
+it, and one process per clip reuses today's stand-in, retry and join offset. The
+spike also found that today's code cuts 2.0 to 2.7 s off the program before the
+first boundary after a cold tune. It has a known cause and a candidate fix, so it
+is not recorded as a known limit: ticket FIX-001 fixes it before CLOCK-014. Plex
+is left for the owner.
 
 **Goal**: Know, from real FFmpeg and real browsers, how a break of short clips
 must be transmitted.
