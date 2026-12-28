@@ -33,7 +33,7 @@ import { useScanJob } from "./scan-progress/use-scan-job.js";
 export function MediaLibraryApp({
   visible,
   openProgram,
-  onScanJobStarted,
+  onMediaRootsChanged,
 }: {
   visible: boolean;
   /**
@@ -41,8 +41,12 @@ export function MediaLibraryApp({
    * My Channels, where a special blocking a removal is resolved.
    */
   openProgram: (id: ProgramId, task?: ProgramTask) => void;
-  /** Tells the shell a scan or lookup started, so its tray follows the job. */
-  onScanJobStarted: () => void;
+  /**
+   * Tells the shell a scan or lookup started, files were deleted, or a root
+   * was enabled or disabled, so its tray follows the job and the files still
+   * waiting.
+   */
+  onMediaRootsChanged: () => void;
 }) {
   const roots = useResource<MediaRoot[]>("/media-roots", visible);
   // Whether a TMDB key is set, read as the tray reminder reads it; a failed
@@ -57,7 +61,7 @@ export function MediaLibraryApp({
   const mutation = useMutation();
   // Refresh reloads open dialogs too, not just the lists.
   const { refresh: refreshWindow } = useRefreshScope();
-  const scan = useScanJob(roots.data, onScanJobStarted);
+  const scan = useScanJob(roots.data, onMediaRootsChanged);
   // Which request the feedback reports, so an earlier root write's success
   // never reads as the result of a scan start.
   const [lastRequest, setLastRequest] = useState<"root" | "scan" | "removal">(
@@ -94,6 +98,7 @@ export function MediaLibraryApp({
     setNotice(feedback);
     setChosen(new Set());
     refresh();
+    onMediaRootsChanged();
   }
   /** Enables or disables a root, then says what that means for its files. */
   function toggleRoot(root: MediaRoot) {
@@ -110,6 +115,7 @@ export function MediaLibraryApp({
             : `Enabled ${root.path}. Scans and refreshes include it again.`,
         );
         refresh();
+        onMediaRootsChanged();
       },
     );
   }

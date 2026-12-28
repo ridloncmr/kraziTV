@@ -224,7 +224,7 @@ function registerRoutes(
       return status === undefined ? null : toApiScanStatus(status);
     },
     () => dependencies.mediaItems.countMatchesByRoot(),
-    (rootId) => dependencies.quickLook.waitingFiles(rootId),
+    () => dependencies.quickLook.waitingFiles(),
     (pathKey) => dependencies.catalogRemovals.reclaimRemovedPath(pathKey),
   );
   registerCatalogScanRoutes(
