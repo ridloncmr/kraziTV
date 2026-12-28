@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BreakDetectionFacts } from "../src/break-detection/contracts.js";
 import { detectBreaks } from "../src/break-detection/detect-breaks.js";
 import { deriveBreakPoints } from "../src/break-detection/trust/derive-break-points.js";
+import { ffmpegProcesses } from "../src/testing/ffmpeg-processes.js";
 import { ffmpegPath, runFfmpeg } from "../src/testing/run-ffmpeg.js";
 
 const EPISODE: BreakDetectionFacts = {
@@ -160,7 +160,7 @@ describe("detectBreaks on real FFmpeg", { timeout: TEST_TIMEOUT_MS }, () => {
         exits.push(child.exited);
         child.stderr.on("data", (chunk: Buffer) => {
           if (stop.signal.aborted || !chunk.includes("silence_start")) return;
-          runningAtStop = ffmpegProcesses();
+          runningAtStop = ffmpegProcesses(fixtureDirectory);
           stop.abort("cancelled");
         });
         return child;
@@ -172,7 +172,7 @@ describe("detectBreaks on real FFmpeg", { timeout: TEST_TIMEOUT_MS }, () => {
     ).resolves.toBeUndefined();
 
     expect(runningAtStop).toHaveLength(1);
-    expect(ffmpegProcesses()).toEqual([]);
+    expect(ffmpegProcesses(fixtureDirectory)).toEqual([]);
     expect(exits).toHaveLength(1);
     // An exit code of 0 would mean FFmpeg had finished the file.
     await expect(exits[0]).resolves.not.toMatchObject({ code: 0 });
@@ -215,11 +215,4 @@ function around(seconds: number): unknown {
     (ms: number) => Math.abs(ms - expectedMs) <= TOLERANCE_MS,
     `about ${expectedMs} ms`,
   );
-}
-
-/** The command lines of FFmpeg processes still reading this suite's fixtures. */
-function ffmpegProcesses(): string[] {
-  return execFileSync("ps", ["-ww", "-A", "-o", "args="], { encoding: "utf8" })
-    .split("\n")
-    .filter((args) => args.includes(`-i ${fixtureDirectory}`));
 }
