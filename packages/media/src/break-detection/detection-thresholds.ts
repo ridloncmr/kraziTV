@@ -7,7 +7,7 @@ import type { BreakTrust } from "./contracts.js";
  * Raise this with every change to anything in this file, or to how a break
  * point is found or judged, so results from older rules can be told apart.
  */
-export const BREAK_RULES_VERSION = 2;
+export const BREAK_RULES_VERSION = 3;
 
 /** Sound below this level counts as silence. */
 export const SILENCE_DB = -45;
@@ -52,6 +52,11 @@ export const LONG_BLACK_MS = 500;
 export const EVEN_GAP_TOLERANCE_MS = 2_100;
 /** Fewer marks have at most one gap, which cannot show a pattern. */
 export const MIN_EVEN_MARKS = 3;
+/**
+ * Where some gaps differ, at least this many alike ones, and more than half of
+ * all, still make the marks even. Two gaps can be alike by chance.
+ */
+export const MIN_ALIKE_GAPS = 3;
 /**
  * A file this long needs two usable marks to be skipped, because its only one
  * is often just the end of the opening titles.

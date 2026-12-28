@@ -59,6 +59,22 @@ describe("usableChapterMarks", () => {
         2_102_100, 2_402_400, 2_702_783, 2_888_969,
       ],
     },
+    {
+      name: "an extra mark near the start",
+      facts: { durationMs: 2_922_218, isMovie: false },
+      starts: [
+        0, 55_097, 300_425, 600_683, 900_900, 1_201_283, 1_501_500, 1_801_800,
+        2_102_142, 2_402_442, 2_702_700, 2_886_967,
+      ],
+    },
+    {
+      name: "two extra marks at the end",
+      facts: { durationMs: 2_935_210, isMovie: false },
+      starts: [
+        0, 300_300, 600_683, 901_025, 1_201_242, 1_501_542, 1_801_842,
+        2_102_225, 2_402_483, 2_702_742, 2_889_970, 2_924_964,
+      ],
+    },
   ])("uses no mark a tool wrote with $name", ({ facts, starts }) => {
     const chapters = starts.map((startMs) => ({ startMs, title: null }));
 
@@ -76,16 +92,38 @@ describe("usableChapterMarks", () => {
     expect(usableChapterMarks(marksAt(0, 5, 10 + 3 * second), facts)).toEqual(
       marksAt(5, 10 + 3 * second),
     );
-    // Without the shorter last gap, one gap is left.
-    expect(usableChapterMarks(marksAt(0, 5, 8), facts)).toEqual(marksAt(5, 8));
-    // Only the last gap may be the odd one, and only when it is shorter.
-    expect(usableChapterMarks(marksAt(0, 3.5, 8.5, 13.5), facts)).toEqual(
-      marksAt(3.5, 8.5, 13.5),
-    );
-    expect(usableChapterMarks(marksAt(0, 5, 10, 18), facts)).toEqual(
-      marksAt(5, 10, 18),
-    );
     expect(usableChapterMarks(marksAt(0, 5), facts)).toEqual(marksAt(5));
+  });
+
+  it.each([
+    { pattern: "three of five", minutes: [0, 5, 10, 15, 22, 31], even: true },
+    { pattern: "three of six", minutes: [0, 5, 10, 15, 22, 31, 39.5] },
+    { pattern: "two of three", minutes: [0, 5, 10, 13] },
+    // Each gap is near the next, but the first and last are 4 seconds apart.
+    { pattern: "a drift", minutes: [0, 5, 10 + 2 / 60, 15 + 6 / 60] },
+  ])(
+    "needs three alike gaps that are most of them: $pattern",
+    ({ minutes, even = false }) => {
+      const facts = { durationMs: 60 * MINUTE_MS, isMovie: false };
+
+      expect(usableChapterMarks(marksAt(...minutes), facts)).toEqual(
+        even ? [] : marksAt(...minutes.slice(1)),
+      );
+    },
+  );
+
+  it("sees no pattern in the short gaps between crowded marks", () => {
+    const facts = { durationMs: 44 * MINUTE_MS, isMovie: false };
+    // Each pause marked twice, then each marked where it starts and ends.
+    const twice = marksAt(4, 4, 11, 11, 19, 19, 30, 30);
+    const bothEnds = marksAt(4, 4.1, 11, 11.1, 19, 19.1, 30, 30.1);
+
+    expect(usableChapterMarks(twice, facts)).toEqual(twice);
+    expect(usableChapterMarks(bothEnds, facts)).toEqual(bothEnds);
+    // Even marks are still even when each is there twice.
+    expect(
+      usableChapterMarks(marksAt(5, 5, 10, 10, 15, 15, 20, 20), facts),
+    ).toEqual([]);
   });
 });
 

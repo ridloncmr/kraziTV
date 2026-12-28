@@ -290,10 +290,15 @@ so the show leaves and returns in the dark.
   This is the only way a check can replace a chapter mark: with a better spot
   close by.
 - Chapters at even intervals, such as every 5 minutes, were made by a tool. They
-  count as no evidence. Three or more marks are even when the gaps between them
-  are within about 2 seconds of each other, because tools move each mark to a
-  nearby frame. A shorter gap before the last mark is left out, as long as two
-  others remain.
+  count as no evidence.
+  - Two gaps between marks are alike when they are within about 2 seconds of each
+    other, because tools move each mark to a nearby frame.
+  - Three or more marks are even when all their gaps are alike. They are also
+    even when only some are, as long as at least 3 gaps are alike and those are
+    more than half of all gaps, because a tool may add marks of its own near the
+    start or end.
+  - Marks within 60 seconds of each other count as one here too, so a file that
+    marks each pause twice does not look even.
 
 These numbers are the starting point for the accuracy test, not settled values.
 

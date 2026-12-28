@@ -270,8 +270,9 @@ and stays a chapter point; black alone or silence alone near a mark is kept as
 its evidence and never moves it, and where several moments are near, the longest
 black describes the mark, then the longest silence; a trusted point that gives
 way within 60 seconds is dropped, not kept as possible; the owner's points never
-give way; marks count as evenly spaced from three up, within about 2 s, leaving out a
-shorter last gap; and marks within 60 s of each other count as one for the skip. A
+give way; three or more marks count as evenly spaced when all their gaps are within
+about 2 s of each other, or when at least 3 are and those are more than half; and
+marks within 60 s of each other count as one, both for that and for the skip. A
 candidate with no black stands for silence alone, which `findCandidates` does
 not return; BRK-005 adds it.
 
