@@ -314,12 +314,12 @@ gives the next program's ad time; nothing calls it until CLOCK-006. The
 simulation passed: 300 seeded runs on **Every couple of hours** averaged 4.5
 minutes of ads per hour, movies included, and half of late starts were on time
 within 2.2 hours, 90% within 4.2, and all within 7.6. Decided without the
-owner: a movie moves only to end on a half hour itself, never to help a later
-landing, or to fill time before a reservation that the shows cannot. Before a
-reservation within three hours, every program that fits without breaks airs,
-even when **Every show** then misses some half-hour starts; their breaks shrink
-or grow together to end at it, and past every program's limit the rest is off
-air.
+owner: a movie moves only to end on a half hour itself, or to fill time before
+a reservation that the shows cannot, and never to help a later landing. Before
+a reservation within three hours, every program that fits without breaks airs,
+even when **Every show** then misses some half-hour starts; their breaks
+shrink or grow together to end at it, and past every program's limit the rest
+is off air.
 
 **Goal**: One pure function answers how many milliseconds of ads the next
 program gets, from where the clock stands and what comes after it.
@@ -503,6 +503,9 @@ changes for a channel with empty buckets.
   `durationMs` stays the media's length.
 - Before each program, a dry run of kraziPlan from the current state supplies
   the programs ahead for CLOCK-003, timed at the preferred rate.
+- The program list given to planAdTime holds three hours of the programs' own
+  lengths, not three hours of schedule at the preferred ad rate; a list cut the
+  second way loses a show that fits before a reservation.
 - When the next program in the dry run is a movie on **Before and after only**,
   its before share is passed to CLOCK-004 for this program's after break.
 - A program with its breaks must end before a reservation starts. Its breaks
