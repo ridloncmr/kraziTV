@@ -33,9 +33,13 @@ export const FOUND: BreakDetection = {
 
 /**
  * Starts a break scan service over cataloged items "a" and "b", whose chapters
- * no scan has read, with a detector the test settles and a scan it holds.
+ * no scan has read, with a detector the test settles and a scan it holds. One
+ * file is checked at a time and no channel has commercials, unless given.
  */
-export async function setUpBreakScans() {
+export async function setUpBreakScans({
+  maxRunning = 1,
+  channelIds = [],
+}: { maxRunning?: number; channelIds?: readonly string[] } = {}) {
   const { db } = await openTestDatabase();
   await db.insertInto("media_roots").values(rootFixture).execute();
   await db
@@ -54,14 +58,20 @@ export async function setUpBreakScans() {
   const log = recordingLog();
   const scan = { running: false };
   const breaks = new BreakScanRepository(db);
-  const service = new BreakScanService({
-    breaks,
-    detect: detector.detect,
-    readState: detector.readState,
-    isScanning: () => scan.running,
-    now: clock.now,
-    log,
-  });
+  /** Boots a service on this database; a second one stands for a restart. */
+  const boot = (over = detector) =>
+    new BreakScanService({
+      breaks,
+      detect: over.detect,
+      readChapters: over.readChapters,
+      readState: over.readState,
+      channelsWithCommercials: async () => channelIds,
+      maxRunning,
+      isScanning: () => scan.running,
+      now: clock.now,
+      log,
+    });
+  const service = boot();
   /** Waits for the nth check of the test, counted from 1, to start. */
   const started = (count: number) =>
     vi.waitFor(() => {
@@ -112,6 +122,7 @@ export async function setUpBreakScans() {
     scan,
     breaks,
     service,
+    boot,
     started,
     settled,
     readChapters,

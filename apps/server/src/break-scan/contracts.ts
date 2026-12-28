@@ -2,6 +2,7 @@ import type {
   BreakDetection,
   BreakDetectionFacts,
   BreakPoint,
+  FileState,
 } from "@krazitv/media";
 
 /** One file to check, as the catalog described it when the check started. */
@@ -10,19 +11,32 @@ export interface BreakCheckTarget {
   mediaRootId: string;
   path: string;
   facts: BreakDetectionFacts;
-  /** The cataloged size and time, stored with the result so a later change can be noticed. */
+  /**
+   * The cataloged size and time, stored with the result so a later change can
+   * be noticed. While the catalog knows none, what the check read is stored.
+   */
   fileSize: number | null;
   fileModifiedAt: number | null;
+  /**
+   * Whether the owner asked for it. A file kraziTV chose is skipped instead
+   * when its chapter marks turn out to be breaks enough.
+   */
+  isRequested: boolean;
+  /** Whether no scan has read its chapters, so they are read before a check. */
+  hasUnreadChapters: boolean;
 }
 
 /**
  * How one check of a file ended. `file_changed` is a file that was replaced,
  * deleted, or unreadable during it, so nothing found belongs to one file.
+ * `stamp` is what the disk said of the file as it was opened, with nulls when
+ * the check ended before that could be read.
  */
-export type BreakCheckOutcome =
+export type BreakCheckOutcome = { stamp: FileState["stamp"] } & (
   | { kind: "found"; found: BreakDetection }
   | { kind: "failed"; reason: string; error: unknown }
-  | { kind: "file_changed" };
+  | { kind: "file_changed" }
+);
 
 /** What is stored about one media item's breaks, with trust worked out as it is read. */
 export interface StoredItemBreaks {

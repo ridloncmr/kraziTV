@@ -128,11 +128,13 @@ export async function startTestServer(
   await options.seed?.(database.db);
 
   const mediaRoots = new MediaRootRepository(database.db);
-  const schedules = new ScheduleService(database.db);
   // Removals ask the scanner whether a root is scanning, and every completed
   // scan purges. Each reaches the other through the final dependency set when
   // called, so an override of either one is followed.
   const wired: { dependencies?: TestServerDependencies } = {};
+  const schedules = new ScheduleService(database.db, {
+    onProgrammingChanged: () => wired.dependencies?.breakScans.lookAgain(),
+  });
   const isScanning = (rootId: string) =>
     wired.dependencies?.scanner.isScanning(rootId) ?? false;
   const removals: Pick<CatalogRemovalService, "purge"> = {
@@ -233,7 +235,10 @@ export async function startTestServer(
     breakScans: new BreakScanService({
       breaks: new BreakScanRepository(database.db),
       detect: breakDetector.detect,
+      readChapters: breakDetector.readChapters,
       readState: breakDetector.readState,
+      channelsWithCommercials: async () => [],
+      maxRunning: 1,
       isScanning: () =>
         wired.dependencies?.scanner.isAnyRootScanning() ?? false,
       now: Date.now,

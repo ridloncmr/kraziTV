@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   findChapters,
-  findItemsWithUnreadChapters,
+  haveChaptersBeenRead,
 } from "../../media-items/persistence/media-chapters.js";
 import {
   FIXTURE_TIME,
@@ -76,7 +76,7 @@ describe("writeChapters", () => {
 
     await commit([]);
     await expect(findChapters(db, itemFixture.id)).resolves.toEqual([]);
-    await expect(findItemsWithUnreadChapters(db)).resolves.toEqual([]);
+    await expect(haveChaptersBeenRead(db, itemFixture.id)).resolves.toBe(true);
   });
 
   it("keeps the stored chapters, and that they were read, when a probe fails", async () => {
@@ -100,9 +100,7 @@ describe("writeChapters", () => {
     await commit(null);
 
     await expect(findChapters(db, itemFixture.id)).resolves.toEqual([]);
-    await expect(findItemsWithUnreadChapters(db)).resolves.toEqual([
-      itemFixture.id,
-    ]);
+    await expect(haveChaptersBeenRead(db, itemFixture.id)).resolves.toBe(false);
   });
 
   it("writes many files' chapters in statements bounded by chunks", async () => {

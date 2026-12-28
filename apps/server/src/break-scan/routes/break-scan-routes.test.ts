@@ -61,7 +61,10 @@ async function setup() {
       breakScans: new BreakScanService({
         breaks: new BreakScanRepository(db),
         detect: detector.detect,
+        readChapters: detector.readChapters,
         readState: detector.readState,
+        channelsWithCommercials: async () => [],
+        maxRunning: 1,
         isScanning: () => scan.running,
         now: () => FIXTURE_TIME,
         log: { warn: () => {}, error: () => {} },

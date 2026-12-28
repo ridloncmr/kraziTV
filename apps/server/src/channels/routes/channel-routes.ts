@@ -9,6 +9,7 @@ import {
 import { toApiTimestamp } from "../../http/api-timestamp.js";
 import { parseChannelNumber, type ChannelNumber } from "../channel-number.js";
 import { idParams, longNameField } from "../../http/request-schemas.js";
+import type { BreakScanService } from "../../break-scan/break-scan-service.js";
 import type { ChannelLifecycleLock } from "../runtime/channel-lifecycle-lock.js";
 import type { ChannelRepository } from "../repository/channel-repository.js";
 import { stopRuntime } from "./channel-runtime-stop.js";
@@ -54,6 +55,7 @@ export function registerChannelRoutes(
   channels: ChannelRepository,
   runtime: ChannelRuntime,
   schedules: ScheduleService,
+  breakScans: Pick<BreakScanService, "lookAgain">,
   lifecycle: ChannelLifecycleLock,
   stopTimeoutMs: number,
 ): void {
@@ -167,6 +169,8 @@ export function registerChannelRoutes(
     const release = await lifecycle.acquire(id);
     try {
       await channels.delete(id);
+      // At once, even if the stop fails: its shows may need no check any more.
+      breakScans.lookAgain();
       const settled = await settleStop(request, reply, {
         channelId: id,
         operation: "delete",

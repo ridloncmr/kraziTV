@@ -12,6 +12,7 @@ import type { MediaBreakEditTable } from "../../database/schema/media-break-edit
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { findChaptersByItem } from "../../media-items/persistence/media-chapters.js";
 import type { BreakSummary, StoredItemBreaks } from "../contracts.js";
+import { isCheckCurrent } from "./needs-check.js";
 
 /**
  * Reads the breaks of any number of items, by ID; one not cataloged is left
@@ -73,7 +74,7 @@ export async function readItemBreaks(
       };
       const isResultOfThisFile =
         item.rules_version !== null &&
-        !hasChanged(
+        isCheckCurrent(
           {
             fileSize: item.checked_file_size,
             fileModifiedAt: item.checked_file_modified_at,

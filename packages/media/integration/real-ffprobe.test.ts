@@ -5,7 +5,9 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createMediaProber } from "../src/index.js";
+import { NodeProcessSpawner } from "@krazitv/process";
+
+import { createMediaProber, readChapters } from "../src/index.js";
 import { checkPngLogo } from "../src/logo/check-png-logo.js";
 import { renderSvgLogo } from "../src/logo/render-svg-logo.js";
 import {
@@ -193,6 +195,19 @@ describe(
           { startMs: 1_250, title: null },
         ],
       });
+    });
+
+    it("reads the same chapter marks without a probe", async () => {
+      const { chapters } = await prober().probe(chapteredMediaPath);
+
+      expect(chapters).not.toEqual([]);
+      await expect(
+        readChapters(
+          chapteredMediaPath,
+          { ffprobePath, timeoutMs: 30_000, spawner: new NodeProcessSpawner() },
+          new AbortController().signal,
+        ),
+      ).resolves.toEqual(chapters);
     });
 
     it("leaves the probe of a file without chapters unchanged", async () => {
