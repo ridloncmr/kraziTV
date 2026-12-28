@@ -1,7 +1,7 @@
+import { withinBudget } from "../../child-process/within-budget.js";
 import type { ChapterMark } from "../contracts.js";
 import { buildFfprobeArguments } from "./ffprobe-arguments.js";
 import { parseFfprobeOutput } from "./parse-ffprobe-output.js";
-import { withinProbeBudget } from "./probe-budget.js";
 import { runFfprobe, stopError, type FfprobeTools } from "./run-ffprobe.js";
 
 /**
@@ -15,7 +15,7 @@ export async function readChapters(
   signal: AbortSignal,
 ): Promise<ChapterMark[]> {
   if (signal.aborted) throw stopError("cancelled", tools.timeoutMs);
-  return withinProbeBudget(tools.timeoutMs, signal, async (stop) => {
+  return withinBudget(tools.timeoutMs, signal, async (stop) => {
     const { stdout } = await runFfprobe(
       buildFfprobeArguments(path),
       tools,

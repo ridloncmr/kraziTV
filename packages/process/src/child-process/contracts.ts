@@ -11,6 +11,8 @@ export type ProcessExit = {
 export type ProcessSpawnRequest = {
   command: string;
   args: readonly string[];
+  /** Everything the child reads on stdin, which is empty when this is left out. */
+  input?: Uint8Array;
 };
 
 export interface SpawnedProcess {

@@ -1,13 +1,17 @@
 // Draws one untrusted SVG for `renderSvgLogo`, which starts this file as a
-// worker thread. It is JavaScript because Node loads it by path, and only
-// JavaScript has the same path in `src/`, where tests run, and in `dist/`.
+// child process, so a crash in here ends only the child. It reads the SVG from
+// stdin and writes one JSON `RenderOutcome` to stdout. It is JavaScript because
+// Node loads it by path, and only JavaScript has the same path in `src/`, where
+// tests run, and in `dist/`. Its one argument is how many milliseconds it may
+// live.
 //
 // The renderer is resvg's WebAssembly build, which cannot reach the disk or the
 // network: it has no way to call out. resvg's native build does read image
-// files an SVG names, and ends the whole server when it runs out of memory.
+// files an SVG names, and ends its whole process when it runs out of memory.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { parentPort, workerData } from "node:worker_threads";
+import { buffer } from "node:stream/consumers";
+import { Worker } from "node:worker_threads";
 
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 
@@ -17,18 +21,40 @@ const WASM_HEADER_BYTES = 8;
 const WASM_MEMORY_SECTION = 5;
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 
-const wasmPath = createRequire(import.meta.url).resolve(
-  "@resvg/resvg-wasm/index_bg.wasm",
-);
-await initWasm(limitMemory(readFileSync(wasmPath)));
-parentPort?.postMessage(render(workerData));
+endAfter(Number(process.argv[2]));
+try {
+  const wasmPath = createRequire(import.meta.url).resolve(
+    "@resvg/resvg-wasm/index_bg.wasm",
+  );
+  await initWasm(limitMemory(readFileSync(wasmPath)));
+  process.stdout.write(JSON.stringify(render(await buffer(process.stdin))));
+} catch (error) {
+  // The caller reports the last line, which Node would make its own version.
+  console.error(String(error));
+  process.exitCode = 1;
+}
+
+/**
+ * Ends this process when its time is up, because a caller that has died can no
+ * longer stop it. Drawing holds the main thread, where a timer would never
+ * fire, so the timer runs in a thread of its own. That thread does not keep a
+ * finished process alive.
+ *
+ * @param {number} lifetimeMs
+ */
+function endAfter(lifetimeMs) {
+  new Worker(
+    `setTimeout(() => process.kill(process.pid, "SIGKILL"), ${lifetimeMs})`,
+    { eval: true },
+  ).unref();
+}
 
 /**
  * Draws the SVG, or names why it cannot be a logo. Every error the SVG itself
  * causes becomes a refusal.
  *
  * @param {Uint8Array} bytes
- * @returns {{ png: Uint8Array } | { refusal: import("./logo-refused-error.js").LogoRefusal }}
+ * @returns {{ png: string } | { refusal: import("./logo-refused-error.js").LogoRefusal }}
  */
 function render(bytes) {
   try {
@@ -48,7 +74,7 @@ function render(bytes) {
       },
     }).render();
     if (!hasVisiblePixel(image.pixels)) return { refusal: "draws_nothing" };
-    return { png: image.asPng() };
+    return { png: Buffer.from(image.asPng()).toString("base64") };
   } catch (error) {
     return { refusal: refusalFor(error) };
   }
@@ -145,7 +171,7 @@ function hasVisiblePixel(pixels) {
 
 /**
  * Gives the renderer's one memory a maximum, which its build leaves out, so an
- * SVG asking for more fails instead of taking up to 4 GiB from the server. A
+ * SVG asking for more fails instead of taking up to 4 GiB from the machine. A
  * WebAssembly file is a header, then sections of an ID, a length, and content.
  *
  * @param {Buffer} wasm

@@ -1,5 +1,6 @@
 import { LOOK_AHEAD_MS, ON_TIME_MS } from "../breaks/ad-amounts.js";
 import { guessAdTime, isReservationNear } from "../breaks/ad-time.js";
+import { hasCommercialsOrFiller } from "../breaks/clips/fill-break.js";
 import type { BreakInputs, UpcomingProgram } from "../breaks/contracts.js";
 import { addBreaks, hasClips, toProgram } from "../breaks/entry-breaks.js";
 import type {
@@ -115,8 +116,7 @@ function programsAhead(
     ? reservationStartsAt
     : null;
   const guess = (program: UpcomingProgram) =>
-    nearStartsAt === null &&
-    breaks.buckets.commercials.length + breaks.buckets.filler.length > 0
+    nearStartsAt === null && hasCommercialsOrFiller(breaks.buckets)
       ? guessAdTime(program, breaks.settings)
       : 0;
   const result = run(

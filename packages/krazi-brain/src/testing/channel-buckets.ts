@@ -29,11 +29,19 @@ export function bucketClips(
   }));
 }
 
-/** Builds `count` five-second bumpers that all face one way, or either. */
+/**
+ * Builds `count` five-second bumpers that all face one way, or either, for
+ * every program unless `madeFor` says which.
+ */
 export function bumperClips(
   prefix: string,
   count: number,
   direction: BumperClip["direction"],
+  madeFor?: BumperClip["madeFor"],
 ): BumperClip[] {
-  return bucketClips(prefix, count, 5).map((clip) => ({ ...clip, direction }));
+  return bucketClips(prefix, count, 5).map((clip) => ({
+    ...clip,
+    direction,
+    ...(madeFor === undefined ? {} : { madeFor }),
+  }));
 }

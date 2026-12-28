@@ -74,6 +74,7 @@ export {
   findRegenerationBoundary,
   restorePlaybackProgress,
 } from "./schedule/regeneration.js";
+export { seriesKey } from "./schedule/series-key.js";
 export {
   SCHEDULE_HORIZON_MS,
   fitsBefore,

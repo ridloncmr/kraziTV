@@ -81,6 +81,11 @@ export interface BucketClip {
 export interface BumperClip extends BucketClip {
   /** Null means either way. */
   direction: "out" | "in" | null;
+  /**
+   * The programs it is made for, as one naming the show coming back is: those
+   * of one series, or with a null key those of none. Absent means every one.
+   */
+  madeFor?: { seriesKey: string | null };
 }
 
 /** What one channel may air in its breaks. An empty bucket is off. */
@@ -103,8 +108,8 @@ export interface ClipProgress {
   lastBreakMediaItemIds: readonly string[];
   /**
    * How far each shuffle has played, by cycle key. A bucket has one key,
-   * except bumpers, which have one for each direction. A key that is absent
-   * has not started.
+   * except bumpers, which have one for each direction, and one more for each
+   * series with a bumper of its own. A key that is absent has not started.
    */
   shuffles: Readonly<Record<string, ShuffleProgress>>;
 }
@@ -125,4 +130,9 @@ export interface BreakInputs {
   breakPoints: ReadonlyMap<string, readonly BreakPoint[]>;
   /** The media items that are movies. */
   movieIds: ReadonlySet<string>;
+  /**
+   * The series each media item belongs to, as `seriesKey` names it. An item of
+   * none is simply absent; without the map, no program has a series.
+   */
+  seriesKeys?: ReadonlyMap<string, string>;
 }

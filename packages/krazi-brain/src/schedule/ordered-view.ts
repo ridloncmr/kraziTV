@@ -4,6 +4,7 @@ import type {
   ScheduleMedia,
 } from "./contracts.js";
 import { hash32 } from "./seeded-hash.js";
+import { seriesKey } from "./series-key.js";
 
 /** Where a member falls in a metadata order, compared element by element. */
 type SortKey = readonly (string | number)[];
@@ -136,7 +137,8 @@ function episodeKey(media: ScheduleMedia): SortKey | null {
  * since the owner may have renamed it away from that series on purpose.
  */
 function buildSeriesKey(media: ScheduleMedia): string | null {
-  if (media.seriesTmdbId !== null) return `tmdb:${media.seriesTmdbId}`;
+  const key = seriesKey(media);
+  if (key !== null) return key;
   const name = media.seriesName?.trim().replace(/\s+/g, " ").toLowerCase();
   return name === undefined || name === "" ? null : `name:${name}`;
 }
