@@ -3,6 +3,7 @@ type MediaDiscoveryErrorCode =
   | "root_not_found"
   | "root_not_directory"
   | "traversal_failed"
+  | "no_answer"
   | "cancelled";
 
 /**
