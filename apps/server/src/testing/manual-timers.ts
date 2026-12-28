@@ -30,7 +30,9 @@ export class ManualTimers implements TimerScheduler {
   fire(delayMs: number): void {
     const timer = [...this.#pending].find((each) => each.delayMs === delayMs);
     if (timer === undefined) {
-      throw new Error(`No ${delayMs} ms timer; pending: ${this.delays.join(", ")}`);
+      throw new Error(
+        `No ${delayMs} ms timer; pending: ${this.delays.join(", ")}`,
+      );
     }
     this.#pending.delete(timer);
     timer.callback();
