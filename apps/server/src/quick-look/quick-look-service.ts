@@ -2,7 +2,7 @@ import type { ScheduledTask, TimerScheduler } from "@krazitv/signal";
 import type { FastifyBaseLogger } from "fastify";
 import type { Kysely } from "kysely";
 
-import type { NewFilesResult } from "../catalog-scan/new-files/find-new-files.js";
+import type { NewFilesResult } from "../catalog-scan/contracts.js";
 import {
   fromSqliteBoolean,
   toSqliteBoolean,

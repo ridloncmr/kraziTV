@@ -11,12 +11,9 @@ import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaRoot } from "../../media-roots/contracts.js";
+import type { NewFilesResult } from "../contracts.js";
 import { readCatalogedFiles } from "./cataloged-files.js";
-import {
-  sortListedFiles,
-  type ListedFile,
-  type SortedFiles,
-} from "./sort-listed-files.js";
+import { sortListedFiles, type ListedFile } from "./sort-listed-files.js";
 
 export interface FindNewFilesOptions {
   db: Kysely<DatabaseSchema>;
@@ -40,10 +37,6 @@ export interface FindNewFilesOptions {
     options: { signal: AbortSignal; waitOutRead: boolean },
   ) => Promise<FileState>;
 }
-
-/** A root's sorted listing, or why the root says nothing reliable now. */
-export type NewFilesResult =
-  ({ kind: "found" } & SortedFiles) | { kind: "unavailable"; message: string };
 
 /**
  * Finds one root's new and changed files without opening a media file or
