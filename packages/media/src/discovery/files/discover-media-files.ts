@@ -64,6 +64,13 @@ type EntryType = Pick<Dirent, "isDirectory" | "isFile" | "isSymbolicLink">;
  */
 const ENTRY_ONLY_FAILURES = new Set(["ENOENT", "EACCES", "EPERM", "EBUSY"]);
 
+/** What traversal has gathered so far. */
+interface Listing {
+  files: DiscoveredMediaFile[];
+  /** Whether an entry was left out because it alone seemed unreadable. */
+  leftOutEntry: boolean;
+}
+
 /**
  * Lists every supported media file below an accessible root, ordered by identity
  * key. Hidden entries and directory links are skipped; any traversal error or
@@ -85,11 +92,14 @@ export async function discoverMediaFiles(
 
   await assertDirectory(root.path, options.signal);
 
-  const files: DiscoveredMediaFile[] = [];
-  await collect(root, platform, files, options);
+  const listing: Listing = { files: [], leftOutEntry: false };
+  await collect(root, platform, listing, options);
+  if (listing.leftOutEntry) {
+    await assertStillListed(root.path, options);
+  }
   // An abort during the last filesystem call must still reject.
   throwIfCancelled(options.signal, root.path);
-  return files.sort((a, b) => compareOrdinal(a.pathKey, b.pathKey));
+  return listing.files.sort((a, b) => compareOrdinal(a.pathKey, b.pathKey));
 }
 
 // The root itself may be a link because it was configured explicitly.
@@ -120,11 +130,24 @@ async function assertDirectory(path: string, signal?: AbortSignal) {
   }
 }
 
+// On a drive unmounted meanwhile every entry is gone, not one alone, and its
+// empty mount folder usually stays, so the root must still name something.
+async function assertStillListed(
+  path: string,
+  options: DiscoverMediaFilesOptions,
+) {
+  throwIfCancelled(options.signal, path);
+  const entries = await readFolder(path, options);
+  if (entries.every(({ name }) => isSkippedEntry(name))) {
+    throw traversalFailed(path, new Error("Its entries are gone"));
+  }
+}
+
 // Depth-first and sequential: ordering comes from the final sort, not traversal.
 async function collect(
   directory: NormalizedMediaPath,
   platform: PathPlatform,
-  files: DiscoveredMediaFile[],
+  listing: Listing,
   options: DiscoverMediaFilesOptions,
 ) {
   const { signal } = options;
@@ -145,18 +168,19 @@ async function collect(
 
     const type = entry.type ?? (await readEntryType(child.path, signal));
     if (type === undefined) {
+      listing.leftOutEntry = true;
       continue;
     }
 
     if (type.isDirectory()) {
-      await collect(child, platform, files, options);
+      await collect(child, platform, listing, options);
     } else if (
       SUPPORTED_EXTENSIONS.has(extname(entry.name).toLowerCase()) &&
       (type.isFile() ||
         (type.isSymbolicLink() && (await isFileLink(child.path, signal))))
     ) {
-      files.push({ ...child, title: parse(entry.name).name });
-      options.onDiscovered?.(files.length);
+      listing.files.push({ ...child, title: parse(entry.name).name });
+      options.onDiscovered?.(listing.files.length);
     }
   }
 }
@@ -179,7 +203,8 @@ async function readFolder(
 }
 
 // An entry that alone cannot be read is left out, because a listing that
-// carries types never asks about it and so never fails on it.
+// carries types never asks about it and so never fails on it. Traversal then
+// checks that the root itself is still there.
 async function readEntryType(
   path: string,
   signal?: AbortSignal,

@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -128,6 +135,34 @@ describe("discoverMediaFiles with oneCallAtATime", () => {
       await expect(
         discoverMediaFiles(sandbox, { oneCallAtATime: true }),
       ).resolves.toHaveLength(4);
+    },
+  );
+
+  it.each([
+    ["nothing", []],
+    ["its empty mount folder", [""]],
+    ["a mount folder with only hidden entries", ["", ".unmounted"]],
+  ])(
+    "fails when the drive is unmounted while listed, leaving %s",
+    async (_name, left) => {
+      const drive = join(sandbox, "drive");
+      await mkdir(join(drive, "A"), { recursive: true });
+      await mkdir(join(drive, "B"));
+      await writeFile(join(drive, "A", "e.mkv"), "");
+      await writeFile(join(drive, "B", "e.mkv"), "");
+      let unmounted = false;
+      calls.beforeLstat = async (path) => {
+        if (unmounted || !path.endsWith("e.mkv")) return;
+        unmounted = true;
+        await rename(drive, join(sandbox, "unmounted"));
+        for (const folder of left) await mkdir(join(drive, folder));
+      };
+      calls.maxActive = 0;
+
+      await expect(
+        discoverMediaFiles(drive, { oneCallAtATime: true }),
+      ).rejects.toMatchObject({ code: "traversal_failed", path: drive });
+      expect(calls.maxActive).toBe(1);
     },
   );
 
