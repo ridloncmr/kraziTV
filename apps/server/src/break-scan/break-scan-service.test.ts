@@ -398,6 +398,29 @@ describe("BreakScanService", () => {
     });
   });
 
+  it("stores no result when a scan learns another state than the check read", async () => {
+    const context = await setUpBreakScans();
+    const { service, db } = context;
+    await db
+      .updateTable("media_items")
+      .set({ probed_file_size: null, probed_file_modified_at: null })
+      .where("id", "=", "a")
+      .execute();
+    await service.request("a");
+    const check = await context.started(1);
+    await context.catalogNewVersion();
+    check.resolve(FOUND);
+
+    await expect(context.settled("a")).resolves.toMatchObject({
+      state: "failed",
+    });
+    await expect(context.candidates()).resolves.toEqual([]);
+    // What the check read, so the version now cataloged is still due one.
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { probed_file_size: 700, probed_file_modified_at: 1_600 },
+    ]);
+  });
+
   it("ends a renewed request for a file that is gone, instead of repeating it", async () => {
     const context = await setUpBreakScans();
     const { service, detector } = context;

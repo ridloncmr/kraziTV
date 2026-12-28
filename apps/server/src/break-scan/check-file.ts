@@ -43,7 +43,7 @@ export async function checkFile(
   const { signal } = stop;
   const { stamp: before } = await readState(path, { signal });
   // Without a state to compare, no result could be kept.
-  if (before.fileSize === null) return { kind: "file_changed" };
+  if (before.fileSize === null) return { kind: "file_changed", stamp: before };
 
   let outcome: BreakCheckOutcome;
   try {
@@ -52,14 +52,26 @@ export async function checkFile(
     // would be repeated forever, and nothing can be read after a stop.
     if (found === undefined) {
       const reason = "The check was cut short";
-      return { kind: "failed", reason, error: new Error(reason) };
+      return {
+        kind: "failed",
+        reason,
+        error: new Error(reason),
+        stamp: before,
+      };
     }
-    outcome = { kind: "found", found };
+    outcome = { kind: "found", found, stamp: before };
   } catch (error) {
-    outcome = { kind: "failed", reason: failureReason(error), error };
+    outcome = {
+      kind: "failed",
+      reason: failureReason(error),
+      error,
+      stamp: before,
+    };
   }
   const { stamp: after } = await readState(path, { signal });
-  return isUnchanged(before, after) ? outcome : { kind: "file_changed" };
+  return isUnchanged(before, after)
+    ? outcome
+    : { kind: "file_changed", stamp: before };
 }
 
 /**
@@ -78,7 +90,12 @@ export async function readUnreadChapters(
   try {
     return { kind: "read", chapters: await readChapters(path, signal) };
   } catch (error) {
-    return { kind: "failed", reason: failureReason(error), error };
+    return {
+      kind: "failed",
+      reason: failureReason(error),
+      error,
+      stamp: { fileSize: null, fileModifiedAt: null },
+    };
   }
 }
 

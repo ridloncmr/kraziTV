@@ -654,9 +654,12 @@ disabled media root is picked, though a request for it still runs; the order is
 kept in memory and worked out again after an hour, or sooner when something
 changes; a file whose chapters were never read has them read before any check,
 requested or not, and one whose chapters cannot be read is recorded as failed;
-a check made while the catalog did not know a file's size and time stops
-counting once the catalog does; and a failed file is not picked again until it
-changes. BRK-012 adds the retry, and must also keep an unreadable media root
+a check made while the catalog did not know a file's size and time stores the
+ones it read from disk, so it still counts once a scan learns the same; a
+deleted channel's files leave the order at once; and a failed file is not picked
+again until it changes. Working out the order yields as it goes, and reads only
+the IDs of what channels play, because scheduling's own reads held the event
+loop for seconds on a large library; a test holds the two to the same answer. BRK-012 adds the retry, and must also keep an unreadable media root
 from failing every file on it.
 
 **Goal**: The server checks the right files in the right order, several at

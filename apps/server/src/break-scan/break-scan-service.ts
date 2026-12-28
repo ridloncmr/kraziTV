@@ -1,3 +1,5 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import type { FastifyBaseLogger } from "fastify";
 
 import type { CatalogRemovalTarget } from "../catalog-removal/contracts.js";
@@ -54,6 +56,8 @@ interface RunningCheck {
 interface FilesLeft {
   mediaItemIds: string[];
   workedOutAt: number;
+  /** The look it was worked out for; a later one makes it out of date. */
+  look: number;
 }
 
 /**
@@ -67,8 +71,9 @@ export class BreakScanService {
   readonly #options: BreakScanOptions;
   /** The checks under way, by media item. */
   readonly #running = new Map<string, RunningCheck>();
-  /** Undefined until worked out, and again once it may be out of date. */
   #left: FilesLeft | undefined;
+  /** Counts the times `lookAgain` was called. */
+  #look = 0;
   #closing = false;
   /** Settles once every filling of free places so far has; never rejects. */
   #filled: Promise<void> = Promise.resolve();
@@ -109,13 +114,12 @@ export class BreakScanService {
   /**
    * Works out what is left again and checks it. Call it whenever that may have
    * changed or a check may have become possible: at boot, when a catalog scan
-   * ends, and when a channel's shows change.
+   * ends, and when a channel's shows change or it is deleted. Nothing from the
+   * old list starts after this returns.
    */
   lookAgain(): void {
-    // In turn, or a filling under way could put an older list back.
-    this.#fillPlaces(() => {
-      this.#left = undefined;
-    });
+    this.#look += 1;
+    this.#fillPlaces();
   }
 
   /**
@@ -148,12 +152,11 @@ export class BreakScanService {
 
   /**
    * Starts checks until every place is taken, once any earlier filling has
-   * ended, so two never choose the same file. `prepare` runs just before.
+   * ended, so two never choose the same file.
    */
-  #fillPlaces(prepare?: () => void): void {
+  #fillPlaces(): void {
     this.#filled = this.#filled
       .then(async () => {
-        prepare?.();
         while (this.#mayStart()) {
           const target = await this.#findNext();
           // Asked again after the wait: a scan or shutdown may have begun.
@@ -176,30 +179,52 @@ export class BreakScanService {
     );
   }
 
-  /** Finds the file to check next: a requested one, or the first one left. */
+  /**
+   * Finds the file to check next: a requested one, or the first one left. Gives
+   * up when no check may start any more, since looking can take a while.
+   */
   async #findNext(): Promise<BreakCheckTarget | undefined> {
-    const { breaks, channelsWithCommercials, now } = this.#options;
+    const { breaks } = this.#options;
     const requested = await breaks.findNextRequested([...this.#running.keys()]);
     if (requested !== undefined) return requested;
 
-    if (
-      this.#left === undefined ||
-      now() - this.#left.workedOutAt >= ORDER_LIFETIME_MS
-    ) {
-      const workedOutAt = now();
-      const channelIds = await channelsWithCommercials();
-      const mediaItemIds = await breaks.findFilesLeft(channelIds, workedOutAt);
-      this.#left = { mediaItemIds, workedOutAt };
-    }
-    const { mediaItemIds } = this.#left;
-    for (;;) {
+    while (this.#mayStart()) {
+      const left = await this.#findLeft();
       // One being checked stays listed, in case its file changes meanwhile.
-      const index = mediaItemIds.findIndex((id) => !this.#running.has(id));
-      const [id] = index < 0 ? [] : mediaItemIds.splice(index, 1);
-      if (id === undefined) return undefined;
-      const target = await breaks.findLeft(id);
-      if (target !== undefined) return target;
+      const index = left.mediaItemIds.findIndex((id) => !this.#running.has(id));
+      const [id] = index < 0 ? [] : left.mediaItemIds.splice(index, 1);
+      const target = id === undefined ? undefined : await breaks.findLeft(id);
+      if (
+        left.look === this.#look &&
+        (id === undefined || target !== undefined)
+      ) {
+        return target;
+      }
+      // The list went out of date meanwhile, or that file needs no check any
+      // more. Thousands in a row may not, and passing over them must not hold
+      // up the server.
+      await yieldToEventLoop();
     }
+    return undefined;
+  }
+
+  /** Gives the files left, worked out again once they may be out of date. */
+  async #findLeft(): Promise<FilesLeft> {
+    const { breaks, channelsWithCommercials, now } = this.#options;
+    const current = this.#left;
+    if (
+      current?.look === this.#look &&
+      now() - current.workedOutAt < ORDER_LIFETIME_MS
+    ) {
+      return current;
+    }
+    // Read first, so a look asked for meanwhile puts this list out of date.
+    const look = this.#look;
+    const workedOutAt = now();
+    const channelIds = await channelsWithCommercials();
+    const mediaItemIds = await breaks.findFilesLeft(channelIds, workedOutAt);
+    this.#left = { mediaItemIds, workedOutAt, look };
+    return this.#left;
   }
 
   /** Takes a place for one file's check and leaves it running. */
