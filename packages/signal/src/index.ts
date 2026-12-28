@@ -57,3 +57,9 @@ export {
   DEFAULT_BROADCAST_PROFILE,
   type BroadcastProfile,
 } from "./krazi-morph/contracts.js";
+
+// The backgrounds and music kraziTV ships for generated clips.
+export {
+  BUILT_IN_BACKGROUNDS,
+  BUILT_IN_MUSIC,
+} from "./built-in-media/built-in-media.js";
