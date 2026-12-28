@@ -189,12 +189,21 @@ What BRAND-007 must know, all seen on FFmpeg 6.1 and on the Docker image's 7.1:
   `escapeFilterValue` has escaped it. That is not enough for a folder named like
   `100%d`: FFmpeg reads `%d` in a `.png` path as a frame number and exits.
   `movie=<logo>:format_name=png_pipe` opens it.
-- A red logo can decode as 255, 23, 0 on HD video. Naming the matrix in the
-  `scale` that sizes the logo does not cure it, because `format=rgba` follows
-  and FFmpeg converts again before `overlay`. A second `scale` after the opacity
-  does, if its matrix matches the picture's: `bt709` gave 254, 0, 0 at 1080p, but
-  made a 480p picture's red 232, 0, 1, where `smpte170m` gave 253, 0, 0.
-  The speeds above were measured without it; it runs once, on the one logo frame.
+- **The logo's color matrix.** A red logo can decode as 255, 23, 0 on HD video,
+  so its matrix is named in a second `scale`, after the opacity. Naming it in
+  the first does nothing, because `format=rgba` follows.
+- **Naming it can change the show.** FFmpeg 7.1 makes both `overlay` inputs
+  share one matrix. With the logo's named and nothing after it, 7.1 converted the
+  show to it: an untagged HD show's red went from 255 to 230, and a show tagged
+  with another matrix was converted too.
+- **The order that leaves the show alone** is the picture's chain first, then the
+  logo's, ending in a third, bare `scale`. FFmpeg then settles on the picture's
+  matrix and converts the logo instead. Neither half is enough alone. The show's
+  pixels away from the logo, and its color tag, were the same with and without
+  the bug on 6.1 and 7.1, for tagged and untagged HD and SD. It needs no new
+  probed fact and no migration. On VAAPI this was run on 6.1 only.
+- The speeds above were measured without the last two scales. Both run once, on
+  the one logo frame.
 
 Decided without the owner: a third way, scaled once by the graph, over the
 ticket's two. It costs no more than a logo scaled ahead, and there is no file to
@@ -488,7 +497,10 @@ canvas.
   of the canvas height, so it is the same relative size at every resolution.
   Every number is even where the encoder needs it.
 - The logo keeps its shape inside its box. A very wide logo is bounded by a
-  fraction of the canvas width as well.
+  fraction of the canvas width as well. The plan gives the box only; BRAND-007
+  fits the logo inside it, because no item carries a logo's pixel size.
+- The plan names the color matrix the logo is drawn in, because the argument
+  builder expresses a plan and decides nothing.
 - A plan reason names the bug.
 - An item with no bug plans exactly as it does today. A card never has one.
 - A software retry's plan keeps the bug.
@@ -514,8 +526,14 @@ kraziMorph and the argument builder.
   is. It plans what the item carries.
 - BRAND-001 chose a logo scaled once by the filter graph, so the plan only says
   the size and no scaled file is made.
-- Keep each side of the box at least 2 pixels. A logo may be 4096 pixels by 1,
-  and FFmpeg 6.1 exits when a side rounds to 0.
+- The matrix goes by the source's stored frame: `bt709` when it is at least 1280
+  wide or over 576 high, otherwise `smpte170m`. Width counts because a 1280x536
+  film is HD. Use the source and not the canvas, because scaling down does not
+  change the matrix. With no video facts, go by the canvas.
+- That rule decides the logo's color only, never the show's. It guesses wrong for
+  the few files tagged against their size, such as an SD file tagged BT.709. On
+  FFmpeg 7.1 the logo is still right, because FFmpeg reads the tag; on 6.1 its red
+  is slightly off. That is accepted, so ffprobe is not asked for `color_space`.
 - BRAND-010 may run beside this ticket. If it merges first and has already
   moved `escapeFilterValue`, leave it where it is.
 - See rows one, three, and four of **Choices The Spec Leaves Open**.
@@ -523,9 +541,10 @@ kraziMorph and the argument builder.
 **Verification**: Plan tests that the bug's height over the canvas height is the
 same at 480p, 720p, and 1080p for each size; that each corner gives the right
 offset; that a 4:3 canvas and a fixed 16:9 canvas each place it in their own
-corner; that a wide logo is bounded; that a 4096 by 1 and a 1 by 4096 logo keep
-both sides at 2 pixels or more; that an item without a bug gives a plan equal to
-today's; and that a card's plan has none.
+corner; that a wide logo is bounded; that the matrix is right for a 480p, a
+576p, a 1280x536, and a 1080p source, for a 1080p source aired at 480p, and with
+no video facts; that an item without a bug gives a plan equal to today's; and
+that a card's plan has none.
 
 **Docs impact**: `GLOSSARY.md`: **Packaging plan** names the bug.
 
@@ -558,22 +577,32 @@ software and on a graphics chip.
   change to `-map`. With today's chain, black tail included, as `<picture>`:
 
   ```text
-  movie=<logo>:format_name=png_pipe,<scale to the plan's size>,format=rgba,
+  [in]<picture>[picture];
+  movie=<logo>:format_name=png_pipe,<fit>,format=rgba,
   colorchannelmixer=aa=<opacity>,scale=out_color_matrix=<matrix>,
-  format=yuva420p[bug];[in]<picture>[picture];[picture][bug]overlay=<offset>
+  format=yuva420p,scale[bug];
+  [picture][bug]overlay=<offset>
+  ```
+
+- Keep that order and the last, bare `scale`. Without either one, FFmpeg 7.1,
+  which the Docker image ships, converts the show's colors to the logo's matrix.
+  FFmpeg 6.1 does not, so a run on 6.1 alone does not catch it. Say so in a
+  comment, because the `scale` looks useless.
+- `<fit>` keeps the logo's shape inside the plan's box and each side even and at
+  least 2 pixels. A logo may be 4096 pixels by 1, and FFmpeg 6.1 exits when a side
+  rounds to 0. For a box of `W` by `H`:
+
+  ```text
+  scale=w=max(2\,2*round(min(W\,H*a)/2)):h=max(2\,2*round(min(H\,W/a)/2))
   ```
 
 - Leave the end unlabeled. On VAAPI `videoFilterArguments` appends
   `,format=nv12,hwupload`, and FFmpeg refuses a filter after an `[out]` label.
 - Do not give the logo as a one-frame input instead. BRAND-001 found it vanishes
   when a file changes size partway, because FFmpeg rebuilds the graph then.
-- `<matrix>` must match the picture's, or the logo's colors shift. Name it in the
-  second `scale`, after the opacity; BRAND-001 found that naming it in the first
-  does not correct it. Source facts do not record a matrix, so go by the
-  source's stored frame: `bt709` when it is at least 1280 wide or over 576 high,
-  otherwise `smpte170m`. Width counts because a 1280x536 film is HD. Use the
-  source and not the canvas, because scaling down does not change the matrix.
-  With no video facts, go by the canvas.
+- `<matrix>` is the one the plan names. Never choose it here.
+- Keep the logo's filter text in its own file in `arguments/`, because BRAND-010
+  draws with it too. If BRAND-010 merged first, reuse the file it made.
 - Escape the logo's path with `escapeFilterValue`, and keep
   `format_name=png_pipe`: without it a data folder named like `100%d` makes
   every program with a bug fail to start.
@@ -586,15 +615,27 @@ software and on a graphics chip.
   the same items on VAAPI.
 
 **Verification**: Argument tests for each encoder with and without a bug, with a
-black tail, and with no video, and for the matrix of a 480p, a 1280x536, and a
-1080p source, and of a 1080p source aired at 480p. Integration tests with
-`captured-frames.ts` that the corner holds the logo and the opposite corner does
+black tail, and with no video, and that the plan's matrix is the one written.
+Integration tests with `captured-frames.ts` that the corner holds the logo and the opposite corner does
 not, at 480p and 1080p with the same relative size; that the bug stays through a
 black tail; that it stays when a file changes size partway; that a red logo
 decodes as red on a 480p and on a 1080p picture; that a logo in a folder named
-`100%d` is drawn; and that timestamps stay continuous across a splice from an
-item with a bug to a card and back. `npm run test:ffmpeg` and `npm run
-test:vaapi`, under the run order's FFmpeg rule. `test:vaapi` needs the reference
+`100%d` is drawn; that a 4096 by 1 and a 1 by 4096 logo are drawn; and that
+timestamps stay continuous across a splice from an item with a bug to a card and
+back.
+
+One more integration test proves the bug leaves the show alone: every pixel away
+from the logo, and the color tag, are the same with and without the bug. Encode
+losslessly (`-qp 0`) through the builder's own filter, or the encoder's rounding
+hides or fakes a difference. Cover an untagged and a BT.709 HD source, an untagged
+and a BT.601 SD source, and an SD source tagged BT.709. Run
+`station-bug.test.ts` on FFmpeg 6.1 and on the Docker image's 7.1, and paste both
+summaries into the PR. For 7.1, set `FFMPEG_PATH` to a small script outside the
+repository that runs the image's `ffmpeg` with `docker run --rm -i`, with `/tmp`
+and `/usr/share/fonts` mounted at the same paths, as the caller's user.
+BRAND-001's test passed on 7.1 that way.
+
+`npm run test:ffmpeg` and `npm run test:vaapi`, under the run order's FFmpeg rule. `test:vaapi` needs the reference
 machine, which this PC is; confirm with `lspci | grep -i vga`.
 
 **Docs impact**: None.
@@ -722,10 +763,28 @@ both move code in the argument builder. BRAND-002 for the built-in files.
   moves it to its own file in `arguments/`. This ticket may run beside
   BRAND-006: if that has not merged, make the same move here, and whichever
   merges second rebases.
-- Open the logo as BRAND-007 does: `movie` with `format_name=png_pipe`, its path
-  escaped, and its color matrix named in a second `scale` after any opacity. The
-  matrix must match the picture under it: `bt709` for a frame in BT.709, which a
-  background from an SD file is not unless the render converts it.
+- Draw the logo with BRAND-007's filter text, not a second copy of it: the
+  picture's chain first, `movie` with `format_name=png_pipe` and an escaped path,
+  its fit that keeps each side at least 2 pixels, and its last, bare `scale`. If
+  BRAND-007 has not merged, put that text in its own file in `arguments/`, where
+  BRAND-007 can import it.
+- Every render is BT.709 and tagged so, and `<matrix>` is always `bt709`. A 1080p
+  file is read as BT.709, so an SD background left in BT.601 would shift. How each
+  background gets there:
+
+  | Background                                                        | Before the logo is drawn                                                                                    |
+  | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+  | A media file or loop at least 1280 wide or over 576 high          | `setparams=colorspace=bt709` first, which labels it and converts nothing                                    |
+  | A smaller media file                                              | `out_color_matrix=bt709` on the `scale` that fits it to 1080p, then `setparams=colorspace=bt709` at the end |
+  | A plain color, made in RGB (`color=...,format=gbrp`)              | `scale=out_color_matrix=bt709,format=yuv420p,setparams=colorspace=bt709`                                    |
+  | Static, made in gray (`format=gray`), so it has no color to shift | The same as a plain color                                                                                   |
+
+  The last `setparams` is needed because FFmpeg 6.1 converts but leaves the file
+  untagged. BRAND-001 ran every row on 6.1 and 7.1.
+
+- The size is the file's stored frame, so a media file's description carries its
+  width and height from its source facts. With none, treat it as HD. A large file
+  tagged with another matrix is slightly off in color, which is accepted.
 - Keep the rule that shrinks and then cuts a line where PROMO-010 can import
   it, beside `escapeFilterValue`.
 - Write to a temporary name and rename when done, so a reader never sees half
@@ -738,9 +797,12 @@ both move code in the argument builder. BRAND-002 for the built-in files.
 and a name, and words holding every character FFmpeg's filter syntax treats
 specially. Integration tests that a rendered clip is the length asked to within
 a frame; that it has sound with a bed and silence with none; that a 40-word line
-stays inside the frame; that a red logo decodes as red, over an HD and an SD
-background; that a logo in a folder named `100%d` is drawn; and that a cancelled
-render leaves nothing. `npm run test:ffmpeg`, under the run order's FFmpeg rule.
+stays inside the frame; that a red logo decodes as red in BT.709 over an untagged
+HD, an untagged SD, a plain, and a static background, and that a red HD, SD, and
+plain background does too; that a logo in a folder named `100%d` is drawn; that a
+4096 by 1 and a 1 by 4096 logo are drawn; and that a cancelled render leaves
+nothing. Run the color tests on FFmpeg 6.1 and 7.1, as BRAND-007 says.
+`npm run test:ffmpeg`, under the run order's FFmpeg rule.
 
 **Docs impact**: None.
 
