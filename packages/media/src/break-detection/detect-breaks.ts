@@ -9,7 +9,7 @@ import { detectSilences } from "./sound/detect-silences.js";
 import { lengthMs } from "./time-spans.js";
 
 /** What one check of a file found, before any trust rule judges it. */
-interface BreakDetection {
+export interface BreakDetection {
   /** In file order. */
   candidates: BreakCandidate[];
   /** The whole file's integrated loudness, or null when no one figure is known. */

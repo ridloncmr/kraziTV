@@ -19,6 +19,7 @@ import {
 import { insertMembers } from "../media-collections/persistence/collection-rows.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { CatalogRemovalService } from "./catalog-removal-service.js";
+import type { CatalogRemovalTarget } from "./contracts.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -38,24 +39,27 @@ async function setup() {
     schedules,
     isScanning: (rootId) => rootId === rootFixture.id,
     collections: new RecordingCollectionMaintenance(),
+    breakScans: { stopRemoved: () => {} },
   });
   return { db, removals };
 }
 
-describe("CatalogRemovalService maintenance requests", () => {
-  it("asks for a collection maintenance pass after a removal commits, never after a refusal", async () => {
+describe("CatalogRemovalService follow-ups", () => {
+  it("asks for a collection maintenance pass and stops break checks after a removal commits, never after a refusal", async () => {
     const { db } = await openTestDatabase();
     await seedScheduleScenario(db, {
       items: [{ durationMs: 60_000 }, { durationMs: 60_000 }],
       source: "media_item",
     });
     const collections = new RecordingCollectionMaintenance();
+    const stopped: CatalogRemovalTarget[] = [];
     const removals = new CatalogRemovalService(db, {
       schedules: new ScheduleService(db, {
         now: manualClock(FIXTURE_TIME).now,
       }),
       isScanning: () => false,
       collections,
+      breakScans: { stopRemoved: (removed) => void stopped.push(removed) },
     });
     const remove = (mediaItemIds: string[]) =>
       removals.remove(
@@ -71,10 +75,12 @@ describe("CatalogRemovalService maintenance requests", () => {
       kind: "unknown_media_items",
     });
     expect(collections.requests).toBe(0);
+    expect(stopped).toEqual([]);
     await expect(remove(["item-002"])).resolves.toMatchObject({
       kind: "removed",
     });
     expect(collections.requests).toBe(1);
+    expect(stopped).toEqual([{ mediaItemIds: ["item-002"] }]);
   });
 });
 
@@ -141,6 +147,7 @@ describe("CatalogRemovalService root removal", () => {
       }),
       isScanning: () => false,
       collections: new RecordingCollectionMaintenance(),
+      breakScans: { stopRemoved: () => {} },
     });
 
     const outcome = await removals.remove(

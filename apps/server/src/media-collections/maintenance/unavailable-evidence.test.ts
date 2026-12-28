@@ -99,6 +99,7 @@ it("still removes an expired member the owner removes from the catalog", async (
     schedules: library.schedules,
     isScanning: () => false,
     collections: new RecordingCollectionMaintenance(),
+    breakScans: { stopRemoved: () => {} },
   });
 
   await removals.remove(
