@@ -1,7 +1,6 @@
-import type { ProcessSpawner } from "@krazitv/process";
-
+import type { DecodeTools } from "../../child-process/contracts.js";
+import { runChildProcess } from "../../child-process/run-child-process.js";
 import type { MediaProbeResult, VideoFacts } from "../contracts.js";
-import { runProbeProcess } from "../run-probe-process.js";
 import { parseIdetOutput } from "./parse-idet-output.js";
 
 // Decoding dominates a scan, and five seconds settle nearly every progressive
@@ -9,12 +8,6 @@ import { parseIdetOutput } from "./parse-idet-output.js";
 // false hits for seconds on end.
 const SHORT_SAMPLE_SECONDS = 5;
 const LONG_SAMPLE_SECONDS = 30;
-
-/** The tools one decode needs. */
-interface DecodeTools {
-  ffmpegPath: string;
-  spawner: ProcessSpawner;
-}
 
 /**
  * Decodes a short sample and judges whether its picture is interlaced, for a
@@ -54,7 +47,7 @@ async function judgeSample(
 ): Promise<ReturnType<typeof parseIdetOutput>> {
   if (stop.signal.aborted) return undefined;
   try {
-    const { exit, stderrTail } = await runProbeProcess(
+    const { exit, stderrTail } = await runChildProcess(
       spawner,
       { command: ffmpegPath, args },
       stop,

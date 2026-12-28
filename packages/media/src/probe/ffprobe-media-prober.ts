@@ -2,11 +2,15 @@ import type { Stats } from "node:fs";
 
 import {
   assertPositiveSafeInteger,
-  summarizeStderr,
   type ProcessExit,
   type ProcessSpawner,
 } from "@krazitv/process";
 
+import { describeFailedExit } from "../child-process/describe-failed-exit.js";
+import {
+  runChildProcess,
+  type StopReason,
+} from "../child-process/run-child-process.js";
 import type {
   FileStamp,
   MediaProbeOptions,
@@ -19,7 +23,6 @@ import { parseFfprobeOutput } from "./ffprobe/parse-ffprobe-output.js";
 import { detectFieldOrder } from "./interlacing/detect-field-order.js";
 import { MediaProbeError } from "./media-probe-error.js";
 import { readFileState } from "./read-file-state.js";
-import { runProbeProcess, type StopReason } from "./run-probe-process.js";
 
 export interface FfprobeMediaProberOptions {
   /** Executable to spawn; the server resolves `FFPROBE_PATH` before this point. */
@@ -127,7 +130,7 @@ export class FfprobeMediaProber implements MediaProber {
     if (stop.signal.aborted) {
       throw stopError(stop.signal.reason as StopReason, this.timeoutMs);
     }
-    const { exit, stdout, stderrTail } = await runProbeProcess(
+    const { exit, stdout, stderrTail } = await runChildProcess(
       this.spawner,
       { command: this.ffprobePath, args: buildFfprobeArguments(path) },
       stop,
@@ -207,25 +210,12 @@ function exitFailure(
   timeoutMs: number,
 ): MediaProbeError | undefined {
   if (stop.aborted) return stopError(stop.reason as StopReason, timeoutMs);
-  if (exit.signal !== null) {
-    return new MediaProbeError(
-      "terminated_by_signal",
-      withStderrSummary(`ffprobe was terminated by ${exit.signal}`, stderrTail),
-    );
-  }
-  if (exit.code !== 0) {
-    return new MediaProbeError(
-      "exited_with_error",
-      withStderrSummary(`ffprobe exited with code ${exit.code}`, stderrTail),
-    );
-  }
-  return undefined;
-}
-
-/** Appends ffprobe's last meaningful diagnostic line; the error bounds its length. */
-function withStderrSummary(message: string, stderrTail: Buffer): string {
-  const summary = summarizeStderr(stderrTail);
-  return summary === undefined ? message : `${message}: ${summary}`;
+  const failure = describeFailedExit("ffprobe", exit, stderrTail);
+  if (failure === undefined) return undefined;
+  return new MediaProbeError(
+    exit.signal === null ? "exited_with_error" : "terminated_by_signal",
+    failure,
+  );
 }
 
 /** Describes why a probe this adapter stopped did not produce metadata. */
