@@ -223,6 +223,20 @@ export function sendMediaRootNotFound(
   );
 }
 
+/** One 404 shape for every route that names a folder holding no cataloged file. */
+export function sendFolderNotFound(
+  reply: FastifyReply,
+  folder: { mediaRootId: string; path: string },
+): FastifyReply {
+  return sendApiError(
+    reply,
+    404,
+    "folder_not_found",
+    "No cataloged file is in this folder",
+    { mediaRootId: folder.mediaRootId, path: folder.path },
+  );
+}
+
 /** One 404 shape for every route that addresses a media item, in any domain. */
 export function sendMediaItemNotFound(
   reply: FastifyReply,

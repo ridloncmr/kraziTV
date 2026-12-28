@@ -168,16 +168,19 @@ export function CollectionEditor({
         </button>
         {collection.maintenanceMode === "automatic" && (
           <>
-            <button
-              disabled={mutation.pending}
-              type="button"
-              onClick={() => {
-                setRenamed("");
-                setChangingCriterion(true);
-              }}
-            >
-              Change criterion…
-            </button>
+            {/* The picker lists no folder, so a folder collection keeps its own. */}
+            {collection.criterion?.kind !== "folder" && (
+              <button
+                disabled={mutation.pending}
+                type="button"
+                onClick={() => {
+                  setRenamed("");
+                  setChangingCriterion(true);
+                }}
+              >
+                Change criterion…
+              </button>
+            )}
             <button
               disabled={mutation.pending}
               type="button"

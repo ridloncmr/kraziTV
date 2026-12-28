@@ -3,12 +3,12 @@ import { z } from "zod";
 
 import { sendApiError, sendInvalidRequest } from "../../http/api-error.js";
 import type { Recommendation } from "../contracts.js";
-import { collectionCriterionSchema } from "../criteria/collection-criterion.js";
+import { listedCriterionSchema } from "../criteria/collection-criterion.js";
 import type { MediaCollectionRepository } from "../persistence/media-collection-repository.js";
 import { toApiMediaCollection } from "./collection-replies.js";
 
 // Only series and franchises are recommended; genres and tags are created on request.
-const recommendedCriterion = collectionCriterionSchema.refine(
+const recommendedCriterion = listedCriterionSchema.refine(
   (criterion): criterion is Recommendation["criterion"] =>
     criterion.kind === "series" || criterion.kind === "franchise",
   { message: "Only series and franchise criteria are recommended" },

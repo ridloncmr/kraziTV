@@ -16,6 +16,7 @@ const LABELS: Record<CollectionType, string> = {
   franchise: "Movie franchise",
   tag: "Tag",
   genre: "Genre",
+  folder: "Folder",
 };
 
 /** Every collection type, in the order a filter lists them. */

@@ -1,10 +1,14 @@
+import { join } from "node:path";
+
 import type { FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { send, waitForMembers } from "../testing/api-requests.js";
+import { send, waitForMembers, waitForScan } from "../testing/api-requests.js";
+import { rootFixture } from "../testing/catalog-fixtures.js";
 import {
   correct,
   idOf,
+  ROOT,
   scanThroughRoutes as scan,
   startEnrichmentServer,
 } from "../testing/enrichment-scan.js";
@@ -202,3 +206,71 @@ async function indianaJones(initial: string[]) {
   });
   return { server, files, franchise };
 }
+
+describe("folder collection maintenance", () => {
+  const SOAP = "Clips/Ads/soap.mkv";
+  const CEREAL = "Clips/Ads/1980s/cereal.mkv";
+  const FOLDER = join(ROOT, "Clips", "Ads");
+
+  // Scans one ad and collects its folder; tests change `files` and rescan.
+  async function adsCollection() {
+    const files = [SOAP];
+    const context = await startEnrichmentServer({ files });
+    const { server } = context;
+    await scan(server);
+    const ads = await create(server, {
+      name: "Ads",
+      criterion: {
+        kind: "folder",
+        mediaRootId: rootFixture.id,
+        path: FOLDER,
+      },
+    });
+    return { ...context, files, ads };
+  }
+
+  it("adds a file scanned into the folder and drops one the owner removes", async () => {
+    const { server, files, ads } = await adsCollection();
+    const soap = await idOf(server, SOAP);
+
+    files.push(CEREAL);
+    await scan(server);
+    const cereal = await idOf(server, CEREAL);
+    await waitForMembers(server, ads, [cereal, soap]);
+
+    const removal = await send(server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: [soap] },
+    });
+    expect(removal.status).toBe(200);
+    await waitForMembers(server, ads, [cereal]);
+  });
+
+  it("empties when its media root is removed and fills again once the root is added back and scanned", async () => {
+    const { server, db, ads } = await adsCollection();
+    const label = async () =>
+      (await send(server, "GET", `/media-collections/${ads}`)).body
+        .criterionLabel as string;
+    expect(await label()).toBe(join("Clips", "Ads"));
+
+    const removal = await send(server, "POST", "/catalog-removals", {
+      target: { mediaRootId: rootFixture.id },
+    });
+    expect(removal.status).toBe(200);
+    await waitForMembers(server, ads, []);
+    expect(await label()).toBe(FOLDER);
+
+    const added = await send(server, "POST", "/media-roots", { path: ROOT });
+    expect(added.status).toBe(201);
+    const rootId = added.body.id as string;
+    expect(rootId).not.toBe(rootFixture.id);
+    // The purge left nothing of the first root for the scan to restore.
+    expect(await db.selectFrom("media_items").select("id").execute()).toEqual(
+      [],
+    );
+    await send(server, "POST", `/media-roots/${rootId}/scan`);
+    await waitForScan(server, rootId);
+
+    await waitForMembers(server, ads, [await idOf(server, SOAP)]);
+    expect(await label()).toBe(join("Clips", "Ads"));
+  });
+});
