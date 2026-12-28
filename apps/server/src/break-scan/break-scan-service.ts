@@ -75,10 +75,11 @@ export class BreakScanService {
   /** Counts the times `lookAgain` was called. */
   #look = 0;
   /**
-   * Counts what may give a request its turn, so choosing a file notices it: a
-   * request accepted, or a check ended whose file was asked for again.
+   * Counts the calls of `#fillPlaces`, so a choice under way notices them.
+   * Whatever gives a request its turn has to call it, or the request would not
+   * start in an idle service either.
    */
-  #requestTurns = 0;
+  #fillings = 0;
   #closing = false;
   /** Settles once every filling of free places so far has; never rejects. */
   #filled: Promise<void> = Promise.resolve();
@@ -89,15 +90,15 @@ export class BreakScanService {
   }
 
   /** Asks for one item to be checked, without waiting for the check. */
-  async request(mediaItemId: string): Promise<BreakCheckRequest> {
+  request(mediaItemId: string): Promise<BreakCheckRequest> {
     const { breaks, now } = this.#options;
-    const result = await breaks.request(mediaItemId, now(), () => {
-      this.#requestTurns += 1;
+    return breaks.request(mediaItemId, now(), () => {
       const check = this.#running.get(mediaItemId);
       if (check !== undefined) check.isAskedAgain = true;
+      // Here and not after the commit, or a choice could end between the two.
+      // Nothing waits for the filling here, and its reads wait for the commit.
+      this.#fillPlaces();
     });
-    if (result === "requested") this.#fillPlaces();
-    return result;
   }
 
   /** Stores one owner's edit, even while a check of the item is under way. */
@@ -158,9 +159,11 @@ export class BreakScanService {
 
   /**
    * Starts checks until every place is taken, once any earlier filling has
-   * ended, so two never choose the same file.
+   * ended, so two never choose the same file. An earlier one still choosing
+   * looks for requests again first.
    */
   #fillPlaces(): void {
+    this.#fillings += 1;
     this.#filled = this.#filled
       .then(async () => {
         while (this.#mayStart()) {
@@ -193,15 +196,15 @@ export class BreakScanService {
     const { breaks } = this.#options;
     let searchedAt: number | undefined;
     while (this.#mayStart()) {
-      // Read first, so a request accepted during any wait below is noticed.
-      const turns = this.#requestTurns;
+      // Read first, so a change during any wait below is noticed.
+      const fillings = this.#fillings;
       // Searching reads the whole catalog, so not before every file passed over.
-      if (searchedAt !== turns) {
+      if (searchedAt !== fillings) {
         const requested = await breaks.findNextRequested([
           ...this.#running.keys(),
         ]);
         if (requested !== undefined) return requested;
-        searchedAt = turns;
+        searchedAt = fillings;
       }
 
       const left = await this.#findLeft();
@@ -209,9 +212,10 @@ export class BreakScanService {
       const index = left.mediaItemIds.findIndex((id) => !this.#running.has(id));
       const id = index < 0 ? undefined : left.mediaItemIds[index];
       const target = id === undefined ? undefined : await breaks.findLeft(id);
-      // Chosen only if the list still holds and no request got its turn
-      // meanwhile, which goes first. The file then keeps its place in the list.
-      if (left.look === this.#look && turns === this.#requestTurns) {
+      // Chosen only if nothing asked for places to be filled meanwhile: a
+      // request may go first now, or the list be out of date. The file then
+      // keeps its place in the list.
+      if (fillings === this.#fillings) {
         if (id === undefined) return undefined;
         left.mediaItemIds.splice(index, 1);
         if (target !== undefined) return target;
@@ -261,7 +265,6 @@ export class BreakScanService {
     try {
       await this.#check(check);
       this.#running.delete(mediaItemId);
-      if (check.isAskedAgain) this.#requestTurns += 1;
       this.#fillPlaces();
     } catch (err) {
       // Only storage can fail here. The place stays empty until the next look,

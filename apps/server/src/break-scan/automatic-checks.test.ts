@@ -590,6 +590,45 @@ describe("BreakScanService, unasked", () => {
     expect(context.checked()).toEqual(["a", "d", "c"]);
   });
 
+  it.each([
+    ["the order is worked out", "findFilesLeft"],
+    ["the next file is read", "findLeft"],
+  ] as const)(
+    "checks a requested file that a scan brings back while %s first",
+    async (_, read) => {
+      const context = await setUpChannel();
+      const { service, breaks, scan, setItem } = context;
+      service.lookAgain();
+      const first = await context.started(1);
+      await service.request("d");
+      await setItem("d", { status: "missing" });
+      const barrier = createBarrier();
+      const answer = breaks[read].bind(breaks) as (
+        ...given: unknown[]
+      ) => Promise<never>;
+      vi.spyOn(breaks, read).mockImplementationOnce(
+        async (...given: unknown[]) => {
+          const answered = await answer(...given);
+          await barrier.wait();
+          return answered;
+        },
+      );
+      // So the order is worked out again once the first check ends.
+      service.lookAgain();
+      first.resolve(FOUND);
+      await barrier.reached;
+      // A whole scan sees the file again, ends, and says so.
+      scan.running = true;
+      await setItem("d", { status: "available" });
+      scan.running = false;
+      service.lookAgain();
+      barrier.release();
+
+      await context.checkAll();
+      expect(context.checked()).toEqual(["a", "d", "b"]);
+    },
+  );
+
   it("checks a file asked for again once its check ends, before passing over more", async () => {
     const context = await setUpChannel(2);
     const { service, detector, breaks, setItem, addToChannel } = context;
