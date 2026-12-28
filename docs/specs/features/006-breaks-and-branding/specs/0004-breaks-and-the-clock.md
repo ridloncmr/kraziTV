@@ -129,7 +129,7 @@ minutes or more counts as one.
 - Each bucket plays in shuffle cycles, as random collections do, so every clip
   airs before one repeats. One whose turn comes outside its hours loses that turn
   until the next cycle, so night-only ads never hold up the day's. A clip never airs twice in one break,
-  nor in two breaks running while another could air. One too long for the breaks
+  nor in two breaks running while another could air, whichever buckets it is in. One too long for the breaks
   that come keeps its claim until one can take it, however many cycles pass.
   Bumpers going to a break and coming back have separate cycles, and a **Coming
   back** bumper never airs between shows.
@@ -188,7 +188,8 @@ minutes or more counts as one.
   kind, duration.
 - `schedule_entries.ends_at` now includes breaks; `duration_ms` keeps the
   media's length.
-- Shuffle progress per bucket and cycle key, stored with each entry as it stood
+- Shuffle progress per bucket and cycle key, and what the last break aired,
+  stored with each entry as it stood
   after that entry's breaks, so regeneration restores it from the last kept entry.
   Clip rows cannot rebuild it.
 - A measured loudness per media item.

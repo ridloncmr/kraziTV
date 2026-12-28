@@ -18,12 +18,28 @@ import {
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-/**
- * How far each of a channel's shuffles has played, by cycle key. A bucket has
- * one key, except bumpers, which have one for each direction. A key that is
- * absent has not started.
- */
-type CycleProgress = Readonly<Record<string, ShuffleProgress>>;
+/** What one break hands to the next. */
+interface ClipProgress {
+  /**
+   * Every clip of the last break that aired any, whichever bucket it came
+   * from. It is kept once, not by shuffle: a shuffle that sits out for many
+   * breaks would go on naming clips from one long past, and hold them back in
+   * every other bucket they are in.
+   */
+  lastBreakMediaItemIds: readonly string[];
+  /**
+   * How far each shuffle has played, by cycle key. A bucket has one key,
+   * except bumpers, which have one for each direction. A key that is absent
+   * has not started.
+   */
+  shuffles: Readonly<Record<string, ShuffleProgress>>;
+}
+
+/** What a channel's first break starts from. */
+export const CLIPS_START: ClipProgress = {
+  lastBreakMediaItemIds: [],
+  shuffles: {},
+};
 
 /** Everything the clips of one break are chosen from. */
 export interface FillBreakRequest {
@@ -35,7 +51,7 @@ export interface FillBreakRequest {
   /** The channel's persisted seed, which every shuffle's order comes from. */
   channelSeed: number;
   buckets: ChannelBuckets;
-  progress: CycleProgress;
+  progress: ClipProgress;
   longestBreakMinutes: number;
   /** The most the break may last when a reservation follows, or null. */
   hardLimitMs: number | null;
@@ -56,57 +72,42 @@ export interface FillBreakRequest {
  */
 export function fillBreak(request: FillBreakRequest): {
   filled: FilledBreak;
-  progress: CycleProgress;
+  progress: ClipProgress;
 } {
   const { planned, startsAt, timeZone, channelSeed, buckets } = request;
   const limitMs = request.hardLimitMs ?? Infinity;
   const isAllowed = clipsAllowedAt(startsAt, timeZone);
-  // What the last break aired, from any bucket, is held like what is in this one.
-  const lastAired = Object.values(request.progress).flatMap(
-    (shuffle) => shuffle.lastMediaItemIds,
-  );
-  let progress = request.progress;
+  const lastBreak = new Set(request.progress.lastBreakMediaItemIds);
+  let { shuffles } = request.progress;
   let placed: ReadonlySet<string> = new Set();
   let lengthMs = 0;
 
   /**
    * Places the next clip of one shuffle that `judge` lets play, within its
-   * hours and the hard limit, and never one already in the break. One the last
-   * break aired is placed only when no other can be. Returns nothing, and uses
-   * up no turn, when none can.
+   * hours, and never one already in the break. One the last break aired is
+   * placed only when no other can be. Returns nothing, and uses up no turn,
+   * when none can. Unless told otherwise it takes one clip that fits the hard
+   * limit, and holds those too long for it.
    */
   function place(
     kind: BreakClip["kind"],
     cycleKey: string,
     clips: readonly BucketClip[],
-    judge: (clip: BucketClip) => TurnVerdict = () => "play",
+    judge: (clip: BucketClip) => TurnVerdict = takesOne(),
   ): BreakClip[] {
-    const current = progress[cycleKey] ?? SHUFFLE_START;
     const next = takeNext(
       clips,
       hash32(`clips:${channelSeed}:${cycleKey}`),
-      { ...current, lastMediaItemIds: lastAired },
+      shuffles[cycleKey] ?? SHUFFLE_START,
       (clip) => {
         if (!isAllowed(clip)) return "lose_turn";
-        if (placed.has(clip.mediaItemId)) return "hold";
-        const verdict = judge(clip);
-        return verdict === "play" && lengthMs + clip.durationMs > limitMs
-          ? "stop"
-          : verdict;
+        return placed.has(clip.mediaItemId) ? "hold" : judge(clip);
       },
+      lastBreak,
     );
     if (next === null) return [];
     const { mediaItemId, durationMs } = next.item;
-    // Progress changes only when a clip is placed, so the same value means
-    // this is the shuffle's first in the break.
-    const isFirst = progress[cycleKey] === request.progress[cycleKey];
-    const lastMediaItemIds = isFirst
-      ? [mediaItemId]
-      : [...current.lastMediaItemIds, mediaItemId];
-    progress = {
-      ...progress,
-      [cycleKey]: { ...next.progress, lastMediaItemIds },
-    };
+    shuffles = { ...shuffles, [cycleKey]: next.progress };
     placed = new Set([...placed, mediaItemId]);
     lengthMs += durationMs;
     return [{ mediaItemId, kind, durationMs }];
@@ -116,8 +117,8 @@ export function fillBreak(request: FillBreakRequest): {
    * Places clips while more than `leaveMs` is left and the next one brings the
    * break closer to its target than `missWithout` would. The shuffle does not
    * skip ahead for a better fit, with one exception: a clip that would not
-   * help even before any of these is placed is held for another break, or it
-   * would block its bucket for good.
+   * help, or would pass the hard limit, even before any of these is placed is
+   * held for another break, or it would block its bucket for good.
    */
   function placeWhileCloser(
     kind: BreakClip["kind"],
@@ -128,7 +129,7 @@ export function fillBreak(request: FillBreakRequest): {
     const chosen: BreakClip[] = [];
     let helpsAtFirst: ((clip: BucketClip) => boolean) | undefined;
     while (leftMs() > leaveMs) {
-      const helpsNow = isCloserThan(missWithout(), leftMs());
+      const helpsNow = helps(missWithout());
       const helpsFirst = (helpsAtFirst ??= helpsNow);
       const next = place(kind, kind, clips, (clip) => {
         if (!helpsFirst(clip)) return "hold";
@@ -138,6 +139,23 @@ export function fillBreak(request: FillBreakRequest): {
       chosen.push(...next);
     }
     return chosen;
+  }
+
+  /** Takes the first clip that fits, and holds any before it. */
+  function takesOne(): (clip: BucketClip) => TurnVerdict {
+    const fits = helps(Infinity);
+    return (clip) => (fits(clip) ? "play" : "hold");
+  }
+
+  /**
+   * Whether a clip placed now would fit under the hard limit and help the
+   * break: always when it ends by the target, and past it only when that is
+   * nearer than `missMs`.
+   */
+  function helps(missMs: number): (clip: BucketClip) => boolean {
+    const [toTargetMs, toLimitMs] = [leftMs(), limitMs - lengthMs];
+    return ({ durationMs }) =>
+      durationMs <= toLimitMs && durationMs - toTargetMs < missMs;
   }
 
   /** How much of the target is still to fill. */
@@ -155,10 +173,10 @@ export function fillBreak(request: FillBreakRequest): {
    * here. They are placed to find out, then taken back.
    */
   function missWithCommercials(): number {
-    const before = { progress, placed, lengthMs };
+    const before = { shuffles, placed, lengthMs };
     placeCommercials();
     const missMs = Math.abs(leftMs());
-    ({ progress, placed, lengthMs } = before);
+    ({ shuffles, placed, lengthMs } = before);
     return missMs;
   }
 
@@ -192,7 +210,7 @@ export function fillBreak(request: FillBreakRequest): {
         request.longestBreakMinutes * MINUTE_MS,
         missWithCommercials,
       );
-  const helpsAtFirst = isCloserThan(leftMs(), leftMs());
+  const helpsAtFirst = helps(leftMs());
   const commercials = placeCommercials();
   const hasCommercialLeft = buckets.commercials.some(
     (clip) =>
@@ -215,19 +233,12 @@ export function fillBreak(request: FillBreakRequest): {
         ...stationId,
       ],
     },
-    progress,
+    progress: {
+      lastBreakMediaItemIds:
+        placed.size > 0 ? [...placed] : request.progress.lastBreakMediaItemIds,
+      shuffles,
+    },
   };
-}
-
-/**
- * Whether a break with `leftMs` to go should take a clip: always when it ends
- * by the target, and past it only when that is nearer than `missMs`.
- */
-function isCloserThan(
-  missMs: number,
-  leftMs: number,
-): (clip: BucketClip) => boolean {
-  return ({ durationMs }) => durationMs - leftMs < missMs;
 }
 
 /**

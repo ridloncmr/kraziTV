@@ -9,11 +9,8 @@ export interface ShuffleProgress {
    * place in it, or null before the first.
    */
   placeMediaItemId: string | null;
-  /**
-   * What played last: one item, or all of the last break's. None of them
-   * plays again next while another may.
-   */
-  lastMediaItemIds: readonly string[];
+  /** The last item to play. It does not play again next while another may. */
+  lastMediaItemId: string | null;
   /**
    * Items whose turn came when they could not be placed, longest wait first.
    * They go before the rest and wait through as many cycles as it takes, or
@@ -31,7 +28,7 @@ export interface ShuffleProgress {
 export const SHUFFLE_START: ShuffleProgress = {
   cycle: 0,
   placeMediaItemId: null,
-  lastMediaItemIds: [],
+  lastMediaItemId: null,
   heldMediaItemIds: [],
   earlyMediaItemIds: [],
 };
@@ -58,27 +55,32 @@ interface Taken<Item> {
 /**
  * Finds the next item to play after `progress`, or null when none may. Every
  * item that can be placed plays once in a cycle before any plays again, and
- * those that played last are held until no other may play. Turns are used up
- * only when something plays: a search that ends in null leaves the caller's
- * progress as it stands.
+ * the last to play is held until no other may. Anything in `avoid`, for what
+ * the caller aired more recently from elsewhere, is held even longer. Turns are used up only when something
+ * plays: a search that ends in null leaves the caller's progress as it stands.
  */
 export function takeNext<Item extends ShuffleItem>(
   items: readonly Item[],
   seed: number,
   progress: ShuffleProgress,
   judge: (item: Item) => TurnVerdict,
+  avoid: ReadonlySet<string> = new Set(),
 ): Taken<Item> | null {
-  const last = new Set(progress.lastMediaItemIds);
-  const fresh = takeInTurn(items, seed, progress, (item) => {
-    const verdict = judge(item);
-    return last.has(item.mediaItemId) && verdict !== "lose_turn"
-      ? "hold"
-      : verdict;
-  });
-  if (fresh === "stop") return null;
-  if (fresh !== null || last.size === 0) return fresh;
-  const again = takeInTurn(items, seed, progress, judge);
-  return again === "stop" ? null : again;
+  const { lastMediaItemId } = progress;
+  const recent =
+    lastMediaItemId === null ? avoid : new Set([...avoid, lastMediaItemId]);
+  // The last to play here may be long past, so it goes before one to avoid.
+  for (const held of [recent, avoid, new Set<string>()]) {
+    const taken = takeInTurn(items, seed, progress, (item) => {
+      const verdict = judge(item);
+      return held.has(item.mediaItemId) && verdict !== "lose_turn"
+        ? "hold"
+        : verdict;
+    });
+    if (taken === "stop") return null;
+    if (taken !== null) return taken;
+  }
+  return null;
 }
 
 /**
@@ -102,7 +104,7 @@ function takeInTurn<Item extends ShuffleItem>(
       item,
       progress: {
         ...progress,
-        lastMediaItemIds: [mediaItemId],
+        lastMediaItemId: mediaItemId,
         heldMediaItemIds: waiting.toSpliced(index, 1).map(idOf),
         earlyMediaItemIds: isTurnAhead(seed, progress, mediaItemId)
           ? [...progress.earlyMediaItemIds, mediaItemId]
@@ -131,7 +133,7 @@ function takeInTurn<Item extends ShuffleItem>(
           progress: {
             cycle,
             placeMediaItemId: mediaItemId,
-            lastMediaItemIds: [mediaItemId],
+            lastMediaItemId: mediaItemId,
             heldMediaItemIds: [...held],
             earlyMediaItemIds: early,
           },

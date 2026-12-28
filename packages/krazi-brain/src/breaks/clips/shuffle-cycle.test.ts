@@ -28,16 +28,18 @@ function play(
     seed = 7,
     from = SHUFFLE_START,
     judge = () => "play",
+    avoid,
   }: {
     seed?: number;
     from?: ShuffleProgress;
     judge?: (item: Item) => TurnVerdict;
+    avoid?: ReadonlySet<string>;
   } = {},
 ) {
   const ids: string[] = [];
   let progress = from;
   for (let step = 0; step < count; step += 1) {
-    const next = takeNext(set, seed, progress, judge);
+    const next = takeNext(set, seed, progress, judge, avoid);
     if (next === null) break;
     ids.push(next.item.mediaItemId);
     progress = next.progress;
@@ -273,29 +275,36 @@ describe("the shuffle cycle", () => {
     expect(play(set, 1, { from: later.progress }).ids).toEqual([ids[1]]);
   });
 
-  it("holds everything that played last until nothing else may play", () => {
+  it("holds everything it is to avoid until nothing else may play", () => {
     const set = items(5);
     const { ids } = play(set, 5);
-    const from = {
-      ...SHUFFLE_START,
-      lastMediaItemIds: [ids[0] ?? "", ids[2] ?? ""],
-    };
+    const avoid = new Set([ids[0] ?? "", ids[2] ?? ""]);
 
-    expect(play(set, 1, { from }).ids).toEqual([ids[1]]);
+    expect(play(set, 1, { avoid }).ids).toEqual([ids[1]]);
     expect(
       play(set, 1, {
-        from,
+        avoid,
         judge: ({ mediaItemId }) =>
           mediaItemId === ids[2] ? "play" : "lose_turn",
       }).ids,
     ).toEqual([ids[2]]);
   });
 
+  it("plays the last item again before one it is to avoid", () => {
+    const set = items(3);
+    for (let seed = 0; seed < 20; seed += 1) {
+      const from = { ...SHUFFLE_START, lastMediaItemId: "item-0" };
+      const avoid = new Set(["item-1", "item-2"]);
+
+      expect(play(set, 1, { seed, from, avoid }).ids).toEqual(["item-0"]);
+    }
+  });
+
   it("ends the search on a stop rather than play the last item again", () => {
     const set = items(3);
     const { ids } = play(set, 3);
     const { progress } = play(set, 1, {
-      from: { ...SHUFFLE_START, lastMediaItemIds: [ids[0] ?? ""] },
+      from: { ...SHUFFLE_START, lastMediaItemId: ids[0] ?? null },
       judge: ({ mediaItemId }) => (mediaItemId === ids[1] ? "stop" : "play"),
     });
 
@@ -330,7 +339,7 @@ describe("the shuffle cycle", () => {
     const set = items(5);
     const { ids } = play(set, 5);
     const { progress } = play(set, 1, {
-      from: { ...SHUFFLE_START, lastMediaItemIds: [ids[0] ?? ""] },
+      from: { ...SHUFFLE_START, lastMediaItemId: ids[0] ?? null },
       judge: ({ mediaItemId }) =>
         mediaItemId === ids[0] ? "lose_turn" : "play",
     });

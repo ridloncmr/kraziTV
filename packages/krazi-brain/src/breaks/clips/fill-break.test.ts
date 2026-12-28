@@ -6,7 +6,7 @@ import type {
   BumperClip,
   ChannelBuckets,
 } from "../contracts.js";
-import { fillBreak, type FillBreakRequest } from "./fill-break.js";
+import { CLIPS_START, fillBreak, type FillBreakRequest } from "./fill-break.js";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -66,7 +66,7 @@ function fill(
     timeZone: CHICAGO,
     channelSeed: 42,
     buckets: { ...EMPTY, ...buckets },
-    progress: {},
+    progress: CLIPS_START,
     longestBreakMinutes: 3,
     hardLimitMs: null,
     previousProgramEndsAt: null,
@@ -80,7 +80,7 @@ function fillEach(
   buckets: Partial<ChannelBuckets>,
   requests: readonly Partial<FillBreakRequest>[],
 ): (readonly BreakClip[])[] {
-  let progress: FillBreakRequest["progress"] = {};
+  let progress = CLIPS_START;
   return requests.map((request) => {
     const result = fill(buckets, { ...request, progress });
     progress = result.progress;
@@ -251,6 +251,22 @@ describe("a bucket's turns", () => {
     }
   });
 
+  it("do not repeat a clip across a break that aired nothing", () => {
+    const minute = { planned: { offsetMs: 1, targetMs: MINUTE } };
+    for (let channelSeed = 0; channelSeed < 20; channelSeed += 1) {
+      const breaks = fillEach({ commercials: clips("ad", 5) }, [
+        ...repeat(2, { ...minute, channelSeed }),
+        { ...minute, channelSeed, hardLimitMs: 0 },
+        { ...minute, channelSeed },
+      ]).map(idsOf);
+
+      expect(breaks[2]).toEqual([]);
+      expect(new Set([...(breaks[1] ?? []), ...(breaks[3] ?? [])]).size).toBe(
+        4,
+      );
+    }
+  });
+
   it("do not repeat a bumper for either way from the last break", () => {
     const breaks = fillEach(
       { bumpers: bumpers("either", 4, null) },
@@ -270,6 +286,24 @@ describe("a bucket's turns", () => {
       idsOf(fillEach({ commercials }, repeat(8)).flat()).slice(0, 10);
 
     expect(firstTen(mixed)).toEqual(firstTen(even));
+  });
+
+  it("end the break when a held clip is next and would overshoot", () => {
+    const commercials = [...clips("ad", 6), ...clips("long", 2, 120)];
+    for (let channelSeed = 0; channelSeed < 20; channelSeed += 1) {
+      // A cycle of short breaks leaves both long clips held.
+      const breaks = fillEach({ commercials }, [
+        ...repeat(6, {
+          channelSeed,
+          planned: { offsetMs: 1, targetMs: 30 * SECOND },
+        }),
+        { channelSeed, planned: { offsetMs: 1, targetMs: 150 * SECOND } },
+      ]);
+
+      expect(idsOf(breaks.at(-1) ?? [])).toEqual([
+        expect.stringMatching(/^long/),
+      ]);
+    }
   });
 
   it("ends a break short rather than air a clip in it twice", () => {
@@ -317,6 +351,263 @@ describe("a bucket's turns", () => {
       "either-0",
     ]);
   });
+});
+
+describe("a clip in two buckets", () => {
+  it("airs as often as other ads once its other bucket sits out", () => {
+    const both = clips("both", 1, 60);
+    for (let channelSeed = 1; channelSeed <= 5; channelSeed += 1) {
+      const [first = [], ...rest] = fillEach(
+        { commercials: [...clips("ad", 9), ...both], filler: both },
+        [
+          {
+            channelSeed,
+            planned: { offsetMs: null, targetMs: 10 * MINUTE },
+          },
+          ...repeat(300, {
+            channelSeed,
+            planned: { offsetMs: 1, targetMs: 90 * SECOND },
+          }),
+        ],
+      );
+      expect(first[0]).toMatchObject({ mediaItemId: "both-0", kind: "filler" });
+
+      const aired = idsOf(rest.flat());
+      const times = (id: string) => aired.filter((other) => other === id);
+      // Waiting past a cycle's end costs a clip one airing now and then.
+      expect(
+        Math.abs(times("both-0").length - times("ad-0").length),
+      ).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("airs as often as other bumpers once no break comes back", () => {
+    const either = bumpers("either", 3, null);
+    for (let channelSeed = 1; channelSeed <= 3; channelSeed += 1) {
+      const { progress: afterShow } = fill(
+        { bumpers: either, commercials: clips("ad", 6) },
+        { channelSeed },
+      );
+      let progress = afterShow;
+      const aired: string[] = [];
+      for (let index = 0; index < 90; index += 1) {
+        const next = fill(
+          { bumpers: either },
+          {
+            channelSeed,
+            progress,
+            planned: { offsetMs: null, targetMs: 0 },
+          },
+        );
+        progress = next.progress;
+        aired.push(...idsOf(next.filled.clips));
+      }
+
+      for (const { mediaItemId } of either) {
+        const times = aired.filter((id) => id === mediaItemId).length;
+        expect(Math.abs(times - 30)).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it("does not open the next break from the other one", () => {
+    const both = clips("both", 1);
+    const planned = { offsetMs: null, targetMs: 30 * SECOND };
+    for (let channelSeed = 0; channelSeed < 20; channelSeed += 1) {
+      const buckets = { commercials: [...both, ...clips("ad", 2)] };
+      const first = fill({ filler: both }, { channelSeed, planned });
+      expect(idsOf(first.filled.clips)).toEqual(["both-0"]);
+
+      const { progress } = first;
+      const second = fill(buckets, { channelSeed, planned, progress });
+      expect(idsOf(second.filled.clips)).not.toContain("both-0");
+      // Its claim stands, so it is first once the last break is another.
+      const third = fill(buckets, {
+        channelSeed,
+        planned,
+        progress: second.progress,
+      });
+      const fourth = fill(buckets, {
+        channelSeed,
+        planned,
+        progress: third.progress,
+      });
+      expect(idsOf([...third.filled.clips, ...fourth.filled.clips])).toContain(
+        "both-0",
+      );
+    }
+  });
+});
+
+describe("a hard limit", () => {
+  const limited = (
+    seconds: number,
+    planned: FillBreakRequest["planned"] = BETWEEN,
+  ) => ({
+    planned: { ...planned, targetMs: seconds * SECOND },
+    hardLimitMs: seconds * SECOND,
+  });
+
+  it("shorter than one ad leaves the break to the others", () => {
+    const commercials = [...clips("ad", 6), ...clips("long", 1, 120)];
+    for (let channelSeed = 0; channelSeed < 40; channelSeed += 1) {
+      const breaks = fillEach({ commercials }, [
+        ...repeat(2, {
+          channelSeed,
+          planned: { offsetMs: 1, targetMs: MINUTE },
+        }),
+        { channelSeed, ...limited(90) },
+        { channelSeed, planned: { offsetMs: 1, targetMs: 4 * MINUTE } },
+      ]);
+
+      expect(lengthOf(breaks[2] ?? [])).toBe(90 * SECOND);
+      expect(idsOf(breaks[2] ?? [])).not.toContain("long-0");
+      // Held, so it opens the first break with room for it.
+      expect(breaks[3]?.[0]?.mediaItemId).toBe("long-0");
+    }
+  });
+
+  it("shorter than every ad leaves the break to filler", () => {
+    const { clips: chosen } = fill(
+      { commercials: clips("ad", 3, 120), filler: clips("short", 5) },
+      { ...limited(100), hardLimitMs: 90 * SECOND },
+    ).filled;
+
+    expect(kindsOf(chosen)).toEqual(["filler"]);
+    expect(lengthOf(chosen)).toBe(90 * SECOND);
+  });
+
+  it.each([
+    ["promos", MID_SHOW],
+    ["bumpers", MID_SHOW],
+    ["stationIds", BETWEEN],
+  ] as const)("passes over %s too long for it", (bucket, planned) => {
+    const mixed = [...clips("long", 2, 20), ...clips("short", 1, 10)];
+    for (let channelSeed = 0; channelSeed < 20; channelSeed += 1) {
+      const { clips: chosen } = fill(
+        { [bucket]: mixed.map((clip) => ({ ...clip, direction: "out" })) },
+        { channelSeed, ...limited(15, planned) },
+      ).filled;
+
+      expect(idsOf(chosen)).toEqual(["short-0"]);
+    }
+  });
+});
+
+/** Every rule that passes a clip over, and how a clip comes under it. */
+type Rule = "in_break" | "last_break" | "past_target" | "past_limit" | "hours";
+const RULES: readonly Rule[] = [
+  "in_break",
+  "last_break",
+  "past_target",
+  "past_limit",
+  "hours",
+];
+
+/** A clip under `rules` in a break 120 s long with a hard limit of 80 s. */
+function ruledClip(mediaItemId: string, rules: readonly Rule[]): BucketClip {
+  const seconds = rules.includes("past_target")
+    ? 300
+    : rules.includes("past_limit")
+      ? 100
+      : rules.includes("in_break")
+        ? 10
+        : 30;
+  return {
+    mediaItemId,
+    durationMs: seconds * SECOND,
+    hours: rules.includes("hours") ? [NIGHT] : null,
+  };
+}
+
+describe("two rules that pass clips over", () => {
+  // The bucket filled, and the two that put its clips in the break first.
+  const kinds = [
+    ["commercials", "bumpers", "promos", MID_SHOW],
+    ["filler", "promos", "stationIds", BETWEEN],
+    ["promos", "bumpers", null, MID_SHOW],
+  ] as const;
+  const cases = kinds
+    .flatMap(([bucket, ...rest]) =>
+      RULES.flatMap((one, index) =>
+        RULES.slice(index).map((other) => ({ bucket, rest, one, other })),
+      ),
+    )
+    .filter(
+      // A mid-show break places nothing but bumpers before the promo.
+      ({ rest: [, secondSlot], one, other }) =>
+        secondSlot !== null || one !== "in_break" || other !== "in_break",
+    );
+
+  it.each(cases)(
+    "leave $bucket able to air the rest: $one, $other",
+    ({ bucket, rest: [firstSlot, secondSlot, { offsetMs }], one, other }) => {
+      // Two clips under a rule each, and one clip under both. A clip already in
+      // the break fits it and is within its hours, so it is under no second rule.
+      const ruled: [BucketClip, readonly Rule[]][] = [
+        [ruledClip("one", [one]), [one]],
+        [ruledClip("other", [other]), [other]],
+      ];
+      if (one !== "in_break") {
+        ruled.push([ruledClip("two-rules", [one, other]), [one, other]]);
+      }
+      const under = (rule: Rule) =>
+        ruled.filter(([, rules]) => rules.includes(rule)).map(([clip]) => clip);
+      const [first, second] = under("in_break");
+      const slots: Partial<ChannelBuckets> = {
+        ...(first && { [firstSlot]: [{ ...first, direction: "out" }] }),
+        ...(second && secondSlot && { [secondSlot]: [second] }),
+      };
+      const plain = clips("plain", 6);
+      const set = [...plain, ...ruled.map(([clip]) => clip)].map((clip) => ({
+        ...clip,
+        direction: null,
+      }));
+
+      for (let channelSeed = 0; channelSeed < 20; channelSeed += 1) {
+        const { filled, progress } = fill(
+          { ...slots, [bucket]: set },
+          {
+            channelSeed,
+            planned: { offsetMs, targetMs: 2 * MINUTE },
+            hardLimitMs: 80 * SECOND,
+            progress: {
+              ...CLIPS_START,
+              lastBreakMediaItemIds: under("last_break").map(
+                (clip) => clip.mediaItemId,
+              ),
+            },
+          },
+        );
+        const ids = idsOf(filled.clips);
+        const slotted = [first, second].filter((clip) => clip !== undefined);
+        const aired = ids.filter(
+          (id) => !slotted.some((clip) => clip.mediaItemId === id),
+        );
+        expect(aired).toHaveLength(bucket === "promos" ? 1 : 2);
+        expect(aired.every((id) => id.startsWith("plain"))).toBe(true);
+        expect(new Set(ids).size).toBe(ids.length);
+
+        // At night, with no limit, none has lost its place for good.
+        const later: string[] = [];
+        let from = progress;
+        for (let index = 0; index < 2 * set.length; index += 1) {
+          const next = fill(
+            { [bucket]: set },
+            {
+              channelSeed,
+              planned: { offsetMs, targetMs: 10 * MINUTE },
+              startsAt: NOON + 11 * HOUR,
+              progress: from,
+            },
+          );
+          from = next.progress;
+          later.push(...idsOf(next.filled.clips));
+        }
+        expect(new Set(later).size).toBe(set.length);
+      }
+    },
+  );
 });
 
 describe("a clip's hours", () => {
