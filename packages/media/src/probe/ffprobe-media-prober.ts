@@ -2,15 +2,10 @@ import type { Stats } from "node:fs";
 
 import {
   assertPositiveSafeInteger,
-  type ProcessExit,
   type ProcessSpawner,
 } from "@krazitv/process";
 
-import { describeFailedExit } from "../child-process/describe-failed-exit.js";
-import {
-  runChildProcess,
-  type StopReason,
-} from "../child-process/run-child-process.js";
+import type { StopReason } from "../child-process/run-child-process.js";
 import type {
   FileStamp,
   MediaProbeOptions,
@@ -20,8 +15,8 @@ import type {
 } from "./contracts.js";
 import { buildFfprobeArguments } from "./ffprobe/ffprobe-arguments.js";
 import { parseFfprobeOutput } from "./ffprobe/parse-ffprobe-output.js";
+import { runFfprobe, stopError } from "./ffprobe/run-ffprobe.js";
 import { detectFieldOrder } from "./interlacing/detect-field-order.js";
-import { MediaProbeError } from "./media-probe-error.js";
 import { readFileState } from "./read-file-state.js";
 
 export interface FfprobeMediaProberOptions {
@@ -105,7 +100,16 @@ export class FfprobeMediaProber implements MediaProber {
       ) {
         return savedResult;
       }
-      const facts = await this.runFfprobe(path, stop);
+      const { stdout } = await runFfprobe(
+        buildFfprobeArguments(path),
+        {
+          ffprobePath: this.ffprobePath,
+          spawner: this.spawner,
+          timeoutMs: this.timeoutMs,
+        },
+        stop,
+      );
+      const facts = parseFfprobeOutput(stdout.toString("utf8"));
       const result = await this.resolveFieldOrder(
         path,
         { ...facts, ...fileStamp },
@@ -119,28 +123,6 @@ export class FfprobeMediaProber implements MediaProber {
       clearTimeout(timeoutTimer);
       signal?.removeEventListener("abort", onAbort);
     }
-  }
-
-  /** Runs ffprobe and parses its facts, rejecting unless it exited cleanly. */
-  private async runFfprobe(
-    path: string,
-    stop: AbortController,
-  ): Promise<ReturnType<typeof parseFfprobeOutput>> {
-    // An earlier step may have used up the budget or been cancelled.
-    if (stop.signal.aborted) {
-      throw stopError(stop.signal.reason as StopReason, this.timeoutMs);
-    }
-    const { exit, stdout, stderrTail } = await runChildProcess(
-      this.spawner,
-      { command: this.ffprobePath, args: buildFfprobeArguments(path) },
-      stop,
-    ).catch((cause: unknown) => {
-      throw spawnError(cause);
-    });
-
-    const failure = exitFailure(stop.signal, exit, stderrTail, this.timeoutMs);
-    if (failure !== undefined) throw failure;
-    return parseFfprobeOutput(stdout.toString("utf8"));
   }
 
   /**
@@ -196,51 +178,4 @@ function withDetection(
     fieldOrder,
     fieldOrderSource: fieldOrder === null ? null : "detected",
   };
-}
-
-/**
- * Returns the first reason a closed probe produced no usable output, or
- * undefined for a clean exit. A stop this adapter requested wins over the
- * exit it caused, so a timeout is never reported as a signal.
- */
-function exitFailure(
-  stop: AbortSignal,
-  exit: ProcessExit,
-  stderrTail: Buffer,
-  timeoutMs: number,
-): MediaProbeError | undefined {
-  if (stop.aborted) return stopError(stop.reason as StopReason, timeoutMs);
-  const failure = describeFailedExit("ffprobe", exit, stderrTail);
-  if (failure === undefined) return undefined;
-  return new MediaProbeError(
-    exit.signal === null ? "exited_with_error" : "terminated_by_signal",
-    failure,
-  );
-}
-
-/** Describes why a probe this adapter stopped did not produce metadata. */
-function stopError(reason: StopReason, timeoutMs: number): MediaProbeError {
-  switch (reason) {
-    case "timed_out":
-      return new MediaProbeError(
-        reason,
-        `ffprobe timed out after ${timeoutMs} ms`,
-      );
-    case "cancelled":
-      return new MediaProbeError(reason, "Probe was cancelled");
-    case "output_limit_exceeded":
-      return new MediaProbeError(reason, "ffprobe output exceeded 1 MiB");
-  }
-}
-
-/** Normalizes synchronous and asynchronous spawn failures alike. */
-function spawnError(cause: unknown): MediaProbeError {
-  const detail = cause instanceof Error ? cause.message : String(cause);
-  return new MediaProbeError(
-    "spawn_failed",
-    `ffprobe could not be started: ${detail}`,
-    {
-      cause,
-    },
-  );
 }
