@@ -213,6 +213,7 @@ describe("CollectionMaintenance", () => {
       schedules: context.schedules,
       isScanning: () => false,
       collections: new RecordingCollectionMaintenance(),
+      breakScans: { stopRemoved: () => {} },
     });
 
     const pass = context.maintenance.request();

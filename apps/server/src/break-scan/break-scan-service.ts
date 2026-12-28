@@ -1,10 +1,7 @@
-import {
-  BreakDetectionError,
-  type BreakDetection,
-  type BreakDetectionFacts,
-} from "@krazitv/media";
 import type { FastifyBaseLogger } from "fastify";
 
+import type { CatalogRemovalTarget } from "../catalog-removal/contracts.js";
+import { checkFile, type FileCheckTools } from "./check-file.js";
 import type {
   BreakCheckRequest,
   BreakCheckTarget,
@@ -12,21 +9,25 @@ import type {
 } from "./contracts.js";
 import type { BreakScanRepository } from "./persistence/break-scan-repository.js";
 
-interface BreakScanOptions {
+interface BreakScanOptions extends FileCheckTools {
   breaks: BreakScanRepository;
-  /**
-   * Looks through one file at low priority, as `detectBreaks` does: undefined
-   * means `stop` was aborted.
-   */
-  detect: (
-    path: string,
-    facts: BreakDetectionFacts,
-    stop: AbortController,
-  ) => Promise<BreakDetection | undefined>;
   /** Whether a catalog scan of any root is running, which no check starts beside. */
   isScanning: () => boolean;
   now: () => number;
   log: Pick<FastifyBaseLogger, "warn" | "error">;
+}
+
+/** The check under way, from before its file is opened until it is saved. */
+interface RunningCheck {
+  target: BreakCheckTarget;
+  stop: AbortController;
+  /**
+   * Whether shutdown or a removal ended it, so it says nothing about the file.
+   * The stop alone cannot tell, since a decode may abort it by itself.
+   */
+  isCalledOff: boolean;
+  /** Whether the item was asked for again since it started. */
+  isAskedAgain: boolean;
 }
 
 /**
@@ -37,7 +38,7 @@ interface BreakScanOptions {
 export class BreakScanService {
   readonly #options: BreakScanOptions;
   /** The check under way; undefined while none is. */
-  #checking: { mediaItemId: string; stop: AbortController } | undefined;
+  #checking: RunningCheck | undefined;
   #closing = false;
   /** Settles once every look so far has; never rejects. */
   #settled: Promise<void> = Promise.resolve();
@@ -50,6 +51,11 @@ export class BreakScanService {
   /** Asks for one item to be checked, without waiting for the check. */
   async request(mediaItemId: string): Promise<BreakCheckRequest> {
     const { breaks, now } = this.#options;
+    // Noted before the request is stored, so a check that ends meanwhile sees
+    // it. One that turns out refused does no harm: its row decides.
+    if (this.#checking?.target.mediaItemId === mediaItemId) {
+      this.#checking.isAskedAgain = true;
+    }
     const result = await breaks.request(mediaItemId, now());
     if (result === "requested") this.lookAgain();
     return result;
@@ -60,7 +66,7 @@ export class BreakScanService {
     const stored = await this.#options.breaks.read(mediaItemId);
     if (stored === undefined) return undefined;
     const { isRequested, ...breaks } = stored;
-    const isChecking = this.#checking?.mediaItemId === mediaItemId;
+    const isChecking = this.#checking?.target.mediaItemId === mediaItemId;
     return {
       ...breaks,
       request: !isRequested ? null : isChecking ? "checking" : "waiting",
@@ -82,13 +88,35 @@ export class BreakScanService {
   }
 
   /**
+   * Stops the check under way when its item was just removed from the catalog,
+   * so the next file need not wait for it. Call it once the removal has
+   * committed, which already took the item's request.
+   */
+  stopRemoved(removed: CatalogRemovalTarget): void {
+    if (this.#checking === undefined) return;
+    const { mediaItemId, mediaRootId } = this.#checking.target;
+    const isRemoved =
+      "mediaRootId" in removed
+        ? removed.mediaRootId === mediaRootId
+        : removed.mediaItemIds.includes(mediaItemId);
+    if (isRemoved) this.#callOff();
+  }
+
+  /**
    * Stops the check under way and waits for it, so the database can close
    * afterwards. A result being saved is saved whole.
    */
   async shutdown(): Promise<void> {
     this.#closing = true;
-    this.#checking?.stop.abort();
+    this.#callOff();
     await this.#settled;
+  }
+
+  /** Ends the check under way, if any, without a result. */
+  #callOff(): void {
+    if (this.#checking === undefined) return;
+    this.#checking.isCalledOff = true;
+    this.#checking.stop.abort();
   }
 
   /** Checks requested files until none is left or a catalog scan starts. */
@@ -106,40 +134,28 @@ export class BreakScanService {
     return !this.#closing && !this.#options.isScanning();
   }
 
-  /**
-   * Checks one file and saves how it went. A check that shutdown stopped says
-   * nothing about the file, so its request stays.
-   */
+  /** Checks one file and saves how it went, unless the check was called off. */
   async #check(target: BreakCheckTarget): Promise<void> {
-    const { breaks, detect, now, log } = this.#options;
-    const { mediaItemId, path, facts } = target;
-    const stop = new AbortController();
-    this.#checking = { mediaItemId, stop };
+    const { breaks, now, log } = this.#options;
+    const check: RunningCheck = {
+      target,
+      stop: new AbortController(),
+      isCalledOff: false,
+      isAskedAgain: false,
+    };
+    this.#checking = check;
     try {
-      let found: BreakDetection | undefined;
-      try {
-        found = await detect(path, facts, stop);
-      } catch (err) {
-        if (this.#closing) return;
-        log.warn({ err, mediaItemId }, "Looking for breaks in a file failed");
-        await breaks.saveFailure(target, failureReason(err), now());
-        return;
+      const outcome = await checkFile(target, check.stop, this.#options);
+      if (check.isCalledOff) return;
+      if (outcome.kind === "failed") {
+        log.warn(
+          { err: outcome.error, mediaItemId: target.mediaItemId },
+          "Looking for breaks in a file failed",
+        );
       }
-      if (found !== undefined) {
-        await breaks.saveFound(target, found, now());
-      } else if (!this.#closing) {
-        // Left waiting, the file would be checked again at once, forever.
-        await breaks.saveFailure(target, "The check was cut short", now());
-      }
+      await breaks.finish(target, outcome, now(), () => check.isAskedAgain);
     } finally {
       this.#checking = undefined;
     }
   }
-}
-
-/** The reason to store: only the detector's own errors are worded for it. */
-function failureReason(error: unknown): string {
-  return error instanceof BreakDetectionError
-    ? error.message
-    : "The check failed unexpectedly; see the server log";
 }

@@ -54,6 +54,7 @@ async function setup() {
       breakScans: new BreakScanService({
         breaks: new BreakScanRepository(db),
         detect: detector.detect,
+        readState: detector.readState,
         isScanning: () => scan.running,
         now: () => FIXTURE_TIME,
         log: { warn: () => {}, error: () => {} },
@@ -117,6 +118,20 @@ describe("break scan routes", () => {
         ],
       }),
     );
+  });
+
+  it.each([
+    ["file", { mediaItemIds: [itemFixture.id] }],
+    ["media root", { mediaRootId: rootFixture.id }],
+  ])("stops decoding a file when its %s is deleted", async (_, target) => {
+    const { server, detector } = await setup();
+    await send(server, "POST", `${BREAKS_URL}/check`);
+    await vi.waitFor(() => expect(detector.started).toHaveLength(1));
+
+    const removal = await send(server, "POST", "/catalog-removals", { target });
+
+    expect(removal.status).toBe(200);
+    expect(detector.started[0].stop.signal.aborted).toBe(true);
   });
 
   it("refuses an unknown file and one the last scan could not read", async () => {

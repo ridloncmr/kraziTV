@@ -16,8 +16,10 @@ import {
   titledItemFixture,
 } from "../testing/catalog-fixtures.js";
 import { ControlledBreakDetector } from "../testing/controlled-break-detector.js";
+import { flushMicrotasks } from "../testing/flush-microtasks.js";
 import { manualClock } from "../testing/manual-clock.js";
 import { recordingLog } from "../testing/recording-log.js";
+import { createBarrier } from "../testing/test-barrier.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
@@ -61,9 +63,11 @@ async function setup() {
   const clock = manualClock(FIXTURE_TIME);
   const log = recordingLog();
   const scan = { running: false };
+  const breaks = new BreakScanRepository(db);
   const service = new BreakScanService({
-    breaks: new BreakScanRepository(db),
+    breaks,
     detect: detector.detect,
+    readState: detector.readState,
     isScanning: () => scan.running,
     now: clock.now,
     log,
@@ -94,6 +98,13 @@ async function setup() {
         .execute();
     }
   };
+  /** Stands for a scan that catalogs a new version of "a", already on disk. */
+  const catalogNewVersion = () =>
+    db
+      .updateTable("media_items")
+      .set({ probed_file_size: 900, probed_file_modified_at: 2_600 })
+      .where("id", "=", "a")
+      .execute();
   const candidates = () =>
     db
       .selectFrom("media_break_candidates")
@@ -109,10 +120,12 @@ async function setup() {
     clock,
     log,
     scan,
+    breaks,
     service,
     started,
     settled,
     readChapters,
+    catalogNewVersion,
     candidates,
     scanRows,
   };
@@ -306,10 +319,12 @@ describe("BreakScanService", () => {
   it("records a check cut short with no shutdown as failed, instead of repeating it", async () => {
     const context = await setup();
     await context.service.request("a");
-    (await context.started(1)).resolve(undefined);
+    // As a decode does whose output runs past its limit.
+    (await context.started(1)).stop.abort();
 
     await expect(context.settled("a")).resolves.toMatchObject({
       state: "failed",
+      failureReason: "The check was cut short",
     });
     expect(context.detector.started).toHaveLength(1);
   });
@@ -362,6 +377,7 @@ describe("BreakScanService", () => {
     const nextBoot = new BreakScanService({
       breaks: new BreakScanRepository(db),
       detect: detector.detect,
+      readState: detector.readState,
       isScanning: () => false,
       now: () => FIXTURE_TIME,
       log: recordingLog(),
@@ -387,6 +403,182 @@ describe("BreakScanService", () => {
     await expect(context.scanRows()).resolves.toEqual([]);
     await expect(context.candidates()).resolves.toEqual([]);
     await expect(service.read("a")).resolves.toBeUndefined();
+  });
+
+  it("checks a replaced file again when asked during its check, storing nothing of the mix", async () => {
+    const context = await setup();
+    const { service, detector } = context;
+    await service.request("a");
+    const old = await context.started(1);
+    detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    await context.catalogNewVersion();
+    await expect(service.request("a")).resolves.toBe("requested");
+    old.resolve(FOUND);
+
+    const renewed = await context.started(2);
+    await expect(context.scanRows()).resolves.toEqual([]);
+    await expect(context.candidates()).resolves.toEqual([]);
+    renewed.resolve({ ...FOUND, candidates: [FADE] });
+    await expect(context.settled("a")).resolves.toMatchObject({
+      state: "checked",
+      breakPoints: [FADE],
+    });
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { probed_file_size: 900, probed_file_modified_at: 2_600 },
+    ]);
+  });
+
+  it.each([
+    ["replaced", { fileSize: 700, fileModifiedAt: 2_600 }],
+    ["deleted", { fileSize: null, fileModifiedAt: null }],
+  ])(
+    "stores no result for a file %s on disk during its check, and moves on",
+    async (_, stamp) => {
+      const context = await setup();
+      const { service, detector } = context;
+      await service.request("a");
+      (await context.started(1)).resolve({ ...FOUND, candidates: [FADE] });
+      await context.settled("a");
+      await service.request("a");
+      const check = await context.started(2);
+      await service.request("b");
+
+      detector.stamp = stamp;
+      check.resolve(FOUND);
+
+      await expect(context.settled("a")).resolves.toMatchObject({
+        state: "failed",
+        failureReason: "The file changed or could not be read during the check",
+        breakPoints: [FADE],
+      });
+      await expect(context.candidates()).resolves.toHaveLength(1);
+    },
+  );
+
+  it("ends a renewed request for a file that is gone, instead of repeating it", async () => {
+    const context = await setup();
+    const { service, detector } = context;
+    await service.request("a");
+    const check = await context.started(1);
+    await service.request("a");
+    detector.stamp = { fileSize: null, fileModifiedAt: null };
+    check.reject(new BreakDetectionError("No such file"));
+
+    await expect(context.settled("a")).resolves.toMatchObject({
+      state: "failed",
+    });
+    // Nothing is decoded once the file cannot be read.
+    expect(detector.started).toHaveLength(1);
+  });
+
+  it("stores no result when a scan catalogs a new version during the check", async () => {
+    const context = await setup();
+    await context.service.request("a");
+    const check = await context.started(1);
+    // Replaced before the check started, so the disk never changes during it.
+    await context.catalogNewVersion();
+    check.resolve(FOUND);
+
+    await expect(context.settled("a")).resolves.toMatchObject({
+      state: "failed",
+    });
+    await expect(context.candidates()).resolves.toEqual([]);
+  });
+
+  it("checks an unchanged file once when asked again during its check", async () => {
+    const context = await setup();
+    const { service } = context;
+    await service.request("a");
+    const check = await context.started(1);
+    await service.request("a");
+    check.resolve(FOUND);
+
+    await expect(context.settled("a")).resolves.toMatchObject({
+      state: "checked",
+    });
+    await service.shutdown();
+    expect(context.detector.started).toHaveLength(1);
+  });
+
+  it.each([
+    ["item", { mediaItemIds: ["a"] }],
+    ["root", { mediaRootId: rootFixture.id }],
+  ])("stops a check when its %s is removed", async (_, removed) => {
+    const context = await setup();
+    const { service, db } = context;
+    await service.request("a");
+    const check = await context.started(1);
+    service.stopRemoved({ mediaItemIds: ["b"] });
+    service.stopRemoved({ mediaRootId: "another-root" });
+    expect(check.stop.signal.aborted).toBe(false);
+
+    await runImmediateTransaction(db, (trx) =>
+      removeFromCatalog(trx, removed, FIXTURE_TIME),
+    );
+    service.stopRemoved(removed);
+
+    expect(check.stop.signal.aborted).toBe(true);
+    await service.shutdown();
+    await expect(context.scanRows()).resolves.toEqual([]);
+    expect(context.log.lines).toEqual([]);
+  });
+
+  it("starts the next file as soon as the one under way is removed", async () => {
+    const context = await setup();
+    const { service, db } = context;
+    await service.request("a");
+    await context.started(1);
+    await service.request("b");
+
+    await runImmediateTransaction(db, (trx) =>
+      removeFromCatalog(trx, { mediaItemIds: ["a"] }, FIXTURE_TIME),
+    );
+    service.stopRemoved({ mediaItemIds: ["a"] });
+
+    expect((await context.started(2)).path).toBe("/media/movies/b.mkv");
+  });
+
+  it.each(["shutdown", "a catalog scan"])(
+    "starts no check when %s begins while the next file is being found",
+    async (cause) => {
+      const context = await setup();
+      const { service, breaks, scan, detector } = context;
+      const barrier = createBarrier();
+      const findNext = breaks.findNextRequested.bind(breaks);
+      vi.spyOn(breaks, "findNextRequested").mockImplementation(async () => {
+        const target = await findNext();
+        await barrier.wait();
+        return target;
+      });
+      await service.request("a");
+      await barrier.reached;
+
+      const stopped = cause === "shutdown" ? service.shutdown() : undefined;
+      if (stopped === undefined) scan.running = true;
+      barrier.release();
+      await flushMicrotasks(20);
+
+      expect(detector.started).toEqual([]);
+      await stopped;
+      await expect(service.read("a")).resolves.toMatchObject({
+        state: "unchecked",
+        request: "waiting",
+      });
+    },
+  );
+
+  it("keeps the request of a check that fails as shutdown begins", async () => {
+    const context = await setup();
+    const { service } = context;
+    await service.request("a");
+    (await context.started(1)).reject(new BreakDetectionError("Interrupted"));
+
+    await service.shutdown();
+
+    await expect(context.scanRows()).resolves.toEqual([]);
+    await expect(service.read("a")).resolves.toMatchObject({
+      request: "waiting",
+    });
   });
 
   it("keeps a request waiting while its file is missing, without holding up others", async () => {

@@ -3,7 +3,6 @@ import {
   deriveBreakPoints,
   dropLoneSilences,
   type BreakCandidate,
-  type BreakDetection,
 } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
@@ -19,10 +18,15 @@ import {
   haveChaptersBeenRead,
 } from "../../media-items/persistence/media-chapters.js";
 import type {
+  BreakCheckOutcome,
   BreakCheckRequest,
   BreakCheckTarget,
   StoredItemBreaks,
 } from "../contracts.js";
+
+/** Shown to the owner, who can ask again. */
+const FILE_CHANGED_REASON =
+  "The file changed or could not be read during the check";
 
 /**
  * Stores the checks the owner asked for and what each one found. A check is
@@ -77,6 +81,7 @@ export class BreakScanRepository {
       .leftJoin("content_facts as content", "content.media_item_id", "items.id")
       .select([
         "items.id",
+        "items.media_root_id",
         "items.path",
         "items.duration_ms",
         "items.has_audio",
@@ -95,6 +100,7 @@ export class BreakScanRepository {
     return (
       row && {
         mediaItemId: row.id,
+        mediaRootId: row.media_root_id,
         path: row.path,
         facts: {
           durationMs: row.duration_ms,
@@ -108,44 +114,58 @@ export class BreakScanRepository {
   }
 
   /**
-   * Replaces the item's evidence with what a check found and ends its request.
-   * Silences no chapter mark could use are left out, unless the marks are still
-   * to be read: they arrive with a later scan, which does not check the file
-   * again.
+   * Saves how a check ended and ends its request, in one transaction. Nothing
+   * is written once the request is gone, because the item was removed during
+   * the check.
+   *
+   * What was found counts only for the file the check started with, so a file a
+   * scan cataloged anew meanwhile is recorded as changed. If `isAskedAgain`
+   * says its item was asked for since, the request stays for the new file
+   * instead. It is read inside the transaction, so no request slips past it.
    */
-  saveFound(
+  finish(
     target: BreakCheckTarget,
-    { candidates, loudnessLufs, tookMs }: BreakDetection,
+    outcome: BreakCheckOutcome,
     finishedAt: number,
+    isAskedAgain: () => boolean,
   ): Promise<void> {
-    const { mediaItemId } = target;
-    return this.#finish(target, async (trx) => {
-      const kept = (await haveChaptersBeenRead(trx, mediaItemId))
-        ? dropLoneSilences(candidates, await findChapters(trx, mediaItemId))
-        : candidates;
-      await replaceCandidates(trx, mediaItemId, kept);
-      return {
-        state: "checked",
-        rules_version: BREAK_RULES_VERSION,
-        loudness_lufs: loudnessLufs,
-        finished_at: finishedAt,
-        took_ms: tookMs,
-        failure_reason: null,
-      };
-    });
-  }
+    const { mediaItemId, fileSize, fileModifiedAt } = target;
+    return runImmediateTransaction(this.#db, async (trx) => {
+      const item = await trx
+        .selectFrom("media_break_requests as requests")
+        .innerJoin("media_items as items", "items.id", "requests.media_item_id")
+        .select(["items.probed_file_size", "items.probed_file_modified_at"])
+        .where("items.id", "=", mediaItemId)
+        .executeTakeFirst();
+      if (item === undefined) return;
+      const isSameFile =
+        outcome.kind !== "file_changed" &&
+        item.probed_file_size === fileSize &&
+        item.probed_file_modified_at === fileModifiedAt;
+      if (!isSameFile && isAskedAgain()) return;
 
-  /** Records why a check failed and ends its request, keeping earlier evidence. */
-  saveFailure(
-    target: BreakCheckTarget,
-    reason: string,
-    finishedAt: number,
-  ): Promise<void> {
-    return this.#finish(target, async () => ({
-      state: "failed",
-      finished_at: finishedAt,
-      failure_reason: reason,
-    }));
+      await trx
+        .deleteFrom("media_break_requests")
+        .where("media_item_id", "=", mediaItemId)
+        .execute();
+      const columns = {
+        ...(await saveOutcome(
+          trx,
+          mediaItemId,
+          isSameFile ? outcome : { kind: "file_changed" },
+        )),
+        finished_at: finishedAt,
+        probed_file_size: fileSize,
+        probed_file_modified_at: fileModifiedAt,
+      };
+      await trx
+        .insertInto("media_break_scans")
+        .values({ media_item_id: mediaItemId, ...columns })
+        .onConflict((conflict) =>
+          conflict.column("media_item_id").doUpdateSet(columns),
+        )
+        .execute();
+    });
   }
 
   /**
@@ -205,47 +225,41 @@ export class BreakScanRepository {
       };
     });
   }
-
-  /**
-   * Ends a check in one transaction: its request goes, and the scan row takes
-   * the file's state and the columns `write` returns. Without the request the
-   * item was removed during the check, so nothing is written.
-   */
-  #finish(
-    { mediaItemId, fileSize, fileModifiedAt }: BreakCheckTarget,
-    write: (
-      trx: Kysely<DatabaseSchema>,
-    ) => Promise<{ state: "checked" | "failed" } & Partial<ScanColumns>>,
-  ): Promise<void> {
-    return runImmediateTransaction(this.#db, async (trx) => {
-      const { numDeletedRows } = await trx
-        .deleteFrom("media_break_requests")
-        .where("media_item_id", "=", mediaItemId)
-        .executeTakeFirstOrThrow();
-      if (numDeletedRows === 0n) return;
-      const columns = {
-        ...(await write(trx)),
-        probed_file_size: fileSize,
-        probed_file_modified_at: fileModifiedAt,
-      };
-      await trx
-        .insertInto("media_break_scans")
-        .values({ media_item_id: mediaItemId, ...columns })
-        .onConflict((conflict) =>
-          conflict.column("media_item_id").doUpdateSet(columns),
-        )
-        .execute();
-    });
-  }
 }
 
-/** The scan-row columns a finished check may set besides its state. */
-interface ScanColumns {
-  rules_version: number;
-  loudness_lufs: number | null;
-  finished_at: number;
-  took_ms: number;
-  failure_reason: string | null;
+/**
+ * Replaces the item's evidence if the check found any, and returns the scan
+ * columns its outcome sets. A failure sets few, so it keeps what the last
+ * successful check stored.
+ *
+ * Silences no chapter mark could use are left out, unless the marks are still
+ * to be read: they arrive with a later scan, which does not check the file
+ * again.
+ */
+async function saveOutcome(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemId: string,
+  outcome: BreakCheckOutcome,
+) {
+  if (outcome.kind !== "found") {
+    return {
+      state: "failed" as const,
+      failure_reason:
+        outcome.kind === "failed" ? outcome.reason : FILE_CHANGED_REASON,
+    };
+  }
+  const { candidates, loudnessLufs, tookMs } = outcome.found;
+  const kept = (await haveChaptersBeenRead(trx, mediaItemId))
+    ? dropLoneSilences(candidates, await findChapters(trx, mediaItemId))
+    : candidates;
+  await replaceCandidates(trx, mediaItemId, kept);
+  return {
+    state: "checked" as const,
+    rules_version: BREAK_RULES_VERSION,
+    loudness_lufs: loudnessLufs,
+    took_ms: tookMs,
+    failure_reason: null,
+  };
 }
 
 /** Reads one item's stored evidence in file order. */

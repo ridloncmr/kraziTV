@@ -38,6 +38,7 @@ async function setup() {
     schedules,
     isScanning: (rootId) => rootId === rootFixture.id,
     collections: new RecordingCollectionMaintenance(),
+    breakScans: { stopRemoved: () => {} },
   });
   return { db, removals };
 }
@@ -56,6 +57,7 @@ describe("CatalogRemovalService maintenance requests", () => {
       }),
       isScanning: () => false,
       collections,
+      breakScans: { stopRemoved: () => {} },
     });
     const remove = (mediaItemIds: string[]) =>
       removals.remove(
@@ -141,6 +143,7 @@ describe("CatalogRemovalService root removal", () => {
       }),
       isScanning: () => false,
       collections: new RecordingCollectionMaintenance(),
+      breakScans: { stopRemoved: () => {} },
     });
 
     const outcome = await removals.remove(

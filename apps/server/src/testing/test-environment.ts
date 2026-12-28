@@ -140,8 +140,10 @@ export async function startTestServer(
   const quickLookPort: Pick<QuickLookService, "forget"> = {
     forget: (rootId) => wired.dependencies?.quickLook.forget(rootId),
   };
-  const breakScansPort: Pick<BreakScanService, "lookAgain"> = {
+  const breakScansPort: Pick<BreakScanService, "lookAgain" | "stopRemoved"> = {
     lookAgain: () => wired.dependencies?.breakScans.lookAgain(),
+    stopRemoved: (removed) =>
+      wired.dependencies?.breakScans.stopRemoved(removed),
   };
   // Writers ask the final maintenance service, so an override is followed.
   const collections: Pick<CollectionMaintenance, "request"> = {
@@ -191,6 +193,7 @@ export async function startTestServer(
       schedules: scheduleService,
       isScanning,
       collections,
+      breakScans: breakScansPort,
     });
   // Built per dependency set, so maintenance follows an overridden schedule
   // service. Real, so server suites see automatic collections maintained.
@@ -208,6 +211,7 @@ export async function startTestServer(
       () => scheduleService.now(),
       scheduleService.programmingTimezone(),
     );
+  const breakDetector = new ControlledBreakDetector();
   const auth = new AuthService(database.db);
   const defaults: TestServerDependencies = {
     auth,
@@ -227,7 +231,8 @@ export async function startTestServer(
     // Real, but its checks never finish, so no suite needs FFmpeg.
     breakScans: new BreakScanService({
       breaks: new BreakScanRepository(database.db),
-      detect: new ControlledBreakDetector().detect,
+      detect: breakDetector.detect,
+      readState: breakDetector.readState,
       isScanning: () =>
         wired.dependencies?.scanner.isAnyRootScanning() ?? false,
       now: Date.now,

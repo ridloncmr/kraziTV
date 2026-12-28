@@ -518,11 +518,15 @@ work.
 
 Complete on 2026-12-28. `POST /media-items/:id/breaks/check` has
 `apps/server/src/break-scan/` decode one file at the lowest priority, one at a
-time and never beside a catalog scan, and `GET /media-items/:id/breaks` reads its
-break points with trust worked out each time. Decided without the owner: a TMDB
+time and never starting one while a catalog scan runs, and
+`GET /media-items/:id/breaks` reads its break points with trust worked out each
+time. Removing an item from the catalog stops its check. Decided without the
+owner: a check already under way carries on when a catalog scan starts; a TMDB
 lookup retry does not hold checks up, since it reads no files; a file that is
-missing when its turn comes keeps waiting; and a candidate stores no chapter
-title, because `media_chapters` already holds it. `tries` and `no_breaks` have
+missing when its turn comes keeps waiting; a file replaced or deleted during its
+check is recorded as failed, unless it was asked for again meanwhile, which runs
+instead; and a candidate stores no chapter title, because `media_chapters`
+already holds it. `tries` and `no_breaks` have
 columns that BRK-012 and BRK-010 start using.
 
 **Goal**: The owner's **Check now** on one file decodes it and its break points

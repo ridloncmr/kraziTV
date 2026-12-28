@@ -1,14 +1,28 @@
-import type { BreakDetectionFacts, BreakPoint } from "@krazitv/media";
+import type {
+  BreakDetection,
+  BreakDetectionFacts,
+  BreakPoint,
+} from "@krazitv/media";
 
 /** One file to check, as the catalog described it when the check started. */
 export interface BreakCheckTarget {
   mediaItemId: string;
+  mediaRootId: string;
   path: string;
   facts: BreakDetectionFacts;
-  /** Stored with the result, so a file that changes afterward reads as unchecked. */
+  /** The cataloged size and time, stored with the result so a later change can be noticed. */
   fileSize: number | null;
   fileModifiedAt: number | null;
 }
+
+/**
+ * How one check of a file ended. `file_changed` is a file that was replaced,
+ * deleted, or unreadable during it, so nothing found belongs to one file.
+ */
+export type BreakCheckOutcome =
+  | { kind: "found"; found: BreakDetection }
+  | { kind: "failed"; reason: string; error: unknown }
+  | { kind: "file_changed" };
 
 /** What is stored about one media item's breaks, with trust worked out as it is read. */
 export interface StoredItemBreaks {

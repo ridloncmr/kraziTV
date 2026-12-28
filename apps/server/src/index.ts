@@ -1,4 +1,9 @@
-import { createMediaProber, detectBreaks, TmdbClient } from "@krazitv/media";
+import {
+  createMediaProber,
+  detectBreaks,
+  readFileState,
+  TmdbClient,
+} from "@krazitv/media";
 import { NodeProcessSpawner } from "@krazitv/process";
 import { SystemRuntime } from "@krazitv/signal";
 import { pino } from "pino";
@@ -123,11 +128,13 @@ const trackMappings = new TrackMappingService(
   collectionMaintenance,
 );
 // Removal asks the scanner whether a root is scanning, and every completed
-// scan purges; the closure resolves the scanner when a removal runs.
+// scan purges; removal also stops a check for breaks in what it removed. The
+// closures resolve the scanner and the checks when a removal runs.
 const catalogRemovals = new CatalogRemovalService(database.db, {
   schedules,
   isScanning: (rootId): boolean => scanner.isScanning(rootId),
   collections: collectionMaintenance,
+  breakScans: { stopRemoved: (removed) => breakScans.stopRemoved(removed) },
 });
 const runtime = new SystemRuntime();
 // Shares the TMDB client with scans and never refreshes a root a scan or
@@ -177,6 +184,7 @@ const breakScans = new BreakScanService({
       { ffmpegPath, spawner: breakDecodeSpawner },
       stop,
     ),
+  readState: readFileState,
   isScanning: (): boolean => scanner.isAnyRootScanning(),
   now: () => runtime.now(),
   log: logger,
