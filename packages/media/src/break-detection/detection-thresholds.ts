@@ -7,7 +7,7 @@ import type { BreakTrust } from "./contracts.js";
  * Raise this with every change to anything in this file, or to how a break
  * point is found or judged, so results from older rules can be told apart.
  */
-export const BREAK_RULES_VERSION = 3;
+export const BREAK_RULES_VERSION = 4;
 
 /** Sound below this level counts as silence. */
 export const SILENCE_DB = -45;
@@ -57,6 +57,12 @@ export const MIN_EVEN_MARKS = 3;
  * all, still make the marks even. Two gaps can be alike by chance.
  */
 export const MIN_ALIKE_GAPS = 3;
+/**
+ * Those alike gaps must also cover this share of the time from the first mark
+ * to the last. A file that marks both ends of each pause has many short alike
+ * gaps, but they cover almost none of it.
+ */
+export const MIN_ALIKE_TIME_SHARE = 1 / 3;
 /**
  * A file this long needs two usable marks to be skipped, because its only one
  * is often just the end of the opening titles.

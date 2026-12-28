@@ -7,7 +7,7 @@ it("raises the rules version with every change to a rule's numbers", () => {
   expect(rules).toMatchInlineSnapshot(`
     {
       "BLACK_PICTURE_SHARE": 0.98,
-      "BREAK_RULES_VERSION": 3,
+      "BREAK_RULES_VERSION": 4,
       "CROWDED_MS": 60000,
       "DEEPEST_SILENCES": 10,
       "DEEP_SILENCE_DB": -60,
@@ -16,6 +16,7 @@ it("raises the rules version with every change to a rule's numbers", () => {
       "LONG_BLACK_MS": 500,
       "LONG_FILE_MS": 1800000,
       "MIN_ALIKE_GAPS": 3,
+      "MIN_ALIKE_TIME_SHARE": 0.3333333333333333,
       "MIN_BLACK_MS": 100,
       "MIN_DEEP_SILENCE_MS": 100,
       "MIN_EVEN_MARKS": 3,

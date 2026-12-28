@@ -271,8 +271,9 @@ its evidence and never moves it, and where several moments are near, the longest
 black describes the mark, then the longest silence; a trusted point that gives
 way within 60 seconds is dropped, not kept as possible; the owner's points never
 give way; three or more marks count as evenly spaced when all their gaps are within
-about 2 s of each other, or when at least 3 are and those are more than half; and
-marks within 60 s of each other count as one, both for that and for the skip. A
+about 2 s of each other, or when at least 3 are and those are more than half and
+cover a third of the time from first mark to last; and marks close together count
+as one, within 3 s for that and within 60 s for the skip. A
 candidate with no black stands for silence alone, which `findCandidates` does
 not return; BRK-005 adds it.
 

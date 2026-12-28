@@ -5,7 +5,9 @@ import {
   EVEN_GAP_TOLERANCE_MS,
   LONG_FILE_MS,
   MIN_ALIKE_GAPS,
+  MIN_ALIKE_TIME_SHARE,
   MIN_EVEN_MARKS,
+  NEAR_MS,
 } from "../detection-thresholds.js";
 import { isPastIgnoredEdges } from "../ignored-edges.js";
 
@@ -32,7 +34,12 @@ export function hasEnoughChapterMarks(
   facts: FileFacts,
 ): boolean {
   const needed = facts.durationMs < LONG_FILE_MS ? 1 : 2;
-  return separateStarts(usableChapterMarks(chapters, facts)).length >= needed;
+  // Crowded marks end up as one break, so they count as one here.
+  const breaks = separateStarts(
+    usableChapterMarks(chapters, facts),
+    CROWDED_MS,
+  );
+  return breaks.length >= needed;
 }
 
 /**
@@ -41,39 +48,43 @@ export function hasEnoughChapterMarks(
  * is judged, since the ignored ends can hide the pattern.
  */
 function areEvenlySpaced(chapters: readonly ChapterMark[]): boolean {
-  const starts = separateStarts(chapters);
+  // Counting marks further apart as one could drop a tool's mark for an extra
+  // one beside it, and break up the pattern.
+  const starts = separateStarts(chapters, NEAR_MS);
   if (starts.length < MIN_EVEN_MARKS) return false;
   const gaps = starts
     .slice(1)
     .map((startMs, index) => startMs - (starts[index] ?? 0));
-  // The largest group of gaps that are all within the tolerance of each other.
-  const alike = Math.max(
-    ...gaps.map(
-      (shortest) =>
-        gaps.filter(
-          (gap) => gap >= shortest && gap - shortest <= EVEN_GAP_TOLERANCE_MS,
-        ).length,
-    ),
-  );
-  return (
-    alike === gaps.length ||
-    (alike >= MIN_ALIKE_GAPS && alike > gaps.length / 2)
-  );
+  return gaps.some((shortest) => {
+    const alike = gaps.filter(
+      (gap) => gap >= shortest && gap - shortest <= EVEN_GAP_TOLERANCE_MS,
+    );
+    return (
+      alike.length === gaps.length ||
+      (alike.length >= MIN_ALIKE_GAPS &&
+        alike.length > gaps.length / 2 &&
+        total(alike) >= total(gaps) * MIN_ALIKE_TIME_SHARE)
+    );
+  });
 }
 
-/**
- * When each mark starts, earliest first, with crowded ones counted once. They
- * end up as one break, and a file that marks each pause twice would otherwise
- * look even, because half its gaps are about nothing.
- */
-function separateStarts(chapters: readonly ChapterMark[]): number[] {
+/** When each mark starts, earliest first, with those this close counted once. */
+function separateStarts(
+  chapters: readonly ChapterMark[],
+  withinMs: number,
+): number[] {
   const starts: number[] = [];
   for (const { startMs } of chapters.toSorted(
     (a, b) => a.startMs - b.startMs,
   )) {
-    if (startMs - (starts.at(-1) ?? -Infinity) > CROWDED_MS) {
+    if (startMs - (starts.at(-1) ?? -Infinity) > withinMs) {
       starts.push(startMs);
     }
   }
   return starts;
+}
+
+/** The time some gaps cover together. */
+function total(gaps: readonly number[]): number {
+  return gaps.reduce((sum, gap) => sum + gap, 0);
 }

@@ -75,6 +75,29 @@ describe("usableChapterMarks", () => {
         2_102_225, 2_402_483, 2_702_742, 2_889_970, 2_924_964,
       ],
     },
+    // Made up: none of the files read so far has one of these patterns.
+    {
+      name: "an extra mark less than a minute before one of them",
+      facts: { durationMs: 22 * MINUTE_MS, isMovie: false },
+      starts: [0, 270_000, 300_000, 600_000, 900_000, 1_200_000],
+    },
+    {
+      name: "one every minute, each up to half a second late",
+      facts: { durationMs: 22 * MINUTE_MS, isMovie: false },
+      starts: [
+        0, 60_144, 120_413, 180_182, 240_439, 300_242, 360_254, 420_116,
+        480_050, 540_399, 600_437, 660_131, 720_379, 780_170, 840_431, 900_217,
+        960_000, 1_020_010, 1_080_016, 1_140_279, 1_200_148, 1_260_404,
+      ],
+    },
+    {
+      name: "one every 30 seconds, each on the frame before",
+      facts: { durationMs: 28 * MINUTE_MS, isMovie: false },
+      starts: Array.from({ length: 56 }, (_, index) => {
+        const frameMs = 1001 / 24;
+        return Math.round(Math.floor((index * 30_000) / frameMs) * frameMs);
+      }),
+    },
   ])("uses no mark a tool wrote with $name", ({ facts, starts }) => {
     const chapters = starts.map((startMs) => ({ startMs, title: null }));
 
@@ -112,7 +135,18 @@ describe("usableChapterMarks", () => {
     },
   );
 
-  it("sees no pattern in the short gaps between crowded marks", () => {
+  it("needs the alike gaps to cover a third of the marked time", () => {
+    const facts = { durationMs: 60 * MINUTE_MS, isMovie: false };
+    const below = marksAt(4, 9, 14, 19, 34, 49.1);
+
+    // Three gaps of 5 minutes, in 45 minutes and then in 45.1.
+    expect(usableChapterMarks(marksAt(4, 9, 14, 19, 34, 49), facts)).toEqual(
+      [],
+    );
+    expect(usableChapterMarks(below, facts)).toEqual(below);
+  });
+
+  it("sees no pattern in the short gaps between paired marks", () => {
     const facts = { durationMs: 44 * MINUTE_MS, isMovie: false };
     // Each pause marked twice, then each marked where it starts and ends.
     const twice = marksAt(4, 4, 11, 11, 19, 19, 30, 30);
