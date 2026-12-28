@@ -18,6 +18,9 @@ program ends before its sound and picture overlap. See
 [that amendment](#amendment-2026-12-23-a-start-where-sound-and-picture-overlap).
 Amended on 2026-12-25: that overlap needs three frames after the sound, not
 one. See [the amendment](#amendment-2026-12-25-three-frames-after-the-sound).
+Amended on 2026-12-27: a process without a full lead also bursts the media its
+own startup would lose. See
+[the amendment](#amendment-2026-12-27-reading-ahead-by-the-startup).
 
 [ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
 limit on holding a first tune when the graphics chip encodes the item.
@@ -215,3 +218,80 @@ with the one-frame rule.
 
 The three-frame rule itself has not been played in a browser. The evidence is
 the review's replays of the earlier starts it now chooses, and the simulation.
+
+## Amendment 2026-12-27: Reading Ahead By The Startup
+
+**A program's process reads 3.5 s ahead of its airtime, or 1.5 s when it uses
+`zerolatency`, and bursts whatever part of that its lead does not cover.** A
+process prepared with the server's full 3 s lead already gets the 3.5 s, because
+`-re` reads its first half second at once. A tune has no lead, so a session's
+first process bursts the backlog and 3.5 s more, or 1.5 s alone when it starts
+at its media's beginning. Where the process starts in its media, how long its
+output runs, and when the tune answers are unchanged.
+
+The backlog alone was not enough. `-re` holds real time from the first read and
+never makes up for FFmpeg's startup or the frames x264 holds back, so the
+process stayed behind the schedule until the boundary cut it, and every cold
+tune lost the end of its first program.
+
+Measured through a signal session on the reference machine, 1080p at 23.976
+fps, with a boundary 8 s after the tune unless the table says otherwise:
+
+| Program before the boundary               | Lost before | Lost now |
+| ----------------------------------------- | ----------- | -------- |
+| First, tuned 15 s in                      | 1.9 s       | None     |
+| First, tuned 4 s before its boundary      | 1.9 s       | None     |
+| First, tuned at its start                 | 0.8 s       | None     |
+| Not first, started 50 ms before it was on | 2.0 s       | None     |
+
+- **An item the encoder cannot make well ahead of real time can still lose its
+  end when a boundary comes within a few seconds of a cold tune.** The tune
+  answers with the backlog, and the program's end is encoded after it. Frame
+  rate and size, other load, and the processor all decide how far ahead the
+  encoder gets, so this is not only a slow machine's limit. Measured on 1080p,
+  tuned 15 s in:
+
+  | Program and machine                | Boundary after the tune | Lost            |
+  | ---------------------------------- | ----------------------- | --------------- |
+  | 60 fps, all 12 processors          | 4 s                     | 3.1 to 3.2 s    |
+  | 60 fps, noisy picture, all 12      | 5 s                     | 2.5 to 2.7 s    |
+  | 60 fps, noisy picture, all 12      | 8 s                     | None            |
+  | 60 fps, all 12, busier             | 6 s                     | 1.4 s and 3.8 s |
+  | 30 fps, all 12, busier             | 4 s                     | None to 2.0 s   |
+  | 23.976 fps, held to two processors | 5 s                     | 3.6 s           |
+  | 23.976 fps, held to two processors | 8 s                     | None            |
+
+  A tune that answers after the boundary shows none of the first program.
+  Programs lost about as much before this amendment, and reading further ahead
+  cannot help, because the encoder is already working flat out. A shorter
+  backlog would, but every viewer who tunes in near a program's end would then
+  have less in hand, so the backlog stays as it is.
+
+- **It must stay under the 5 s that marks an airing process as stalled**
+  ([ADR 0020](0020-failed-item-stand-in.md)). At 8 s, a program finished so
+  early that the offline card aired for its last second and a half.
+- **The lead is measured, not assumed.** Each program carries the instant its
+  media offset is due, and the packager compares it with the clock as it starts
+  the process. So a cut learned late, a stale recovery, a clip too short to
+  prepare the next one in time, and a software retry
+  ([ADR 0023](0023-software-retry-for-hardware-items.md)) are all covered,
+  with no rule of their own.
+- **Every program now runs ahead as a prepared one always has**, by its lead
+  or burst less its startup, about 1.5 s on this machine and more on a
+  graphics chip, which holds back fewer frames. Its output therefore ends early
+  and delivery pauses until the boundary, as
+  [ADR 0016](0016-prepared-ffmpeg-process.md) already accepts. The viewer banked
+  that media when it was sent.
+- **A cut learned after that media was sent airs that much past the cut**, before
+  what follows it. That is why the `zerolatency` figure is shorter. At 2 s, a
+  program tuned at its start aired a full second past a late cut; at 1.5 s,
+  about half a second.
+- **A special cancelled just before its cut, which the worker notices only at or
+  after that instant, restarts the program on air and repeats about 2 s of it**,
+  a length reasoned from the read-ahead and the restart's startup, not measured.
+- **A machine with about 24 processors or more can still lose a little** of a
+  program tuned at its very start. There x264's frame threads alone hold up to
+  1.4 s of film, so the 1.5 s may fall a few tenths short.
+- **A black tail still delays its own program.** Its real-time filter undoes a
+  burst, so a tuned or late program whose black tail is shorter than the
+  startup, about a second, still loses the difference.

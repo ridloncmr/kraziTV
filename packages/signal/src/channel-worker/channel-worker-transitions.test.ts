@@ -179,6 +179,7 @@ describe("ChannelWorker following-item transitions", () => {
         sourceHints: null,
         startsAt: 10_000,
         mediaOffsetMs: 0,
+        airsAt: 10_000,
         playDurationMs: 10_000,
         blackTailMs: 0,
       },
@@ -1102,6 +1103,8 @@ describe("ChannelWorker schedule-change notices", () => {
     expect(session.prepareCalls.at(-1)).toMatchObject({
       scheduleEntryId: "special",
       mediaOffsetMs: 500,
+      // Due when it was resolved, so it knows it started late.
+      airsAt: 3_500,
       playDurationMs: 9_500,
     });
     expect(committedEntries(session)).toEqual(["entry-1", "special"]);

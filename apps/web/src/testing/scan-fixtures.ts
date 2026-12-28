@@ -59,6 +59,7 @@ export function mediaRoot(overrides: Partial<MediaRoot> = {}): MediaRoot {
       notLookedUp: 0,
       failedLookups: 0,
     },
+    newFiles: null,
     ...overrides,
   };
 }

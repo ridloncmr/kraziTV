@@ -21,6 +21,7 @@ import type { MetadataRefreshService } from "../../content-metadata/refresh/meta
 import type { MediaRoot } from "../../media-roots/contracts.js";
 import type { CollectionMaintenance } from "../../media-collections/maintenance/collection-maintenance.js";
 import type { MediaRootRepository } from "../../media-roots/media-root-repository.js";
+import type { QuickLookService } from "../../quick-look/quick-look-service.js";
 import type { ScheduleService } from "../../schedules/schedule-service.js";
 import {
   createCatalogCandidate,
@@ -88,6 +89,8 @@ interface CatalogScannerOptions {
    * skipped while the job held it without waiting for its next hourly pass.
    */
   metadataRefresh: Pick<MetadataRefreshService, "checkNow">;
+  /** Told when a scan completes, so files it cataloged stop reading as waiting. */
+  quickLook: Pick<QuickLookService, "forget">;
   /**
    * Asked for a pass as every job ends, since a scan or lookup retry may
    * change the catalog and facts automatic collections match on. A job that
@@ -134,6 +137,7 @@ export class CatalogScanner {
   readonly #schedules: CatalogScannerOptions["schedules"];
   readonly #removals: CatalogScannerOptions["removals"];
   readonly #metadataRefresh: CatalogScannerOptions["metadataRefresh"];
+  readonly #quickLook: CatalogScannerOptions["quickLook"];
   readonly #collections: CatalogScannerOptions["collections"];
   readonly #metadata: CatalogScannerOptions["metadata"];
   readonly #log: CatalogScannerOptions["log"];
@@ -154,6 +158,7 @@ export class CatalogScanner {
     this.#schedules = options.schedules;
     this.#removals = options.removals;
     this.#metadataRefresh = options.metadataRefresh;
+    this.#quickLook = options.quickLook;
     this.#collections = options.collections;
     this.#metadata = options.metadata;
     this.#log = options.log;
@@ -340,7 +345,8 @@ export class CatalogScanner {
    * `scan_failed`, so the promise shutdown awaits always resolves. Every job
    * asks collection maintenance for a pass over what it may have committed.
    * Once the job is terminal its root is free, so the TMDB refresh is asked
-   * to check.
+   * to check. A completed scan of either kind also clears the root's waiting
+   * files; a lookup retry lists nothing, so it leaves them.
    */
   async #run(
     job: ScanJob,
@@ -370,6 +376,9 @@ export class CatalogScanner {
     // rejects and settles at once after maintenance shuts down.
     if (job.status.phase === "committing") await pass;
     finishJob(job.status, outcome, this.#now());
+    if (outcome.phase === "completed" && job.status.kind !== "retry") {
+      this.#quickLook.forget(job.status.rootId);
+    }
     this.#metadataRefresh.checkNow();
   }
 
