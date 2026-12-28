@@ -71,8 +71,8 @@ function knownWaitingCount(
  * so the setting is never lost; its balloon opens by itself only once there
  * is media to look up. Files not looked up and Collections ready show
  * exactly while they hold. New files found holds only once the reminders
- * before it have their answers, so it never spends its one automatic open
- * just before one of them takes the icon. Collections ready counts only
+ * before it have settled, so it never opens ahead of one of them, nor just
+ * before a lookup one of them started closes it. Collections ready counts only
  * recommendations still to decide, not ones already saved as manual
  * collections. Both count, so each is due again only when it finds more than
  * the fewest seen since the owner last answered it.
@@ -81,7 +81,7 @@ export function trayReminders({
   tmdbKey,
   mediaRoots,
   recommendations,
-  earlierAnswered,
+  earlierSettled,
   setUpTmdb,
   lookUpFiles,
   makeCollections,
@@ -96,8 +96,11 @@ export function trayReminders({
    * are left to look up.
    */
   recommendations: readonly Recommendation[] | undefined;
-  /** Whether every read the first three reminders wait for has answered or failed. */
-  earlierAnswered: boolean;
+  /**
+   * Whether every read the first three reminders wait for has answered or
+   * failed, and no lookup asked for from the tray is still starting.
+   */
+  earlierSettled: boolean;
   /** Opens Account Settings on the Set up TMDB task. */
   setUpTmdb: () => void;
   /** Starts the lookup of every root's outstanding files. */
@@ -156,7 +159,7 @@ export function trayReminders({
       storageKey: "krazitv.newFilesReminder",
       words: newFilesFoundWords(waiting),
       shows: newFilesFound,
-      holds: newFilesFound && earlierAnswered,
+      holds: newFilesFound && earlierSettled,
       count: knownWaitingCount(mediaRoots ?? []),
       act: () => scanNewFiles(waiting),
     },

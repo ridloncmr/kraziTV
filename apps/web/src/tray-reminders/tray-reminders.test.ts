@@ -10,7 +10,11 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { applyStylesheet } from "../testing/apply-stylesheet.js";
 import { styleRules } from "../testing/style-rules.js";
-import { storedReminder, trayBalloon } from "../testing/tray-queries.js";
+import {
+  storedReminder,
+  storeReminder,
+  trayBalloon,
+} from "../testing/tray-queries.js";
 import type { TrayReminder } from "./contracts.js";
 import { TrayReminders } from "./tray-reminders.js";
 
@@ -77,12 +81,17 @@ it("hands the icon to the next reminder when the first ends, which then opens by
   ).toBeTruthy();
   expect(icon()!.getAttribute("aria-label")).toBe("second title");
 
-  // The first returns and takes the icon back, but has had its turn.
+  // The first returns, but never closes the balloon being read.
   rerender(
     createElement(TrayReminders, {
       reminders: [reminder("first"), reminder("second")],
     }),
   );
+  expect(trayBalloon("second title")).toBeTruthy();
+  expect(icon()!.getAttribute("aria-label")).toBe("second title");
+
+  // Once that is answered it takes the icon back, but has had its turn.
+  fireEvent.click(screen.getByRole("button", { name: "Remind me later" }));
   expect(trayBalloon()).toBeNull();
   expect(icon()!.getAttribute("aria-label")).toBe("first title");
 
@@ -123,7 +132,7 @@ it("runs the main action and snoozes only that reminder", () => {
   fireEvent.click(screen.getByRole("button", { name: "Do first" }));
 
   expect(act).toHaveBeenCalledOnce();
-  expect(trayBalloon()).toBeNull();
+  expect(trayBalloon("first title")).toBeNull();
   expect(storedReminder("krazitv.firstReminder")).toMatchObject({
     remindAfter: expect.any(Number),
   });
@@ -136,9 +145,9 @@ it.each([
   ["Escape", { remindAfter: expect.any(Number) }],
   ["Don't remind me", { never: true }],
 ])(
-  "stores %s under the answered reminder alone, so the next still opens by itself",
+  "stores %s under the answered reminder alone, so the next then opens by itself",
   async (answer, choice) => {
-    const { rerender } = render(
+    render(
       createElement(TrayReminders, {
         reminders: [reminder("first"), reminder("second")],
       }),
@@ -148,19 +157,39 @@ it.each([
     if (answer === "Escape") fireEvent.keyDown(opened, { key: "Escape" });
     else fireEvent.click(within(opened).getByRole("button", { name: answer }));
 
-    expect(trayBalloon()).toBeNull();
     expect(storedReminder("krazitv.firstReminder")).toEqual(choice);
     expect(storedReminder("krazitv.secondReminder")).toBeNull();
-    rerender(
-      createElement(TrayReminders, {
-        reminders: [ended("first"), reminder("second")],
-      }),
-    );
-    expect(
-      await screen.findByRole("dialog", { name: "second title" }),
-    ).toBeTruthy();
+    // The first still shows, but is answered, so the second leads.
+    const next = await screen.findByRole("dialog", { name: "second title" });
+    expect(screen.getAllByRole("dialog")).toEqual([next]);
+    expect(next.contains(document.activeElement)).toBe(false);
+    expect(icon()!.getAttribute("aria-label")).toBe("second title");
   },
 );
+
+it("keeps a balloon the owner opened when another reminder comes due, until they close it", async () => {
+  storeReminder("krazitv.firstReminder", { never: true });
+  const { rerender } = render(
+    createElement(TrayReminders, {
+      reminders: [reminder("first"), ended("second")],
+    }),
+  );
+  expect(trayBalloon()).toBeNull();
+  fireEvent.click(icon()!);
+
+  rerender(
+    createElement(TrayReminders, {
+      reminders: [reminder("first"), reminder("second")],
+    }),
+  );
+  expect(trayBalloon("first title")).toBeTruthy();
+  expect(icon()!.getAttribute("aria-label")).toBe("first title");
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(
+    await screen.findByRole("dialog", { name: "second title" }),
+  ).toBeTruthy();
+});
 
 /** A status the tray shows while work runs, counting `done`. */
 const running = (done: number) => ({

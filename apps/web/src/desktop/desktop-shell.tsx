@@ -159,8 +159,26 @@ export function DesktopShell({
     recommendations.data === outdatedRecommendations
       ? undefined
       : recommendations.data;
+  // Set from the tray's **Look them up** until the roots read made after its
+  // answer lands. New files found leads once that is clicked, but the jobs
+  // about to start would close its balloon at once and spend its one
+  // automatic open.
+  const [lookupStarting, setLookupStarting] = useState<"asked" | "answered">();
+  useEffect(() => {
+    // A read that lands before the answer says nothing about the new jobs.
+    setLookupStarting((step) => (step === "answered" ? undefined : step));
+  }, [mediaRoots.data, mediaRoots.error]);
+  /** Starts the lookup of every root's files; the tray lives here, so the shell re-reads the roots itself. */
+  const lookUpFiles = () => {
+    setLookupStarting("asked");
+    void lookUpEveryRoot(() => {
+      setLookupStarting("answered");
+      refreshMediaRoots();
+    });
+  };
   // A failed read counts as answered, so it never silences New files found.
-  const earlierRemindersAnswered =
+  const earlierRemindersSettled =
+    lookupStarting === undefined &&
     (tmdbKey.data ?? tmdbKey.error) !== undefined &&
     (!settled ||
       (currentRecommendations ?? recommendations.error) !== undefined);
@@ -322,10 +340,9 @@ export function DesktopShell({
                 tmdbKey: tmdbKey.data,
                 mediaRoots: mediaRoots.data,
                 recommendations: currentRecommendations,
-                earlierAnswered: earlierRemindersAnswered,
+                earlierSettled: earlierRemindersSettled,
                 setUpTmdb: () => openProgram("account", "set-up-tmdb"),
-                // The tray lives in the shell, so it re-reads the roots itself.
-                lookUpFiles: () => void lookUpEveryRoot(refreshMediaRoots),
+                lookUpFiles,
                 makeCollections: () =>
                   openProgram("collections", "discover-collections"),
                 scanNewFiles: (roots) =>

@@ -167,6 +167,93 @@ it("still opens when an earlier reminder's read fails", async () => {
   expect(trayBalloon("12 new files found")).toBeTruthy();
 });
 
+/** Clicks one of the open balloon's answers, and lets what follows settle. */
+async function answer(title: string, name: string) {
+  fireEvent.click(within(trayBalloon(title)!).getByRole("button", { name }));
+  await elapse(0);
+}
+
+const ANSWERS = ["Remind me later", "Don't remind me"];
+
+/** What an earlier reminder says while files wait, by the server it needs. */
+const EARLIER = [
+  { title: "TMDB isn't set up", configured: false, recommendations: [] },
+  {
+    title: "kraziTV found 1 show",
+    configured: true,
+    recommendations: severalRecommendations("series", 1),
+  },
+];
+
+it.each(
+  EARLIER.flatMap((earlier) => ANSWERS.map((name) => ({ ...earlier, name }))),
+)(
+  "comes after $title until it is answered $name, then opens, now or at the next start",
+  async ({ title, name, ...server }) => {
+    const waiting = { ...server, roots: [waitingRoot("a", 12)] };
+    await settleTray(waiting);
+    expect(trayBalloon(title)).toBeTruthy();
+    expect(trayIcon(FOUND)).toBeNull();
+
+    await answer(title, name);
+    expect(trayBalloon("12 new files found")).toBeTruthy();
+    expect(trayIcon(title)).toBeNull();
+
+    // Unanswered, it still leads after a reload.
+    cleanup();
+    await settleTray(waiting);
+    expect(trayBalloon("12 new files found")).toBeTruthy();
+
+    // With both answered, the icon goes back to the first in the list.
+    await answer("12 new files found", name);
+    expect(trayIcon(title)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);
+
+it.each([
+  ["starts", { lookupCount: 7, busyRootCount: 0 }, 202],
+  ["is refused", { error: { code: "shutting_down", message: "Busy" } }, 409],
+])(
+  "holds its automatic open while Look them up is out, then opens after the lookup %s",
+  async (_, reply, status) => {
+    const root = {
+      ...waitingRoot("a", 12),
+      matchCounts: idleRoot("a", 7).matchCounts,
+    };
+    const lookups = "/metadata/lookup-retries";
+    const api = await startWithApi([root]);
+    api.hold(lookups, "POST");
+    await answer("7 files haven't been looked up on TMDB", "Look them up");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // A read made before the answer knows nothing of the jobs to come.
+    regainFocus();
+    await elapse(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    api.hold(ROOTS);
+    api.release(lookups, reply, "POST", status);
+    await elapse(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    if (status === 202) {
+      const running = {
+        ...lookingUpRoot("a", 0, 7),
+        newFiles: root.newFiles,
+      };
+      api.release(ROOTS, [running]);
+      api.reply(ROOTS, [root]);
+      await elapse(0);
+      expect(trayIcon("Looking up files on TMDB: 0 of 7")).toBeTruthy();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await elapse(3_000);
+    } else api.release(ROOTS, [root]);
+    await elapse(0);
+    expect(trayBalloon("12 new files found")).toBeTruthy();
+  },
+);
+
 it.each([
   ["as many", 12, 0, false],
   ["more", 15, 0, true],

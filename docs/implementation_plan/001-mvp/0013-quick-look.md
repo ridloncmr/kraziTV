@@ -537,7 +537,8 @@ Complete on 2026-12-28. Gregg says when files are waiting, scans every waiting
 root in one click, and hears about a look within 15 minutes; an open Media
 Library shows a count as soon as he does. Decided without the owner: the
 reminder offers no **Remind me after**, and its count is unknown, not zero,
-until one root has been looked at or scanned since the server started.
+until one root has been looked at or scanned since the server started. The
+first due reminder now leads the tray, so an answered one never silences this.
 
 **Goal**: A tray reminder tells the owner once that files are waiting and scans
 them in one click.
