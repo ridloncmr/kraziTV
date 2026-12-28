@@ -1,6 +1,6 @@
 // Spec 0013: the daily look over HTTP, a real temporary SQLite file, and real
 // media folders. Only ffprobe, the timers, and the clock are replaced.
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { readFileState } from "@krazitv/media";
@@ -264,6 +264,56 @@ describe("daily look", () => {
   });
 });
 
+describe("files the look leaves out", () => {
+  it("waits for a file still being copied until 15 minutes after its last write", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Copying.mkv");
+    const app = await startServer(folders, ["tv"]);
+    const copying = join(folders.folder("tv"), "Copying.mkv");
+    const aMinuteAgo = (app.clock.now() - MINUTE) / 1_000;
+    await utimes(copying, aMinuteAgo, aMinuteAgo);
+
+    await app.look(FIRST_LOOK);
+    await expect(app.newFiles("tv")).resolves.toMatchObject({ newCount: 0 });
+
+    app.clock.advance(15 * MINUTE);
+    await app.look(DAY);
+    await expect(app.newFiles("tv")).resolves.toMatchObject({ newCount: 1 });
+  });
+
+  it("never reports a file whose probe failed or one the owner deleted", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Broken.mkv");
+    await folders.addFile("tv", "Deleted.mkv");
+    const app = await startServer(folders, ["tv"]);
+    await app.db
+      .insertInto("media_items")
+      .values([
+        itemFixtureAt("broken", join(folders.folder("tv"), "Broken.mkv"), {
+          media_root_id: "tv",
+          status: "probe_failed",
+          probe_error: "unreadable",
+        }),
+        itemFixtureAt("deleted", join(folders.folder("tv"), "Deleted.mkv"), {
+          media_root_id: "tv",
+        }),
+      ])
+      .execute();
+    const removal = await send(app.server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: ["deleted"] },
+    });
+    expect(removal.status).toBe(200);
+
+    for (const delay of [FIRST_LOOK, DAY]) {
+      await app.look(delay);
+      await expect(app.newFiles("tv")).resolves.toMatchObject({
+        newCount: 0,
+        changedCount: 0,
+      });
+    }
+  });
+});
+
 describe("skipped roots", () => {
   it.each([
     {
@@ -312,6 +362,37 @@ describe("skipped roots", () => {
       await expect(app.newFiles("zz")).resolves.toMatchObject({ newCount: 1 });
     },
   );
+
+  it("keeps the last result of a root that lists no files while the catalog has some, marking nothing missing", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Old.mkv");
+    await folders.addFile("tv", "Added.mkv");
+    const app = await startServer(folders, ["tv"]);
+    await app.db
+      .insertInto("media_items")
+      .values(
+        itemFixtureAt("old", join(folders.folder("tv"), "Old.mkv"), {
+          media_root_id: "tv",
+        }),
+      )
+      .execute();
+    await app.look(FIRST_LOOK);
+    const last = await app.newFiles("tv");
+    expect(last).toMatchObject({ newCount: 1 });
+    const before = await readCatalog(app.db);
+
+    // An unmounted drive leaves its empty folder behind.
+    await rm(folders.folder("tv"), { recursive: true });
+    await mkdir(folders.folder("tv"));
+    app.clock.advance(DAY);
+    await app.look(DAY);
+
+    await expect(app.newFiles("tv")).resolves.toEqual(last);
+    expect(app.skips()).toEqual([
+      { rootId: "tv", reason: expect.stringContaining("lists no files") },
+    ]);
+    await expect(readCatalog(app.db)).resolves.toEqual(before);
+  });
 
   it("keeps the last result of a root that is being scanned", async () => {
     const folders = await makeFolders("tv");

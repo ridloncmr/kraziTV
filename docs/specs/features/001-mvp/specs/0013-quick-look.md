@@ -1,6 +1,6 @@
 # Quick Look For New Files
 
-Status: Draft
+Status: Implemented
 
 ## Problem
 
@@ -86,6 +86,9 @@ A file deleted from kraziTV but still on the drive is not new. The look leaves i
 out, and so does **Scan new files**. A full **Scan** still brings it back, as
 [spec 0010](0010-catalog-removal.md) has it.
 
+Files deleted and purged before kraziTV had the look left no record, so any still
+on the drive count as new. Scanning them in and deleting them again records them.
+
 ## Technical Behavior
 
 ### What counts
@@ -121,7 +124,8 @@ until it does. So a look makes one file call at a time, and none starts while tw
 are unanswered: looks never hold more than two threads. That includes the
 listing: a look reads a folder's names, then asks for each entry's type in turn.
 An entry that alone cannot be read is left out of the look. Looks also share
-[a limit of three](0009-background-catalog-scans.md#file-calls) with scans. The
+[a limit of three](0009-background-catalog-scans.md#file-calls) with the
+server's other calls to media drives, such as a scan's. The
 cost is that healthy roots may wait for a dead drive to answer. Each pass first
 gives earlier looks 10 minutes to finish, so a drive that was only slow is not
 skipped.

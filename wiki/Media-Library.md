@@ -99,6 +99,11 @@ and **Scan new files** both leave it for later. The progress dialog says how
 many it left; try again in a few minutes. If there was nothing to add, it says
 "No new or changed files were found."
 
+When a folder's drive is disconnected or does not answer, the daily look tries
+it again the next day. Its row keeps the last count, and the look never marks
+its files as **Missing**. Drives that do not answer can hold up the look at
+your other folders until they do.
+
 Use **Scan** instead when:
 
 - something looks wrong and you want every file read again;
@@ -107,6 +112,11 @@ Use **Scan** instead when:
 - you want back a file you deleted from kraziTV. **Scan new files** skips it.
   It also skips a new file saved with the same name in the same folder as one
   you deleted, and a full **Scan** picks that up too.
+
+Before kraziTV had the daily look, it kept no record of the files you deleted.
+Any that are still on the drive count as new, so **Scan new files** brings them
+back. Delete them again and it leaves them out from then on, or move them out of
+the folder.
 
 ## Matching on TMDB
 
