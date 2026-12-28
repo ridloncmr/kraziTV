@@ -64,6 +64,9 @@ const filterFields = {
   shape: repeated(z.enum(["widescreen", "4:3"])),
   fieldOrder: repeated(z.enum(["interlaced", "progressive"])),
   decade: repeated(z.coerce.number().int().positive().multipleOf(10)),
+  breaks: repeated(
+    z.enum(["has_breaks", "none_found", "uses_chapter_marks", "not_checked"]),
+  ),
   folderRootId: z.string().optional(),
   folderPath: z.string().optional(),
 };
@@ -120,6 +123,7 @@ function toCatalogFilter(
     shapes: fields.shape,
     fieldOrders: fields.fieldOrder,
     decades: fields.decade,
+    breaks: fields.breaks,
     folder:
       folderRootId === undefined || folderPath === undefined
         ? undefined
