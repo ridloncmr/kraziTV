@@ -14,6 +14,7 @@ import type {
   Reservation,
   RotationCheckpoint,
 } from "../contracts.js";
+import { turnlessBlock } from "../rotation/turnless-block.js";
 
 /** What airing a reservation produced, for the generator to record. */
 interface ReservationAiring {
@@ -136,25 +137,16 @@ export function reservationEndedTurn(
   );
 }
 
-/**
- * Builds the block a reservation's programs air in. It takes no rotation
- * turn, so it carries the rotation state as it stands unchanged, and
- * generation after it resumes from that state rather than advancing it. It
- * records the round it falls in, the active context's current one or the
- * first before any has formed, and how many turns that round has served.
- */
+/** Builds the block a reservation's programs air in, naming the reservation. */
 function reservationBlock(
-  reservation: Reservation,
+  { id: reservationId, source }: Reservation,
   id: string,
   startsAt: number,
   state: RotationCheckpoint,
 ): GeneratedBlock {
-  const { source } = reservation;
-  const round = state.contexts[state.activeContext];
   return {
-    id,
-    assignmentId: null,
-    reservationId: reservation.id,
+    ...turnlessBlock(id, startsAt, state),
+    reservationId,
     source:
       source.kind === "collection"
         ? {
@@ -163,15 +155,6 @@ function reservationBlock(
             playbackMode: source.playbackMode,
           }
         : null,
-    roundNumber: Math.max(round?.roundNumber ?? 0, 1),
-    turnIndex: round?.served.length ?? 0,
-    startsAt,
-    size: null,
-    marathon: false,
-    winningRuleId: null,
-    settingOrigins: { ordinary: "assignment", marathon: "disabled" },
-    endedByEdit: false,
-    checkpoint: state,
   };
 }
 

@@ -152,6 +152,14 @@ export function generateInChunks(
         ...options.breaks,
         ...breaksFrom(persisted.entries.at(-1)),
       },
+      // Read back from the last stored entry that carries it, however old.
+      infomercials: options.infomercials && {
+        ...options.infomercials,
+        progress:
+          persisted.entries.findLast(
+            ({ infomercialProgress }) => infomercialProgress !== undefined,
+          )?.infomercialProgress ?? null,
+      },
       maxEntries: chunkSize,
     });
     if (result.kind !== "generated") {
