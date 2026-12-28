@@ -429,6 +429,9 @@ describe("scanning only new files", () => {
 
       clock.advance(1_000);
       await writeFile(file("Bravo.mkv"), "media");
+      const { signal } = new AbortController();
+      const { stamp } = await readFileState(file("Bravo.mkv"), { signal });
+      breakDetector.stamps.set(file("Bravo.mkv"), stamp);
       // An hour long, or the channel's schedule takes thousands of entries.
       const outcomes = {
         "Bravo.mkv": { ...PROBE_RESULT, durationMs: 60 * 60_000 },

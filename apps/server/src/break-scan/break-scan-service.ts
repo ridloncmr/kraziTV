@@ -52,7 +52,10 @@ interface RunningCheck {
   target: BreakCheckTarget;
   /** Aborted when shutdown or a removal ends it, so it says nothing about the file. */
   calledOff: AbortController;
-  /** Whether a request for the item was accepted since it started. */
+  /**
+   * Whether the owner asked for the item, or for another look at every file,
+   * since it started: what it read of the file may be out of date.
+   */
   isAskedAgain: boolean;
   /** Settles once it has ended and its place is free; never rejects. */
   done: Promise<void>;
@@ -155,6 +158,7 @@ export class BreakScanService {
   lookAgain(): void {
     this.#missing.clear();
     this.#missingRest?.cancel();
+    for (const check of this.#running.values()) check.isAskedAgain = true;
     this.#wake();
   }
 
@@ -403,7 +407,7 @@ export class BreakScanService {
         return;
       }
       if (end.kind === "file_missing") {
-        // Asked for since, it is looked for once more first.
+        // It may be back since, so it is looked for once more first.
         if (!check.isAskedAgain) this.#setMissing(target.mediaItemId);
         return;
       }

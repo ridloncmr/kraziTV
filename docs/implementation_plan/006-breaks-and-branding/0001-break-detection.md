@@ -727,7 +727,11 @@ which gives a file both tries again; a request outlives a first failure, so the
 retry is still the owner's, but reads as over meanwhile; a check may take the
 file's length plus ten minutes; a file that is not on the disk, though its
 media root can be read, counts no try and is looked for again an hour later, or
-once a scan ends, a channel's shows change, or the owner asks for it; a media
+once a scan ends, a channel's shows change, or the owner asks for it; one that
+is there but cannot be read fails like any other; one that is no longer the file
+the catalog describes counts no try either, and is looked at every hour, not
+decoded, until a scan catalogs it or the old file is back; the owner's request
+ends only with a finished check, the second failure, or removal; a media
 root that is empty, cannot be listed,
 or does not answer within a minute rests for ten minutes, or until a scan ends,
 a channel's shows change, or the owner asks for a check; and once a replaced

@@ -17,7 +17,7 @@ import type { BreakCheckOutcome } from "../contracts.js";
 import { isCheckCurrent, isKnownStamp, MAX_TRIES } from "./needs-check.js";
 
 /** Shown to the owner, who can ask again. */
-const FILE_CHANGED_REASON = "The file changed during the check";
+const FILE_CHANGED_REASON = "The file changed since the last media scan";
 
 /** How a check that is being stored ended, whether or not it said so itself. */
 type StoredOutcome =
@@ -45,10 +45,11 @@ export function findLastCheck(
 
 /**
  * Stores how one check ended, inside the caller's transaction, and ends the
- * item's request unless its retry is still to come, or the file was replaced:
- * the new version is what the owner wants checked. `stamp` names the version
- * of the file that was checked; an unknown one names none, so the row keeps the
- * version it had, and with it what an earlier check of that version found.
+ * item's request once the file was checked or has had every try. Only this and
+ * removal from the catalog end a request, so whatever says nothing about the
+ * file keeps it by giving its try back. `stamp` names the version of the file
+ * that was checked; an unknown one names none, so the row keeps the version it
+ * had, and with it what an earlier check of that version found.
  */
 export async function saveCheck(
   trx: Kysely<DatabaseSchema>,
@@ -66,8 +67,7 @@ export async function saveCheck(
           stamp,
           outcome.kind === "failed" ? outcome.reason : FILE_CHANGED_REASON,
         );
-  const isOver = end.state === "checked" || end.tries >= MAX_TRIES;
-  if (isOver && outcome.kind !== "file_changed") {
+  if (end.state === "checked" || end.tries >= MAX_TRIES) {
     await trx
       .deleteFrom("media_break_requests")
       .where("media_item_id", "=", mediaItemId)
@@ -109,8 +109,8 @@ async function saveFailure(
     last === undefined ||
     last.rules_version === null ||
     !isCheckCurrent(last, stamp);
-  // None counted means it was asked for during this check, which is then the
-  // first try since.
+  // None counted means it was asked for during this check, or that this one was
+  // given back. It still waits like a first failure, or it would never stop.
   const tries = Math.max(1, last?.tries ?? 0);
   const isFoundInOtherFile = hasFoundNothing && tries >= MAX_TRIES;
   if (isFoundInOtherFile) await replaceCandidates(trx, mediaItemId, []);

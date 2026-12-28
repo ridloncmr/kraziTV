@@ -4,7 +4,7 @@ import {
   hasEnoughChapterMarks,
   type BreakCandidate,
 } from "@krazitv/media";
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 
 import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
@@ -140,36 +140,39 @@ export async function summarizeBreaks(
 
 /** Reads what the rules need to know of each cataloged item, and its last check. */
 function findItems(trx: Kysely<DatabaseSchema>, ids: readonly string[]) {
-  return trx
-    .selectFrom("media_items as items")
-    .leftJoin("content_facts as content", "content.media_item_id", "items.id")
-    .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
-    .leftJoin(
-      "media_break_requests as requests",
-      "requests.media_item_id",
-      "items.id",
-    )
-    .select([
-      "items.id",
-      "items.duration_ms",
-      "items.probed_file_size",
-      "items.probed_file_modified_at",
-      "content.content_type",
-      "scans.state",
-      "scans.tries",
-      "scans.finished_at",
-      "scans.failure_reason",
-      "scans.rules_version",
-      "scans.probed_file_size as checked_file_size",
-      "scans.probed_file_modified_at as checked_file_modified_at",
-      "scans.no_breaks",
-      "scans.edited_file_size",
-      "scans.edited_file_modified_at",
-      "requests.requested_at",
-    ])
-    .where("items.id", "in", jsonIdList(ids))
-    .where("items.removed_at", "is", null)
-    .execute();
+  return (
+    trx
+      .selectFrom("media_items as items")
+      .leftJoin("content_facts as content", "content.media_item_id", "items.id")
+      .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
+      .leftJoin(
+        "media_break_requests as requests",
+        "requests.media_item_id",
+        "items.id",
+      )
+      .select([
+        "items.id",
+        "items.duration_ms",
+        "items.probed_file_size",
+        "items.probed_file_modified_at",
+        "content.content_type",
+        "scans.state",
+        "scans.tries",
+        "scans.finished_at",
+        "scans.failure_reason",
+        "scans.rules_version",
+        "scans.probed_file_size as checked_file_size",
+        "scans.probed_file_modified_at as checked_file_modified_at",
+        "scans.no_breaks",
+        "scans.edited_file_size",
+        "scans.edited_file_modified_at",
+        "requests.requested_at",
+      ])
+      .where("items.id", "in", jsonIdList(ids))
+      // The plus is there for the reason `selectTargets` gives.
+      .where(sql`+items.removed_at`, "is", null)
+      .execute()
+  );
 }
 
 /** Reads each item's stored evidence in file order. */

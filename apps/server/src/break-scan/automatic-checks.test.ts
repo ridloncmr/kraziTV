@@ -591,7 +591,10 @@ describe("BreakScanService, unasked", () => {
     await barrier.reached;
     // The request outlives the check only when the file changed under it.
     await context.catalogNewVersion();
-    detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    detector.stamps.set("/media/movies/a.mkv", {
+      fileSize: 900,
+      fileModifiedAt: 2_600,
+    });
     a?.resolve(FOUND);
     await vi.waitFor(async () =>
       expect((await service.read("a"))?.request).toBe("waiting"),

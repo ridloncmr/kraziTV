@@ -1,5 +1,5 @@
 import { hasChanged, type ChapterMark } from "@krazitv/media";
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 
 import {
   fromSqliteBoolean,
@@ -95,6 +95,9 @@ export class BreakScanRepository {
    * on a media root that cannot be read, and those that failed, until their
    * retry is due or the file changes. One a scan marked missing since it was
    * asked for keeps waiting too, and is found once a scan sees the file.
+   *
+   * This runs before every check, so it does nothing more when there is no
+   * request, and otherwise starts from those rather than the whole catalog.
    */
   async findNextRequested({
     exceptIds,
@@ -105,6 +108,17 @@ export class BreakScanRepository {
     unreadableRootIds: readonly string[];
     now: number;
   }): Promise<BreakCheckTarget | undefined> {
+    const requests = await this.#db
+      .selectFrom("media_break_requests")
+      .select("media_item_id")
+      .execute();
+    if (requests.length === 0) return undefined;
+    // Not left to SQLite, which takes milliseconds to read in a list of thousands.
+    const passedOver = new Set(exceptIds);
+    const waitingIds = requests
+      .map((request) => request.media_item_id)
+      .filter((id) => !passedOver.has(id));
+    if (waitingIds.length === 0) return undefined;
     const row = await selectTargets(this.#db)
       .innerJoin(
         "media_break_requests as requests",
@@ -112,7 +126,7 @@ export class BreakScanRepository {
         "items.id",
       )
       .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
-      .where("items.id", "not in", jsonIdList(exceptIds))
+      .where("items.id", "in", jsonIdList(waitingIds))
       .where("items.media_root_id", "not in", jsonIdList(unreadableRootIds))
       .where((eb) =>
         eb.or([
@@ -286,17 +300,18 @@ export class BreakScanRepository {
   }
 
   /**
-   * Saves how a check ended and ends its request, if it had one, in one
-   * transaction. A first failure keeps the request, for the retry, and a file
-   * that changed keeps it for its new version. Nothing is written once the item
-   * was removed.
+   * Saves how a check ended in one transaction, and with it whether its request
+   * is over, as `saveCheck` decides. Nothing is written once the item was
+   * removed.
    *
    * What was found counts only for the file the check started with, so a file a
    * scan cataloged anew meanwhile is recorded as changed. A scan that only
    * learned the state the check itself read proves no change, but a new length
-   * or sound does: the check measured with the old ones. If `isAskedAgain` says
-   * the item was asked for since, the request stays for the new file instead.
-   * It is read inside the transaction, so no request slips past it.
+   * or sound does: the check measured with the old ones. Such a file gets its
+   * try back, so it is looked at every hour until it is the cataloged one again
+   * or a scan catalogs it. If `isAskedAgain` says it was asked for since, nothing
+   * is stored and it need not wait. That is read inside the transaction, so no
+   * request slips past it.
    */
   finish(
     target: BreakCheckTarget,
@@ -326,9 +341,10 @@ export class BreakScanRepository {
         outcome.kind !== "file_changed" &&
         hasSameFacts &&
         !hasChanged(stamp, item);
-      if (!isSameFile && isAskedAgain()) return;
-      // Not the file's fault, and only a retry would measure with the new facts.
-      if (!hasSameFacts) await giveBackTry(trx, mediaItemId);
+      if (!isSameFile) {
+        await giveBackTry(trx, mediaItemId);
+        if (isAskedAgain()) return;
+      }
 
       await saveCheck(
         trx,
@@ -382,7 +398,9 @@ function selectTargets(db: Kysely<DatabaseSchema>) {
         "content.content_type",
       ])
       .where("items.status", "=", "available")
-      .where("items.removed_at", "is", null)
+      // The plus keeps SQLite off this column's index, which leads through every
+      // cataloged item, so that it starts from the few IDs a caller names.
+      .where(sql`+items.removed_at`, "is", null)
       // The schema guarantees both facts for an available item.
       .$narrowType<{ duration_ms: number; has_audio: number }>()
   );

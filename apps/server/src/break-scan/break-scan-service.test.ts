@@ -25,6 +25,18 @@ import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
 
+/** Puts the new version on the disk between the end of a check and its saving. */
+function replaceAsItIsSaved({
+  breaks,
+  detector,
+}: Awaited<ReturnType<typeof setUpBreakScans>>) {
+  const finish = breaks.finish.bind(breaks);
+  return vi.spyOn(breaks, "finish").mockImplementation((...given) => {
+    detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    return finish(...given);
+  });
+}
+
 describe("BreakScanService", () => {
   it("checks a requested file and stores what it found with the file's state", async () => {
     const context = await setUpBreakScans();
@@ -358,7 +370,7 @@ describe("BreakScanService", () => {
       stamp: { fileSize: 700, fileModifiedAt: 2_600 },
       left: {
         state: "failed",
-        failureReason: "The file changed during the check",
+        failureReason: "The file changed since the last media scan",
         request: null,
       },
     },
@@ -451,7 +463,7 @@ describe("BreakScanService", () => {
     await service.request("a");
     const check = await context.started(1);
     await context.catalogNewVersion();
-    const finish = vi.spyOn(context.breaks, "finish");
+    const finish = replaceAsItIsSaved(context);
     check.resolve(FOUND);
 
     // The version now cataloged is still due the check that was asked for.
@@ -489,8 +501,9 @@ describe("BreakScanService", () => {
     const context = await setUpBreakScans();
     await context.service.request("a");
     const check = await context.started(1);
-    // Replaced before the check started, so the disk never changes during it.
+    // Replaced after the check, so only the catalog tells.
     await context.catalogNewVersion();
+    replaceAsItIsSaved(context);
     check.resolve(FOUND);
 
     // The request is still due, for the new version.
@@ -531,7 +544,7 @@ describe("BreakScanService", () => {
       await context.service.request("a");
       const check = await context.started(1);
       await setItem(after);
-      const finish = vi.spyOn(context.breaks, "finish");
+      const finish = replaceAsItIsSaved(context);
       check.resolve(FOUND);
 
       await vi.waitFor(() => expect(finish).toHaveBeenCalledOnce());

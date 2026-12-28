@@ -363,7 +363,12 @@ in this spec. The fixture keeps times only, never media.
   stays playable, and waits for **Try again** or a change to the file.
 - A media root that cannot be read is not the file's fault. Its files keep
   waiting and no try is counted. The same goes for a file that is not on the
-  disk while its root can be read: it is checked once it is back.
+  disk while its root can be read: it is checked once it is back. A file that is
+  there but cannot be read, as when kraziTV lacks permission, is a failed file.
+- A file that is no longer the one the catalog describes says so as its reason,
+  counts no try, and is looked at again every hour without being decoded. It is
+  checked once a media scan has read it or the old file is back. The owner's
+  request lasts until then.
 - A try is counted when it starts, and taken back on a pause or a normal
   shutdown. A file that crashes the server therefore cannot do it forever.
 - **Time left** is the media minutes remaining, times the seconds each minute

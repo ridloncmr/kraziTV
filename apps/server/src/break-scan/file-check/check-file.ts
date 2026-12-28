@@ -1,6 +1,7 @@
 import {
   BreakDetectionError,
   MediaProbeError,
+  hasChanged,
   isUnchanged,
   type BreakDetection,
   type BreakDetectionFacts,
@@ -30,7 +31,7 @@ export interface FileDecoders {
 
 /** What checking one file needs from outside. */
 interface FileCheckTools extends FileDecoders {
-  roots: Pick<MediaRootReads, "readStamp" | "isReadable">;
+  roots: Pick<MediaRootReads, "readState" | "isReadable">;
   timers: TimerScheduler;
   /**
    * Stores the chapters of a file no scan read them from, and answers whether
@@ -46,7 +47,7 @@ interface FileCheckTools extends FileDecoders {
  * How checking a file ended. Only an outcome says something about the file:
  * `not_needed` is one kraziTV chose whose own marks are breaks enough,
  * `root_unreadable` one whose media root cannot be read, and `file_missing` one
- * whose root can be read while the file's own state cannot.
+ * that is not on the disk while its root can be read.
  */
 type FileCheckEnd =
   | BreakCheckOutcome
@@ -57,9 +58,9 @@ type FileCheckEnd =
 /**
  * Looks through one file and says how that went; rejects only when its chapters
  * cannot be stored. The file is opened more than once, so what was found counts
- * only if the same file was there at both ends. The drive is asked before
- * FFmpeg or ffprobe opens anything, since neither can be stopped on a dead one.
- * Once `calledOff` aborts, the answer means nothing.
+ * only if the file the catalog describes was there at both ends. The drive is
+ * asked before FFmpeg or ffprobe opens anything, since neither can be stopped
+ * on a dead one. Once `calledOff` aborts, the answer means nothing.
  */
 export async function checkFile(
   target: BreakCheckTarget,
@@ -67,13 +68,15 @@ export async function checkFile(
   tools: FileCheckTools,
 ): Promise<FileCheckEnd> {
   const { roots } = tools;
-  const stamp = await roots.readStamp(target, calledOff);
-  if (stamp === undefined) return { kind: "root_unreadable" };
+  const state = await roots.readState(target, calledOff);
+  if (state === undefined) return { kind: "root_unreadable" };
 
-  const end: FileCheckEnd =
-    stamp.fileSize === null
-      ? { kind: "file_missing" }
-      : await lookThrough(target, stamp, calledOff, tools);
+  const end =
+    withoutState(state, state.stamp) ??
+    // Nothing found in another file would count, so it is not opened.
+    (hasChanged(target, state.stamp)
+      ? { kind: "file_changed", stamp: state.stamp }
+      : await lookThrough(target, state.stamp, calledOff, tools));
   if (end.kind === "found" || end.kind === "not_needed") return end;
   return (await roots.isReadable(target, calledOff))
     ? end
@@ -89,12 +92,32 @@ async function lookThrough(
 ): Promise<FileCheckEnd> {
   const end = await openFile(target, before, calledOff, tools);
   if (end.kind === "not_needed") return end;
-  const after = await tools.roots.readStamp(target, calledOff);
+  const after = await tools.roots.readState(target, calledOff);
   if (after === undefined) return { kind: "root_unreadable" };
-  if (after.fileSize === null) return { kind: "file_missing" };
-  return isUnchanged(before, after)
-    ? end
-    : { kind: "file_changed", stamp: before };
+  return (
+    withoutState(after, before) ??
+    (isUnchanged(before, after.stamp)
+      ? end
+      : { kind: "file_changed", stamp: before })
+  );
+}
+
+/**
+ * How a check ends when the file's own state could not be read, or undefined
+ * when it was. Only a file that is not there can be waited for: a scan marks it
+ * missing. Nothing else would ever tell the owner about one that cannot be read.
+ */
+function withoutState(
+  { stamp, readError }: FileState,
+  checked: FileState["stamp"],
+): FileCheckEnd | undefined {
+  if (stamp.fileSize !== null) return undefined;
+  const { code } = (readError ?? {}) as NodeJS.ErrnoException;
+  if (code === "ENOENT" || code === "ENOTDIR") return { kind: "file_missing" };
+  return failed(
+    new BreakDetectionError("The file could not be read", { cause: readError }),
+    checked,
+  );
 }
 
 /** Runs ffprobe when the chapters are unread, then FFmpeg, under one time limit. */

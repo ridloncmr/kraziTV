@@ -28,9 +28,9 @@ export interface BreakCheckTarget {
 }
 
 /**
- * How one check of a file ended. `file_changed` is a file that was replaced
- * during it, so nothing found belongs to one file. `stamp` is what the disk said
- * of the file before it was opened.
+ * How one check of a file ended. `file_changed` is a file that was not, or did
+ * not stay, the one the catalog describes, so nothing was found in that one.
+ * `stamp` is what the disk said of the file before it was opened.
  */
 export type BreakCheckOutcome = { stamp: FileState["stamp"] } & (
   | { kind: "found"; found: BreakDetection }
@@ -46,7 +46,7 @@ export interface StoredItemBreaks {
   failureReason: string | null;
   /**
    * Whether a check the owner asked for is due; false between a failure and its
-   * retry, or until a file that changed during its check is cataloged anew.
+   * retry, or until a file that changed is looked at again or cataloged anew.
    */
   isRequested: boolean;
   /** Whether the owner keeps the file whole, which leaves it no break points. */

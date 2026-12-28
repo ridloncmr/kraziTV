@@ -79,17 +79,16 @@ export class MediaRootReads {
   }
 
   /**
-   * Reads one file's size and time, with nulls when only that failed. Undefined
-   * means its root gave no answer in time, or that `calledOff` was aborted.
+   * Reads one file's size and time, or why only that failed. Undefined means
+   * its root gave no answer in time, or that `calledOff` was aborted.
    */
-  async readStamp(
+  readState(
     file: FileOnRoot,
     calledOff: AbortSignal,
-  ): Promise<FileState["stamp"] | undefined> {
-    const state = await this.#ask(file, calledOff, (signal) =>
+  ): Promise<FileState | undefined> {
+    return this.#ask(file, calledOff, (signal) =>
       this.#options.readState(file.path, { signal, waitOutRead: true }),
     );
-    return state?.stamp;
   }
 
   /** Whether a file's root can be read, so a failure is the file's own. */
