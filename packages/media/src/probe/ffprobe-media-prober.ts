@@ -6,8 +6,8 @@ import {
 } from "@krazitv/process";
 
 import type { StopReason } from "../child-process/run-child-process.js";
+import { isUnchanged } from "./compare-file-stamps.js";
 import type {
-  FileStamp,
   MediaProbeOptions,
   MediaProbeResult,
   MediaProber,
@@ -159,16 +159,6 @@ export class FfprobeMediaProber implements MediaProber {
       ? { ...result, fileSize: null, fileModifiedAt: null }
       : { ...result, video: withDetection(video, detected) };
   }
-}
-
-/** Whether a file still has the state it was read in; an unknown state never matches. */
-function isUnchanged(earlier: FileStamp, now: FileStamp): boolean {
-  return (
-    now.fileSize !== null &&
-    now.fileModifiedAt !== null &&
-    earlier.fileSize === now.fileSize &&
-    earlier.fileModifiedAt === now.fileModifiedAt
-  );
 }
 
 /** Records what the picture showed; an unclear picture has no source either. */

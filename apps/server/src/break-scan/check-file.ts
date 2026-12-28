@@ -1,5 +1,6 @@
 import {
   BreakDetectionError,
+  isUnchanged,
   type BreakDetection,
   type BreakDetectionFacts,
   type FileState,
@@ -54,10 +55,7 @@ export async function checkFile(
     outcome = { kind: "failed", reason: failureReason(error), error };
   }
   const { stamp: after } = await readState(path, { signal });
-  const isSameFile =
-    after.fileSize === before.fileSize &&
-    after.fileModifiedAt === before.fileModifiedAt;
-  return isSameFile ? outcome : { kind: "file_changed" };
+  return isUnchanged(before, after) ? outcome : { kind: "file_changed" };
 }
 
 /** The reason to store: only the detector's own errors are worded for it. */

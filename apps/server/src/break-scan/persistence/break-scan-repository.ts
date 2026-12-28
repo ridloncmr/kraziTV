@@ -2,6 +2,7 @@ import {
   BREAK_RULES_VERSION,
   deriveBreakPoints,
   dropLoneSilences,
+  hasChanged,
   type BreakCandidate,
 } from "@krazitv/media";
 import type { Kysely } from "kysely";
@@ -44,8 +45,15 @@ export class BreakScanRepository {
   /**
    * Asks for one item to be checked ahead of the rest, even while paused. An
    * item already waiting keeps its place among those.
+   *
+   * `onAccepted` runs only for a request that is stored, and inside its
+   * transaction, so a check cannot finish between the two.
    */
-  request(mediaItemId: string, now: number): Promise<BreakCheckRequest> {
+  request(
+    mediaItemId: string,
+    now: number,
+    onAccepted: () => void,
+  ): Promise<BreakCheckRequest> {
     return runImmediateTransaction(this.#db, async (trx) => {
       const item = await trx
         .selectFrom("media_items")
@@ -66,6 +74,7 @@ export class BreakScanRepository {
           conflict.column("media_item_id").doUpdateSet(urgency),
         )
         .execute();
+      onAccepted();
       return "requested";
     });
   }
@@ -119,9 +128,10 @@ export class BreakScanRepository {
    * the check.
    *
    * What was found counts only for the file the check started with, so a file a
-   * scan cataloged anew meanwhile is recorded as changed. If `isAskedAgain`
-   * says its item was asked for since, the request stays for the new file
-   * instead. It is read inside the transaction, so no request slips past it.
+   * scan cataloged anew meanwhile is recorded as changed. A scan that only
+   * learned a state unknown until then proves no change. If `isAskedAgain` says
+   * the item was asked for since, the request stays for the new file instead.
+   * It is read inside the transaction, so no request slips past it.
    */
   finish(
     target: BreakCheckTarget,
@@ -134,14 +144,15 @@ export class BreakScanRepository {
       const item = await trx
         .selectFrom("media_break_requests as requests")
         .innerJoin("media_items as items", "items.id", "requests.media_item_id")
-        .select(["items.probed_file_size", "items.probed_file_modified_at"])
+        .select([
+          "items.probed_file_size as fileSize",
+          "items.probed_file_modified_at as fileModifiedAt",
+        ])
         .where("items.id", "=", mediaItemId)
         .executeTakeFirst();
       if (item === undefined) return;
       const isSameFile =
-        outcome.kind !== "file_changed" &&
-        item.probed_file_size === fileSize &&
-        item.probed_file_modified_at === fileModifiedAt;
+        outcome.kind !== "file_changed" && !hasChanged(target, item);
       if (!isSameFile && isAskedAgain()) return;
 
       await trx

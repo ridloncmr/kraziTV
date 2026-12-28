@@ -26,7 +26,7 @@ interface RunningCheck {
    * The stop alone cannot tell, since a decode may abort it by itself.
    */
   isCalledOff: boolean;
-  /** Whether the item was asked for again since it started. */
+  /** Whether a request for the item was accepted since it started. */
   isAskedAgain: boolean;
 }
 
@@ -51,12 +51,11 @@ export class BreakScanService {
   /** Asks for one item to be checked, without waiting for the check. */
   async request(mediaItemId: string): Promise<BreakCheckRequest> {
     const { breaks, now } = this.#options;
-    // Noted before the request is stored, so a check that ends meanwhile sees
-    // it. One that turns out refused does no harm: its row decides.
-    if (this.#checking?.target.mediaItemId === mediaItemId) {
-      this.#checking.isAskedAgain = true;
-    }
-    const result = await breaks.request(mediaItemId, now());
+    const result = await breaks.request(mediaItemId, now(), () => {
+      if (this.#checking?.target.mediaItemId === mediaItemId) {
+        this.#checking.isAskedAgain = true;
+      }
+    });
     if (result === "requested") this.lookAgain();
     return result;
   }

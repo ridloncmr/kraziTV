@@ -441,7 +441,8 @@ describe("BreakScanService", () => {
       await context.settled("a");
       await service.request("a");
       const check = await context.started(2);
-      await service.request("b");
+      // Stored without a look of its own, so only the running one can reach it.
+      await context.breaks.request("b", FIXTURE_TIME, () => {});
 
       detector.stamp = stamp;
       check.resolve(FOUND);
@@ -452,8 +453,52 @@ describe("BreakScanService", () => {
         breakPoints: [FADE],
       });
       await expect(context.candidates()).resolves.toHaveLength(1);
+      // "b" has its turn; the fake disk says the same of it, so it may fail.
+      await vi.waitFor(async () =>
+        expect((await service.read("b"))?.request).not.toBe("waiting"),
+      );
     },
   );
+
+  it("leaves nothing waiting after a refused request", async () => {
+    const context = await setup();
+    const { service, detector, db } = context;
+    await service.request("a");
+    const check = await context.started(1);
+    detector.stamp = { fileSize: null, fileModifiedAt: null };
+    await db
+      .updateTable("media_items")
+      .set({ status: "missing" })
+      .where("id", "=", "a")
+      .execute();
+    await expect(service.request("a")).resolves.toBe("unavailable");
+    check.reject(new BreakDetectionError("No such file"));
+
+    await expect(context.settled("a")).resolves.toMatchObject({
+      state: "failed",
+    });
+  });
+
+  it("keeps a result when a scan only learns the file's size and time during the check", async () => {
+    const context = await setup();
+    const { service, db } = context;
+    const setStamp = (size: number | null, modifiedAt: number | null) =>
+      db
+        .updateTable("media_items")
+        .set({ probed_file_size: size, probed_file_modified_at: modifiedAt })
+        .where("id", "=", "a")
+        .execute();
+    await setStamp(null, null);
+    await service.request("a");
+    const check = await context.started(1);
+    await setStamp(700, 1_600);
+    check.resolve({ ...FOUND, candidates: [FADE] });
+
+    await expect(context.settled("a")).resolves.toMatchObject({
+      state: "checked",
+      breakPoints: [FADE],
+    });
+  });
 
   it("ends a renewed request for a file that is gone, instead of repeating it", async () => {
     const context = await setup();
