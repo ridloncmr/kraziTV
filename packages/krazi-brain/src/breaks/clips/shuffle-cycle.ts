@@ -85,6 +85,42 @@ export function takeNext<Item extends ShuffleItem>(
 }
 
 /**
+ * Finds the next item as `takeNext` does, but lets `avoid` pass an item over
+ * once at most: one already held plays, avoided or not. For several cycles that
+ * share items, where one could play an item just before another's turn for it
+ * every time, and the other would never play it.
+ */
+export function takeNextHoldingOnce<Item extends ShuffleItem>(
+  items: readonly Item[],
+  seed: number,
+  progress: ShuffleProgress,
+  judge: (item: Item) => TurnVerdict,
+  avoid: ReadonlySet<string>,
+): Taken<Item> | null {
+  const due = takeNext(items, seed, progress, judge);
+  if (due === null) return null;
+  const { mediaItemId } = due.item;
+  if (
+    !avoid.has(mediaItemId) ||
+    progress.heldMediaItemIds.includes(mediaItemId)
+  ) {
+    return due;
+  }
+  const taken = takeNext(items, seed, progress, judge, avoid);
+  if (
+    taken === null ||
+    taken.item.mediaItemId === mediaItemId ||
+    taken.progress.heldMediaItemIds.includes(mediaItemId)
+  ) {
+    return taken;
+  }
+  // The last to play can go again before the search reaches the one it passes
+  // over, which must still count as held.
+  const heldMediaItemIds = [...taken.progress.heldMediaItemIds, mediaItemId];
+  return { ...taken, progress: { ...taken.progress, heldMediaItemIds } };
+}
+
+/**
  * Offers items to `judge` until one plays: those held, then the turns left in
  * this cycle, then the next cycle's, which together reach every item. Null
  * means none may play, and "stop" that `judge` ended the search.

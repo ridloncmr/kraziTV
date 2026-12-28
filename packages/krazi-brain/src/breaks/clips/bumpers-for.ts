@@ -4,6 +4,12 @@ import type { BumperClip } from "../contracts.js";
 interface ServingBumpers {
   cycleKey: string;
   clips: readonly BumperClip[];
+  /**
+   * Whether the last break may hold a bumper back at one turn only. True once a
+   * series has a bumper of its own, because its cycle and the others then share
+   * the owner's bumpers, and one could always be just before another's turn.
+   */
+  holdsOnce: boolean;
 }
 
 /**
@@ -31,6 +37,9 @@ export function bumpersFor(
       ownKey === null ? `bumper:${direction}` : `bumper:${direction}:${ownKey}`,
     clips: facing.filter(
       ({ madeFor }) => madeFor === undefined || madeFor.seriesKey === ownKey,
+    ),
+    holdsOnce: bumpers.some(
+      ({ madeFor }) => typeof madeFor?.seriesKey === "string",
     ),
   };
 }

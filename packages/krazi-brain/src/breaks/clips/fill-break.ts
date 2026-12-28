@@ -10,7 +10,12 @@ import type {
 } from "../contracts.js";
 import { bumpersFor } from "./bumpers-for.js";
 import { clipsAllowedAt } from "./clip-hours.js";
-import { SHUFFLE_START, takeNext, type TurnVerdict } from "./shuffle-cycle.js";
+import {
+  SHUFFLE_START,
+  takeNext,
+  takeNextHoldingOnce,
+  type TurnVerdict,
+} from "./shuffle-cycle.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -125,8 +130,9 @@ function chooseClips(
     cycleKey: string,
     clips: readonly BucketClip[],
     judge: (clip: BucketClip) => TurnVerdict = takesOne(),
+    take: typeof takeNextHoldingOnce<BucketClip> = takeNext,
   ): BreakClip[] {
-    const next = takeNext(
+    const next = take(
       clips,
       hash32(`clips:${channelSeed}:${cycleKey}`),
       played[cycleKey] ?? request.progress.shuffles[cycleKey] ?? SHUFFLE_START,
@@ -244,12 +250,15 @@ function chooseClips(
 
   /** Places a bumper from the shuffle of those that can serve this break. */
   function placeBumper(direction: "out" | "in"): BreakClip[] {
-    const { cycleKey, clips } = bumpersFor(
+    const { cycleKey, clips, holdsOnce } = bumpersFor(
       buckets.bumpers,
       direction,
       request.programSeriesKey,
     );
-    return place("bumper", cycleKey, clips);
+    const take = holdsOnce
+      ? takeNextHoldingOnce<BucketClip>
+      : takeNext<BucketClip>;
+    return place("bumper", cycleKey, clips, takesOne(), take);
   }
 
   const isMidShow = planned.offsetMs !== null;

@@ -839,6 +839,64 @@ describe("a show's own bumper", () => {
     expect([...seen].sort()).toEqual(["a", "b", "f", "l"]);
   });
 
+  it("never loses the owner's bumper to a show whose turns keep ending on it", () => {
+    const ofSeries = (prefix: string) =>
+      numberedMedia(prefix, 6, 22).map(({ id }) => [id, prefix] as const);
+    const series = new Map([...ofSeries("a"), ...ofSeries("g")]);
+    // One break inside each program and none after, as 22 minutes comes to.
+    const run = (chunkSize: number) =>
+      generateInChunks(
+        options({
+          createBlockId: sequentialBlockIds(),
+          through: at(4 * 24 * 60),
+          assignments: [
+            {
+              ...episodes(22, 6, "a"),
+              ordinary: { kind: "programs", count: 2 },
+            },
+            {
+              ...episodes(22, 6, "g"),
+              ordinary: { kind: "programs", count: 1 },
+            },
+          ],
+          breaks: breakInputs({
+            buckets: {
+              ...ADS,
+              bumpers: [
+                ...bumperClips("owner", 1, "in"),
+                ...bumperClips("own-a", 1, "in", { seriesKey: "a" }),
+                ...bumperClips("own-g", 1, "in", { seriesKey: "g" }),
+              ],
+            },
+            breakPoints: pointsIn([...series.keys()], [7, 15]),
+            seriesKeys: series,
+          }),
+        }),
+        chunkSize,
+      );
+    const inOne = run(10_000);
+    const breaks = inOne.entries.flatMap(({ mediaItemId, breaks = [] }) =>
+      breaks.map(({ offsetMs, clips }) => ({
+        show: series.get(mediaItemId),
+        isAfter: offsetMs === null,
+        id: clips.at(-1)?.mediaItemId,
+      })),
+    );
+    const inG = breaks.filter(({ show }) => show === "g");
+
+    expect(breaks.some(({ isAfter }) => isAfter)).toBe(false);
+    expect(inG.length).toBeGreaterThan(60);
+    // Its own may end one cycle and start the next while the owner's is held.
+    for (const index of inG.keys()) {
+      expect(inG.slice(index, index + 3).map(({ id }) => id)).not.toEqual([
+        "own-g-0",
+        "own-g-0",
+        "own-g-0",
+      ]);
+    }
+    expect(run(7)).toEqual(inOne);
+  });
+
   it("generates the same in chunks, with every show's progress", () => {
     const run = (chunkSize: number) =>
       generateInChunks(options(lineup()), chunkSize);

@@ -984,10 +984,12 @@ own shuffles it with the owner's in its own cycle; every other program shares
 the plain cycle for the direction, where bumpers made for no series stand in.
 `seriesKey` in `packages/krazi-brain/src/schedule/` names a series. Decided
 without the owner: a series gets its own cycle only while it has a bumper of its
-own facing that way, so a show without one keeps the clips and progress it had;
-and a bumper that the break just before aired in another show still waits, as
-every clip does, even when it is the last left in its cycle, and goes first in
-that show's next break.
+own facing that way, and the others share the plain cycle. A bumper that the
+break just before aired in another show is held back once, then airs at that
+show's next break even in two breaks running. So one can come round again before
+its set is finished, which is ordinary on default settings, where a 22-minute
+show has no break after it. Shows with none of their own count as one show here.
+A channel where no series has a bumper of its own is unchanged.
 
 **Goal**: "And now back to The Office" airs only when the show is The Office.
 
@@ -1030,8 +1032,11 @@ cycle.
 series' breaks and never in another's; that a going clip with no series airs
 in every show's; that a show with no clip of its own gets the general one;
 that with fifty
-series and three of the owner's bumpers, each show's breaks air its own clip and
-those three once before any repeats, whatever other shows aired between; that
+series and three of the owner's bumpers, and a break of ads after every program,
+each show's breaks air its own clip and those three once before any repeats,
+whatever other shows aired between; that with no break after a program, a bumper
+the break before aired is held back at most once running, then airs in that
+show's next break, so none is lost to a show for good; that
 progress out of one run, passed in as progress, continues every key where it
 stopped; and that the same inputs give the same clips. The server's
 regeneration check is BRAND-015's.

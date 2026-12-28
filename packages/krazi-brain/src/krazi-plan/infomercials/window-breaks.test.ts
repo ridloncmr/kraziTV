@@ -1,5 +1,5 @@
 // INFO-003: breaks inside the infomercial window, and before a Special near it.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { breakLength, CLIPS_START } from "../../breaks/clips/fill-break.js";
 import type {
@@ -35,6 +35,28 @@ import {
   generateProgramming,
   type GenerateProgrammingOptions,
 } from "../generate-programming.js";
+
+// The drawn lineups ask for the same local times over and over, which was most
+// of what they cost. These are the real answers, each worked out once.
+vi.mock(import("../../calendar/local-time.js"), async (importOriginal) => {
+  const real = await importOriginal();
+  const remembered = <Answer>(
+    convert: (instant: number, timeZone: string) => Answer,
+  ) => {
+    const answers = new Map<string, Answer>();
+    return (instant: number, timeZone: string) => {
+      const key = `${instant}:${timeZone}`;
+      const answer = answers.get(key) ?? convert(instant, timeZone);
+      answers.set(key, answer);
+      return answer;
+    };
+  };
+  return {
+    ...real,
+    toLocalTime: remembered(real.toLocalTime),
+    offsetAt: remembered(real.offsetAt),
+  };
+});
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;

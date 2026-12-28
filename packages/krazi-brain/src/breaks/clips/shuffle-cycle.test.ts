@@ -5,6 +5,7 @@ import {
   SHUFFLE_START,
   type ShuffleProgress,
   takeNext,
+  takeNextHoldingOnce,
   type TurnVerdict,
 } from "./shuffle-cycle.js";
 
@@ -297,6 +298,33 @@ describe("the shuffle cycle", () => {
       const avoid = new Set(["item-1", "item-2"]);
 
       expect(play(set, 1, { seed, from, avoid }).ids).toEqual(["item-0"]);
+    }
+  });
+
+  it("passes an item over for one to avoid once at most, where asked", () => {
+    for (let seed = 0; seed < 200; seed += 1) {
+      for (const size of [2, 3, 4]) {
+        const set = items(size);
+        let progress = SHUFFLE_START;
+        let passedOver: string | null = null;
+        for (let step = 0; step < 60; step += 1) {
+          const drawn = hash32(`avoid:${seed}:${step}`) % size;
+          const avoid = new Set([`item-${drawn}`]);
+          const [due = ""] = play(set, 1, { seed, from: progress }).ids;
+          const next = takeNextHoldingOnce(
+            set,
+            seed,
+            progress,
+            () => "play",
+            avoid,
+          );
+          const wasPassedOver = next?.item.mediaItemId !== due;
+
+          if (wasPassedOver) expect(due).not.toBe(passedOver);
+          passedOver = wasPassedOver ? due : null;
+          progress = next?.progress ?? progress;
+        }
+      }
     }
   });
 
