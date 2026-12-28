@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
 import {
-  sendApiError,
+  sendFolderNotFound,
   sendInvalidRequest,
   sendMediaItemNotFound,
   sendMediaRootNotFound,
@@ -217,13 +217,7 @@ export function registerMediaItemRoutes(
       case "root_not_found":
         return sendMediaRootNotFound(reply, mediaRootId);
       case "folder_not_found":
-        return sendApiError(
-          reply,
-          404,
-          "folder_not_found",
-          "No cataloged file is in this folder",
-          { mediaRootId, path },
-        );
+        return sendFolderNotFound(reply, { mediaRootId, path });
       case "listed": {
         const { folders, items, total } = result.page;
         return { folders, items: items.map(toApiMediaItem), total };

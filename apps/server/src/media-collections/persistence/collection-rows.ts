@@ -15,6 +15,7 @@ import type {
 import {
   criterionKey,
   readStoredCriterion,
+  storedCriterion,
 } from "../criteria/collection-criterion.js";
 import { labelCriteria } from "./criterion-labels.js";
 
@@ -49,7 +50,7 @@ export async function insertCollection(
         ? {}
         : {
             maintenance_mode: "automatic" as const,
-            criterion: criterionKey(automatic.criterion),
+            criterion: storedCriterion(automatic.criterion),
             maintained_at: now,
             maintenance_incomplete: toSqliteBoolean(automatic.incomplete),
           }),
@@ -59,6 +60,30 @@ export async function insertCollection(
   await insertMembers(executor, row.id, memberIds, now);
   const [collection] = await toMediaCollections(executor, [row]);
   return collection;
+}
+
+/**
+ * Finds the first automatic collection made with a criterion equal to this
+ * one. Compares keys rather than stored text, since two spellings of one
+ * folder are equal where the platform ignores case.
+ */
+export async function findByCriterion(
+  executor: Executor,
+  criterion: CollectionCriterion,
+): Promise<MediaCollection | undefined> {
+  const key = criterionKey(criterion);
+  const rows = await executor
+    .selectFrom("media_collections")
+    .selectAll()
+    .where("maintenance_mode", "=", "automatic")
+    .orderBy("created_at")
+    .orderBy("id")
+    .execute();
+  const row = rows.find((candidate) => {
+    const stored = readStoredCriterion(candidate.criterion ?? "");
+    return stored !== undefined && criterionKey(stored) === key;
+  });
+  return row && (await toMediaCollections(executor, [row]))[0];
 }
 
 /** Answers existence without loading the row. */

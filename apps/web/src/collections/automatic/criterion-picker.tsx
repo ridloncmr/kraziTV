@@ -13,7 +13,8 @@ import { useResource } from "../../http/resources/use-resource.js";
 import { collectionTypeLabel } from "../../collection-types/collection-type.js";
 import { ReadOnlyMembers } from "../editor/read-only-members.js";
 
-type Kind = CollectionCriterion["kind"];
+// The kinds chosen from a list. A folder is chosen by browsing, never here.
+type Kind = Exclude<CollectionCriterion["kind"], "folder">;
 
 /**
  * What each criterion kind lists, how its picker is labelled, how its
