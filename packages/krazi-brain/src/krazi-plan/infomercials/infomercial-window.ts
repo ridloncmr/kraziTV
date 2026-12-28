@@ -41,7 +41,9 @@ export function isInfomercialWindowOpen(
  * The window recurs every day in the programming timezone. A **From** that
  * clocks going forward skip opens at the first instant after it. When clocks
  * go back over **From** or **To**, the window stays open from the first
- * **From** to the last **To**, so a night never closes and opens again.
+ * **From** to the last **To**, so the night closes once. The accepted exception
+ * is a window open more than 22 hours a day: when its closed part falls wholly
+ * inside the repeated time, it closes both times.
  */
 export function findInfomercialNight(
   window: TimeWindow,

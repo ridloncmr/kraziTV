@@ -79,21 +79,21 @@ ticket that rests on it.
 
 ## Reconnaissance
 
-| Capability                | Current file                                                                                                                                       | What changes                                                                                                                                                              |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A daily time window       | `packages/krazi-brain/src/calendar/applicability.ts` (`appliesAt`, `nextApplicabilityChange`), `calendar/contracts.ts`, `calendar/local-time.ts`   | Reused whole. The window is calendar conditions with any date, every weekday, and a time window.                                                                          |
-| Taking over from rules    | `packages/krazi-brain/src/krazi-plan/generate-programming.ts` (the reservation check, then `decideRule`)                                           | The window is asked between the two: after a Special, before any rule.                                                                                                    |
-| A block that took no turn | `krazi-plan/reservations/reservation-programs.ts` (`airReservation`, `kept`, `reservationEndedTurn`), `krazi-plan/contracts.ts` (`GeneratedBlock`) | The pattern for the window's block: the checkpoint stands, and a chunk starting inside it continues the kept block.                                                       |
-| Hard ends                 | `schedule/schedule-policy.ts` (`fitsBefore`), `schedule/generate-schedule-entries.ts` (`hardEnd`, `deferred`)                                      | Reused for **To** and for a Special inside the window.                                                                                                                    |
-| Built by spec 0004        | CLOCK-003's search and constants, CLOCK-004's placement, CLOCK-005's shuffle cycle and hours check, CLOCK-006's generation inputs and dry run      | All reused. This plan writes no second search, shuffle, or hours check.                                                                                                   |
-| Break settings            | CLOCK-007's `channel_break_settings`, its read and write, and `configurationChange` in `apps/server/src/schedules/channel-input-change.ts`         | Three more columns and fields.                                                                                                                                            |
-| Bucket contents           | BKT-004's resolver in `apps/server/src/channel-buckets/`; CLOCK-009's bucket shuffle progress; CLOCK-015's generation inputs                       | The Infomercials bucket is read like the others and passed as the window's programs. INFO-004 adds to the bucket read whether the bucket gives a window.                  |
-| Stored blocks             | `apps/server/src/database/schema/programming-block-table.ts`, `schedules/persistence/generated-blocks.ts`                                          | A block says it is the window's. The block writer refuses a block with no source and no Special today; INFO-005 lets the mark through.                                    |
-| Guide wording             | `apps/server/src/schedules/guide/guide-program.ts` (`guideProgram`, `guidePrograms`), `apps/server/src/plex/xmltv-programme.ts`                    | `guidePrograms` learns which entries the window aired and whether titles are hidden. Its two callers are `plex/plex-routes.ts` and `schedules/routes/schedule-routes.ts`. |
-| Timezone change           | `apps/server/src/schedules/timezone-change.ts` (`recordTimezoneUnlessRulesNeedIt`, `programmingTimezoneChange`)                                    | Both regenerate only channels that have a programming rule. INFO-005 widens both to channels whose Infomercials bucket gives a window.                                    |
-| Breaks tab                | `apps/web/src/channels/breaks/` (BKT-006), the time fields `channels/rules/rule-dialog.tsx` uses, BKT-009's hours arithmetic                       | The Infomercials bucket gains its window. Reuse the time fields and the minutes-of-day arithmetic.                                                                        |
-| Rule words                | `apps/web/src/channels/rules/rule-words.ts`, `apps/web/src/channels/use-channel-programming.ts`                                                    | The Breaks tab reads the channel's rules it already loads.                                                                                                                |
-| Explaining a turn         | `apps/web/src/channels/preview/` (`preview-words.ts`, `upcoming-programming.tsx`), `apps/server/src/schedules/preview/schedule-preview.ts`         | A turn the window aired reads **Infomercials**. `preview-words.ts` words only turns today; it has no line for a Special.                                                  |
+| Capability                | Current file                                                                                                                                       | What changes                                                                                                                                                                               |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A daily time window       | `packages/krazi-brain/src/calendar/applicability.ts` (`appliesAt`, `nextApplicabilityChange`), `calendar/contracts.ts`, `calendar/local-time.ts`   | Reused inside INFO-001's functions only. The window is calendar conditions with any date, every weekday, and a time window, but on the night clocks go back they read as closed too early. |
+| Taking over from rules    | `packages/krazi-brain/src/krazi-plan/generate-programming.ts` (the reservation check, then `decideRule`)                                           | The window is asked between the two: after a Special, before any rule.                                                                                                                     |
+| A block that took no turn | `krazi-plan/reservations/reservation-programs.ts` (`airReservation`, `kept`, `reservationEndedTurn`), `krazi-plan/contracts.ts` (`GeneratedBlock`) | The pattern for the window's block: the checkpoint stands, and a chunk starting inside it continues the kept block.                                                                        |
+| Hard ends                 | `schedule/schedule-policy.ts` (`fitsBefore`), `schedule/generate-schedule-entries.ts` (`hardEnd`, `deferred`)                                      | Reused for **To** and for a Special inside the window.                                                                                                                                     |
+| Built by spec 0004        | CLOCK-003's search and constants, CLOCK-004's placement, CLOCK-005's shuffle cycle and hours check, CLOCK-006's generation inputs and dry run      | All reused. This plan writes no second search, shuffle, or hours check.                                                                                                                    |
+| Break settings            | CLOCK-007's `channel_break_settings`, its read and write, and `configurationChange` in `apps/server/src/schedules/channel-input-change.ts`         | Three more columns and fields.                                                                                                                                                             |
+| Bucket contents           | BKT-004's resolver in `apps/server/src/channel-buckets/`; CLOCK-009's bucket shuffle progress; CLOCK-015's generation inputs                       | The Infomercials bucket is read like the others and passed as the window's programs. INFO-004 adds to the bucket read whether the bucket gives a window.                                   |
+| Stored blocks             | `apps/server/src/database/schema/programming-block-table.ts`, `schedules/persistence/generated-blocks.ts`                                          | A block says it is the window's. The block writer refuses a block with no source and no Special today; INFO-005 lets the mark through.                                                     |
+| Guide wording             | `apps/server/src/schedules/guide/guide-program.ts` (`guideProgram`, `guidePrograms`), `apps/server/src/plex/xmltv-programme.ts`                    | `guidePrograms` learns which entries the window aired and whether titles are hidden. Its two callers are `plex/plex-routes.ts` and `schedules/routes/schedule-routes.ts`.                  |
+| Timezone change           | `apps/server/src/schedules/timezone-change.ts` (`recordTimezoneUnlessRulesNeedIt`, `programmingTimezoneChange`)                                    | Both regenerate only channels that have a programming rule. INFO-005 widens both to channels whose Infomercials bucket gives a window.                                                     |
+| Breaks tab                | `apps/web/src/channels/breaks/` (BKT-006), the time fields `channels/rules/rule-dialog.tsx` uses, BKT-009's hours arithmetic                       | The Infomercials bucket gains its window. Reuse the time fields and the minutes-of-day arithmetic.                                                                                         |
+| Rule words                | `apps/web/src/channels/rules/rule-words.ts`, `apps/web/src/channels/use-channel-programming.ts`                                                    | The Breaks tab reads the channel's rules it already loads.                                                                                                                                 |
+| Explaining a turn         | `apps/web/src/channels/preview/` (`preview-words.ts`, `upcoming-programming.tsx`), `apps/server/src/schedules/preview/schedule-preview.ts`         | A turn the window aired reads **Infomercials**. `preview-words.ts` words only turns today; it has no line for a Special.                                                                   |
 
 Test helpers to reuse: `packages/krazi-brain/src/testing/`
 (`programming-assignments.ts`, `reservations.ts`, `schedule-media.ts`);
@@ -112,7 +112,9 @@ Complete on 2026-12-28. `isInfomercialWindowOpen` and `findInfomercialNight` in
 `packages/krazi-brain/src/krazi-plan/infomercials/` answer whether the window is
 open at an instant and when its night opens and closes. Decided without the
 owner: when clocks go back over **From** or **To**, the night runs from the
-first **From** to the last **To**, so it closes once.
+first **From** to the last **To**, so it closes once. A window open more than
+22 hours a day, whose closed part falls wholly inside the repeated time, still
+closes twice that night; that is accepted.
 
 **Goal**: Two pure functions answer whether the window is open at an instant,
 and when the night it is in closes.
@@ -126,7 +128,8 @@ and when the night it is in closes.
 - For an instant inside it, the instant it opened and the instant it closes.
 - On the night clocks go forward, a **From** that does not exist opens at the
   first instant after it. On the night they go back, a repeated hour is
-  inside the window both times, and the window closes once.
+  inside the window both times, and the window closes once. A window open more
+  than 22 hours a day may close twice that night, which is accepted.
 
 **Out of scope**: Whether the bucket holds anything (INFO-002).
 
@@ -136,9 +139,11 @@ ADR spec 0004 rests on is accepted.
 **Implementation notes**:
 
 - Owner: backend-engineer. Use the `tdd` skill.
-- Build the conditions once (any date, every weekday, this window) and call
-  `appliesAt`. Find the close by stepping `nextApplicabilityChange` until
-  `appliesAt` is false; it already stops at an offset change. Write no second
+- Build the conditions once (any date, every weekday, this window) and find
+  where they flip with `appliesAt` and `nextApplicabilityChange`. The first
+  flip to closed is not always the close: on the night clocks go back, a
+  window can read as closed for part of the repeated hour and then open again.
+  `findInfomercialNight` joins those two parts into one night. Write no second
   local-time conversion.
 - `GLOSSARY.md`: add **Infomercial window** and **Catch-up block**, and point
   **Infomercial** at the first.
@@ -198,6 +203,12 @@ had not happened.
 - `generate-programming.ts` is past 420 lines after CLOCK-006. Put airing the
   window in `infomercials/`, called from the loop as `airReservation` is; do
   not grow the loop's body.
+- Ask INFO-001's `findInfomercialNight` for the night an instant is in. Its
+  `closesAt` is the **To** an infomercial must end by, and its `opensAt` tells
+  whether the night's first infomercial has aired. Use
+  `isInfomercialWindowOpen` where only open or closed matters. Never call
+  `appliesAt` for the window: on the night clocks go back it reads as closed
+  partway through.
 - Use CLOCK-005's shuffle cycle and hours check. An infomercial that is
   deferred to the next night, or by a Special, consumes no progress, as a deferred
   program does. One that loses its turn does.
@@ -266,8 +277,10 @@ there until **To**.
 - The 29 minutes joins CLOCK-003's constants file. The exception is one named
   condition where break planning is called, not a new mode in the search.
 - "The show airing at **From**" is worked out from the program's own start
-  and end and INFO-001's open instant, never from stored state, so chunked
-  generation and regeneration agree.
+  and end and the `opensAt` of INFO-001's `findInfomercialNight`, asked at the
+  program's end, never from stored state, so chunked generation and
+  regeneration agree. `isInfomercialWindowOpen` answers where only open or
+  closed matters. Never call `appliesAt` for the window.
 - See rows six to eleven of **Choices The Spec Leaves Open**.
 
 **Verification**: Tests that a show ending at 2:17 is followed by a break of
