@@ -130,8 +130,8 @@ async function startRealChannel({
       timers: runtime,
       clock: runtime,
       ffmpegPath,
-      // The font production resolves, so filler renders on every host.
-      fillerFontFile: parseFfmpegFontFile(process.env, process.platform),
+      // The font production resolves, so off-air time renders on every host.
+      offAirFontFile: parseFfmpegFontFile(process.env, process.platform),
     }),
   );
   const { server, db } = await startTestServer({
@@ -320,7 +320,7 @@ describe("real FFmpeg channel stream", () => {
       // the regenerated entry did, on time.
       expect(
         session?.prepared.map((item) =>
-          item.kind === "program" ? item.scheduleEntryId : "filler",
+          item.kind === "program" ? item.scheduleEntryId : "off_air",
         ),
       ).toEqual([stale.id, committed?.scheduleEntryId]);
       expect(committed?.scheduleEntryId).not.toBe(stale.id);
@@ -335,11 +335,11 @@ describe("real FFmpeg channel stream", () => {
 
 describe("real FFmpeg reserved start", () => {
   it(
-    "airs filler and starts the reserved program within a second of its time on one signal",
+    "airs off-air time and starts the reserved program within a second of its time on one signal",
     async () => {
       const { server, baseUrl, packager, entries } = await startRealChannel();
       const first = entryAt(entries, 0);
-      // The next episode would end past the reservation, so filler covers
+      // The next episode would end past the reservation, so off-air time covers
       // three seconds after the first one before the reserved program.
       const reservedAt = first.ends_at + 3_000;
       const created = await saveReservation(
@@ -361,12 +361,12 @@ describe("real FFmpeg reserved start", () => {
       expect(packager.sessions).toHaveLength(1);
       const commits = packager.sessions[0]?.commits ?? [];
       expect(commits.map(({ item }) => item.kind)).toEqual([
-        "filler",
+        "off_air",
         "program",
       ]);
-      const [filler, reserved] = commits;
-      expect(filler?.committedAt).toBeGreaterThanOrEqual(first.ends_at);
-      expect(filler?.committedAt).toBeLessThan(first.ends_at + 1_000);
+      const [offAir, reserved] = commits;
+      expect(offAir?.committedAt).toBeGreaterThanOrEqual(first.ends_at);
+      expect(offAir?.committedAt).toBeLessThan(first.ends_at + 1_000);
       expect(reserved?.item).toMatchObject({ mediaItemId: "item-002" });
       // Spec 0006's exact start: within a second on the broadcast timeline.
       expect(reserved?.committedAt).toBeGreaterThanOrEqual(reservedAt);

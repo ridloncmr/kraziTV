@@ -2,7 +2,7 @@
 export { createChannelStreamManager } from "./create-channel-stream-manager.js";
 export { createEncoderState } from "./create-encoder-state.js";
 export { createFfmpegSignalPackager } from "./create-ffmpeg-signal-packager.js";
-export { defaultFillerFontFile } from "./ffmpeg/packaging/arguments/default-filler-font.js";
+export { defaultOffAirFontFile } from "./ffmpeg/packaging/arguments/default-off-air-font.js";
 export { SystemRuntime } from "./runtime/system-runtime.js";
 
 // What callers receive from the channel stream manager.

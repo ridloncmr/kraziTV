@@ -6,7 +6,7 @@ import {
   FakeProcess,
   FakeProcessSpawner,
 } from "../../../testing/fake-process.js";
-import { fillerSignalItem } from "../../../testing/filler-signal-item.js";
+import { offAirSignalItem } from "../../../testing/off-air-signal-item.js";
 import { MarkerReadinessInspector } from "../../../testing/marker-readiness-inspector.js";
 import { packagingPlan } from "../../../testing/packaging-plan.js";
 import { RecordingLogger } from "../../../testing/recording-logger.js";
@@ -38,7 +38,7 @@ const createHarness = (
   const events: string[] = [];
   const binding = new ProcessBinding({
     process,
-    item: fillerSignalItem(),
+    item: offAirSignalItem(),
     plan: packagingPlan(),
     role: "item",
     held: undefined,

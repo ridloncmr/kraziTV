@@ -68,8 +68,8 @@ export interface SpecialPreview {
     title: string;
     estimated: boolean;
   })[];
-  fillerBefore?: PreviewInterval | null;
-  fillerInside?: PreviewInterval | null;
+  offAirBefore?: PreviewInterval | null;
+  offAirInside?: PreviewInterval | null;
   deferredProgram?: { mediaItemId: string; title: string } | null;
   /** The ordinary program after it; none beyond the horizon. */
   resumesWith?: { mediaItemId: string; title: string; startsAt: string } | null;

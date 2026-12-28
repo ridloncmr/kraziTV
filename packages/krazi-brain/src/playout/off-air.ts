@@ -1,40 +1,42 @@
 import type {
-  FillerPlayoutItem,
+  OffAirPlayoutItem,
   PlayoutEntry,
   ReservedTimeRange,
 } from "./contracts.js";
 import { cutAtReservations } from "./cuts.js";
 
-/** What every playout read derives filler from, read in one snapshot. */
-export interface FillerInputs {
+/** What every playout read derives off-air time from, read in one snapshot. */
+export interface OffAirInputs {
   channelId: string;
   scheduleRevision: number;
   /** The channel's reservations, in any order and never overlapping. */
   reservations: readonly ReservedTimeRange[];
-  /** Where a filler with no earlier program starts: the schedule anchor. */
+  /**
+   * Where an off-air interval with no earlier program starts: the schedule
+   * anchor.
+   */
   anchorTime: number;
 }
 
 /**
- * Finds the planned filler airing at `at` (ADR 0014), the one rule every
- * playout read uses. Filler covers time no entry covers that a reservation
- * explains: before its first program, after its last program up to its
- * end, or the whole range when none fits. It runs from the end of the last
+ * Finds the planned off-air interval airing at `at` (ADR 0024), the one rule
+ * every playout read uses. Off-air time covers time no entry covers that a
+ * reservation explains: before its first program, after its last program up to
+ * its end, or the whole range when none fits. It runs from the end of the last
  * program before it, or the schedule anchor, to the next program's start,
- * merged across reservations the gap reaches, or to the last such
- * reservation's end when no program follows yet. Any other uncovered
- * instant, such as a hole between two of a reservation's programs, is an
- * unexplained gap.
+ * merged across reservations the gap reaches, or to the last such reservation's
+ * end when no program follows yet. Any other uncovered instant, such as a hole
+ * between two of a reservation's programs, is an unexplained gap.
  *
  * `entries` must hold, in start order, any entry covering `at`, the
  * latest entry ending at or before `at`, and the earliest entry starting
  * after `at`, however far away; others may be present.
  */
-export function findFillerAt(
+export function findOffAirAt(
   at: number,
   entries: readonly Pick<PlayoutEntry, "startsAt" | "endsAt">[],
-  { channelId, scheduleRevision, reservations, anchorTime }: FillerInputs,
-): FillerPlayoutItem | undefined {
+  { channelId, scheduleRevision, reservations, anchorTime }: OffAirInputs,
+): OffAirPlayoutItem | undefined {
   if (entries.some((entry) => entry.startsAt <= at && at < entry.endsAt)) {
     return undefined;
   }
@@ -55,7 +57,7 @@ export function findFillerAt(
   if (first === undefined || at < startsAt || nextStart < first.startsAt) {
     return undefined;
   }
-  // Programs of the reservation on both sides leave a hole, not filler.
+  // Programs of the reservation on both sides leave a hole, not off-air time.
   if (
     previousEnd !== undefined &&
     previousEnd > first.startsAt &&
@@ -70,7 +72,7 @@ export function findFillerAt(
     endsAt = range.endsAt;
   }
   return {
-    type: "filler",
+    type: "off_air",
     channelId,
     scheduleRevision,
     startsAt,
@@ -80,9 +82,9 @@ export function findFillerAt(
 
 /**
  * Walks `window` in time order, yielding each entry airing in it and each
- * planned filler between them, and skipping gaps no reservation explains:
- * the one walk every window read shares, so programs and filler never
- * overlap or double up. `entries` must be in start order and hold the one
+ * planned off-air interval between them, and skipping gaps no reservation
+ * explains: the one walk every window read shares, so programs and off-air time
+ * never overlap or double up. `entries` must be in start order and hold the one
  * before the window and the one after it.
  */
 export function walkCoverage<
@@ -90,9 +92,9 @@ export function walkCoverage<
 >(
   window: { start: number; end: number },
   entries: readonly Entry[],
-  filler: FillerInputs,
-): ({ entry: Entry } | { filler: FillerPlayoutItem })[] {
-  const walked: ({ entry: Entry } | { filler: FillerPlayoutItem })[] = [];
+  offAir: OffAirInputs,
+): ({ entry: Entry } | { offAir: OffAirPlayoutItem })[] {
+  const walked: ({ entry: Entry } | { offAir: OffAirPlayoutItem })[] = [];
   let at = window.start;
   while (at < window.end) {
     const instant = at;
@@ -104,9 +106,9 @@ export function walkCoverage<
       at = covering.endsAt;
       continue;
     }
-    const planned = findFillerAt(instant, entries, filler);
+    const planned = findOffAirAt(instant, entries, offAir);
     if (planned !== undefined) {
-      walked.push({ filler: planned });
+      walked.push({ offAir: planned });
       at = planned.endsAt;
       continue;
     }
@@ -118,19 +120,19 @@ export function walkCoverage<
 }
 
 /**
- * Lists the planned filler in `window` among entries known only by their
- * times, such as programming a preview generated but never stored.
+ * Lists the planned off-air intervals in `window` among entries known only by
+ * their times, such as programming a preview generated but never stored.
  */
-export function listPlannedFiller({
+export function listPlannedOffAir({
   window,
   entries,
-  ...filler
-}: FillerInputs & {
+  ...offAir
+}: OffAirInputs & {
   window: { start: number; end: number };
   entries: readonly Pick<PlayoutEntry, "startsAt" | "endsAt">[];
-}): FillerPlayoutItem[] {
-  const cut = cutAtReservations(entries, filler.reservations);
-  return walkCoverage(window, cut, filler).flatMap((step) =>
-    "filler" in step ? [step.filler] : [],
+}): OffAirPlayoutItem[] {
+  const cut = cutAtReservations(entries, offAir.reservations);
+  return walkCoverage(window, cut, offAir).flatMap((step) =>
+    "offAir" in step ? [step.offAir] : [],
   );
 }

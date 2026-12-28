@@ -15,7 +15,9 @@ import { placeBlock } from "./guide-geometry.js";
 import { ProgramCard } from "../program/program-card.js";
 import { programMark } from "../program/program-words.js";
 
-/** One block of the row: a program, or planned filler shown as Off air. */
+/**
+ * One block of the row: a program, or planned off-air time shown as Off air.
+ */
 interface GuideBlock {
   key: string;
   startsAt: string;
@@ -28,7 +30,7 @@ interface GuideBlock {
 
 /**
  * One channel's row of the guide: its number and name, then its programs
- * and planned filler laid along the window at the server's times. The row
+ * and planned off-air time laid along the window at the server's times. The row
  * reads its own schedule window, so rows arrive independently and a failed
  * read shows here without hiding the others. A program block opens its
  * card; Off air is only a label. An enabled channel's name opens it on TV,
@@ -167,8 +169,8 @@ function blockTip(program: GuideProgram, block: GuideBlock): string {
 }
 
 /**
- * The window's programs and planned filler, as Off air, in time order, each
- * placed in the row; what ended before the window or starts after it is
+ * The window's programs and planned off-air time, as Off air, in time order,
+ * each placed in the row; what ended before the window or starts after it is
  * left out.
  */
 function guideBlocks(
@@ -182,7 +184,7 @@ function guideBlocks(
       endsAt: entry.endsAt,
       program: entry.program,
     })),
-    ...window.fillerIntervals.map((interval) => ({
+    ...window.offAirIntervals.map((interval) => ({
       key: `off-air-${interval.startsAt}`,
       startsAt: interval.startsAt,
       endsAt: interval.endsAt,

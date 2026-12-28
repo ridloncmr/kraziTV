@@ -37,7 +37,7 @@ function following(
 function selectedIds(result: FollowingPlayout): string[] {
   expect(result.status).toBe("selected");
   return result.items.map((item) =>
-    item.type === "program" ? item.scheduleEntryId : "filler",
+    item.type === "program" ? item.scheduleEntryId : "off_air",
   );
 }
 

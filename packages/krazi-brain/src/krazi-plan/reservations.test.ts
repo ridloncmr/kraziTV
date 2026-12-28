@@ -568,7 +568,7 @@ describe("generateProgramming: resuming around reservations", () => {
 });
 
 describe("generateProgramming: reservations without ordinary programming", () => {
-  it("airs reservations on a channel with no assignment, covering the time before each with filler", () => {
+  it("airs reservations on a channel with no assignment, covering the time before each with off-air time", () => {
     const result = generated(
       generateProgramming(
         options(

@@ -61,7 +61,7 @@ startup timeout, so Plex tunes failed with a 503 whenever a start ran slightly
 slow (Plex: "Could not tune channel. Please check your tuner or antenna.").
 `zerolatency` raised bitrate about 44% on the same clip. The packager uses it
 for a session's first process with nothing to burst, and for black tails,
-filler, and stand-ins, always with its sliced threads turned off (see
+off-air time, and stand-ins, always with its sliced threads turned off (see
 [Sliced Threads](#sliced-threads-2026-12-23)). A prepared program with no black
 tail keeps lookahead, because its prepare lead already hides startup, and a
 faster start would hold more output ahead of the clock

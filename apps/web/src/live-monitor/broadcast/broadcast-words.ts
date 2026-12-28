@@ -38,7 +38,7 @@ const EFFORT_NAMES: Record<string, string> = {
  * out its bit depth.
  */
 export function sourceWords(item: BroadcastState["item"]): string | null {
-  if (item.type === "filler") return null;
+  if (item.type === "off_air") return null;
   if (item.sourceFacts === null) return "Rescan to read file details";
   const { video, audio } = item.sourceFacts;
   return (
@@ -102,7 +102,7 @@ function qualityName(
 export function becauseWords(broadcast: BroadcastState): string[] {
   const { item, standIn, encoder } = broadcast;
   const words = standIn ? [failureWords(standIn)] : planReasonWords(broadcast);
-  const isCard = standIn !== null || item.type === "filler";
+  const isCard = standIn !== null || item.type === "off_air";
   const chipStopped = encoder.disabledAfterFailure && encoder.choice === "auto";
   return isCard && chipStopped ? [...words, CHIP_STOPPED] : words;
 }

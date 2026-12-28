@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultFillerFontFile } from "./default-filler-font.js";
+import { defaultOffAirFontFile } from "./default-off-air-font.js";
 
-describe("defaultFillerFontFile", () => {
+describe("defaultOffAirFontFile", () => {
   it("names Arial under the Windows directory with forward slashes", () => {
-    expect(defaultFillerFontFile("win32", "D:\\WINDOWS")).toBe(
+    expect(defaultOffAirFontFile("win32", "D:\\WINDOWS")).toBe(
       "D:/WINDOWS/Fonts/arial.ttf",
     );
   });
 
   it("leaves other platforms to fontconfig", () => {
-    expect(defaultFillerFontFile("linux")).toBeUndefined();
+    expect(defaultOffAirFontFile("linux")).toBeUndefined();
   });
 });

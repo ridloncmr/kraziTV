@@ -1,16 +1,16 @@
-# FFmpeg Filler Text
+# FFmpeg Off-Air Text
 
 ## Question
 
-What does the FFmpeg build need so SignalPackager can transmit planned filler,
+What does the FFmpeg build need so SignalPackager can transmit planned off-air time,
 a black screen reading **Programming resumes at 8:00 PM** over silence
-([ADR 0014](../adrs/0014-planned-filler-coverage.md))?
+([ADR 0024](../adrs/0024-planned-off-air-coverage.md))?
 
 ## Findings
 
-- Filler is drawn with the `drawtext` filter, which exists only in builds
+- The off-air screen is drawn with the `drawtext` filter, which exists only in builds
   configured with `--enable-libfreetype`. Check with
-  `ffmpeg -hide_banner -filters | grep drawtext`. Without it, every filler
+  `ffmpeg -hide_banner -filters | grep drawtext`. Without it, every off-air
   item fails and its channel stops at the first reservation gap.
 - `drawtext` needs a font. Without `fontfile=` it asks fontconfig for a
   default, which works on Linux hosts with any font installed. The gyan.dev
@@ -24,11 +24,11 @@ a black screen reading **Programming resumes at 8:00 PM** over silence
 
 ## Operations
 
-| Setting            | Effect                                                                                                                     |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `FFMPEG_FONT_FILE` | The font filler text is drawn in. Unset: `%WINDIR%\Fonts\arial.ttf` on Windows, fontconfig's default font everywhere else. |
+| Setting            | Effect                                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `FFMPEG_FONT_FILE` | The font off-air text is drawn in. Unset: `%WINDIR%\Fonts\arial.ttf` on Windows, fontconfig's default font everywhere else. |
 
-`npm run test:ffmpeg` renders real filler and fails if the build lacks
+`npm run test:ffmpeg` renders a real off-air screen and fails if the build lacks
 `drawtext` or the font cannot be loaded. It uses `FFMPEG_FONT_FILE` when set.
 
 ## Sources

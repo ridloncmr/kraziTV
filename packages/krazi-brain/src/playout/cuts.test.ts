@@ -7,7 +7,7 @@ import type {
   PlayoutEntry,
   ReservedTimeRange,
 } from "./contracts.js";
-import { listPlannedFiller } from "./filler.js";
+import { listPlannedOffAir } from "./off-air.js";
 import { selectFollowingPlayout } from "./following-playout.js";
 import { buildPlayoutTimeline } from "./playout-item.js";
 
@@ -70,7 +70,7 @@ function timeline(
     window: { start: at(0), end: at(105) },
     entries,
   }).map((item) => [
-    item.type === "program" ? item.scheduleEntryId : "filler",
+    item.type === "program" ? item.scheduleEntryId : "off_air",
     (item.startsAt - T0) / MINUTE_MS,
     (item.endsAt - T0) / MINUTE_MS,
   ]);
@@ -98,7 +98,7 @@ describe("cuts at reservation boundaries (ADR 0015)", () => {
       ["after", 75, 105],
     ]);
     expect(
-      listPlannedFiller({
+      listPlannedOffAir({
         ...inputs(INTERRUPTING),
         window: { start: at(0), end: at(105) },
         entries: CUT,
@@ -162,9 +162,9 @@ describe("cuts at reservation boundaries (ADR 0015)", () => {
     ).toMatchObject({ scheduleEntryId: "resumed", startsAt: at(30) });
   });
 
-  it("cuts an airing filler at an interrupting reservation's start", () => {
-    // Filler before a reservation at 8:30 airs from 7:30; a special cut in
-    // at 7:45 and runs to 8:15.
+  it("cuts an airing off-air interval at an interrupting reservation's start", () => {
+    // Off-air time before a reservation at 8:30 airs from 7:30; a special cut
+    // in at 7:45 and runs to 8:15.
     const reservations = [range(15, 45), range(60, 90)];
     const entries = [entry("special", 15, 45), entry("reserved", 60, 90)];
     const state = deriveChannelState({
@@ -175,7 +175,7 @@ describe("cuts at reservation boundaries (ADR 0015)", () => {
     });
 
     expect(state.currentItem).toMatchObject({
-      type: "filler",
+      type: "off_air",
       endsAt: at(15),
     });
   });
@@ -224,12 +224,12 @@ describe("findAiringAt", () => {
     });
   });
 
-  it("reports planned filler, and nothing in an unexplained gap", () => {
+  it("reports planned off-air time, and nothing in an unexplained gap", () => {
     const reservations = [range(60, 90)];
     const entries = [entry("before", 0, 30), entry("reserved", 60, 90)];
 
     expect(airingAt(40, entries, reservations)).toEqual({
-      kind: "filler",
+      kind: "off_air",
       startsAt: at(30),
       endsAt: at(60),
     });

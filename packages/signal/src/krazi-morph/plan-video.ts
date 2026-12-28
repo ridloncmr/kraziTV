@@ -40,7 +40,7 @@ export function planVideo(
   encoder: CurrentEncoder,
   startsSession: boolean,
 ): Decision<VideoEncoding> {
-  if (item.kind === "filler") {
+  if (item.kind === "off_air") {
     return softwareVideo(item, profile, startsSession);
   }
   if (encoder.hardware !== null) {

@@ -32,7 +32,7 @@ interface ReservationAiring {
  * every reservation it starts. Its block takes no rotation turn, so even a
  * fresh rebuild resumes a kept reservation block where its entries left off,
  * and a new block is recorded only once an entry airs in it: a range none of
- * whose programs fit leaves only filler.
+ * whose programs fit leaves only off-air time.
  */
 export function airReservation(
   reservation: Reservation,
