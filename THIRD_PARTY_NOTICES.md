@@ -320,6 +320,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Built-In Videos And Music
+
+`packages/signal/assets/` holds the backgrounds and music kraziTV offers for
+bumpers and station IDs. All of it is public domain or dedicated to the public
+domain, so it may be redistributed with kraziTV. Each video was shortened,
+resized, slowed or smoothed, and joined into a silent loop; each `.jpg` is its
+loop's first frame. Each music file is the opening of a longer recording,
+faded out.
+
+| File                        | Source                                                                                                                                            | Author                                      | License                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------- |
+| `ocean-waves.mp4`           | [Santa Rosa Island Waves](https://commons.wikimedia.org/wiki/File:Santa_Rosa_Island_Waves.webm)                                                   | Blervis                                     | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `ocean-waves.jpg`           | [Santa Rosa Island Waves](https://commons.wikimedia.org/wiki/File:Santa_Rosa_Island_Waves.webm)                                                   | Blervis                                     | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `clouds.mp4`                | [Timelapse of Clouds over Bellevue Canyon](https://commons.wikimedia.org/wiki/File:Timelapse_of_Clouds_over_Bellevue_Canyon.webm)                 | Extemporalist                               | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `clouds.jpg`                | [Timelapse of Clouds over Bellevue Canyon](https://commons.wikimedia.org/wiki/File:Timelapse_of_Clouds_over_Bellevue_Canyon.webm)                 | Extemporalist                               | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `rain.mp4`                  | [鹿頂山陣頭雨](https://commons.wikimedia.org/wiki/File:%E9%B9%BF%E9%A0%82%E5%B1%B1%E9%99%A3%E9%A0%AD%E9%9B%A8.webm)                               | Lt2818                                      | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `rain.jpg`                  | [鹿頂山陣頭雨](https://commons.wikimedia.org/wiki/File:%E9%B9%BF%E9%A0%82%E5%B1%B1%E9%99%A3%E9%A0%AD%E9%9B%A8.webm)                               | Lt2818                                      | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `city-lights.mp4`           | [Ocean Moon Glint and City Night Lights in 4K UHD](https://commons.wikimedia.org/wiki/File:Ocean_Moon_Glint_and_City_Night_Lights_in_4K_UHD.webm) | NASA Johnson; filmed by Jack Fischer        | Public domain, a work of NASA                                 |
+| `city-lights.jpg`           | [Ocean Moon Glint and City Night Lights in 4K UHD](https://commons.wikimedia.org/wiki/File:Ocean_Moon_Glint_and_City_Night_Lights_in_4K_UHD.webm) | NASA Johnson; filmed by Jack Fischer        | Public domain, a work of NASA                                 |
+| `tv-static.jpg`             | Made for kraziTV with FFmpeg                                                                                                                      | kraziTV                                     | This project's license                                        |
+| `goldberg-aria.m4a`         | [The Open Goldberg Variations](https://archive.org/details/OpenGoldbergVariations), Aria                                                          | Kimiko Ishizaka, piano; J. S. Bach, BWV 988 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `goldberg-variation-13.m4a` | [The Open Goldberg Variations](https://archive.org/details/OpenGoldbergVariations), Variation 13                                                  | Kimiko Ishizaka, piano; J. S. Bach, BWV 988 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `goldberg-variation-19.m4a` | [The Open Goldberg Variations](https://archive.org/details/OpenGoldbergVariations), Variation 19                                                  | Kimiko Ishizaka, piano; J. S. Bach, BWV 988 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+The Open Goldberg Variations' own
+[release page](https://kimikoishizaka.bandcamp.com/album/j-s-bach-open-goldberg-variations-bwv-988-piano)
+says: "All tracks are provided without copyright (Creative Commons Zero). All
+uses permitted." NASA does not endorse kraziTV.
+
 ## Docker Image
 
 The source repository contains no FFmpeg code and does not link to FFmpeg;
