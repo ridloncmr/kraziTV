@@ -576,6 +576,46 @@ describe("CatalogScanWriter", () => {
     ).resolves.toEqual([entry]);
   });
 
+  it("forgets only a new-files scan's own saved probes, and none when it fails", async () => {
+    const { db, writer } = await setup();
+    await db.insertInto("media_roots").values(animeRootFixture).execute();
+    const saved = new SavedProbeRepository(db);
+    // More than one chunk, so every chunk must be forgotten.
+    const candidates = Array.from({ length: 501 }, (_, index) =>
+      available(`new-${index}`),
+    );
+    const own = [candidates[0], candidates[500]].map(({ pathKey }) => pathKey);
+    const probes = [...own, "/unfinished.mkv"].map((pathKey) => ({
+      pathKey,
+      result: PROBE_RESULT,
+    }));
+    await saved.save(rootFixture.id, probes);
+    await saved.save(animeRootFixture.id, probes);
+    const savedKeys = async (rootId: string) => [
+      ...(await saved.find(rootId)).keys(),
+    ];
+    const commit = () =>
+      writer.commit({
+        rootId: rootFixture.id,
+        scannedAt: SCANNED_AT,
+        candidates,
+        seenPathKeys: [itemFixture.path_key],
+      });
+
+    // Fails after a probe is deleted, so only a rollback restores it.
+    await sql`
+      create trigger fail_commit after delete on saved_probes
+      begin select raise(abort, 'simulated commit failure'); end
+    `.execute(db);
+    await expect(commit()).rejects.toThrow(/simulated commit failure/);
+    expect(await savedKeys(rootFixture.id)).toHaveLength(3);
+
+    await sql`drop trigger fail_commit`.execute(db);
+    await commit();
+    expect(await savedKeys(rootFixture.id)).toEqual(["/unfinished.mkv"]);
+    expect(await savedKeys(animeRootFixture.id)).toHaveLength(3);
+  });
+
   it("refuses to commit for a root removed before finalization", async () => {
     const { db, writer } = await setup();
     await db

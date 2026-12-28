@@ -93,14 +93,14 @@ out, and so does **Scan new files**. A full **Scan** still brings it back, as
 The look lists each root with `discoverMediaFiles`, so it accepts exactly what a
 scan accepts, then compares each file with the catalog by path key.
 
-| File                                                             | Result                                                |
-| ---------------------------------------------------------------- | ----------------------------------------------------- |
-| Not in the catalog                                               | New                                                   |
-| Its size or modified time differs from what was probed           | Changed                                               |
-| In the catalog with no stored size, such as after a failed probe | Not counted                                           |
-| Marked missing, and now back                                     | New                                                   |
-| Deleted by the owner                                             | Not counted                                           |
-| Written in the last 15 minutes, by modified or change time       | Left for the next look, since it may still be copying |
+| File                                                           | Result                                                |
+| -------------------------------------------------------------- | ----------------------------------------------------- |
+| Not in the catalog                                             | New                                                   |
+| Its size or modified time differs from what was probed         | Changed                                               |
+| In the catalog with no stored size, or whose last probe failed | Not counted                                           |
+| Marked missing, and now back                                   | New                                                   |
+| Deleted by the owner                                           | Not counted                                           |
+| Written in the last 15 minutes, by modified or change time     | Left for the next look, since it may still be copying |
 
 ### Which roots
 
@@ -131,6 +131,8 @@ discovering -> probing -> enriching -> committing -> completed
 - It ends in `failed` with `media_root_unavailable`, changing nothing, when the
   root lists no files while the catalog has some.
 - It leaves `last_scanned_at` alone, which records full scans.
+- Its commit deletes the [saved probes](0009-background-catalog-scans.md#saved-probes)
+  of the files it probed, so the next **Scan** reads them again, and no others.
 - Everything after a scan's commit follows as usual: purge, automatic
   collections, the schedule pass, and later the
   [break scan](../../006-breaks-and-branding/specs/0001-break-detection.md).

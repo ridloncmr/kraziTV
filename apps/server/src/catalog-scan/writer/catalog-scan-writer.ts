@@ -70,7 +70,8 @@ export class CatalogScanWriter {
   /**
    * Upserts candidates and their metadata matches and marks unseen items
    * missing. A full scan is also recorded on the root; a new-files scan is
-   * not, since it says nothing about the files it left alone.
+   * not, since it says nothing about the files it left alone, and forgets only
+   * its own files' saved probes.
    * The root is re-read inside the transaction so a root disabled, deleted,
    * or removed during the scan can never receive a late generation; a removed
    * root reads as not found.
@@ -85,6 +86,8 @@ export class CatalogScanWriter {
       const missingCount = await this.#applyGeneration(trx, generation);
       if (generation.seenPathKeys === undefined) {
         await recordFullScan(trx, generation);
+      } else {
+        await forgetCandidateProbes(trx, generation);
       }
       return { kind: "committed", missingCount };
     });
@@ -227,6 +230,26 @@ async function recordFullScan(
     .deleteFrom("deleted_media_files")
     .where("media_root_id", "=", rootId)
     .execute();
+}
+
+/**
+ * Drops the saved probes of a new-files scan's own files, which the catalog now
+ * holds, so the next full scan reads those files again. The root's other saved
+ * probes stay, so a stopped full scan can still resume.
+ */
+async function forgetCandidateProbes(
+  trx: Transaction<DatabaseSchema>,
+  { rootId, candidates }: CatalogGeneration,
+): Promise<void> {
+  const pathKeys = candidates.map(({ pathKey }) => pathKey);
+  for (const chunk of parameterChunks(pathKeys)) {
+    await yieldToEventLoop();
+    await trx
+      .deleteFrom("saved_probes")
+      .where("media_root_id", "=", rootId)
+      .where("path_key", "in", chunk)
+      .execute();
+  }
 }
 
 /**

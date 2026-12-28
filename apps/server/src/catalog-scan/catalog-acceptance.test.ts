@@ -83,7 +83,8 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
 }
 
 // Starts a scan job, settles each file's probe with the outcome chosen by
-// filename and, as the real prober does, the file's real size and time, and returns the job's terminal status, or the refusal when it never started.
+// filename and, as the real prober does, the file's real size and time, and
+// returns the job's terminal status, or the refusal when it never started.
 async function scan(
   { server, prober }: RunningServer,
   rootId: string,
@@ -402,6 +403,25 @@ describe("scanning only new files", () => {
     const [scanned] = await listRoots({ ...root, prober, clock });
     expect(lastScannedAt).not.toBeNull();
     expect(scanned.lastScannedAt).toBe(lastScannedAt);
+  });
+
+  it("leaves a later full scan to read the added file again", async () => {
+    const root = await scannedRoot("Alpha.mkv");
+    await writeFile(root.file("Bravo.mkv"), "media");
+    await root.scanNewFiles(["Bravo.mkv"]);
+    const before = root.prober.started.length;
+
+    await root.fullScan("Alpha.mkv", "Bravo.mkv");
+
+    // A saved result would let the real prober skip the file.
+    expect(
+      root.prober.started
+        .slice(before)
+        .map(({ path, savedResult }) => ({ path, savedResult })),
+    ).toEqual([
+      { path: root.file("Alpha.mkv"), savedResult: undefined },
+      { path: root.file("Bravo.mkv"), savedResult: undefined },
+    ]);
   });
 
   it("probes nothing and completes when nothing is new", async () => {
