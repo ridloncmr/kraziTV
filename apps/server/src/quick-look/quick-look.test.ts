@@ -312,6 +312,43 @@ describe("files the look leaves out", () => {
       });
     }
   });
+
+  it("stops counting a new or changed file as soon as the owner deletes it", async () => {
+    const folders = await makeFolders("tv");
+    for (const file of ["Changed.mkv", "Back.mkv", "Added.mkv"]) {
+      await folders.addFile("tv", file);
+    }
+    const app = await startServer(folders, ["tv"]);
+    await app.db
+      .insertInto("media_items")
+      .values([
+        itemFixtureAt("changed", join(folders.folder("tv"), "Changed.mkv"), {
+          media_root_id: "tv",
+          probed_file_size: 1,
+          probed_file_modified_at: 1,
+        }),
+        itemFixtureAt("back", join(folders.folder("tv"), "Back.mkv"), {
+          media_root_id: "tv",
+          status: "missing",
+        }),
+      ])
+      .execute();
+    await app.look(FIRST_LOOK);
+    await expect(app.newFiles("tv")).resolves.toMatchObject({
+      newCount: 2,
+      changedCount: 1,
+    });
+
+    const removal = await send(app.server, "POST", "/catalog-removals", {
+      target: { mediaItemIds: ["changed", "back"] },
+    });
+    expect(removal.status).toBe(200);
+
+    await expect(app.newFiles("tv")).resolves.toMatchObject({
+      newCount: 1,
+      changedCount: 0,
+    });
+  });
 });
 
 describe("skipped roots", () => {
@@ -581,7 +618,10 @@ describe("scans and the look", () => {
       await expect(waitForScan(app.server, "tv")).resolves.toMatchObject({
         phase: "completed",
       });
-      await expect(app.newFiles("tv")).resolves.toBeNull();
+      await expect(app.newFiles("tv")).resolves.toMatchObject({
+        newCount: 0,
+        changedCount: 0,
+      });
       await expect(app.newFiles("movies")).resolves.not.toBeNull();
     },
   );
@@ -637,7 +677,10 @@ describe("scans and the look", () => {
       await app.passEnds();
       if (!finishFirst) await finish();
 
-      await expect(app.newFiles("tv")).resolves.toBeNull();
+      await expect(app.newFiles("tv")).resolves.toMatchObject({
+        newCount: 0,
+        changedCount: 0,
+      });
       expect(app.skips()).toEqual([
         { rootId: "tv", reason: "scanned during the look" },
       ]);
@@ -707,6 +750,25 @@ describe("turning the look off and on", () => {
     expect(app.looked).toEqual(["tv"]);
     await expect(app.newFiles("tv")).resolves.toMatchObject({ newCount: 1 });
     expect(app.timers.delays).toEqual([DAY]);
+  });
+
+  it("says nothing waits after a scan while off, and nothing at all for a root not scanned since", async () => {
+    const folders = await makeFolders("movies", "tv");
+    await folders.addFile("tv", "Added.mkv");
+    const app = await startServer(folders, ["movies", "tv"]);
+    await app.look(FIRST_LOOK);
+    await send(app.server, "PUT", URL, { enabled: false });
+
+    await send(app.server, "POST", "/media-roots/tv/scan");
+    await app.prober.waitForStarted(1);
+    app.prober.resolveAll(PROBE_RESULT);
+    await waitForScan(app.server, "tv");
+
+    await expect(app.newFiles("tv")).resolves.toMatchObject({
+      newCount: 0,
+      changedCount: 0,
+    });
+    await expect(app.newFiles("movies")).resolves.toBeNull();
   });
 
   it("waits for a slow drive when turned off and on, instead of skipping it for a day", async () => {

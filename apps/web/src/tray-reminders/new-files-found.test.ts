@@ -58,7 +58,6 @@ async function startWithApi(roots: readonly MediaRoot[]) {
 /** A root whose completed scan cleared what waited on it. */
 const scannedRoot = (name: string) => ({
   ...waitingRoot(name, 0),
-  newFiles: null,
   scan: scanStatus({ rootId: name, kind: "new_files", phase: "completed" }),
 });
 
@@ -261,7 +260,7 @@ it.each([
 ])(
   "answered at 12, with %s waiting, opens by itself only for files not found then",
   async (_, count, remindAfter, opens) => {
-    storeReminder(STORAGE_KEY, { remindAfter, answeredCount: 12 });
+    storeReminder(STORAGE_KEY, { remindAfter, answeredCount: { a: 12 } });
     await start([waitingRoot("a", count)]);
 
     // The icon shows either way, so the owner can still open it.
@@ -280,13 +279,16 @@ it("counts files found after a scan cleared the earlier ones as new", async () =
   const stored = storedReminder(STORAGE_KEY) as { remindAfter: number };
   expect(stored).toEqual({
     remindAfter: Date.now() + 7 * DAY_MS,
-    answeredCount: 12,
+    answeredCount: { a: 12 },
   });
 
   api.reply(ROOTS, [scannedRoot("a")]);
   regainFocus();
   await elapse(0);
-  expect(storedReminder(STORAGE_KEY)).toEqual({ ...stored, answeredCount: 0 });
+  expect(storedReminder(STORAGE_KEY)).toEqual({
+    ...stored,
+    answeredCount: { a: 0 },
+  });
 
   cleanup();
   vi.setSystemTime(Date.now() + 7 * DAY_MS);
@@ -297,7 +299,7 @@ it("counts files found after a scan cleared the earlier ones as new", async () =
 });
 
 it("keeps the answered count while a restarted server has not looked yet", async () => {
-  const answered = { remindAfter: 0, answeredCount: 12 };
+  const answered = { remindAfter: 0, answeredCount: { a: 12 } };
   storeReminder(STORAGE_KEY, answered);
   const api = await startWithApi([
     { ...waitingRoot("a", 0), newFiles: null, scan: null },
@@ -308,6 +310,60 @@ it("keeps the answered count while a restarted server has not looked yet", async
   await elapse(QUARTER_HOUR_MS);
   await elapse(0);
   expect(trayIcon("12 new files found")).toBeTruthy();
+  expect(trayBalloon(FOUND)).toBeNull();
+});
+
+/** Reads `roots` as the shell does when the page is shown again. */
+async function shellReads(api: BrowserApi, roots: readonly MediaRoot[]) {
+  api.reply(ROOTS, roots);
+  regainFocus();
+  await elapse(0);
+}
+
+/** Starts the desktop again once the 7 days after an answer are over. */
+async function startAfterSnooze(api: BrowserApi) {
+  cleanup();
+  vi.setSystemTime(Date.now() + 7 * DAY_MS);
+  renderDesktopShell(api);
+  await elapse(0);
+}
+
+/** A root nobody has answered for since the look was turned off. */
+const unanswered = (root: MediaRoot) => ({ ...root, newFiles: null });
+
+it("brings back no answered file when the look is turned off and on, root by root", async () => {
+  // Scanned once since the server started, which says nothing of what waits now.
+  const scan = scanStatus({ rootId: "a", kind: "scan", phase: "completed" });
+  const a = { ...waitingRoot("a", 12), scan };
+  const b = waitingRoot("b", 7);
+  const api = await startWithApi([a, b]);
+  await answer("19 new files found", "Remind me later");
+
+  await shellReads(api, [unanswered(a), unanswered(b)]);
+  // The look answers for one root before the next.
+  await shellReads(api, [a, unanswered(b)]);
+  await shellReads(api, [a, b]);
+  await startAfterSnooze(api);
+  expect(trayIcon("19 new files found")).toBeTruthy();
+  expect(trayBalloon(FOUND)).toBeNull();
+
+  // One more on either root is still news.
+  await shellReads(api, [a, waitingRoot("b", 8)]);
+  await startAfterSnooze(api);
+  expect(trayBalloon("20 new files found")).toBeTruthy();
+});
+
+it("keeps what was answered for a root whose drive is silent when another is answered", async () => {
+  const b = waitingRoot("b", 7);
+  const api = await startWithApi([waitingRoot("a", 12), b]);
+  await answer("19 new files found", "Remind me later");
+  api.reply(ROOTS, [waitingRoot("a", 13), unanswered(b)]);
+  await startAfterSnooze(api);
+  await answer("13 new files found", "Remind me later");
+
+  api.reply(ROOTS, [waitingRoot("a", 13), b]);
+  await startAfterSnooze(api);
+  expect(trayIcon("20 new files found")).toBeTruthy();
   expect(trayBalloon(FOUND)).toBeNull();
 });
 
@@ -362,7 +418,7 @@ it("scans every enabled root with files waiting, skips a busy one, and opens no 
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(storedReminder(STORAGE_KEY)).toEqual({
     remindAfter: Date.now() + 7 * DAY_MS,
-    answeredCount: 15,
+    answeredCount: { a: 12, busy: 3, none: 0 },
   });
 });
 

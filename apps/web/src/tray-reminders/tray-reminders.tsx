@@ -9,6 +9,7 @@ import {
   remindAfterNew,
   snoozeReminder,
   stopReminder,
+  type FoundCount,
 } from "./reminder-state.js";
 import {
   BALLOON_WORDS,
@@ -76,15 +77,20 @@ export function TrayReminders({
   const leadKey = lead?.storageKey;
   const leadHolds = lead?.holds === true;
   const leadCount = lead?.count;
+  // One value the effect below can follow: a count by place is a new object on
+  // every render.
+  const leadDue =
+    lead !== undefined &&
+    isReminderDue(lead.storageKey, Date.now(), lead.count);
   useEffect(() => {
     // Decided once per reminder, the first time it leads holding, so a
     // later refresh never reopens a balloon the owner closed.
     if (leadKey === undefined || !leadHolds) return;
     if (openedBySelf.current.has(leadKey)) return;
     openedBySelf.current.add(leadKey);
-    if (isReminderDue(leadKey, Date.now(), leadCount))
+    if (leadDue)
       setOpened((current) => current ?? { key: leadKey, focus: false });
-  }, [leadKey, leadHolds, leadCount]);
+  }, [leadKey, leadHolds, leadDue]);
   useEffect(() => {
     if (opened?.focus) focusOnOpen.current?.focus();
   }, [opened]);
@@ -99,7 +105,10 @@ export function TrayReminders({
   useEffect(() => {
     // Lowers each answer's stored count whether or not its reminder shows,
     // since everything decided or scanned is when it falls furthest.
-    for (const [storageKey, count] of JSON.parse(counts) as [string, number][])
+    for (const [storageKey, count] of JSON.parse(counts) as [
+      string,
+      FoundCount,
+    ][])
       recordCountSeen(storageKey, count);
   }, [counts]);
 
@@ -189,7 +198,7 @@ export function TrayReminders({
               </button>
             </div>
           )}
-          {lead?.offersAfterNew && leadCount !== undefined && (
+          {lead?.offersAfterNew && typeof leadCount === "number" && (
             <RemindAfterNew
               choose={(afterNew) =>
                 close(() =>

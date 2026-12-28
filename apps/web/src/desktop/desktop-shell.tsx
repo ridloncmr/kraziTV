@@ -64,8 +64,8 @@ function usableViewport(): DesktopViewport {
  * The shell also reads whether a TMDB key is set and the media roots, for the
  * tray reminders; a key saved or removed in Account Settings re-reads the
  * roots and then the key through `onTmdbKeyChanged`, and a program that
- * starts a scan or lookup re-reads the roots through `onScanJobStarted`, so
- * the tray follows the job. A look the owner turns on there
+ * starts a scan or lookup, or deletes files, re-reads the roots through `onMediaRootsChanged`, so
+ * the tray follows the job and what still waits. A look the owner turns on there
  * is followed the same way until it ends, and a waiting count that changes
  * reloads the open windows. Each time the library settles with
  * nothing left to look up, it also reads the collection recommendations for the
@@ -312,7 +312,7 @@ export function DesktopShell({
                   discoverRequest={discoverRequest}
                   onTmdbKeyChanged={tmdbKeyChanged}
                   onQuickLookSaved={quickLook.saved}
-                  onScanJobStarted={refreshMediaRoots}
+                  onMediaRootsChanged={refreshMediaRoots}
                   onRecommendationDecided={recommendations.refresh}
                   openProgram={openProgram}
                   watchRequest={watchRequest}

@@ -13,9 +13,9 @@ export interface MediaRoot {
   /** The root's match counts; only `GET /media-roots` carries them. */
   matchCounts: RootMatchCounts;
   /**
-   * What the daily look last found waiting on the root, or null before its
-   * first look, after a scan, or while the look is off. Only
-   * `GET /media-roots` carries it.
+   * What waits on the root for a scan: what the last look found, or none after
+   * a completed scan. Null when neither has answered since the server started
+   * or the look was turned off. Only `GET /media-roots` carries it.
    */
   newFiles: {
     newCount: number;

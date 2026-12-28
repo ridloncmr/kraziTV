@@ -89,17 +89,20 @@ Once a day, kraziTV looks through each enabled root that has been scanned and
 compares what is there with the catalog. It opens no files and changes nothing.
 When something is waiting, the root's row says so: "12 new files", or "12 new
 or changed files" when some are files you already had that are now different.
-The count goes away once the root is scanned. Gregg also tells you from the
+The count goes away once the root is scanned, and a file you delete from
+kraziTV leaves it at once. Gregg also tells you from the
 tray, and his **Scan new files** scans every root with files waiting at once
 (see [The desktop](The-Desktop#the-tray-and-gregg)).
 
 Choose **Scan new files** in the root's menu to add them. It works whether or
-not a count shows, so you can use it right after adding an episode. It marks
-files that are gone as **Missing**, as a full scan does.
+not a count shows, so you need not wait for the daily look. It marks files that
+are gone as **Missing**, as a full scan does.
 
 A file written in the last 15 minutes may still be copying, so the daily look
 and **Scan new files** both leave it for later. The progress dialog says how
-many it left; try again in a few minutes. If there was nothing to add, it says
+many it left; try again in a few minutes. If you replaced an episode with a
+file of another name, the old one is already **Missing** and the new one is
+added on that next try. If there was nothing to add, it says
 "No new or changed files were found."
 
 When a folder's drive is disconnected or does not answer, the daily look tries
@@ -280,7 +283,9 @@ play, it says so before you confirm. A file that a show plays directly, or
 that a special uses, cannot be deleted until you change that first.
 
 A deleted file whose path still exists comes back on the next full **Scan** of
-its root; **Scan new files** leaves it out. To keep files out for good, move them out of the root.
+its root; **Scan new files** leaves it out, except as
+[New files](#new-files) says. To keep files out for good, move them out of the
+root.
 
 ## Keeping TMDB data fresh
 
