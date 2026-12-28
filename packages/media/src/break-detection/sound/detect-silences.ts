@@ -1,8 +1,6 @@
 import type { DecodeTools } from "../../child-process/contracts.js";
-import { describeFailedExit } from "../../child-process/describe-failed-exit.js";
-import { runChildProcess } from "../../child-process/run-child-process.js";
-import { BreakDetectionError } from "../break-detection-error.js";
 import type { BreakDetectionFacts } from "../contracts.js";
+import { readFfmpegReport } from "../read-ffmpeg-report.js";
 import {
   isSoundReportLine,
   parseSoundReport,
@@ -20,30 +18,18 @@ import { buildSoundArguments } from "./sound-arguments.js";
 export async function detectSilences(
   path: string,
   facts: BreakDetectionFacts,
-  { ffmpegPath, spawner }: DecodeTools,
+  tools: DecodeTools,
   stop: AbortController,
 ): Promise<SoundFacts | undefined> {
-  if (stop.signal.aborted) return undefined;
   if (!facts.hasAudio) return { silences: [], loudnessLufs: null };
 
-  const report: string[] = [];
-  const { exit, stderrTail } = await runChildProcess(
-    spawner,
-    { command: ffmpegPath, args: buildSoundArguments(path) },
+  const report = await readFfmpegReport(
+    buildSoundArguments(path),
+    isSoundReportLine,
+    tools,
     stop,
-    (line) => {
-      if (isSoundReportLine(line)) report.push(line);
-    },
-  ).catch((cause: unknown) => {
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    throw new BreakDetectionError(`FFmpeg could not be started: ${detail}`, {
-      cause,
-    });
-  });
-  // A stopped FFmpeg may still exit cleanly, with only part of the report.
-  if (stop.signal.aborted) return undefined;
-  const failure = describeFailedExit("FFmpeg", exit, stderrTail);
-  if (failure !== undefined) throw new BreakDetectionError(failure);
+  );
+  if (report === undefined) return undefined;
 
   const { silences, loudnessLufs } = parseSoundReport(report, facts.durationMs);
   return { silences: rankSilences(silences, facts), loudnessLufs };
