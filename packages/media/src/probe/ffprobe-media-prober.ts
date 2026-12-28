@@ -5,7 +5,6 @@ import {
   type ProcessSpawner,
 } from "@krazitv/process";
 
-import type { StopReason } from "../child-process/run-child-process.js";
 import { isUnchanged } from "./compare-file-stamps.js";
 import type {
   MediaProbeOptions,
@@ -15,6 +14,7 @@ import type {
 } from "./contracts.js";
 import { buildFfprobeArguments } from "./ffprobe/ffprobe-arguments.js";
 import { parseFfprobeOutput } from "./ffprobe/parse-ffprobe-output.js";
+import { withinProbeBudget } from "./ffprobe/probe-budget.js";
 import { runFfprobe, stopError } from "./ffprobe/run-ffprobe.js";
 import { detectFieldOrder } from "./interlacing/detect-field-order.js";
 import { readFileState } from "./read-file-state.js";
@@ -77,14 +77,7 @@ export class FfprobeMediaProber implements MediaProber {
     const { signal } = options;
     if (signal?.aborted) throw stopError("cancelled", this.timeoutMs);
 
-    const stop = new AbortController();
-    const onAbort = (): void => stop.abort("cancelled" satisfies StopReason);
-    signal?.addEventListener("abort", onAbort, { once: true });
-    const timeoutTimer = setTimeout(
-      () => stop.abort("timed_out" satisfies StopReason),
-      this.timeoutMs,
-    );
-    try {
+    return withinProbeBudget(this.timeoutMs, signal, async (stop) => {
       // Read first, so a file that changes while ffprobe runs looks changed to
       // the next scan rather than already probed.
       // Unreadable is not a failure here: ffprobe gives a better reason.
@@ -122,10 +115,7 @@ export class FfprobeMediaProber implements MediaProber {
       // Detection swallows its own failures, but a cancelled probe must reject.
       if (signal?.aborted) throw stopError("cancelled", this.timeoutMs);
       return result;
-    } finally {
-      clearTimeout(timeoutTimer);
-      signal?.removeEventListener("abort", onAbort);
-    }
+    });
   }
 
   /**

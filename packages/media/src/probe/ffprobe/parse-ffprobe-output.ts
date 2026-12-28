@@ -20,9 +20,12 @@ import { MediaProbeError } from "../media-probe-error.js";
  * Unusable stream facts never fail the probe, because a file with a readable
  * duration is still playable.
  */
-export function parseFfprobeOutput(
-  stdout: string,
-): Omit<MediaProbeResult, keyof FileStamp> {
+export function parseFfprobeOutput(stdout: string): Omit<
+  MediaProbeResult,
+  keyof FileStamp | "chapters"
+> & {
+  chapters: ChapterMark[];
+} {
   let document: unknown;
   try {
     document = JSON.parse(stdout);

@@ -13,6 +13,13 @@ export interface BreakCheckTarget {
   /** The cataloged size and time, stored with the result so a later change can be noticed. */
   fileSize: number | null;
   fileModifiedAt: number | null;
+  /**
+   * Whether the owner asked for it. A file kraziTV chose is skipped instead
+   * when its chapter marks turn out to be breaks enough.
+   */
+  isRequested: boolean;
+  /** Whether no scan has read its chapters, so they are read before a check. */
+  hasUnreadChapters: boolean;
 }
 
 /**

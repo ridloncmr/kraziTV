@@ -2,7 +2,11 @@ import type { ChapterMark } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import { jsonIdList } from "../../database/writes/parameter-chunks.js";
+import type { MediaChapterTable } from "../../database/schema/media-chapter-table.js";
+import {
+  jsonIdList,
+  parameterChunks,
+} from "../../database/writes/parameter-chunks.js";
 
 /**
  * Written with every probe that read the file's chapters, even when it found
@@ -48,7 +52,7 @@ export async function findChaptersByItem(
   return byItem;
 }
 
-/** Whether a scan has read one item's chapters, even if it found none. */
+/** Whether one item's chapters have been read, even if there were none. */
 export async function haveChaptersBeenRead(
   db: Kysely<DatabaseSchema>,
   mediaItemId: string,
@@ -63,19 +67,43 @@ export async function haveChaptersBeenRead(
 }
 
 /**
- * Lists the items whose files can be read but whose chapters no scan has read,
- * so a break scan can read them before it decides whether to decode anything.
+ * Stores the chapters of a file no scan had read them from, inside the caller's
+ * write transaction. Changes nothing once a scan has, since the scan read the
+ * file it cataloged, or once the item was removed.
  */
-export async function findItemsWithUnreadChapters(
-  db: Kysely<DatabaseSchema>,
-): Promise<string[]> {
-  const rows = await db
-    .selectFrom("media_items")
-    .select("id")
-    .where("status", "=", "available")
+export async function saveUnreadChapters(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemId: string,
+  chapters: readonly ChapterMark[],
+): Promise<void> {
+  const unread = await trx
+    .updateTable("media_items")
+    .set({ chapters_version: CHAPTERS_VERSION })
+    .where("id", "=", mediaItemId)
     .where("removed_at", "is", null)
     .where("chapters_version", "is distinct from", CHAPTERS_VERSION)
-    .orderBy("id")
+    .returning("id")
+    .executeTakeFirst();
+  if (unread === undefined) return;
+  // An older version's chapters may be there.
+  await trx
+    .deleteFrom("media_chapters")
+    .where("media_item_id", "=", mediaItemId)
     .execute();
-  return rows.map(({ id }) => id);
+  for (const chunk of parameterChunks(toChapterRows(mediaItemId, chapters))) {
+    await trx.insertInto("media_chapters").values(chunk).execute();
+  }
+}
+
+/** One item's chapter marks as rows, whose positions keep the file's order. */
+export function toChapterRows(
+  mediaItemId: string,
+  chapters: readonly ChapterMark[],
+): MediaChapterTable[] {
+  return chapters.map(({ startMs, title }, position) => ({
+    media_item_id: mediaItemId,
+    position,
+    start_ms: startMs,
+    title,
+  }));
 }

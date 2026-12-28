@@ -19,11 +19,8 @@ import {
 } from "../testing/catalog-fixtures.js";
 import { ControlledBreakDetector } from "../testing/controlled-break-detector.js";
 import { flushMicrotasks } from "../testing/flush-microtasks.js";
-import { recordingLog } from "../testing/recording-log.js";
 import { createBarrier } from "../testing/test-barrier.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
-import { BreakScanService } from "./break-scan-service.js";
-import { BreakScanRepository } from "./persistence/break-scan-repository.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -124,11 +121,17 @@ describe("BreakScanService", () => {
     ]);
   });
 
-  it("stores every silence of a file whose chapters were never read", async () => {
+  it("stores every silence of a file a scan marked unread again during its check", async () => {
     const context = await setUpBreakScans();
 
     await context.service.request("a");
-    (await context.started(1)).resolve(FOUND);
+    const check = await context.started(1);
+    // As a scan does that resumes from a result saved before chapters were read.
+    await context.db
+      .updateTable("media_items")
+      .set({ chapters_version: null })
+      .execute();
+    check.resolve(FOUND);
     await context.settled("a");
 
     await expect(context.candidates()).resolves.toEqual(
@@ -266,7 +269,7 @@ describe("BreakScanService", () => {
 
   it("writes nothing for a check that shutdown stopped, and starts it over at the next boot", async () => {
     const context = await setUpBreakScans();
-    const { service, db } = context;
+    const { service } = context;
     await service.request("a");
     const check = await context.started(1);
 
@@ -276,14 +279,7 @@ describe("BreakScanService", () => {
     await expect(context.scanRows()).resolves.toEqual([]);
     await expect(context.candidates()).resolves.toEqual([]);
     const detector = new ControlledBreakDetector();
-    const nextBoot = new BreakScanService({
-      breaks: new BreakScanRepository(db),
-      detect: detector.detect,
-      readState: detector.readState,
-      isScanning: () => false,
-      now: () => FIXTURE_TIME,
-      log: recordingLog(),
-    });
+    const nextBoot = context.boot(detector);
     nextBoot.lookAgain();
     await vi.waitFor(() => expect(detector.started).toHaveLength(1));
     await nextBoot.shutdown();
@@ -534,8 +530,8 @@ describe("BreakScanService", () => {
       const { service, breaks, scan, detector } = context;
       const barrier = createBarrier();
       const findNext = breaks.findNextRequested.bind(breaks);
-      vi.spyOn(breaks, "findNextRequested").mockImplementation(async () => {
-        const target = await findNext();
+      vi.spyOn(breaks, "findNextRequested").mockImplementation(async (ids) => {
+        const target = await findNext(ids);
         await barrier.wait();
         return target;
       });

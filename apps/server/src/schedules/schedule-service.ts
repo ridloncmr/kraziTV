@@ -81,6 +81,11 @@ interface ScheduleServiceOptions extends RecordSources {
    * the one startup resolved; suites that set no rule may leave it UTC.
    */
   programmingTimezone?: string | undefined;
+  /**
+   * Told once an input change to any channel's programming is applied, since
+   * every such change passes through this service. Must not throw.
+   */
+  onProgrammingChanged?: (() => void) | undefined;
 }
 
 // Keeps one transaction's write authority short and one multi-row insert
@@ -105,6 +110,7 @@ export class ScheduleService {
   readonly #entriesPerTransaction: number;
   readonly #transactionHooks: ImmediateTransactionHooks | undefined;
   readonly #programmingTimezone: string;
+  readonly #onProgrammingChanged: (() => void) | undefined;
 
   // Clock, IDs, chunk size, hooks, and timezone are injectable so tests stay deterministic.
   constructor(
@@ -124,6 +130,7 @@ export class ScheduleService {
     );
     this.#transactionHooks = options.transactionHooks;
     this.#programmingTimezone = options.programmingTimezone ?? "UTC";
+    this.#onProgrammingChanged = options.onProgrammingChanged;
   }
 
   /**
@@ -242,7 +249,8 @@ export class ScheduleService {
    * effective time instead. The change's `afterRegeneration` step then runs
    * in the same transaction. Completes coverage after the commit, first
    * handing the committed value to `onCommitted`, so a caller can act on a
-   * change the moment it stands. Returns the change's value.
+   * change the moment it stands, and last reporting that programming changed,
+   * if any channel's did. Returns the change's value.
    */
   async applyInputChange<T>(
     log: ScheduleLog,
@@ -298,6 +306,7 @@ export class ScheduleService {
         );
       }
     }
+    if (chunks.length > 0) this.#onProgrammingChanged?.();
     return value;
   }
 
