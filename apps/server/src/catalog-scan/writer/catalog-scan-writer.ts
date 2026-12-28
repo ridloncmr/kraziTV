@@ -21,12 +21,14 @@ import type {
   RetryEntry,
 } from "../../content-metadata/contracts.js";
 import { replaceMatchRows } from "../../content-metadata/persistence/match-rows.js";
+import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
 import {
   SOURCE_FACT_COLUMNS,
   toSourceFactColumns,
 } from "../../media-items/persistence/source-fact-columns.js";
 import type { CatalogCandidate, RootRejection } from "../contracts.js";
 import { admitRoot } from "../root-admission.js";
+import { writeChapters } from "./write-chapters.js";
 import { writeMetadataMatches } from "./write-metadata-matches.js";
 
 /** A fully staged scan of one root, ready to become that root's catalog state. */
@@ -181,12 +183,9 @@ export class CatalogScanWriter {
       await yieldToEventLoop();
       await upsertItems(trx, chunk);
     }
-    await writeMetadataMatches(
-      trx,
-      new Map(rows.map((row) => [row.path_key, row.id])),
-      metadataMatches,
-      rediscoveredIds,
-    );
+    const itemIds = new Map(rows.map((row) => [row.path_key, row.id]));
+    await writeChapters(trx, itemIds, candidates);
+    await writeMetadataMatches(trx, itemIds, metadataMatches, rediscoveredIds);
 
     for (const pathKey of seenPathKeys) existingByKey.delete(pathKey);
     // Whatever remains was not discovered; metadata stays for history.
@@ -302,6 +301,7 @@ const PROBE_COLUMNS = [
   "subtitle_tracks",
   "probed_file_size",
   "probed_file_modified_at",
+  "chapters_version",
 ] as const satisfies readonly (keyof MediaItemTable)[];
 
 /** The probe columns of one row; all absent when its probe failed. */
@@ -325,6 +325,8 @@ function toProbeColumns(candidate: CatalogCandidate): ProbeColumns {
     subtitle_tracks: JSON.stringify(candidate.subtitleTracks),
     probed_file_size: candidate.fileSize,
     probed_file_modified_at: candidate.fileModifiedAt,
+    // Null for a result saved before chapters were read: not read yet.
+    chapters_version: candidate.chapters === null ? null : CHAPTERS_VERSION,
   };
 }
 

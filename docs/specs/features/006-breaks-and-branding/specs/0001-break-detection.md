@@ -212,6 +212,9 @@ on a file that has not been checked yet, so the owner need not wait.
   behind **Show possible breaks**, and one click accepts one.
 - **No breaks in this file** keeps it whole for good.
 - **Undo my changes** returns to what kraziTV found.
+- A point the owner sets within 3 seconds of the file's start or end stays where
+  they put it, and its break airs at the nearest instant that works
+  ([spec 0004](0004-breaks-and-the-clock.md#where)).
 - **Check again** has kraziTV look through this one file again. On a file not
   checked yet it reads **Check now**.
 

@@ -11,6 +11,7 @@ import type { MetadataCorrectionTable } from "./metadata-correction-table.js";
 import type { MetadataMatchCandidateTable } from "./metadata-match-candidate-table.js";
 import type { MetadataMatchTable } from "./metadata-match-table.js";
 import type { MetadataProviderRefTable } from "./metadata-provider-ref-table.js";
+import type { MediaChapterTable } from "./media-chapter-table.js";
 import type { MediaCollectionExclusionTable } from "./media-collection-exclusion-table.js";
 import type { MediaCollectionItemTable } from "./media-collection-item-table.js";
 import type { MediaCollectionTable } from "./media-collection-table.js";
@@ -36,6 +37,7 @@ export interface DatabaseSchema {
   media_roots: MediaRootTable;
   media_items: MediaItemTable;
   media_item_source_hints: MediaItemSourceHintsTable;
+  media_chapters: MediaChapterTable;
   saved_probes: SavedProbeTable;
   deleted_media_files: DeletedMediaFileTable;
   media_collections: MediaCollectionTable;

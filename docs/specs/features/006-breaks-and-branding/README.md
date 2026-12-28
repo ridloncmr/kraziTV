@@ -107,11 +107,13 @@ and correct break points before any commercial airs.
   program playout item. [ADR 0003](../../../adrs/0003-materialized-schedule-entries.md),
   [ADR 0024](../../../adrs/0024-planned-off-air-coverage.md), and
   [ADR 0015](../../../adrs/0015-scheduled-interruption.md) all rest on that.
-  [Spec 0004](specs/0004-breaks-and-the-clock.md) proposes the change.
+  [ADR 0025](../../../adrs/0025-breaks-inside-a-schedule-entry.md) changes it.
 - **A splice spike.** A break puts a splice every 15 to 60 seconds, often
   between a widescreen HD show and a 4:3 SD ad. Browsers have already needed a
   workaround for picture-size changes
   ([ADR 0021](../../../adrs/0021-continuous-splice-timestamps.md)).
+  [The spike](../../../knowledge_base/break-splice-spike.md) found that each clip
+  can be its own FFmpeg process.
 - **The word "filler".** It meant the **Programming resumes at** screen.
   [Spec 0002](specs/0002-clip-types.md) renames that to off air.
 

@@ -13,7 +13,7 @@ Progress: 4 of 26 tickets complete.
 | BRK-005 | Detect one file end to end on real FFmpeg                           | Open                   |
 | BRK-006 | Measure the detector against chapter marks                          | Open                   |
 | BRK-007 | Make the one short video for the owner                              | Open                   |
-| BRK-008 | Store chapter marks on each scan                                    | Open                   |
+| BRK-008 | Store chapter marks on each scan                                    | Complete on 2026-12-28 |
 | BRK-009 | Check one file on request and store what it found                   | Open                   |
 | BRK-010 | Keep the owner's edits                                              | Open                   |
 | BRK-011 | Work out what is left and run it                                    | Open                   |
@@ -451,6 +451,14 @@ or says there were none.
 **Docs impact**: The spec's **Accuracy** section.
 
 ### BRK-008: Store chapter marks on each scan
+
+**Status**
+
+Complete on 2026-12-28. Every scan replaces a readable file's chapter marks in
+`media_chapters`, a failed probe keeps them, and deleting the file drops them.
+`chapters_version` on the item says they were read, so BRK-011 can find the
+files cataloged earlier. Each mark also keeps its position, because a file may
+mark one instant twice.
 
 **Goal**: A catalog scan writes each file's chapters, and decodes nothing new.
 
