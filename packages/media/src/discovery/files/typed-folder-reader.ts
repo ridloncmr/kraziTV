@@ -24,7 +24,11 @@ export class TypedFolderReader {
   /** Started by the first read, so its failure to start reaches that read. */
   #worker: Worker | undefined;
 
-  /** Lists one folder, or rejects as Node does. Wait for it before the next. */
+  /**
+   * Lists one folder. Wait for it before the next. A failure keeps Node's
+   * message but not its `code`, which is lost on the way from the worker, so
+   * never branch on it.
+   */
   async read(path: string): Promise<TypedEntry[]> {
     this.#worker ??= new Worker(
       new URL("./list-typed-folder-worker.js", import.meta.url),
