@@ -9,7 +9,7 @@ import {
   type ProcessSpawnRequest,
 } from "@krazitv/process";
 
-const STDOUT_LIMIT_BYTES = 1024 * 1024;
+const DEFAULT_STDOUT_LIMIT_BYTES = 1024 * 1024;
 const TERMINATION_GRACE_MS = 5_000;
 
 /** Why this package stopped a child; the reason its `AbortController` aborts with. */
@@ -23,21 +23,31 @@ interface ChildProcessOutput {
   stderrTail: Buffer;
 }
 
+export interface ChildProcessOptions {
+  /**
+   * Receives every complete or final stderr line as it arrives, for a report
+   * too long for the retained tail. Lines are Latin-1, so match only ASCII.
+   */
+  onStderrLine?: (line: string) => void;
+  /** How much stdout stops the child; 1 MiB unless its output is the result wanted. */
+  stdoutLimitBytes?: number;
+}
+
 /**
  * Runs one child with bounded output and settles only once it has closed.
  * Aborting `stop`, which must not have happened yet, terminates the child, and
  * so does too much stdout, by aborting `stop` itself. An abort keeps its first
  * reason, so later triggers never restart or relabel the stop.
  * Rejects only when the child could not be started.
- *
- * `onStderrLine` receives every complete or final line as it arrives, for a
- * report too long for the retained tail. Lines are Latin-1, so match only ASCII.
  */
 export async function runChildProcess(
   spawner: ProcessSpawner,
   request: ProcessSpawnRequest,
   stop: AbortController,
-  onStderrLine?: (line: string) => void,
+  {
+    onStderrLine,
+    stdoutLimitBytes = DEFAULT_STDOUT_LIMIT_BYTES,
+  }: ChildProcessOptions = {},
 ): Promise<ChildProcessOutput> {
   const child = spawner.spawn(request);
 
@@ -48,7 +58,7 @@ export async function runChildProcess(
     // Once stopping, keep draining the pipe but retain nothing.
     if (stop.signal.aborted) return;
     stdoutBytes += chunk.byteLength;
-    if (stdoutBytes > STDOUT_LIMIT_BYTES) {
+    if (stdoutBytes > stdoutLimitBytes) {
       stdoutChunks.length = 0;
       stop.abort("output_limit_exceeded" satisfies StopReason);
       return;

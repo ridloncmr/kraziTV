@@ -31,6 +31,7 @@ import type { QuickLookService } from "./quick-look/quick-look-service.js";
 import type { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
 import type { ChannelStreams } from "./channels/contracts.js";
 import { captureLogLines } from "./testing/captured-log-lines.js";
+import { ControlledBreakPreviewer } from "./testing/controlled-break-previewer.js";
 import { ControlledChannelStreams } from "./testing/controlled-channel-streams.js";
 import { plexSettingsFixture } from "./testing/plex-fixtures.js";
 import { IdleMetadataRefresh } from "./testing/idle-metadata-refresh.js";
@@ -64,6 +65,7 @@ function createDependencies(
       lookAgain: () => undefined,
       shutdown: async () => undefined,
     } as Partial<BreakScanService> as BreakScanService,
+    breakPreviews: new ControlledBreakPreviewer(),
     quickLook: {
       load: async () => undefined,
       shutdown: async () => undefined,

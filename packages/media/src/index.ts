@@ -43,6 +43,7 @@ export {
   detectBreaks,
   type BreakDetection,
 } from "./break-detection/detect-breaks.js";
+export { BreakPreviewer } from "./break-detection/previews/break-previewer.js";
 export { BREAK_RULES_VERSION } from "./break-detection/detection-thresholds.js";
 export { deriveBreakPoints } from "./break-detection/trust/derive-break-points.js";
 export { dropLoneSilences } from "./break-detection/trust/drop-lone-silences.js";

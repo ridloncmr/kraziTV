@@ -1,6 +1,9 @@
 import type { FastifyInstance } from "fastify";
 
-import { sendApiError, sendMediaItemNotFound } from "../../http/api-error.js";
+import {
+  sendMediaItemNotFound,
+  sendMediaItemUnavailable,
+} from "../../http/api-error.js";
 import { toApiTimestampOrNull } from "../../http/api-timestamp.js";
 import { idParams } from "../../http/request-schemas.js";
 import type { BreakScanService } from "../break-scan-service.js";
@@ -31,13 +34,7 @@ export function registerBreakScanRoutes(
       case "not_found":
         return sendMediaItemNotFound(reply, id);
       case "unavailable":
-        return sendApiError(
-          reply,
-          409,
-          "media_item_unavailable",
-          "The last scan could not read this file",
-          { mediaItemId: id },
-        );
+        return sendMediaItemUnavailable(reply, id);
     }
   });
 }
