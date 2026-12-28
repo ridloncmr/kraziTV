@@ -1,4 +1,4 @@
-import { hasChanged, type ChapterMark, type FileState } from "@krazitv/media";
+import { hasChanged, type ChapterMark } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import {
