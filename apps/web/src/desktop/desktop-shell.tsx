@@ -9,6 +9,7 @@ import { RefreshScope } from "../http/resources/refresh-scope.js";
 import { useResource } from "../http/resources/use-resource.js";
 import { CANT_REACH_WORDS } from "../http/api-client.js";
 import { ProgramContents } from "../program-host/program-contents.js";
+import { useQuickLookFollow } from "../quick-look/use-quick-look-follow.js";
 import { lookUpEveryRoot } from "../scan-jobs/every-root-lookup.js";
 import { anyRootJobRunning } from "../scan-jobs/scan-running.js";
 import {
@@ -37,7 +38,7 @@ import { windowReducer } from "./windows/window-state.js";
 /** The taskbar's height; `--xp-taskbar-height` in xp-tokens.css draws it. */
 const TASKBAR_HEIGHT_PX = 32;
 
-/** How often the shell re-reads the media roots while a scan or lookup runs. */
+/** How often the shell re-reads the media roots while a scan, a lookup, or a followed look runs. */
 const JOB_POLL_MS = 3_000;
 
 /** Reads the desktop area above the taskbar from the browser window. */
@@ -59,8 +60,9 @@ function usableViewport(): DesktopViewport {
  * tray reminders; a key saved or removed in Account Settings re-reads the
  * roots and then the key through `onTmdbKeyChanged`, and a program that
  * starts a scan or lookup re-reads the roots through `onScanJobStarted`, so
- * the tray follows the job. Each time the library settles with nothing left
- * to look up, it also reads the collection recommendations for the
+ * the tray follows the job. A look the owner turns on there
+ * is followed the same way until it ends. Each time the library settles with
+ * nothing left to look up, it also reads the collection recommendations for the
  * Collections ready reminder, which counts nothing until that read answers,
  * and re-reads them through
  * `onRecommendationDecided` whenever Discover decides one, so the tray
@@ -98,14 +100,16 @@ export function DesktopShell({
     10_000,
   );
   const tmdbKey = useResource<TmdbKeyStatus>("/metadata/tmdb-key", pageVisible);
+  const quickLook = useQuickLookFollow(pageVisible, JOB_POLL_MS);
   // Polled only while some root's job runs, so the tray's lookup count
-  // moves and the reminders see the jobs end; otherwise read as the page
-  // starts, shows again, or a program says it started a job.
+  // moves and the reminders see the jobs end, or while a look the owner just
+  // turned on runs; otherwise read as the page starts, shows again, or a
+  // program says it started a job.
   const [jobsRunning, setJobsRunning] = useState(false);
   const mediaRoots = useResource<MediaRoot[]>(
     "/media-roots",
     pageVisible,
-    jobsRunning ? JOB_POLL_MS : 0,
+    jobsRunning || quickLook.following ? JOB_POLL_MS : 0,
   );
   const anyJobRunning = anyRootJobRunning(mediaRoots.data ?? []);
   if (anyJobRunning !== jobsRunning) setJobsRunning(anyJobRunning);
@@ -277,6 +281,7 @@ export function DesktopShell({
                   tmdbTaskRequest={tmdbTaskRequest}
                   discoverRequest={discoverRequest}
                   onTmdbKeyChanged={tmdbKeyChanged}
+                  onQuickLookSaved={quickLook.saved}
                   onScanJobStarted={refreshMediaRoots}
                   onRecommendationDecided={recommendations.refresh}
                   openProgram={openProgram}
