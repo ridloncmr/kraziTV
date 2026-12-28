@@ -1,8 +1,8 @@
-/** What the last look at one root found waiting for a scan. */
+/** What waits on one root for a scan, as the last look or scan left it. */
 export interface WaitingFiles {
   newCount: number;
   changedCount: number;
-  /** When that look at the root ended. */
+  /** When that look ended, or the completed scan that left nothing waiting. */
   lookedAt: number;
 }
 
