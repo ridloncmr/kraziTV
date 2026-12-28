@@ -56,6 +56,14 @@ const infomercials = (count: number, minutes = 28) =>
     infomercial(`info-${index + 1}`, minutes),
   );
 
+/** One of each kind of program a window from 2:00 to 5:00 could never air. */
+const neverAirs = [
+  infomercial("info-gone", 28, { status: "missing" }),
+  infomercial("info-blink", 0.01),
+  infomercial("info-unknown", 0, { durationMs: null }),
+  infomercial("info-long", 181),
+];
+
 /** A window from 2:00 to 5:00 airing `programs`. */
 const nightly = (
   programs: readonly Infomercial[],
@@ -105,6 +113,11 @@ const isInfomercial = ({ mediaItemId }: { mediaItemId: string }) =>
   mediaItemId.startsWith("info-");
 const ids = (entries: readonly GeneratedScheduleEntry[]) =>
   entries.map(({ mediaItemId }) => mediaItemId);
+/** The infomercials aired on each night, by the day it falls in. */
+const nightsOf = (entries: readonly GeneratedScheduleEntry[]) =>
+  Map.groupBy(entries.filter(isInfomercial), ({ startsAt }) =>
+    Math.floor((startsAt - MIDNIGHT) / DAY),
+  );
 const clock = ({ startsAt }: { startsAt: number }) =>
   new Date(startsAt).toISOString().slice(11, 16);
 
@@ -251,6 +264,42 @@ describe("airing the infomercial window", () => {
     ).toEqual(["turn", "window", "special", "window", "turn"]);
   });
 
+  it("keeps the turn of one a Special defers, though a shorter one would fit", () => {
+    const firsts = new Set<string | undefined>();
+    for (const channelSeed of [1, 2, 3, 4, 5, 6]) {
+      const run = (reservations: GenerateProgrammingOptions["reservations"]) =>
+        generate({
+          channelSeed,
+          startsAt: at("2:00"),
+          infomercials: nightly([
+            infomercial("info-long", 28),
+            infomercial("info-short", 10),
+          ]),
+          reservations,
+        }).entries;
+      const [first] = run([]);
+      firsts.add(first?.mediaItemId);
+
+      // The long one crosses 2:20 whether its turn comes at 2:00 or at 2:10.
+      expect(
+        run([
+          itemsReservation("special", at("2:20"), at("3:00"), [
+            scheduleMedia("special", { durationMs: 40 * MINUTE }),
+          ]),
+        ])
+          .filter(({ startsAt }) => startsAt <= at("3:00"))
+          .map((entry) => [clock(entry), entry.mediaItemId]),
+      ).toEqual([
+        ...(first?.mediaItemId === "info-short"
+          ? [["02:00", "info-short"]]
+          : []),
+        ["02:20", "special"],
+        ["03:00", "info-long"],
+      ]);
+    }
+    expect(firsts).toEqual(new Set(["info-long", "info-short"]));
+  });
+
   it("resumes shows at the turn and the episode that would have followed", () => {
     const lineup = {
       assignments: [show("a", 30, 3), show("b", 30, 2), show("c", 30, 1)],
@@ -366,39 +415,57 @@ describe("choosing the next infomercial", () => {
       ]),
       through: at("6:00", 5),
     });
-    const aired = entries.filter(isInfomercial);
+    const nights = nightsOf(entries);
+    const lateTurns = [...nights].flatMap(([day, aired]) => {
+      for (const [index, entry] of aired.entries()) {
+        if (entry.mediaItemId === "info-early") {
+          expect(entry.startsAt).toBeLessThan(at("3:00", day));
+        }
+        expect(aired[index + 1]?.startsAt ?? entry.endsAt).toBe(entry.endsAt);
+      }
+      // The night goes on until not even one that may air at any hour fits.
+      expect((aired.at(-1)?.endsAt ?? 0) + 28 * MINUTE).toBeGreaterThan(
+        at("5:00", day),
+      );
+      return aired.filter(({ startsAt }) => startsAt >= at("3:00", day));
+    });
 
-    for (const [index, entry] of aired.entries()) {
-      if (entry.mediaItemId === "info-early") {
-        expect(entry.startsAt % DAY).toBeLessThan(180 * MINUTE);
-      }
-      const next = aired[index + 1];
-      if (next !== undefined && (next.startsAt - entry.startsAt) % DAY > 0) {
-        const isSameNight = next.startsAt - entry.startsAt < DAY / 2;
-        if (isSameNight) expect(next.startsAt).toBe(entry.endsAt);
-      }
-    }
-    expect(ids(aired)).toContain("info-early");
+    expect([...nights.keys()]).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(lateTurns.length).toBeGreaterThan(10);
+    expect(ids(entries)).toContain("info-early");
   });
 
   it("never airs one longer than the window, which holds up no other", () => {
     const { entries } = generate({
       assignments: [show("e", 10)],
       infomercials: nightly(
-        [...infomercials(2, 14), infomercial("info-long", 60)],
+        [...infomercials(2, 10), infomercial("info-long", 60)],
         {
           window: { startMinute: 120, endMinute: 150 },
         },
       ),
       through: at("6:00", 6),
     });
-    const aired = entries.filter(isInfomercial);
 
-    expect(ids(aired)).not.toContain("info-long");
-    const nights = aired.map(({ startsAt }) =>
-      Math.floor((startsAt - MIDNIGHT) / DAY),
+    expect(ids(entries)).not.toContain("info-long");
+    // Shows of 10 minutes keep the clock, so every night has room for three.
+    expect(
+      [...nightsOf(entries)].map(([day, aired]) => [day, ...aired.map(clock)]),
+    ).toEqual(
+      [0, 1, 2, 3, 4, 5, 6].map((day) => [day, "02:00", "02:10", "02:20"]),
     );
-    expect([...new Set(nights)]).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  it("leaves out of the cycle whatever it could never air", () => {
+    const run = (programs: readonly Infomercial[]) =>
+      generate({
+        infomercials: nightly(programs),
+        through: at("6:00", 6),
+        createBlockId: sequentialBlockIds(),
+      });
+    const usable = infomercials(3);
+
+    expect(run([...neverAirs, ...usable])).toEqual(run(usable));
   });
 
   it("tries another when the night's first does not fit what is left", () => {
@@ -560,12 +627,7 @@ describe("a channel's window and its shows", () => {
     { name: "empty", programs: [] },
     {
       name: "unschedulable",
-      programs: [
-        infomercial("info-gone", 28, { status: "missing" }),
-        infomercial("info-blink", 0.01),
-        infomercial("info-unknown", 0, { durationMs: null }),
-        infomercial("info-long", 181),
-      ],
+      programs: neverAirs,
     },
   ])("changes nothing with an $name bucket", ({ programs }) => {
     for (const lineup of [busy, { ...busy, breaks }]) {
