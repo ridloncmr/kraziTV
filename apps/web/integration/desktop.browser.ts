@@ -29,6 +29,7 @@ import {
 } from "../src/testing/injected-api.js";
 import { declineTmdbReminder } from "../src/testing/declined-tmdb-reminder.js";
 import { CatalogScanner } from "../../server/src/catalog-scan/scanner/catalog-scanner.js";
+import { findNewFiles } from "../../server/src/catalog-scan/new-files/find-new-files.js";
 import { findStoredDetections } from "../../server/src/media-items/persistence/stored-detections.js";
 import { SavedProbeRepository } from "../../server/src/catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../../server/src/catalog-scan/writer/catalog-scan-writer.js";
@@ -82,6 +83,8 @@ async function startScanServer(
         scanner: new CatalogScanner({
           roots: mediaRoots,
           prober: controlled,
+          findNewFiles: (root, options) =>
+            findNewFiles(root, { db, ...options }),
           findStoredDetections: (rootId) => findStoredDetections(db, rootId),
           savedProbes: new SavedProbeRepository(db),
           writer: new CatalogScanWriter(db),

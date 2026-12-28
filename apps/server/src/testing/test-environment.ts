@@ -49,6 +49,7 @@ import { RecordingChannelRuntime } from "./recording-channel-runtime.js";
 import { IdleMetadataRefresh } from "./idle-metadata-refresh.js";
 import { withScriptedTmdb } from "./scan-metadata.js";
 import { ScriptedTmdbFetch } from "./scripted-tmdb-fetch.js";
+import { findNewFiles } from "../catalog-scan/new-files/find-new-files.js";
 import { findStoredDetections } from "../media-items/persistence/stored-detections.js";
 import { SignedInAuthenticator } from "./signed-in-authenticator.js";
 
@@ -157,6 +158,8 @@ export async function startTestServer(
     new CatalogScanner({
       roots,
       prober: new ControlledProber(),
+      findNewFiles: (root, options) =>
+        findNewFiles(root, { db: database.db, ...options }),
       findStoredDetections: (rootId) =>
         findStoredDetections(database.db, rootId),
       savedProbes: new SavedProbeRepository(database.db),

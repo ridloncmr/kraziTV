@@ -20,7 +20,7 @@ import {
 // leaves one free when a dead network drive holds every read here.
 const CONCURRENT_READS = 3;
 
-interface FindNewFilesOptions {
+export interface FindNewFilesOptions {
   db: Kysely<DatabaseSchema>;
   signal: AbortSignal;
   now: () => number;
@@ -37,7 +37,7 @@ interface FindNewFilesOptions {
 }
 
 /** A root's sorted listing, or why the root says nothing reliable now. */
-type NewFilesResult =
+export type NewFilesResult =
   ({ kind: "found" } & SortedFiles) | { kind: "unavailable"; message: string };
 
 /**

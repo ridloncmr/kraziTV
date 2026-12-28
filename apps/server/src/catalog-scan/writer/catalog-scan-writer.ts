@@ -21,21 +21,28 @@ import type {
   RetryEntry,
 } from "../../content-metadata/contracts.js";
 import { replaceMatchRows } from "../../content-metadata/persistence/match-rows.js";
+import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
 import {
   SOURCE_FACT_COLUMNS,
   toSourceFactColumns,
 } from "../../media-items/persistence/source-fact-columns.js";
 import type { CatalogCandidate, RootRejection } from "../contracts.js";
 import { admitRoot } from "../root-admission.js";
+import { writeChapters } from "./write-chapters.js";
 import { writeMetadataMatches } from "./write-metadata-matches.js";
 
-/** A fully staged scan of one root, ready to replace that root's catalog state. */
+/** A fully staged scan of one root, ready to become that root's catalog state. */
 interface CatalogGeneration {
   rootId: string;
-  /** Final scan timestamp: `lastSeenAt` for every item and the root's `lastScannedAt`. */
+  /** Final scan timestamp: `lastSeenAt` for every candidate and, after a full scan, the root's `lastScannedAt`. */
   scannedAt: number;
-  /** Every discovered file, in path-identity order. */
+  /** Every file the scan probed: for a full scan, every file it listed. */
   candidates: readonly CatalogCandidate[];
+  /**
+   * Given only by a new-files scan: the path keys it listed but did not probe.
+   * Their items stay exactly as they are and never become missing.
+   */
+  seenPathKeys?: readonly string[];
   /** Enrichment's records for some candidates; a scan without lookups has none. */
   metadataMatches?: readonly MetadataMatchRecord[];
 }
@@ -63,10 +70,10 @@ export class CatalogScanWriter {
   }
 
   /**
-   * Upserts candidates and their metadata matches, marks unseen items
-   * missing, records the scan time, and deletes the root's saved probes,
-   * which the catalog now holds, and its deleted files, which a full scan
-   * brings back when they are still on the drive.
+   * Upserts candidates and their metadata matches and marks unseen items
+   * missing. A full scan is also recorded on the root; a new-files scan is
+   * not, since it says nothing about the files it left alone, and forgets only
+   * its own files' saved probes.
    * The root is re-read inside the transaction so a root disabled, deleted,
    * or removed during the scan can never receive a late generation; a removed
    * root reads as not found.
@@ -79,19 +86,11 @@ export class CatalogScanWriter {
       }
 
       const missingCount = await this.#applyGeneration(trx, generation);
-      await trx
-        .updateTable("media_roots")
-        .set({ last_scanned_at: generation.scannedAt })
-        .where("id", "=", generation.rootId)
-        .execute();
-      await trx
-        .deleteFrom("saved_probes")
-        .where("media_root_id", "=", generation.rootId)
-        .execute();
-      await trx
-        .deleteFrom("deleted_media_files")
-        .where("media_root_id", "=", generation.rootId)
-        .execute();
+      if (generation.seenPathKeys === undefined) {
+        await recordFullScan(trx, generation);
+      } else {
+        await forgetCandidateProbes(trx, generation);
+      }
       return { kind: "committed", missingCount };
     });
   }
@@ -152,7 +151,13 @@ export class CatalogScanWriter {
    */
   async #applyGeneration(
     trx: Transaction<DatabaseSchema>,
-    { rootId, scannedAt, candidates, metadataMatches = [] }: CatalogGeneration,
+    {
+      rootId,
+      scannedAt,
+      candidates,
+      seenPathKeys = [],
+      metadataMatches = [],
+    }: CatalogGeneration,
   ): Promise<number> {
     const existing = await trx
       .selectFrom("media_items")
@@ -178,13 +183,11 @@ export class CatalogScanWriter {
       await yieldToEventLoop();
       await upsertItems(trx, chunk);
     }
-    await writeMetadataMatches(
-      trx,
-      new Map(rows.map((row) => [row.path_key, row.id])),
-      metadataMatches,
-      rediscoveredIds,
-    );
+    const itemIds = new Map(rows.map((row) => [row.path_key, row.id]));
+    await writeChapters(trx, itemIds, candidates);
+    await writeMetadataMatches(trx, itemIds, metadataMatches, rediscoveredIds);
 
+    for (const pathKey of seenPathKeys) existingByKey.delete(pathKey);
     // Whatever remains was not discovered; metadata stays for history.
     const newlyMissing = [...existingByKey.values()]
       .filter((item) => item.status !== "missing" && item.removed_at === null)
@@ -198,6 +201,56 @@ export class CatalogScanWriter {
         .execute();
     }
     return newlyMissing.length;
+  }
+}
+
+/**
+ * Records a full scan on its root: the scan time, and the end of the saved
+ * probes, which the catalog now holds, and of the deleted-file entries of the
+ * files it listed, which it brought back. Other entries stay, since a file may
+ * be unlisted only because its drive or subfolder is unmounted.
+ */
+async function recordFullScan(
+  trx: Transaction<DatabaseSchema>,
+  { rootId, scannedAt, candidates }: CatalogGeneration,
+): Promise<void> {
+  await trx
+    .updateTable("media_roots")
+    .set({ last_scanned_at: scannedAt })
+    .where("id", "=", rootId)
+    .execute();
+  await trx
+    .deleteFrom("saved_probes")
+    .where("media_root_id", "=", rootId)
+    .execute();
+  await trx
+    .deleteFrom("deleted_media_files")
+    .where("media_root_id", "=", rootId)
+    .where(
+      "path_key",
+      "in",
+      jsonIdList(candidates.map(({ pathKey }) => pathKey)),
+    )
+    .execute();
+}
+
+/**
+ * Drops the saved probes of a new-files scan's own files, which the catalog now
+ * holds, so the next full scan reads those files again. The root's other saved
+ * probes stay, so a stopped full scan can still resume.
+ */
+async function forgetCandidateProbes(
+  trx: Transaction<DatabaseSchema>,
+  { rootId, candidates }: CatalogGeneration,
+): Promise<void> {
+  const pathKeys = candidates.map(({ pathKey }) => pathKey);
+  for (const chunk of parameterChunks(pathKeys)) {
+    await yieldToEventLoop();
+    await trx
+      .deleteFrom("saved_probes")
+      .where("media_root_id", "=", rootId)
+      .where("path_key", "in", chunk)
+      .execute();
   }
 }
 
@@ -248,6 +301,7 @@ const PROBE_COLUMNS = [
   "subtitle_tracks",
   "probed_file_size",
   "probed_file_modified_at",
+  "chapters_version",
 ] as const satisfies readonly (keyof MediaItemTable)[];
 
 /** The probe columns of one row; all absent when its probe failed. */
@@ -271,6 +325,8 @@ function toProbeColumns(candidate: CatalogCandidate): ProbeColumns {
     subtitle_tracks: JSON.stringify(candidate.subtitleTracks),
     probed_file_size: candidate.fileSize,
     probed_file_modified_at: candidate.fileModifiedAt,
+    // Null for a result saved before chapters were read: not read yet.
+    chapters_version: candidate.chapters === null ? null : CHAPTERS_VERSION,
   };
 }
 

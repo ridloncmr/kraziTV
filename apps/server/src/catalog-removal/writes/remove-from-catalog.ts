@@ -7,14 +7,15 @@ import { targetItemIds } from "../removal-target.js";
 
 /**
  * Marks the target removed at `now`, a root together with its items, drops
- * the items' source hints, so a scan that brings a file back starts without
- * them, and takes the items out of every collection, leaving each affected
- * collection's remaining members at contiguous zero-based positions in their
- * previous order. Items removed on their own are remembered as deleted files,
- * since a purge deletes their rows and their root stays to be looked at; a
- * removed root's would go with it. Opens no transaction: removal is a schedule
- * input change, so this runs inside the change's transaction. Every statement
- * is set-based, so the statement count never grows with the number of items.
+ * the items' source hints and chapters, so a scan that brings a file back
+ * starts without them, and takes the items out of every collection, leaving
+ * each affected collection's remaining members at contiguous zero-based
+ * positions in their previous order. Items removed on their own are
+ * remembered as deleted files, since a purge deletes their rows and their
+ * root stays to be looked at; a removed root's would go with it. Opens no
+ * transaction: removal is a schedule input change, so this runs inside the
+ * change's transaction. Every statement is set-based, so the statement count
+ * never grows with the number of items.
  */
 export async function removeFromCatalog(
   trx: Kysely<DatabaseSchema>,
@@ -54,14 +55,14 @@ export async function removeFromCatalog(
   }
   await trx
     .updateTable("media_items")
-    .set({ removed_at: now })
+    // Without its chapters an item is one whose chapters were never read.
+    .set({ removed_at: now, chapters_version: null })
     .where("id", "in", items)
     .where("removed_at", "is", null)
     .execute();
-  await trx
-    .deleteFrom("media_item_source_hints")
-    .where("media_item_id", "in", items)
-    .execute();
+  for (const table of ["media_item_source_hints", "media_chapters"] as const) {
+    await trx.deleteFrom(table).where("media_item_id", "in", items).execute();
+  }
   await trx
     .updateTable("media_collections")
     .set({ updated_at: now })

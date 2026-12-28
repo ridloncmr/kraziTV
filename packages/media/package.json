@@ -14,7 +14,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@krazitv/process": "file:../process"
+    "@krazitv/process": "file:../process",
+    "@resvg/resvg-wasm": "2.6.2"
   },
   "devDependencies": {
     "@types/node": "^22.20.4"

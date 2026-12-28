@@ -5,8 +5,11 @@ import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 
 /**
  * Written with every successful probe. A change that records another fact
- * raises it, so items probed before that change can be told apart. So does any
- * change to the shape of `MediaProbeResult`, which saved probes store whole.
+ * raises it, so items probed before that change can be told apart. Raising it
+ * also discards every saved probe and stored interlacing detection, so the next
+ * scans decode the whole library again. A fact that needs no decoding keeps its
+ * own version instead, as `CHAPTERS_VERSION` does, and saved probes without it
+ * read as not having it yet.
  */
 export const SOURCE_FACTS_VERSION = 1;
 

@@ -19,8 +19,8 @@ export type ScanOutcome =
   | { phase: "failed"; error: NonNullable<ScanStatus["error"]> };
 
 /**
- * A new job's first status: a scan begins by discovering, while a retry has
- * nothing to discover or probe and begins enriching.
+ * A new job's first status: a scan of either kind begins by discovering,
+ * while a retry has nothing to discover or probe and begins enriching.
  */
 export function newScanStatus(
   id: string,
@@ -32,10 +32,11 @@ export function newScanStatus(
     id,
     rootId,
     kind,
-    phase: kind === "scan" ? "discovering" : "enriching",
+    phase: kind === "retry" ? "enriching" : "discovering",
     startedAt,
     finishedAt: null,
     discoveredCount: 0,
+    recentCount: 0,
     settledCount: 0,
     probeFailedCount: 0,
     currentPath: null,

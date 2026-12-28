@@ -12,6 +12,7 @@ import {
 } from "../../testing/catalog-fixtures.js";
 import {
   discoveredFiles,
+  PROBE_RESULT,
   type Discover,
 } from "../../testing/discovery-fixtures.js";
 import { manualClock } from "../../testing/manual-clock.js";
@@ -21,6 +22,8 @@ import {
   createTemporaryDirectory,
   openTestDatabase,
 } from "../../testing/test-environment.js";
+import { CatalogScanWriter } from "../writer/catalog-scan-writer.js";
+import type { CatalogCandidate } from "../contracts.js";
 import { findNewFiles } from "./find-new-files.js";
 
 const ROOT = { id: rootFixture.id, path: rootFixture.path };
@@ -136,6 +139,47 @@ describe("findNewFiles", () => {
     await expect(find(["broken"])).resolves.toEqual(seen);
     await expect(find(["broken"])).resolves.toEqual(seen);
     await expect(readTables()).resolves.toEqual(before);
+  });
+
+  it("never reports a file whose replacement failed its probe", async () => {
+    const { db, find } = await setup();
+    const writer = new CatalogScanWriter(db);
+    const [file] = discoveredFiles("replaced");
+    const scanned = { ...file, title: "replaced", probedAt: FIXTURE_TIME };
+    const commit = (candidate: CatalogCandidate) =>
+      writer.commit({
+        rootId: ROOT.id,
+        scannedAt: FIXTURE_TIME,
+        candidates: [candidate],
+      });
+    await commit({
+      ...scanned,
+      ...PROBE_RESULT,
+      status: "available",
+      fileSize: 600,
+      fileModifiedAt: FIXTURE_TIME,
+    });
+    await expect(find(["replaced"])).resolves.toMatchObject({
+      changedFiles: [file],
+    });
+
+    await commit({
+      ...scanned,
+      status: "probe_failed",
+      probeError: "unreadable",
+    });
+
+    // The writer keeps the last good probe's size, which still differs.
+    await expect(
+      db
+        .selectFrom("media_items")
+        .select(["status", "probed_file_size"])
+        .execute(),
+    ).resolves.toEqual([{ status: "probe_failed", probed_file_size: 600 }]);
+    await expect(find(["replaced"])).resolves.toEqual({
+      ...NOTHING_NEW,
+      seenPathKeys: [file.pathKey],
+    });
   });
 
   it("reports a root it cannot list as unavailable", async () => {

@@ -11,7 +11,7 @@ where your channels' raw material comes from.
 
 **Automatic collections** keep themselves up to date. You pick one thing
 they match on, and kraziTV adds every file that fits, now and after every
-future scan. There are four kinds:
+future scan. There are five kinds:
 
 | Kind                | Keeps                                | In this order      |
 | ------------------- | ------------------------------------ | ------------------ |
@@ -19,6 +19,7 @@ future scan. There are four kinds:
 | **Movie franchise** | Every film TMDB lists in a franchise | Release date       |
 | **Tag**             | Every file you gave that tag         | Release date       |
 | **Genre**           | Every file TMDB puts in a genre      | Release date       |
+| **Folder**          | Every file in one folder             | Path               |
 
 **Manual collections** change only when you edit them. Use one when no
 single rule describes what you want: a mix of favorite episodes from
@@ -58,6 +59,19 @@ it would contain before you create it. Tags come from
 **New collection…** on the Manual tab creates an empty collection and opens
 it so you can fill it.
 
+## Folder collections
+
+A folder collection holds every file in one folder and in every folder
+inside it, bonus features included. Drop a file in, scan, and it joins; it
+never needs TMDB. Good for things TMDB knows nothing about, such as a folder
+of old commercials.
+
+It has no **Change criterion…** button, and **New automatic collection…** does
+not offer it. Excluding files and **Convert to manual…** work as usual.
+
+If you delete the media root the folder is in, the collection stays but
+empties. Add the root again and scan it, and the collection fills back up.
+
 ## Collection Properties
 
 Clicking any collection opens its own window.
@@ -74,7 +88,7 @@ It affects this collection only; the file stays in the catalog and in every
 other collection.
 
 - **Change criterion…** switches what the collection matches on and keeps
-  your exclusions.
+  your exclusions. A folder collection does not have it.
 - **Convert to manual…** freezes the current members so you can edit them,
   and clears its exclusions. This cannot be undone.
 

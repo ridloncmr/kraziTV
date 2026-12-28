@@ -4,6 +4,10 @@ import type { Kysely } from "kysely";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { SOURCE_FACTS_VERSION } from "../../media-items/persistence/source-fact-columns.js";
 
+/** A stored result; one saved before chapters were read has none. */
+type StoredProbeResult = Omit<MediaProbeResult, "chapters"> &
+  Partial<Pick<MediaProbeResult, "chapters">>;
+
 /** One file's finished probe. */
 export interface SavedProbe {
   pathKey: string;
@@ -13,7 +17,8 @@ export interface SavedProbe {
 /**
  * Keeps an unfinished scan's probe results, so the root's next scan reuses
  * them after a cancel, a failure, or a crash. The catalog never reads them.
- * The scan writer deletes them in the commit that makes them redundant.
+ * The scan writer deletes them in the commit that makes them redundant: a full
+ * scan's deletes all of the root's, a new-files scan's only its own files'.
  */
 export class SavedProbeRepository {
   readonly #db: Kysely<DatabaseSchema>;
@@ -25,7 +30,9 @@ export class SavedProbeRepository {
 
   /**
    * Reads a root's saved results by path key. Results from another facts
-   * version are left out, because they lack what this one records.
+   * version are left out, because they lack what this one records. One saved
+   * before chapters were read is kept with null chapters, since reusing it
+   * saves a decode.
    */
   async find(rootId: string): Promise<Map<string, MediaProbeResult>> {
     const rows = await this.#db
@@ -35,11 +42,13 @@ export class SavedProbeRepository {
       .where("source_facts_version", "=", SOURCE_FACTS_VERSION)
       .execute();
     return new Map(
-      // Only `save` writes these, and the version pins their shape.
-      rows.map((row) => [
-        row.path_key,
-        JSON.parse(row.result) as MediaProbeResult,
-      ]),
+      // Only `save` writes these, and the version pins all but the chapters.
+      rows.map((row) => {
+        const { chapters = null, ...result } = JSON.parse(
+          row.result,
+        ) as StoredProbeResult;
+        return [row.path_key, { ...result, chapters }];
+      }),
     );
   }
 

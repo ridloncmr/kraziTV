@@ -21,6 +21,8 @@ export function ChangeCriterionDialog({
   changed: () => void;
   onClose: () => void;
 }) {
+  // A folder collection never opens this dialog, and the picker lists no folder.
+  const kind = collection.criterion?.kind;
   const [choice, setChoice] = useState<CriterionChoice>();
   const mutation = useMutation();
   return (
@@ -42,7 +44,7 @@ export function ChangeCriterionDialog({
         }}
       >
         <CriterionPicker
-          initialKind={collection.criterion?.kind}
+          initialKind={kind === "folder" ? undefined : kind}
           mediaCollectionId={collection.id}
           disabled={mutation.pending}
           onChoice={setChoice}

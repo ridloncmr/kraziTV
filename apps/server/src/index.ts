@@ -38,6 +38,7 @@ import { parseProbeConfig } from "./config/probe.js";
 import { parseFfmpegFontFile, parseFfmpegPath } from "./config/ffmpeg.js";
 import { parseTunerConfig } from "./config/tuner.js";
 import { resolveProgrammingTimezone } from "./config/programming-timezone.js";
+import { findNewFiles } from "./catalog-scan/new-files/find-new-files.js";
 import { findStoredDetections } from "./media-items/persistence/stored-detections.js";
 import {
   networkBaseUrl,
@@ -150,6 +151,8 @@ const scanner = new CatalogScanner({
     }),
     probeConfig.concurrency,
   ),
+  findNewFiles: (root, options) =>
+    findNewFiles(root, { db: database.db, ...options }),
   findStoredDetections: (rootId) => findStoredDetections(database.db, rootId),
   savedProbes: new SavedProbeRepository(database.db),
   writer: new CatalogScanWriter(database.db),

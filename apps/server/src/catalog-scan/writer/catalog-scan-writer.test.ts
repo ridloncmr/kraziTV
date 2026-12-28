@@ -46,6 +46,7 @@ const PROBED_FACTS = {
   probed_file_size: PROBE_RESULT.fileSize,
   probed_file_modified_at: PROBE_RESULT.fileModifiedAt,
   source_facts_version: 1,
+  chapters_version: 1,
 } as const;
 
 afterEach(cleanUpTestEnvironment);
@@ -473,26 +474,28 @@ describe("CatalogScanWriter", () => {
     expect((await saved.find(animeRootFixture.id)).size).toBe(1);
   });
 
-  it("forgets only its own root's deleted files, and none when it fails or is refused", async () => {
+  it("forgets only the deleted files a full scan listed, and none when it fails or is refused", async () => {
     const { db, writer } = await setup();
+    const listed = available("new");
     await db.insertInto("media_roots").values(animeRootFixture).execute();
     await db
       .insertInto("deleted_media_files")
       .values(
-        [rootFixture.id, animeRootFixture.id].map((id) => ({
-          media_root_id: id,
-          path_key: "/deleted.mkv",
-        })),
+        [
+          [rootFixture.id, listed.pathKey],
+          [rootFixture.id, "/unmounted.mkv"],
+          [animeRootFixture.id, listed.pathKey],
+        ].map(([media_root_id, path_key]) => ({ media_root_id, path_key })),
       )
       .execute();
-    const rootsWithDeletedFiles = async () =>
-      (
-        await db
-          .selectFrom("deleted_media_files")
-          .select("media_root_id")
-          .orderBy("media_root_id")
-          .execute()
-      ).map((row) => row.media_root_id);
+    const deletedFiles = () =>
+      db
+        .selectFrom("deleted_media_files")
+        .selectAll()
+        .orderBy("media_root_id")
+        .orderBy("path_key")
+        .execute();
+    const before = await deletedFiles();
     const setEnabled = (enabled: number) =>
       db
         .updateTable("media_roots")
@@ -503,13 +506,12 @@ describe("CatalogScanWriter", () => {
       writer.commit({
         rootId: rootFixture.id,
         scannedAt: SCANNED_AT,
-        candidates: [available("new")],
+        candidates: [listed],
       });
-    const both = [rootFixture.id, animeRootFixture.id];
 
     await setEnabled(0);
     await expect(commit()).resolves.toEqual({ kind: "root_disabled" });
-    expect(await rootsWithDeletedFiles()).toEqual(both);
+    expect(await deletedFiles()).toEqual(before);
     await setEnabled(1);
 
     // Fails after the entries are deleted, so only a rollback restores them.
@@ -518,11 +520,91 @@ describe("CatalogScanWriter", () => {
       begin select raise(abort, 'simulated commit failure'); end
     `.execute(db);
     await expect(commit()).rejects.toThrow(/simulated commit failure/);
-    expect(await rootsWithDeletedFiles()).toEqual(both);
+    expect(await deletedFiles()).toEqual(before);
 
     await sql`drop trigger fail_commit`.execute(db);
     await commit();
-    expect(await rootsWithDeletedFiles()).toEqual([animeRootFixture.id]);
+    expect(await deletedFiles()).toEqual(
+      before.filter(
+        (entry) =>
+          entry.media_root_id !== rootFixture.id ||
+          entry.path_key !== listed.pathKey,
+      ),
+    );
+  });
+
+  it("commits a new-files scan without touching seen items or recording a full scan", async () => {
+    const { db, writer } = await setup();
+    const saved = new SavedProbeRepository(db);
+    await saved.save(rootFixture.id, [
+      { pathKey: "/unfinished.mkv", result: PROBE_RESULT },
+    ]);
+    const entry = { media_root_id: rootFixture.id, path_key: "/deleted.mkv" };
+    await db.insertInto("deleted_media_files").values(entry).execute();
+    const commit = (seenPathKeys: string[]) =>
+      writer.commit({
+        rootId: rootFixture.id,
+        scannedAt: SCANNED_AT,
+        candidates: [available("new")],
+        seenPathKeys,
+      });
+
+    await expect(commit([itemFixture.path_key])).resolves.toEqual({
+      kind: "committed",
+      missingCount: 0,
+    });
+    expect(await items(db)).toContainEqual(itemFixture);
+    // An item the listing no longer has becomes missing, as in a full scan.
+    await expect(commit([])).resolves.toEqual({
+      kind: "committed",
+      missingCount: 1,
+    });
+
+    expect(await lastScannedAt(db)).toBeNull();
+    expect((await saved.find(rootFixture.id)).size).toBe(1);
+    await expect(
+      db.selectFrom("deleted_media_files").selectAll().execute(),
+    ).resolves.toEqual([entry]);
+  });
+
+  it("forgets only a new-files scan's own saved probes, and none when it fails", async () => {
+    const { db, writer } = await setup();
+    await db.insertInto("media_roots").values(animeRootFixture).execute();
+    const saved = new SavedProbeRepository(db);
+    // More than one chunk, so every chunk must be forgotten.
+    const candidates = Array.from({ length: 501 }, (_, index) =>
+      available(`new-${index}`),
+    );
+    const own = [candidates[0], candidates[500]].map(({ pathKey }) => pathKey);
+    const probes = [...own, "/unfinished.mkv"].map((pathKey) => ({
+      pathKey,
+      result: PROBE_RESULT,
+    }));
+    await saved.save(rootFixture.id, probes);
+    await saved.save(animeRootFixture.id, probes);
+    const savedKeys = async (rootId: string) => [
+      ...(await saved.find(rootId)).keys(),
+    ];
+    const commit = () =>
+      writer.commit({
+        rootId: rootFixture.id,
+        scannedAt: SCANNED_AT,
+        candidates,
+        seenPathKeys: [itemFixture.path_key],
+      });
+
+    // Fails after a probe is deleted, so only a rollback restores it.
+    await sql`
+      create trigger fail_commit after delete on saved_probes
+      begin select raise(abort, 'simulated commit failure'); end
+    `.execute(db);
+    await expect(commit()).rejects.toThrow(/simulated commit failure/);
+    expect(await savedKeys(rootFixture.id)).toHaveLength(3);
+
+    await sql`drop trigger fail_commit`.execute(db);
+    await commit();
+    expect(await savedKeys(rootFixture.id)).toEqual(["/unfinished.mkv"]);
+    expect(await savedKeys(animeRootFixture.id)).toHaveLength(3);
   });
 
   it("refuses to commit for a root removed before finalization", async () => {
@@ -653,10 +735,11 @@ describe("CatalogScanWriter", () => {
       });
 
       expect(result).toEqual({ kind: "committed", missingCount: 1 });
-      // Root re-check, existing-row read, one upsert per chunk, one missing
-      // update, the root's scan time, and the deletion of its saved probes and
-      // of its deleted files.
-      expect(counter.count()).toBe(2 + CHUNK_COUNT + 1 + 1 + 1 + 1);
+      // Root re-check, existing-row read, one upsert and one chapter deletion
+      // per chunk, no chapter insert since no file has any, one missing update,
+      // the root's scan time, and the deletion of its saved probes and of the
+      // deleted files it listed.
+      expect(counter.count()).toBe(2 + 2 * CHUNK_COUNT + 1 + 1 + 1 + 1);
     });
 
     it("updates existing rows in place across chunks and keeps metadata when a probe fails", async () => {

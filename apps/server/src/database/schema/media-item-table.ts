@@ -44,4 +44,6 @@ export interface MediaItemTable {
   probed_file_modified_at: number | null;
   /** Null until a scan has recorded source facts; see `SOURCE_FACTS_VERSION`. */
   source_facts_version: number | null;
+  /** Null until a scan has read the file's chapters; see `CHAPTERS_VERSION`. */
+  chapters_version: number | null;
 }
