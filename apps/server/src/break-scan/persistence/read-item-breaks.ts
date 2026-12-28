@@ -65,14 +65,19 @@ export async function readItemBreaks(
       if (item.duration_ms === null) {
         return [
           item.id,
-          { ...stored, usesChapterMarks: false, breakPoints: [] },
+          {
+            ...stored,
+            usesChapterMarks: false,
+            isChecked: false,
+            breakPoints: [],
+          },
         ];
       }
       const facts = {
         durationMs: item.duration_ms,
         isMovie: item.content_type === "movie",
       };
-      const isResultOfThisFile =
+      const isChecked =
         item.rules_version !== null &&
         isCheckCurrent(
           {
@@ -82,7 +87,7 @@ export async function readItemBreaks(
           catalogStamp,
         );
       const usesChapterMarks =
-        !isResultOfThisFile && hasEnoughChapterMarks(marks, facts);
+        !isChecked && hasEnoughChapterMarks(marks, facts);
       const evidence = {
         // Its marks replace what was found in an earlier version of the file,
         // which no unasked check would ever clear.
@@ -99,6 +104,7 @@ export async function readItemBreaks(
         {
           ...stored,
           usesChapterMarks,
+          isChecked,
           breakPoints: deriveBreakPoints(evidence, facts),
         },
       ];
@@ -117,12 +123,13 @@ export async function summarizeBreaks(
 ): Promise<Map<string, BreakSummary>> {
   const items = await readItemBreaks(db, mediaItemIds);
   return new Map(
-    [...items].map(([id, { breakPoints, usesChapterMarks }]) => [
+    [...items].map(([id, { breakPoints, usesChapterMarks, isChecked }]) => [
       id,
       {
         trustedCount: breakPoints.filter(({ trust }) => trust === "trusted")
           .length,
         usesChapterMarks,
+        isChecked,
       },
     ]),
   );
