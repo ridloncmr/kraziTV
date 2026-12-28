@@ -86,7 +86,9 @@ Once a day, kraziTV looks through each enabled root that has been scanned and
 compares what is there with the catalog. It opens no files and changes nothing.
 When something is waiting, the root's row says so: "12 new files", or "12 new
 or changed files" when some are files you already had that are now different.
-The count goes away once the root is scanned.
+The count goes away once the root is scanned. Gregg also tells you from the
+tray, and his **Scan new files** scans every root with files waiting at once
+(see [The desktop](The-Desktop#the-tray-and-gregg)).
 
 Choose **Scan new files** in the root's menu to add them. It works whether or
 not a count shows, so you can use it right after adding an episode. It marks

@@ -163,8 +163,8 @@ program:
 
 - **Tray icon.** While no key is set, the system tray shows the tray
   assistant's head labeled `TMDB isn't set up`. It stays even after the owner
-  turns the reminder off, so the setting is never lost. Clicking it opens the
-  balloon.
+  turns the reminder off, unless another reminder that is due takes the icon
+  until it is answered. Clicking it opens the balloon.
 - **Tray balloon.** The balloon opens by itself at most once per desktop
   start: the first time no key is set, at least one media root exists, and
   the reminder is due, which may be mid-session, such as right after the

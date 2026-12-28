@@ -81,11 +81,16 @@ explains it. Every reminder follows the same rules:
   once a media root exists, so the setting is never lost even with nothing to
   look up yet.
 - **One icon.** The tray shows the assistant's 16 px head while any reminder
-  shows or a lookup runs, whatever the owner chose about balloons, so a
-  reminder is never lost. Its accessible name and tooltip are the title of
-  the balloon it would open.
+  shows or a lookup runs, whatever the owner chose about balloons, so the
+  tray never goes quiet while something waits. Its accessible name and tooltip
+  are the title of the balloon it would open.
 - **One balloon at a time.** When several reminders show, the first in the
-  table below leads. Clicking the icon opens that one.
+  table below that is due leads, so one the owner has answered never silences
+  a later one. When none is due, the first that shows leads. A reminder whose
+  balloon is open keeps the lead until the owner answers or closes it, or it
+  no longer shows. Clicking the icon opens the leading reminder. A reminder
+  is due when the owner's stored choice, if any, lets its balloon open by
+  itself.
 - **Opens by itself at most once per desktop start.** A reminder's balloon
   opens by itself the first time it leads while it holds after the desktop
   starts, if the owner's stored choice says it is due. It may first hold
@@ -297,7 +302,8 @@ None.
 - An owner who chose **Don't remind me** on the TMDB balloon before this
   change does not see it open by itself afterwards.
 - Each reminder's **Remind me later**, ✕, Escape, and **Don't remind me** are
-  stored per reminder; one never silences another.
+  stored per reminder; one never silences another, even while the answered
+  reminder still shows.
 - Collections ready's **Remind me after** stores the number chosen with the
   count it was chosen at, and the balloon opens by itself again once that
   many new recommendations are waiting, counted from the fewest seen since,

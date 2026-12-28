@@ -1,16 +1,16 @@
 // Desktop shell state only: whether a tray reminder's balloon may open by
 // itself in this browser. Each reminder keeps its choice under its own key,
 // in the shape the TMDB reminder always used, so one answer never silences
-// another. A reminder that counts what it found also stores the count it was
-// answered at, or, for **Remind me after**, the number of new ones to wait
-// for and the fewest it has seen since (decision 24). It never reaches the
+// another. A reminder that counts what it found also stores the fewest it has
+// seen since it was answered, and, for **Remind me after**, the number of new
+// ones to wait for (decision 24, and spec 0013 of the MVP). It never reaches the
 // server or changes enrichment.
 const SNOOZE_MS = 7 * 24 * 60 * 60 * 1_000;
 
 /**
  * What the owner last chose: a snooze end, with the count a counting
- * reminder was answered at; a number of new ones to wait for, counted from
- * the fewest seen since; or never again.
+ * reminder was answered at, or the fewest seen since; a number of new ones to
+ * wait for, counted from the fewest seen since; or never again.
  */
 type ReminderState =
   | { remindAfter: number; answeredCount?: number }
@@ -59,9 +59,9 @@ function writeState(storageKey: string, state: ReminderState): void {
 /**
  * Whether the reminder's balloon may open by itself at `now`. Given a
  * `count`, its snooze must be over and the count must be higher than the
- * one last answered, so what the owner has already seen never brings it
- * back on its own. **Remind me after** has no snooze: it is due once the
- * count is that many above the fewest seen since.
+ * fewest seen since the last answer, so what the owner has already seen never
+ * brings it back on its own. **Remind me after** has no snooze: it is due
+ * once the count is that many above the fewest seen since.
  */
 export function isReminderDue(
   storageKey: string,
@@ -109,16 +109,20 @@ export function remindAfterNew(
 }
 
 /**
- * Lowers a **Remind me after** answer's fewest seen to `count` when fewer
- * are left, so new ones are counted from there and deciding the ones the
- * balloon showed never holds it back. Any other answer is left alone. Only
- * a count the shell actually read may reach it, never a guess of 0.
+ * Lowers an answer's stored count to `count` when fewer are left, so new ones
+ * are counted from there and dealing with the ones the balloon showed never
+ * holds it back. **Don't remind me** is left alone, and so is an answer that
+ * stored no count. Only a count the shell actually read may reach it, never a
+ * guess of 0.
  */
 export function recordCountSeen(storageKey: string, count: number): void {
   const state = readState(storageKey);
-  if (state === undefined || !("afterNew" in state)) return;
-  if (count < state.lowestSeen)
-    writeState(storageKey, { ...state, lowestSeen: count });
+  if (state === undefined || "never" in state) return;
+  if ("afterNew" in state) {
+    if (count < state.lowestSeen)
+      writeState(storageKey, { ...state, lowestSeen: count });
+  } else if (state.answeredCount !== undefined && count < state.answeredCount)
+    writeState(storageKey, { ...state, answeredCount: count });
 }
 
 /** **Don't remind me**: the balloon never opens by itself again here. */

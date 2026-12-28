@@ -1,4 +1,10 @@
 import { displayCount } from "../controls/formatting/display-count.js";
+import { fileName } from "../controls/formatting/file-name.js";
+import type { MediaRoot } from "../http/contracts/media.js";
+import {
+  waitingCount,
+  waitingFilesLabel,
+} from "../quick-look/waiting-files.js";
 import type { TrayReminderWords, TrayStatusWords } from "./contracts.js";
 
 /**
@@ -54,6 +60,38 @@ export function collectionsReadyWords(
         : "Make them into collections, then put them on a channel.",
     quip: "I sorted your whole library. No, nobody thanked me either.",
     action: "Make collections",
+  };
+}
+
+/**
+ * Reminder 4, New files found (spec 0013 of the MVP): the files waiting on
+ * `roots`, and where. Up to two folders are named; more, or two of the same
+ * name, are counted. The button keeps the one name Media Library's menu uses.
+ */
+export function newFilesFoundWords(
+  roots: readonly MediaRoot[],
+): TrayReminderWords {
+  const waiting = { newCount: 0, changedCount: 0 };
+  for (const { newFiles } of roots) {
+    waiting.newCount += newFiles?.newCount ?? 0;
+    waiting.changedCount += newFiles?.changedCount ?? 0;
+  }
+  // A root that is a whole drive has no folder name, so its path stands.
+  const names = new Set(roots.map(({ path }) => fileName(path) || path));
+  const where =
+    names.size === roots.length && roots.length <= 2
+      ? [...names].join(" and ")
+      : `${displayCount(roots.length)} folders`;
+  const one = waitingCount(waiting) === 1;
+  return {
+    title: `${waitingFilesLabel(waiting)} found`,
+    sentence: `${one ? "It was" : "They were"} added to ${
+      waiting.changedCount > 0 ? "or changed in " : ""
+    }${where} since your last scan. kraziTV will read only ${
+      one ? "this one" : "these"
+    }.`,
+    quip: "More paperwork. It was only a matter of time.",
+    action: "Scan new files",
   };
 }
 
