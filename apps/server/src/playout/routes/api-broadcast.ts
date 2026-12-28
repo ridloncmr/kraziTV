@@ -13,7 +13,7 @@ type BroadcastState = Pick<RunningBroadcast, "plan" | "standIn"> & {
         RunningProgram,
         "scheduleEntryId" | "mediaItemId" | "sourceFacts"
       > & { type: "program"; startsAt: string })
-    | { type: "filler"; startsAt: string };
+    | { type: "off_air"; startsAt: string };
   /** What the server encodes with now, whatever this item got. */
   encoder: ReturnType<VideoEncoderService["report"]>;
 };
@@ -34,7 +34,7 @@ function toApiBroadcastItem(
   item: RunningBroadcast["item"],
 ): BroadcastState["item"] {
   const startsAt = toApiTimestamp(item.startsAt);
-  if (item.kind === "filler") return { type: item.kind, startsAt };
+  if (item.kind === "off_air") return { type: item.kind, startsAt };
   return {
     type: item.kind,
     scheduleEntryId: item.scheduleEntryId,

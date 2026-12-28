@@ -90,7 +90,8 @@ type ProgrammingResult =
       nextSequenceNumber: number;
       /**
        * Where coverage now reaches: the end of the last entry, or of any
-       * reservation entered, past whose last program filler covers the rest.
+       * reservation entered, past whose last program off-air time covers the
+       * rest.
        */
       generatedThrough: number;
     };
@@ -265,7 +266,7 @@ export function generateProgramming(
       );
       if (turn === undefined) {
         skips.push(...skipped);
-        // With nothing ordinary to air, filler covers the time until the
+        // With nothing ordinary to air, off-air time covers the time until the
         // next reservation, which airs at its exact start regardless.
         const next = findNextReservation(reservations, startsAt);
         if (next !== undefined && next.startsAt < through) {
@@ -347,7 +348,7 @@ export function generateProgramming(
     }
     startsAt = generated.generatedThrough;
     if (generated.deferred && hardEnd !== undefined) {
-      // The deferred program waits for the next turn; filler covers the
+      // The deferred program waits for the next turn; off-air time covers the
       // time until the reservation starts.
       open = undefined;
       startsAt = hardEnd;

@@ -9,8 +9,8 @@ import {
 
 /**
  * Returns the instant regeneration rebuilds from: the end of the playout
- * item airing at the effective current time, a program or planned filler,
- * so viewers never see it change (ADR 0014), or that time itself when
+ * item airing at the effective current time, a program or planned off-air time,
+ * so viewers never see it change (ADR 0024), or that time itself when
  * nothing airs.
  */
 export function findRegenerationBoundary(

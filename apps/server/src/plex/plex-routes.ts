@@ -34,9 +34,9 @@ export type PlexSettings = {
 
 /**
  * Registers the HDHomeRun-compatible and XMLTV routes Plex reads. They only
- * format what channels, schedules, planned filler, and the catalog's content
- * metadata already hold; tuning happens at the provider-neutral stream route the
- * lineup links to.
+ * format what channels, schedules, planned off-air time, and the catalog's
+ * content metadata already hold; tuning happens at the provider-neutral stream
+ * route the lineup links to.
  */
 export function registerPlexRoutes(
   server: FastifyInstance,
@@ -102,17 +102,17 @@ export function registerPlexRoutes(
       // Any outcome still reads the window: an unschedulable channel keeps
       // listing entries generated before it became unschedulable.
       await schedules.ensureCoverage(channel.id, request.log);
-      const { entries, fillerIntervals } = await schedulePreview.readWindow(
+      const { entries, offAirIntervals } = await schedulePreview.readWindow(
         channel.id,
         start,
         end,
       );
-      // Planned filler lists as Off air among the programs (ADR 0022).
+      // Planned off-air time lists as Off air among the programs (ADR 0022).
       const programmes = [
         ...(await guidePrograms(mediaItems, entries)).map(
           ({ entry, program }) => xmltvProgramme(entry, program),
         ),
-        ...fillerIntervals.map((interval) =>
+        ...offAirIntervals.map((interval) =>
           offAirProgramme(interval, timeZone),
         ),
       ].sort((a, b) => a.startsAt - b.startsAt);

@@ -21,11 +21,13 @@ const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 const CARD_TEXT_FRACTION = 1 / 30;
 
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
-type FillerItem = Extract<SignalPlayoutItem, { kind: "filler" }>;
+type OffAirItem = Extract<SignalPlayoutItem, { kind: "off_air" }>;
 
 /** How the packager renders what it generates rather than reads. */
 interface FfmpegArgumentOptions {
-  /** The font filler messages are drawn in; unset uses fontconfig's default. */
+  /**
+   * The font off-air messages are drawn in; unset uses fontconfig's default.
+   */
   fontFile?: string | undefined;
   /**
    * Marks a session's first process, which a tune request waits on and its
@@ -51,20 +53,20 @@ export function buildFfmpegArguments(
   plan: PackagingPlan,
   options: FfmpegArgumentOptions = {},
 ): readonly string[] {
-  return item.kind === "filler"
-    ? fillerArguments(item, plan, options)
+  return item.kind === "off_air"
+    ? offAirArguments(item, plan, options)
     : programArguments(item, plan, options);
 }
 
 /**
  * How much media before its offset a session's first process bursts, so its
  * first viewer joins with the backlog later viewers replay (ADR 0018): up to
- * the join backlog, never before the media's start. Filler and black tails
- * are paced by real-time filters from their first frame, which would undo a
- * burst, so they start with none.
+ * the join backlog, never before the media's start. Off-air time and black
+ * tails are paced by real-time filters from their first frame, which would undo
+ * a burst, so they start with none.
  */
 export function sessionBacklogMs(item: SignalPlayoutItem): number {
-  if (item.kind === "filler" || item.blackTailMs > 0) return 0;
+  if (item.kind === "off_air" || item.blackTailMs > 0) return 0;
   return Math.min(JOIN_BACKLOG_MS, item.mediaOffsetMs);
 }
 
@@ -144,13 +146,13 @@ function programArguments(
 }
 
 /**
- * Packages planned filler from generated sources alone: black video with
+ * Packages planned off-air time from generated sources alone: black video with
  * the message drawn centered, over silence, for exactly its airtime. Like
  * the black tail it reads nothing paced, so pacing the audio holds the
  * interleaved video to wall-clock time.
  */
-function fillerArguments(
-  item: FillerItem,
+function offAirArguments(
+  item: OffAirItem,
   plan: PackagingPlan,
   { fontFile }: FfmpegArgumentOptions,
 ): readonly string[] {
@@ -241,8 +243,8 @@ function silentAudioSource({ audio }: PackagingPlan): string {
 
 /**
  * The encoder settings an item's plan chose, and the muxer settings every item
- * shares, so programs and filler reach one stable MPEG-TS stream layout: the
- * same codecs, one-second GOP, and PIDs across every FFmpeg process of a
+ * shares, so programs and off-air time reach one stable MPEG-TS stream layout:
+ * the same codecs, one-second GOP, and PIDs across every FFmpeg process of a
  * session.
  */
 function encodedOutput(

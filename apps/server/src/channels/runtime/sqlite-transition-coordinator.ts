@@ -98,12 +98,12 @@ export class SqliteTransitionCoordinator implements TransitionCoordinator {
 }
 
 /**
- * Whether the candidate is still what should air at `boundaryTime`: its
- * channel still exists and is enabled, the schedule revision it was
- * prepared under is still current, and its program's entry covers
- * `boundaryTime`, or the planned filler airing then ends where its cursor
- * says (ADR 0014). Both are read with their cuts, so a preparation made
- * before a cut, or before one was withdrawn, is stale (ADR 0015).
+ * Whether the candidate is still what should air at `boundaryTime`: its channel
+ * still exists and is enabled, the schedule revision it was prepared under is
+ * still current, and its program's entry covers `boundaryTime`, or the planned
+ * off-air interval airing then ends where its cursor says (ADR 0024). Both are
+ * read with their cuts, so a preparation made before a cut, or before one was
+ * withdrawn, is stale (ADR 0015).
  */
 async function isStillCurrent(
   trx: Kysely<DatabaseSchema>,
@@ -118,5 +118,5 @@ async function isStillCurrent(
   return cursor.kind === "program"
     ? airing?.kind === "program" &&
         airing.scheduleEntryId === cursor.scheduleEntryId
-    : airing?.kind === "filler" && airing.endsAt === cursor.endsAt;
+    : airing?.kind === "off_air" && airing.endsAt === cursor.endsAt;
 }

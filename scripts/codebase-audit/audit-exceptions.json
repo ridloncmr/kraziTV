@@ -319,7 +319,7 @@
     {
       "rule": "grouping",
       "files": ["packages/krazi-brain/src/playout/"],
-      "reason": "Every file serves one capability, pure playout derivation from schedule entries and reservations: channel state, cuts, filler, following items, and the timeline.",
+      "reason": "Every file serves one capability, pure playout derivation from schedule entries and reservations: channel state, cuts, off-air time, following items, and the timeline.",
       "source": "AGENTS.md (source layout: group only \"more than four source files spanning more than one capability, or more than eight source files in total\")"
     },
     {

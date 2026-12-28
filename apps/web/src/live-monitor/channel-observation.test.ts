@@ -22,14 +22,14 @@ afterEach(() => {
 
 const at = (time: string) => `2026-10-05T${time}:00.000Z`;
 
-// Northwoods TV during planned filler before a movie reserved at 20:00.
+// Northwoods TV during planned off-air time before a movie reserved at 20:00.
 function monitorApi() {
   const api = new BrowserApi();
   api.reply("/channels", adminFixtures.channels);
   api.reply("/channels/one/now", {
     evaluatedAt: at("19:50"),
     currentItem: {
-      type: "filler",
+      type: "off_air",
       startsAt: at("19:45"),
       endsAt: at("20:00"),
       resumeTime: "8:00 PM",
@@ -59,7 +59,7 @@ function monitorApi() {
         endsAt: at("21:30"),
       },
     ],
-    fillerIntervals: [
+    offAirIntervals: [
       { startsAt: at("19:45"), endsAt: at("20:00"), resumeTime: "8:00 PM" },
     ],
   });
@@ -77,7 +77,7 @@ async function openMonitor() {
   });
 }
 
-it("reports Off air with the resume time the server worded while filler airs", async () => {
+it("reports Off air with the resume time the server worded while the channel is off air", async () => {
   monitorApi();
 
   await openMonitor();

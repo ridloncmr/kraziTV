@@ -65,7 +65,7 @@ if (envFile) {
 // Parsed before opening the database so invalid configuration fails fast.
 const probeConfig = parseProbeConfig(process.env);
 const ffmpegPath = parseFfmpegPath(process.env);
-const fillerFontFile = parseFfmpegFontFile(process.env, process.platform);
+const offAirFontFile = parseFfmpegFontFile(process.env, process.platform);
 const programmingTimezone = resolveProgrammingTimezone(process.env, logger);
 const webAppDirectory = findBuiltWebApp();
 if (webAppDirectory === undefined) {
@@ -169,7 +169,7 @@ const { videoEncoder, packager } = composeVideoEncoding({
   log: logger,
   runtime,
   ffmpegPath,
-  fillerFontFile,
+  offAirFontFile,
 });
 const channelStreams = composeChannelStreamManager({
   db: database.db,

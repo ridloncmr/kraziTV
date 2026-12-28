@@ -36,8 +36,8 @@ TMDB's `content_type` still tells an episode from a movie.
 
 ### Renaming today's filler
 
-"Filler" today means the **Programming resumes at** screen
-([ADR 0014](../../../../adrs/0014-planned-filler-coverage.md)), which owners
+"Filler" began as the word for the **Programming resumes at** screen
+([ADR 0024](../../../../adrs/0024-planned-off-air-coverage.md)), which owners
 already see called **Off air**. The first ticket renames it to **off air** in
 code, in `GLOSSARY.md`, and in the ADR's successor, with no change in
 behavior. The API's `type: "filler"` changes with it: the web app is the only
