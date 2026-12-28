@@ -7,7 +7,7 @@ import type {
 } from "../contracts.js";
 import { ENOUGH_BLACK_SILENCES } from "../detection-thresholds.js";
 import { reachesPastIgnoredEdges } from "../ignored-edges.js";
-import { readFfmpegReport } from "../read-ffmpeg-report.js";
+import { readFfmpegReport } from "../decoding/read-ffmpeg-report.js";
 import { lengthMs, mergeSpans, overlapMs } from "../time-spans.js";
 import {
   buildKeyframeArguments,

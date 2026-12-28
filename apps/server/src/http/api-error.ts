@@ -47,6 +47,7 @@ type ApiErrorCode =
   | "not_disc_track"
   | "not_found"
   | "playout_unavailable"
+  | "preview_failed"
   | "preview_stale"
   | "programming_assignment_not_found"
   | "programming_assignment_order_mismatch"
@@ -250,6 +251,20 @@ export function sendMediaItemNotFound(
     404,
     "media_item_not_found",
     "The media item does not exist",
+    { mediaItemId: id },
+  );
+}
+
+/** One 409 shape for every route that must read a file the last scan could not. */
+export function sendMediaItemUnavailable(
+  reply: FastifyReply,
+  id: string,
+): FastifyReply {
+  return sendApiError(
+    reply,
+    409,
+    "media_item_unavailable",
+    "The last scan could not read this file",
     { mediaItemId: id },
   );
 }

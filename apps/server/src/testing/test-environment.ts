@@ -46,6 +46,7 @@ import { MediaItemRepository } from "../media-items/persistence/media-item-repos
 import { MediaRootRepository } from "../media-roots/media-root-repository.js";
 import type { PlexSettings } from "../plex/plex-routes.js";
 import { ControlledBreakDetector } from "./controlled-break-detector.js";
+import { ControlledBreakPreviewer } from "./controlled-break-previewer.js";
 import { ControlledChannelStreams } from "./controlled-channel-streams.js";
 import { encoderStateOver } from "./encoder-states.js";
 import { ControlledProber } from "./controlled-prober.js";
@@ -238,6 +239,7 @@ export async function startTestServer(
       now: Date.now,
       log: pino({ level: "silent" }),
     }),
+    breakPreviews: new ControlledBreakPreviewer(),
     // Real, but its first pass waits 5 minutes after the server listens, so
     // no suite meets one it did not ask for.
     quickLook: new QuickLookService({

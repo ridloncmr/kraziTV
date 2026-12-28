@@ -183,9 +183,10 @@ Decided on 2026-12-28. A call to a drive that never answers holds one of the
 four threads Node reads files on until it does, and logins and web pages need
 those threads too.
 
-- Every file call scans, [looks](0013-quick-look.md), and the folder picker of
-  **Add media root…** make on a media drive, listing included, shares one limit
-  of three. A call keeps its place until the drive answers, even after a cancel
+- Every file call scans, [looks](0013-quick-look.md),
+  [break scans](../../006-breaks-and-branding/specs/0001-break-detection.md),
+  and the folder picker of **Add media root…** make on a media drive, listing
+  included, shares one limit of three. A call keeps its place until the drive answers, even after a cancel
   or a probe timeout, so the server always keeps one thread.
 - A scan and the folder picker list each folder together with its entries'
   types, on a thread of their own that holds one place and makes one call at a
