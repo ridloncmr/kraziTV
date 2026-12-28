@@ -132,6 +132,23 @@ export async function selectMembers(
   }));
 }
 
+/**
+ * Reads a collection's member IDs in position order, for callers that must not
+ * pay for joining every item.
+ */
+export async function selectMemberIds(
+  executor: Executor,
+  mediaCollectionId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .selectFrom("media_collection_items")
+    .select("media_item_id")
+    .where("media_collection_id", "=", mediaCollectionId)
+    .orderBy("position")
+    .execute();
+  return rows.map((row) => row.media_item_id);
+}
+
 /** Writes contiguous zero-based positions in request order. */
 export async function insertMembers(
   executor: Executor,

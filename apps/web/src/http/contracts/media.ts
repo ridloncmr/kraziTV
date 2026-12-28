@@ -13,9 +13,9 @@ export interface MediaRoot {
   /** The root's match counts; only `GET /media-roots` carries them. */
   matchCounts: RootMatchCounts;
   /**
-   * What the daily look last found waiting on the root, or null before its
-   * first look, after a scan, or while the look is off. Only
-   * `GET /media-roots` carries it.
+   * What waits on the root for a scan: what the last look found, or none after
+   * a completed scan. Null when neither has answered since the server started
+   * or the look was turned off. Only `GET /media-roots` carries it.
    */
   newFiles: {
     newCount: number;
@@ -192,6 +192,24 @@ export type CorrectableField =
 export interface MediaItemPage {
   items: MediaItem[];
   total: number;
+}
+/** A media root, or a folder in it, named by its full path on the server. */
+export interface MediaFolderRef {
+  mediaRootId: string;
+  path: string;
+}
+/** A folder holding cataloged files, with how many at every level below it. */
+export interface CatalogFolder {
+  name: string;
+  path: string;
+  itemCount: number;
+}
+/**
+ * `GET /media-items/folder`: one page of what is directly in a folder, its
+ * folders before its files, with one total over both.
+ */
+export interface MediaFolderPage extends MediaItemPage {
+  folders: CatalogFolder[];
 }
 /** What a catalog removal takes out: one root with its items, or listed items. */
 export type CatalogRemovalTarget =

@@ -4,6 +4,7 @@ import type { Transaction } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { parameterChunks } from "../../database/writes/parameter-chunks.js";
+import { toChapterRows } from "../../media-items/persistence/media-chapters.js";
 import type { CatalogCandidate } from "../contracts.js";
 
 /**
@@ -32,12 +33,7 @@ export async function writeChapters(
       .execute();
   }
   const rows = probed.flatMap(({ id, chapters }) =>
-    chapters.map(({ startMs, title }, position) => ({
-      media_item_id: id,
-      position,
-      start_ms: startMs,
-      title,
-    })),
+    toChapterRows(id, chapters),
   );
   for (const chunk of parameterChunks(rows)) {
     await yieldToEventLoop();

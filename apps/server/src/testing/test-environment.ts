@@ -46,6 +46,7 @@ import { MediaItemRepository } from "../media-items/persistence/media-item-repos
 import { MediaRootRepository } from "../media-roots/media-root-repository.js";
 import type { PlexSettings } from "../plex/plex-routes.js";
 import { ControlledBreakDetector } from "./controlled-break-detector.js";
+import { ControlledBreakPreviewer } from "./controlled-break-previewer.js";
 import { ControlledChannelStreams } from "./controlled-channel-streams.js";
 import { encoderStateOver } from "./encoder-states.js";
 import { ControlledProber } from "./controlled-prober.js";
@@ -127,11 +128,13 @@ export async function startTestServer(
   await options.seed?.(database.db);
 
   const mediaRoots = new MediaRootRepository(database.db);
-  const schedules = new ScheduleService(database.db);
   // Removals ask the scanner whether a root is scanning, and every completed
   // scan purges. Each reaches the other through the final dependency set when
   // called, so an override of either one is followed.
   const wired: { dependencies?: TestServerDependencies } = {};
+  const schedules = new ScheduleService(database.db, {
+    onProgrammingChanged: () => wired.dependencies?.breakScans.lookAgain(),
+  });
   const isScanning = (rootId: string) =>
     wired.dependencies?.scanner.isScanning(rootId) ?? false;
   const removals: Pick<CatalogRemovalService, "purge"> = {
@@ -232,12 +235,16 @@ export async function startTestServer(
     breakScans: new BreakScanService({
       breaks: new BreakScanRepository(database.db),
       detect: breakDetector.detect,
+      readChapters: breakDetector.readChapters,
       readState: breakDetector.readState,
+      channelsWithCommercials: async () => [],
+      maxRunning: 1,
       isScanning: () =>
         wired.dependencies?.scanner.isAnyRootScanning() ?? false,
       now: Date.now,
       log: pino({ level: "silent" }),
     }),
+    breakPreviews: new ControlledBreakPreviewer(),
     // Real, but its first pass waits 5 minutes after the server listens, so
     // no suite meets one it did not ask for.
     quickLook: new QuickLookService({

@@ -52,16 +52,16 @@ export function Pager({
 }
 
 /**
- * Shows the list's first row: scrolls the list itself to its top, then scrolls
- * the window or dialog holding it up just far enough that the list's top edge
- * clears a sticky header the pager sits in. It never scrolls down, so a list
- * already showing its top stays put.
+ * Shows the list's first row when its rows are replaced: scrolls the list
+ * itself to its top, then scrolls the window or dialog holding it up just far
+ * enough that the list's top edge clears a sticky header `control` sits in.
+ * It never scrolls down, so a list already showing its top stays put.
  */
-function scrollToListStart(list: HTMLElement, pager: HTMLElement) {
+export function scrollToListStart(list: HTMLElement, control: HTMLElement) {
   list.scrollTop = 0;
   const scroller = scrollingAncestor(list);
   if (!scroller) return;
-  const sticky = stickyAncestor(pager, scroller);
+  const sticky = stickyAncestor(control, scroller);
   const visibleTop = sticky
     ? sticky.getBoundingClientRect().bottom
     : scroller.getBoundingClientRect().top;
@@ -78,7 +78,7 @@ function scrollingAncestor(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** The sticky header holding the pager, if any, below `scroller`. */
+/** The sticky header holding the control, if any, below `scroller`. */
 function stickyAncestor(
   element: HTMLElement,
   scroller: HTMLElement,

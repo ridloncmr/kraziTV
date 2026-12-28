@@ -49,7 +49,8 @@ const foldersQuery = z.strictObject({
  * so this domain carries scan status without knowing how scans run.
  * `matchCounts` answers every root's match counts in one read, so the list
  * shows them without this domain reading items.
- * `waitingFiles` answers what the last quick look found on a root, if any.
+ * `waitingFiles` answers what waits for a scan on every root that a quick look
+ * or a scan has answered for.
  * `reclaimRemovedPath` frees a path a removed root still holds, so this
  * domain can re-add one without knowing how removal and purge work.
  */
@@ -58,7 +59,7 @@ export function registerMediaRootRoutes(
   mediaRoots: MediaRootRepository,
   scanStatus: (rootId: string) => ApiScanStatus | null,
   matchCounts: () => Promise<ReadonlyMap<string, RootMatchCounts>>,
-  waitingFiles: (rootId: string) => WaitingFiles | undefined,
+  waitingFiles: () => Promise<ReadonlyMap<string, WaitingFiles>>,
   reclaimRemovedPath: (pathKey: string) => Promise<RemovedPathReclaim>,
 ): void {
   const platform = currentPathPlatform();
@@ -68,11 +69,16 @@ export function registerMediaRootRoutes(
       mediaRoots.list(),
       matchCounts(),
     ]);
-    return roots.map((root) => ({
+    // Read before the waiting files, whose read waits: a scan that completes in
+    // between still reads as running, so the caller asks again. The other way
+    // round, a completed scan could stand beside the files it cleared.
+    const scans = roots.map((root) => scanStatus(root.id));
+    const waiting = await waitingFiles();
+    return roots.map((root, index) => ({
       ...toApiMediaRoot(root),
-      scan: scanStatus(root.id),
+      scan: scans[index] ?? null,
       matchCounts: counts.get(root.id) ?? NO_ITEMS,
-      newFiles: toApiNewFiles(waitingFiles(root.id)),
+      newFiles: toApiNewFiles(waiting.get(root.id)),
     }));
   });
 
@@ -204,7 +210,8 @@ function toApiMediaRoot(root: MediaRoot) {
   };
 }
 
-// Null says the root has not been looked at, or that the daily look is off.
+// Null says no look or scan has answered for the root, or none since the
+// daily look was turned off.
 function toApiNewFiles(waiting: WaitingFiles | undefined) {
   if (waiting === undefined) return null;
   return { ...waiting, lookedAt: toApiTimestamp(waiting.lookedAt) };

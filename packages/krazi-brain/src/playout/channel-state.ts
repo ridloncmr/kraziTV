@@ -4,11 +4,13 @@ import type {
   PlayoutEntry,
 } from "./contracts.js";
 import { cutAtReservations } from "./cuts.js";
+import { expandEntry, findEntryAt } from "./expand-entry.js";
 import { findOffAirAt, type OffAirInputs } from "./off-air.js";
-import { itemStartingAt, toPlayoutItem } from "./playout-item.js";
+import { itemStartingAt } from "./playout-item.js";
 
 /**
- * What holds the airtime at one instant: a program, or planned off-air time.
+ * What holds the airtime at one instant: a program with its breaks, or planned
+ * off-air time.
  */
 export type AiringSpan =
   | {
@@ -22,9 +24,10 @@ export type AiringSpan =
 /**
  * Finds what holds the airtime at `at`, with its cut (ADR 0015): the program
  * whose entry covers it, playable or not, because an unplayable entry still
- * owns its airtime, or planned off-air time. Undefined in an unexplained gap.
- * The regeneration boundary and transition revalidation read this, so neither
- * ever mistakes a cut entry's stored end for its airtime.
+ * owns its airtime, or planned off-air time. The span is the whole entry, a
+ * break included, so an airing show keeps its remaining breaks. Undefined in an
+ * unexplained gap. The regeneration boundary and transition revalidation read
+ * this, so neither ever mistakes a cut entry's stored end for its airtime.
  *
  * `entries` must be in start order and hold the entry covering `at`, or
  * else the last one before it, and the entries starting after it up to the
@@ -61,10 +64,10 @@ export function findAiringAt({
 
 /**
  * Derives what a channel transmits at `evaluatedAt` and the offset a viewer
- * joins at: the program airing, or planned off-air time, which reports itself
- * current like a program (ADR 0024). Never substitutes another program for
- * unplayable media, because that would disagree with the published
- * schedule; time neither covers is a schedule gap.
+ * joins at: the program or clip airing, or planned off-air time, which reports
+ * itself current like a program (ADR 0024). Never substitutes another program
+ * for unplayable media, because that would disagree with the published schedule;
+ * time neither covers is a schedule gap.
  *
  * `entries` must be in start order and hold the entry covering
  * `evaluatedAt`, or else the last one before it, and the entries starting
@@ -108,12 +111,14 @@ export function deriveChannelState({
     reason: "media_unavailable",
     scheduleEntryId: airing.id,
   };
-  const item = toPlayoutItem(airing, channelId, scheduleRevision);
+  const item = expandEntry(airing, channelId, scheduleRevision).find(
+    ({ startsAt, endsAt }) => startsAt <= evaluatedAt && evaluatedAt < endsAt,
+  );
   if (!item) {
     return mediaUnavailable;
   }
-  // The offset is never clamped; media re-probed shorter than its airtime
-  // leaves nothing to play once the offset reaches its duration.
+  // The offset is never clamped; with no breaks, media re-probed shorter than
+  // its airtime leaves nothing to play once the offset reaches its duration.
   const offsetMs = evaluatedAt - item.startsAt + item.startOffsetMs;
   if (offsetMs >= item.durationMs) {
     return mediaUnavailable;
@@ -122,7 +127,7 @@ export function deriveChannelState({
     ...base,
     kind: "current",
     currentItem: { ...item, offsetMs },
-    nextItem: itemStartingAt(airing.endsAt, entries, offAir),
+    nextItem: itemStartingAt(item.endsAt, entries, offAir),
   };
 }
 
@@ -135,8 +140,5 @@ function findAiring(
   entries: readonly PlayoutEntry[],
   offAir: OffAirInputs,
 ): PlayoutEntry | OffAirPlayoutItem | undefined {
-  return (
-    entries.find((entry) => entry.startsAt <= at && at < entry.endsAt) ??
-    findOffAirAt(at, entries, offAir)
-  );
+  return findEntryAt(at, entries) ?? findOffAirAt(at, entries, offAir);
 }

@@ -13,13 +13,22 @@ type SortKey = readonly (string | number)[];
 const UNKNOWN_MONTH = 13;
 const UNKNOWN_DAY = 32;
 
+// Orders already sorted, by the members they are of. Planning breaks looks
+// hours ahead before every program, and sorting a large collection for each
+// turn it sees would block the server for seconds.
+const sortedOrders = new WeakMap<
+  readonly ScheduleMedia[],
+  Map<PlaybackMode, readonly ScheduleMedia[]>
+>();
+
 /**
  * Returns a collection's members in the order a playback mode plays them,
  * without changing the saved membership the members arrive in. Collection
  * order and random keep saved order; random picks among it by index alone.
  * Episode and release order place members by their metadata, then every
  * member that cannot be placed, in saved order. Ties keep saved order; saved
- * positions are unique, so that settles every tie.
+ * positions are unique, so that settles every tie. The same array must hold
+ * the same members every time, because its orders are kept.
  */
 export function orderMembers(
   members: readonly ScheduleMedia[],
@@ -27,6 +36,20 @@ export function orderMembers(
 ): readonly ScheduleMedia[] {
   const keyOf = metadataKeyFor(playbackMode);
   if (keyOf === null) return members;
+  const orders =
+    sortedOrders.get(members) ??
+    new Map<PlaybackMode, readonly ScheduleMedia[]>();
+  sortedOrders.set(members, orders);
+  const order = orders.get(playbackMode) ?? sortByKey(members, keyOf);
+  orders.set(playbackMode, order);
+  return order;
+}
+
+/** Sorts members by the keys that place them, those without one last. */
+function sortByKey(
+  members: readonly ScheduleMedia[],
+  keyOf: (media: ScheduleMedia) => SortKey | null,
+): readonly ScheduleMedia[] {
   return members
     .map((media, savedIndex) => ({ media, savedIndex, key: keyOf(media) }))
     .sort((a, b) => {

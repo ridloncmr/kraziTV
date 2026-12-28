@@ -1,6 +1,6 @@
 # Quick Look For New Files
 
-Status: Draft
+Status: Implemented
 
 ## Problem
 
@@ -64,7 +64,9 @@ and no scan or lookup runs.
 - It keeps the usual **Remind me later** and **Don't remind me**. Once answered,
   it opens by itself again only when the look finds files it had not found then.
   Files found after a scan cleared the earlier ones count as new ones, and
-  **Collections ready** counts the same way.
+  **Collections ready** counts the same way. Turning the look off and on
+  finds nothing new by itself. What was answered is kept for each root, so a root
+  that has not been looked at again changes nothing.
 
 ### Media Library
 
@@ -84,7 +86,11 @@ may still be copying. Try again in a few minutes."
 
 A file deleted from kraziTV but still on the drive is not new. The look leaves it
 out, and so does **Scan new files**. A full **Scan** still brings it back, as
-[spec 0010](0010-catalog-removal.md) has it.
+[spec 0010](0010-catalog-removal.md) has it. A changed file the owner deletes
+leaves the waiting count at once, without another look.
+
+Files deleted before kraziTV had the look leave no record once purged, so any
+still on the drive then count as new. Scanning them in and deleting them again records them.
 
 ## Technical Behavior
 
@@ -121,7 +127,8 @@ until it does. So a look makes one file call at a time, and none starts while tw
 are unanswered: looks never hold more than two threads. That includes the
 listing: a look reads a folder's names, then asks for each entry's type in turn.
 An entry that alone cannot be read is left out of the look. Looks also share
-[a limit of three](0009-background-catalog-scans.md#file-calls) with scans. The
+[a limit of three](0009-background-catalog-scans.md#file-calls) with the
+server's other calls to media drives, such as a scan's. The
 cost is that healthy roots may wait for a dead drive to answer. Each pass first
 gives earlier looks 10 minutes to finish, so a drive that was only slow is not
 skipped.
@@ -152,12 +159,14 @@ discovering -> probing -> enriching -> committing -> completed
 - Everything after a scan's commit follows as usual: purge, automatic
   collections, the schedule pass, and later the
   [break scan](../../006-breaks-and-branding/specs/0001-break-detection.md).
-- Finishing either kind of scan clears the root's waiting files.
+- Finishing either kind of scan leaves the root with no waiting files.
 
 ### API
 
 - Each root in `GET /media-roots` gains `newFiles`: the new and changed counts
-  and when the look ran, or `null` before the first look or while it is off.
+  and when the look ran. It is `null` until a look has answered for the root, and
+  again once the look is turned off. A completed scan answers too, with nothing
+  waiting, whether the look is on or off.
 - The setting has a read and a write, as the video encoder setting does.
 - `POST /media-roots/:id/scan` accepts an optional `kind` of `new_files`. Its responses
   gain only how many files were left as still copying.
@@ -175,17 +184,17 @@ discovering -> probing -> enriching -> committing -> completed
 
 ## Architecture Boundaries
 
-| Area              | Impact                                                                                              |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| Schedule          | Only through the usual pass after a scan.                                                           |
-| Playout timeline  | None.                                                                                               |
-| Channel state     | None.                                                                                               |
-| kraziBrain        | None.                                                                                               |
-| SignalPackager    | None.                                                                                               |
-| Provider adapters | None.                                                                                               |
-| `packages/media`  | Discovery, reused as it is. The prober's read of a file's size and times is shared with the server. |
-| `apps/server`     | The timer and its setting, the comparison, the new job kind, and the deleted files.                 |
-| `apps/web`        | One tray reminder, Media Library's row and menu, and the setting.                                   |
+| Area              | Impact                                                                                                                                                                              |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schedule          | Only through the usual pass after a scan.                                                                                                                                           |
+| Playout timeline  | None.                                                                                                                                                                               |
+| Channel state     | None.                                                                                                                                                                               |
+| kraziBrain        | None.                                                                                                                                                                               |
+| SignalPackager    | None.                                                                                                                                                                               |
+| Provider adapters | None.                                                                                                                                                                               |
+| `packages/media`  | Discovery, which shares [a limit on file calls](0009-background-catalog-scans.md#file-calls) with the look. The prober's read of a file's size and times is shared with the server. |
+| `apps/server`     | The timer and its setting, the comparison, the new job kind, and the deleted files.                                                                                                 |
+| `apps/web`        | One tray reminder, Media Library's row and menu, and the setting.                                                                                                                   |
 
 ## Open Questions
 
@@ -205,11 +214,12 @@ None.
   never that nothing was found.
 - A file that failed its probe is not reported again on every look.
 - A file the owner deleted is neither reported nor added by **Scan new files**,
-  and a full **Scan** brings it back.
+  and a full **Scan** brings it back. Deleting a file already counted takes it off
+  the count.
 - Replacing a file under a new name leaves one available item after **Scan new
-  files**.
+  files**, once the new file is 15 minutes old.
 - After **Remind me later**, the balloon does not open by itself again until a
-  look finds more files.
+  look finds more files, also when the look is turned off and on in between.
 - With the daily look off, no look runs, including after a restart, no count or
   reminder shows, and **Scan new files** still adds new files.
 - Turning it on starts a look without waiting a day, and its count shows without a

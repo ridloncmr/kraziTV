@@ -66,6 +66,7 @@ export async function removeFromCatalog(
     "media_break_scans",
     "media_break_candidates",
     "media_break_requests",
+    "media_break_edits",
   ] as const) {
     await trx.deleteFrom(table).where("media_item_id", "in", items).execute();
   }

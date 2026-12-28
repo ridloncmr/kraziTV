@@ -4,36 +4,15 @@ import type {
   BreakClip,
   BucketClip,
   ChannelBuckets,
+  ClipProgress,
   FilledBreak,
   PlannedBreak,
 } from "../contracts.js";
 import { clipsAllowedAt } from "./clip-hours.js";
-import {
-  SHUFFLE_START,
-  type ShuffleProgress,
-  takeNext,
-  type TurnVerdict,
-} from "./shuffle-cycle.js";
+import { SHUFFLE_START, takeNext, type TurnVerdict } from "./shuffle-cycle.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-
-/** What one break hands to the next. */
-interface ClipProgress {
-  /**
-   * Every clip of the last break that aired any, whichever bucket it came
-   * from. It is kept once, not by shuffle: a shuffle that sits out for many
-   * breaks would go on naming clips from one long past, and hold them back in
-   * every other bucket they are in.
-   */
-  lastBreakMediaItemIds: readonly string[];
-  /**
-   * How far each shuffle has played, by cycle key. A bucket has one key,
-   * except bumpers, which have one for each direction. A key that is absent
-   * has not started.
-   */
-  shuffles: Readonly<Record<string, ShuffleProgress>>;
-}
 
 /** What a channel's first break starts from. */
 export const CLIPS_START: ClipProgress = {
@@ -53,27 +32,70 @@ export interface FillBreakRequest {
   buckets: ChannelBuckets;
   progress: ClipProgress;
   longestBreakMinutes: number;
-  /** The most the break may last when a reservation follows, or null. */
+  /**
+   * The most the break may last, or null when nothing limits it. A reservation
+   * ahead, the infomercial window's **To**, and the catch-up block each do.
+   */
   hardLimitMs: number | null;
   /**
-   * When the programs either side of this one end, without the breaks after
-   * them; null when there is none. They decide which break is nearest an hour.
+   * Whether commercials and filler may air again once each allowed one has.
+   * Only the catch-up block may, or a channel with few would stay late.
+   */
+  mayRepeatClips: boolean;
+  /**
+   * When the program before this one's ended, without the break after it, and
+   * how long the next program is; null when there is none. They decide which
+   * break is nearest an hour.
    */
   previousProgramEndsAt: number | null;
-  nextProgramEndsAt: number | null;
+  nextProgramMs: number | null;
+}
+
+/** A break with its clips, and the progress the next break starts from. */
+interface FillResult {
+  filled: FilledBreak;
+  progress: ClipProgress;
 }
 
 /**
  * Fills one break from the channel's buckets and returns it with the progress
- * the next break starts from. Bumpers, the promo, and the station ID are
- * placed first and count toward the length; filler and commercials then bring
- * the break as close to its target as whole clips in shuffle order can. The
- * same request always gives the same clips.
+ * the next break starts from. The same request always gives the same clips.
+ * A station ID stays only if the break is still nearest an hour at the length
+ * it came to, because clips can run out before the target and bring the next
+ * program's end nearer.
  */
-export function fillBreak(request: FillBreakRequest): {
-  filled: FilledBreak;
-  progress: ClipProgress;
-} {
+export function fillBreak(request: FillBreakRequest): FillResult {
+  const { planned, startsAt, previousProgramEndsAt, nextProgramMs } = request;
+  const hour = nearestHour(request);
+  const distance = Math.abs(startsAt - hour);
+  if (
+    planned.offsetMs === null &&
+    request.buckets.stationIds.length > 0 &&
+    (previousProgramEndsAt === null ||
+      distance < Math.abs(previousProgramEndsAt - hour))
+  ) {
+    const result = chooseClips(request, true);
+    const lengthMs = breakLength(result.filled);
+    // The sooner of two equally near breaks takes it, or neither would.
+    if (
+      nextProgramMs === null ||
+      distance <= Math.abs(startsAt + lengthMs + nextProgramMs - hour)
+    ) {
+      return result;
+    }
+  }
+  return chooseClips(request, false);
+}
+
+/**
+ * Chooses a break's clips. Bumpers, the promo, and the station ID are placed
+ * first and count toward the length; filler and commercials then bring the
+ * break as close to its target as whole clips in shuffle order can.
+ */
+function chooseClips(
+  request: FillBreakRequest,
+  airsStationId: boolean,
+): FillResult {
   const { planned, startsAt, timeZone, channelSeed, buckets } = request;
   const limitMs = request.hardLimitMs ?? Infinity;
   const isAllowed = clipsAllowedAt(startsAt, timeZone);
@@ -86,10 +108,10 @@ export function fillBreak(request: FillBreakRequest): {
 
   /**
    * Places the next clip of one shuffle that `judge` lets play, within its
-   * hours, and never one already in the break. One the last break aired is
-   * placed only when no other can be. Returns nothing, and uses up no turn,
-   * when none can. Unless told otherwise it takes one clip that fits the hard
-   * limit, and holds those too long for it.
+   * hours, and never one already in the break unless repeats are let in. One
+   * the last break aired is placed only when no other can be. Returns nothing,
+   * and uses up no turn, when none can. Unless told otherwise it takes one clip
+   * that fits the hard limit, and holds those too long for it.
    */
   function place(
     kind: BreakClip["kind"],
@@ -186,6 +208,33 @@ export function fillBreak(request: FillBreakRequest): {
     return missMs;
   }
 
+  /**
+   * Places filler and commercials, each clip once, and returns them in the
+   * order they air. Between shows the next place is filler's while more than
+   * the longest break is left, and again once the commercials have stopped,
+   * for whatever reason.
+   */
+  function placeTimeFillers(): BreakClip[] {
+    const longestMs = request.longestBreakMinutes * MINUTE_MS;
+    const placeFiller = whileCloser(
+      "filler",
+      buckets.filler,
+      missWithoutFiller,
+    );
+    const filler: BreakClip[] = [];
+    commercials = null;
+    while (leftMs() > 0) {
+      const isFillersPlace =
+        !isMidShow && (commercials !== null || leftMs() > longestMs);
+      const next = isFillersPlace ? placeFiller() : [];
+      filler.push(...next);
+      if (next.length > 0) continue;
+      if (commercials !== null) break;
+      commercials = placeCommercials();
+    }
+    return [...filler, ...(commercials ?? [])];
+  }
+
   /** Places a bumper from the shuffle of those that can face this way. */
   function placeBumper(direction: "out" | "in"): BreakClip[] {
     return place(
@@ -203,24 +252,27 @@ export function fillBreak(request: FillBreakRequest): {
   const goingOut = isMidShow || !hasTimeFillers ? placeBumper("out") : [];
   const comingBack = isMidShow ? placeBumper("in") : [];
   const promo = place("promo", "promo", buckets.promos);
-  const stationId =
-    !isMidShow && isNearestAnHour(request)
-      ? place("station_id", "station_id", buckets.stationIds)
-      : [];
+  const stationId = airsStationId
+    ? place("station_id", "station_id", buckets.stationIds)
+    : [];
 
-  // Between shows the next place is filler's while more than the longest break
-  // is left, and again once the commercials have stopped, for whatever reason.
-  const longestMs = request.longestBreakMinutes * MINUTE_MS;
-  const placeFiller = whileCloser("filler", buckets.filler, missWithoutFiller);
-  const filler: BreakClip[] = [];
-  while (leftMs() > 0) {
-    const isFillersPlace =
-      !isMidShow && (commercials !== null || leftMs() > longestMs);
-    const next = isFillersPlace ? placeFiller() : [];
-    filler.push(...next);
-    if (next.length > 0) continue;
-    if (commercials !== null) break;
-    commercials = placeCommercials();
+  // Of all it aired, only the last clip must wait once repeats are let in.
+  const beforeTimeFillers = placed;
+  const timeFillers = placeTimeFillers();
+  /** Every clip placed before a repeat was let in, for the next break's sake. */
+  let earlier: ReadonlySet<string> = new Set();
+  let repeatsLetIn = false;
+  while (request.mayRepeatClips && leftMs() > 0) {
+    // Trying again first reaches any clip that one now too long stood before.
+    const more = placeTimeFillers();
+    timeFillers.push(...more);
+    const last = timeFillers.at(-1);
+    if (more.length === 0 && (repeatsLetIn || last === undefined)) break;
+    repeatsLetIn = more.length === 0;
+    if (repeatsLetIn && last !== undefined) {
+      earlier = new Set([...earlier, ...placed]);
+      placed = new Set([...beforeTimeFillers, last.mediaItemId]);
+    }
   }
 
   return {
@@ -228,8 +280,7 @@ export function fillBreak(request: FillBreakRequest): {
       offsetMs: planned.offsetMs,
       clips: [
         ...goingOut,
-        ...filler,
-        ...(commercials ?? []),
+        ...timeFillers,
         ...promo,
         ...comingBack,
         ...stationId,
@@ -237,30 +288,21 @@ export function fillBreak(request: FillBreakRequest): {
     },
     progress: {
       lastBreakMediaItemIds:
-        placed.size > 0 ? [...placed] : request.progress.lastBreakMediaItemIds,
+        placed.size > 0
+          ? [...new Set([...earlier, ...placed])]
+          : request.progress.lastBreakMediaItemIds,
       shuffles,
     },
   };
 }
 
-/**
- * Whether a between-shows break is the one nearest its closest local hour,
- * so each hour gets at most one station ID. The sooner of two equally near
- * breaks takes it, or neither would.
- */
-function isNearestAnHour({
-  startsAt,
-  timeZone,
-  previousProgramEndsAt,
-  nextProgramEndsAt,
-}: FillBreakRequest): boolean {
+/** How long a break lasts: exactly as long as its clips. */
+export function breakLength({ clips }: FilledBreak): number {
+  return clips.reduce((sum, { durationMs }) => sum + durationMs, 0);
+}
+
+/** The top of the local hour nearest a break's start; at half past, the next. */
+function nearestHour({ startsAt, timeZone }: FillBreakRequest): number {
   const offset = offsetAt(startsAt, timeZone);
-  const hour = Math.round((startsAt + offset) / HOUR_MS) * HOUR_MS - offset;
-  const distance = Math.abs(startsAt - hour);
-  return (
-    (previousProgramEndsAt === null ||
-      distance < Math.abs(previousProgramEndsAt - hour)) &&
-    (nextProgramEndsAt === null ||
-      distance <= Math.abs(nextProgramEndsAt - hour))
-  );
+  return Math.round((startsAt + offset) / HOUR_MS) * HOUR_MS - offset;
 }

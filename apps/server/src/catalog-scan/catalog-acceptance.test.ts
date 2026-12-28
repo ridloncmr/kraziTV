@@ -10,11 +10,17 @@ import {
 } from "@krazitv/media";
 import type { FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingCollectionMaintenance } from "../testing/recording-collection-maintenance.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { send, waitForScan } from "../testing/api-requests.js";
+import { channelFixture } from "../testing/channel-fixtures.js";
+import { collectionFixture } from "../testing/catalog-fixtures.js";
+import { ControlledBreakDetector } from "../testing/controlled-break-detector.js";
+import { insertCollectionAssignment } from "../testing/schedule-fixtures.js";
+import { BreakScanService } from "../break-scan/break-scan-service.js";
+import { BreakScanRepository } from "../break-scan/persistence/break-scan-repository.js";
 import { ControlledProber } from "../testing/controlled-prober.js";
 import { IdleMetadataRefresh } from "../testing/idle-metadata-refresh.js";
 import { PROBE_RESULT } from "../testing/discovery-fixtures.js";
@@ -37,6 +43,8 @@ interface RunningServer {
   server: FastifyInstance;
   db: Kysely<DatabaseSchema>;
   prober: ControlledProber;
+  /** Looks for breaks in the fixture channel's shows, as if it had commercials. */
+  breakDetector: ControlledBreakDetector;
   /** An hour ahead of the files a test writes, so none may still be copying. */
   clock: ManualClock;
 }
@@ -57,11 +65,23 @@ afterEach(async () => {
 // Composes the server the way index.ts does, swapping only ffprobe for a controlled double.
 async function startServer(dataDirectory: string): Promise<RunningServer> {
   const prober = new ControlledProber();
+  const breakDetector = new ControlledBreakDetector();
   const clock = manualClock(Date.now() + 60 * 60_000);
   const { server, db } = await startTestServer({
     dataDirectory,
-    overrides: (db, { mediaRoots, schedules, catalogRemovals, quickLook }) => ({
-      scanner: new CatalogScanner({
+    overrides: (db, { mediaRoots, schedules, catalogRemovals, quickLook }) => {
+      const breakScans = new BreakScanService({
+        breaks: new BreakScanRepository(db),
+        detect: breakDetector.detect,
+        readChapters: breakDetector.readChapters,
+        readState: breakDetector.readState,
+        channelsWithCommercials: async () => [channelFixture.id],
+        maxRunning: 1,
+        isScanning: (): boolean => scanner.isAnyRootScanning(),
+        now: clock.now,
+        log: recordingLog(),
+      });
+      const scanner = new CatalogScanner({
         roots: mediaRoots,
         prober: new ConcurrencyLimitedProber(prober, 4),
         findNewFiles: (root, options) => findNewFiles(root, { db, ...options }),
@@ -70,18 +90,19 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,
-        breakScans: { lookAgain: () => {} },
+        breakScans,
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: new RecordingCollectionMaintenance(),
         metadata: withoutTmdbKey(),
         log: recordingLog(),
         now: clock.now,
-      }),
-    }),
+      });
+      return { scanner, breakScans };
+    },
   });
   probers.push(prober);
-  return { server, db, prober, clock };
+  return { server, db, prober, breakDetector, clock };
 }
 
 // Starts a scan job, settles each file's probe with the outcome chosen by
@@ -373,6 +394,52 @@ describe("scanning only new files", () => {
         ).body,
     };
   }
+
+  it.each(["scan", "new_files"] as const)(
+    "looks for breaks in a channel's file that is back, once a job of kind %s ends",
+    async (kind) => {
+      const root = await scannedRoot("Alpha.mkv", "Bravo.mkv");
+      const { db, file, fullScan, breakDetector, clock } = root;
+      await rm(file("Bravo.mkv"));
+      clock.advance(1_000);
+      await fullScan("Alpha.mkv");
+      const { id } = await db
+        .selectFrom("media_items")
+        .select("id")
+        .where("status", "=", "missing")
+        .executeTakeFirstOrThrow();
+      await db.insertInto("channels").values(channelFixture).execute();
+      await db
+        .insertInto("media_collections")
+        .values(collectionFixture)
+        .execute();
+      await db
+        .insertInto("media_collection_items")
+        .values({
+          media_collection_id: collectionFixture.id,
+          media_item_id: id,
+          position: 0,
+          created_at: 0,
+        })
+        .execute();
+      await insertCollectionAssignment(db);
+
+      clock.advance(1_000);
+      await writeFile(file("Bravo.mkv"), "media");
+      // An hour long, or the channel's schedule takes thousands of entries.
+      const outcomes = {
+        "Bravo.mkv": { ...PROBE_RESULT, durationMs: 60 * 60_000 },
+        ...(kind === "scan" && { "Alpha.mkv": PROBE_RESULT }),
+      };
+      await scan(root, root.rootId, outcomes, { kind });
+
+      await vi.waitFor(() =>
+        expect(breakDetector.started.map(({ path }) => path)).toEqual([
+          file("Bravo.mkv"),
+        ]),
+      );
+    },
+  );
 
   it("adds one new file with exactly one probe, and records no full scan", async () => {
     const { prober, clock, file, ...root } = await scannedRoot("Alpha.mkv");

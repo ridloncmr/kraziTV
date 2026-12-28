@@ -1,4 +1,5 @@
 import type { TimeWindow } from "../calendar/contracts.js";
+import type { ShuffleProgress } from "./clips/shuffle-cycle.js";
 
 /** How often a channel tries to start a program on the half hour. */
 export type ClockAlignment = "every_couple_of_hours" | "every_show" | "never";
@@ -23,13 +24,26 @@ export interface UpcomingProgram {
   durationMs: number;
   /** A movie takes its own ad amount, and its breaks go further apart. */
   isMovie: boolean;
+  /**
+   * True on a program the infomercial window airs: its break lines up as on
+   * `every_show`, whatever the setting, unless that is `never`.
+   */
+  isInfomercial?: boolean;
+  /**
+   * The last instant it can start before something else would be chosen in its
+   * place. Only a reservation near enough to plan for uses it.
+   */
+  latestStartsAt?: number;
 }
 
 /** A trusted instant inside a program where a break can go. */
 export interface BreakPoint {
   offsetMs: number;
-  /** Black or silence was found there, rather than a chapter mark alone. */
-  hasBlackOrSilence: boolean;
+  /**
+   * The best reason to trust it. The owner's own choice beats black or silence
+   * found there, which beats a chapter mark alone.
+   */
+  evidence: "owner" | "black_or_silence" | "chapter_mark";
 }
 
 /** Where one break goes and how long it aims to be, before clips fill it. */
@@ -76,4 +90,39 @@ export interface ChannelBuckets {
   promos: readonly BucketClip[];
   bumpers: readonly BumperClip[];
   stationIds: readonly BucketClip[];
+}
+
+/** What one break hands to the next. */
+export interface ClipProgress {
+  /**
+   * Every clip of the last break that aired any, whichever bucket it came
+   * from. It is kept once, not by shuffle: a shuffle that sits out for many
+   * breaks would go on naming clips from one long past, and hold them back in
+   * every other bucket they are in.
+   */
+  lastBreakMediaItemIds: readonly string[];
+  /**
+   * How far each shuffle has played, by cycle key. A bucket has one key,
+   * except bumpers, which have one for each direction. A key that is absent
+   * has not started.
+   */
+  shuffles: Readonly<Record<string, ShuffleProgress>>;
+}
+
+/** Everything breaks are planned from besides the programs themselves. */
+export interface BreakInputs {
+  settings: BreakSettings;
+  /**
+   * What may air. Pass the same arrays for a whole run, because the shuffles
+   * keep each array's sorted orders.
+   */
+  buckets: ChannelBuckets;
+  /** The clip progress the entry before this run carries. */
+  progress: ClipProgress;
+  /** When the program before this run ended, without the break after it; null when there is none. */
+  previousProgramEndsAt: number | null;
+  /** Trusted points by media item. An item not checked yet is simply absent. */
+  breakPoints: ReadonlyMap<string, readonly BreakPoint[]>;
+  /** The media items that are movies. */
+  movieIds: ReadonlySet<string>;
 }

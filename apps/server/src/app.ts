@@ -1,4 +1,5 @@
 import cors from "@fastify/cors";
+import type { BreakPreviewer } from "@krazitv/media";
 import Fastify, {
   type FastifyBaseLogger,
   type FastifyInstance,
@@ -66,6 +67,7 @@ import { registerScheduleRoutes } from "./schedules/routes/schedule-routes.js";
 import type { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "./schedules/schedule-service.js";
 import type { BreakScanService } from "./break-scan/break-scan-service.js";
+import { registerBreakPreviewRoutes } from "./break-scan/routes/break-preview-routes.js";
 import { registerBreakScanRoutes } from "./break-scan/routes/break-scan-routes.js";
 import type { QuickLookService } from "./quick-look/quick-look-service.js";
 import { registerQuickLookRoutes } from "./quick-look/quick-look-routes.js";
@@ -108,6 +110,8 @@ export type ServerDependencies = {
   metadataRefresh: Pick<MetadataRefreshService, "checkNow" | "shutdown">;
   /** Checks files for breaks once the server is ready; stopped at shutdown. */
   breakScans: BreakScanService;
+  /** Shows a file around a break when asked; stopped at shutdown. */
+  breakPreviews: Pick<BreakPreviewer, "frame" | "clip" | "shutdown">;
   /** Looks for new files once the server listens; stopped at shutdown. */
   quickLook: QuickLookService;
   mediaRoots: MediaRootRepository;
@@ -220,7 +224,7 @@ function registerRoutes(
       return status === undefined ? null : toApiScanStatus(status);
     },
     () => dependencies.mediaItems.countMatchesByRoot(),
-    (rootId) => dependencies.quickLook.waitingFiles(rootId),
+    () => dependencies.quickLook.waitingFiles(),
     (pathKey) => dependencies.catalogRemovals.reclaimRemovedPath(pathKey),
   );
   registerCatalogScanRoutes(
@@ -230,6 +234,11 @@ function registerRoutes(
   );
   registerMediaItemRoutes(server, dependencies.mediaItems);
   registerBreakScanRoutes(server, dependencies.breakScans);
+  registerBreakPreviewRoutes(
+    server,
+    dependencies.breakPreviews,
+    dependencies.mediaItems,
+  );
   registerSourceHintRoutes(
     server,
     dependencies.sourceHints,
@@ -265,6 +274,7 @@ function registerRoutes(
     dependencies.channels,
     dependencies.channelRuntime,
     dependencies.schedules,
+    dependencies.breakScans,
     lifecycle,
     channelStopTimeoutMs,
   );
@@ -365,6 +375,8 @@ export function buildServer(
   // steps settle before the database closes, even when one fails; a failure
   // is logged, not thrown, so shutdown still completes.
   server.addHook("preClose", async () => {
+    // At once, so no preview holds its response, and the close, open.
+    dependencies.breakPreviews.shutdown();
     const results = await Promise.allSettled([
       dependencies.scanner.shutdown(),
       dependencies.metadataRefresh.shutdown(),

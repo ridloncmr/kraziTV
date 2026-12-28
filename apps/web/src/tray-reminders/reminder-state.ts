@@ -7,19 +7,52 @@
 // server or changes enrichment.
 const SNOOZE_MS = 7 * 24 * 60 * 60 * 1_000;
 
+/** How many things wait, by where they were found; a place not known is absent. */
+type CountByPlace = Readonly<Record<string, number>>;
+
+/**
+ * How many things a reminder found: one number, or a count for each place. By
+ * place, one that cannot be counted now keeps the answer it had, while the
+ * others are still followed.
+ */
+export type FoundCount = number | CountByPlace;
+
 /**
  * What the owner last chose: a snooze end, with the count a counting
  * reminder was answered at, or the fewest seen since; a number of new ones to
  * wait for, counted from the fewest seen since; or never again.
  */
 type ReminderState =
-  | { remindAfter: number; answeredCount?: number }
+  | { remindAfter: number; answeredCount?: FoundCount }
   | { afterNew: number; lowestSeen: number }
   | { never: true };
 
 /** Whether a stored value is a count: a whole number, zero or more. */
 const isCount = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0;
+
+/** Whether a stored value is a count for each place. */
+const isCountByPlace = (value: unknown): value is CountByPlace =>
+  typeof value === "object" &&
+  value !== null &&
+  Object.values(value).every(isCount);
+
+/** The stored counts by place, or none when the answer stored none. */
+const byPlace = (answered: FoundCount | undefined): CountByPlace =>
+  typeof answered === "object" ? answered : {};
+
+/** Whether anything was found that had not been when `answered` was stored. */
+function foundMore(
+  count: FoundCount,
+  answered: FoundCount | undefined,
+): boolean {
+  if (typeof count === "number")
+    return count > (typeof answered === "number" ? answered : 0);
+  const before = byPlace(answered);
+  return Object.entries(count).some(
+    ([place, found]) => found > (before[place] ?? 0),
+  );
+}
 
 /** Reads the stored choice; missing, unreadable, or blocked storage counts as none. */
 function readState(storageKey: string): ReminderState | undefined {
@@ -38,7 +71,9 @@ function readState(storageKey: string): ReminderState | undefined {
     )
       return { afterNew: value.afterNew, lowestSeen: value.lowestSeen };
     if ("remindAfter" in value && typeof value.remindAfter === "number")
-      return "answeredCount" in value && typeof value.answeredCount === "number"
+      return "answeredCount" in value &&
+        (typeof value.answeredCount === "number" ||
+          isCountByPlace(value.answeredCount))
         ? { remindAfter: value.remindAfter, answeredCount: value.answeredCount }
         : { remindAfter: value.remindAfter };
   } catch {
@@ -58,42 +93,52 @@ function writeState(storageKey: string, state: ReminderState): void {
 
 /**
  * Whether the reminder's balloon may open by itself at `now`. Given a
- * `count`, its snooze must be over and the count must be higher than the
- * fewest seen since the last answer, so what the owner has already seen never
- * brings it back on its own. **Remind me after** has no snooze: it is due
- * once the count is that many above the fewest seen since.
+ * `count`, its snooze must be over and the count, or one place's, must be
+ * higher than the fewest seen since the last answer, so what the owner has
+ * already seen never brings it back on its own. **Remind me after** has no
+ * snooze: it is due once the count is that many above the fewest seen since.
  */
 export function isReminderDue(
   storageKey: string,
   now: number,
-  count?: number,
+  count?: FoundCount,
 ): boolean {
   const state = readState(storageKey);
   if (state === undefined) return true;
   if ("never" in state) return false;
   if ("afterNew" in state)
-    return count !== undefined && count >= state.lowestSeen + state.afterNew;
+    return (
+      typeof count === "number" && count >= state.lowestSeen + state.afterNew
+    );
   return (
     now >= state.remindAfter &&
-    (count === undefined || count > (state.answeredCount ?? 0))
+    (count === undefined || foundMore(count, state.answeredCount))
   );
 }
 
 /**
  * **Remind me later**, ✕, Escape, and the main action: wait 7 days from
- * `now`, and remember the `count` answered, if the reminder counts.
+ * `now`, and remember the `count` answered, if the reminder counts. A place
+ * it does not know now keeps its earlier answer.
  */
 export function snoozeReminder(
   storageKey: string,
   now: number,
-  count?: number,
+  count?: FoundCount,
 ): void {
-  writeState(
-    storageKey,
-    count === undefined
-      ? { remindAfter: now + SNOOZE_MS }
-      : { remindAfter: now + SNOOZE_MS, answeredCount: count },
-  );
+  const remindAfter = now + SNOOZE_MS;
+  if (count === undefined) return writeState(storageKey, { remindAfter });
+  if (typeof count === "number")
+    return writeState(storageKey, { remindAfter, answeredCount: count });
+  const earlier = readState(storageKey);
+  const before =
+    earlier !== undefined && "remindAfter" in earlier
+      ? byPlace(earlier.answeredCount)
+      : {};
+  writeState(storageKey, {
+    remindAfter,
+    answeredCount: { ...before, ...count },
+  });
 }
 
 /**
@@ -111,18 +156,33 @@ export function remindAfterNew(
 /**
  * Lowers an answer's stored count to `count` when fewer are left, so new ones
  * are counted from there and dealing with the ones the balloon showed never
- * holds it back. **Don't remind me** is left alone, and so is an answer that
- * stored no count. Only a count the shell actually read may reach it, never a
- * guess of 0.
+ * holds it back. Counts by place are lowered place by place. **Don't remind
+ * me** is left alone, and so is an answer that stored no count. Only a count
+ * the shell actually read may reach it, never a guess of 0.
  */
-export function recordCountSeen(storageKey: string, count: number): void {
+export function recordCountSeen(storageKey: string, count: FoundCount): void {
   const state = readState(storageKey);
   if (state === undefined || "never" in state) return;
   if ("afterNew" in state) {
-    if (count < state.lowestSeen)
+    if (typeof count === "number" && count < state.lowestSeen)
       writeState(storageKey, { ...state, lowestSeen: count });
-  } else if (state.answeredCount !== undefined && count < state.answeredCount)
-    writeState(storageKey, { ...state, answeredCount: count });
+    return;
+  }
+  const answered = state.answeredCount;
+  if (typeof count === "number") {
+    if (typeof answered === "number" && count < answered)
+      writeState(storageKey, { ...state, answeredCount: count });
+    return;
+  }
+  const before = byPlace(answered);
+  const fewer = Object.entries(count).filter(
+    ([place, found]) => found < (before[place] ?? 0),
+  );
+  if (fewer.length > 0)
+    writeState(storageKey, {
+      ...state,
+      answeredCount: { ...before, ...Object.fromEntries(fewer) },
+    });
 }
 
 /** **Don't remind me**: the balloon never opens by itself again here. */

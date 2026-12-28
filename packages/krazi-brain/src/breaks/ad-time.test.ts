@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { defaultBreakSettings } from "../testing/break-settings.js";
-import { type AdTimeRequest, planAdTime } from "./ad-time.js";
+import { type AdTimeRequest, planAdTime, planCatchUp } from "./ad-time.js";
 import type {
   AdAmount,
   BreakSettings,
@@ -47,6 +47,7 @@ function adMinutes(
       settings: { ...defaultBreakSettings, ...settings },
       programs,
       reservationStartsAt: room === undefined ? null : startsAt + room * MINUTE,
+      endsBy: null,
       hasCommercialsOrFiller: true,
       ...rest,
     }) / MINUTE
@@ -415,5 +416,79 @@ describe("ad time before a reservation", () => {
         expect(22 + ads).toBeLessThanOrEqual(room + 1e-6);
       }
     }
+  });
+});
+
+describe("a movie on before and after only", () => {
+  const around: Partial<BreakSettings> = {
+    movieBreaks: "before_and_after_only",
+  };
+
+  it("lands on its half hour with only the ads that air after it", () => {
+    // Half of an 88-minute movie's light amount is 2.93 minutes, and a quarter
+    // less than that still reaches 9:30.
+    expect(adMinutes([movie(87), ...shows(12)], around)).toBeCloseTo(3, 3);
+    expect(adMinutes([movie(87), ...shows(12)])).toBeCloseTo(5.8, 3);
+  });
+
+  it("never counts on more than 5 minutes after it", () => {
+    const heavy = { ...around, adsInMovies: "heavy" } as const;
+
+    expect(adMinutes([movie(115), ...shows(12)], heavy)).toBeCloseTo(5, 3);
+    expect(adMinutes([movie(112), ...shows(12)], heavy)).toBeCloseTo(5, 3);
+  });
+
+  it("counts what the next movie puts before itself, so that movie starts on time", () => {
+    const every = { ...around, clockAlignment: "every_show" } as const;
+
+    // 22 minutes of show and 8 of ads, whichever program they belong to.
+    expect(adMinutes([show(22), movie(90), ...shows(12)], every)).toBeCloseTo(
+      8,
+      3,
+    );
+  });
+
+  it("gives a show ahead of it that much more on never", () => {
+    const never = { ...around, clockAlignment: "never" } as const;
+    const alone = adMinutes(shows(12), never);
+
+    expect(adMinutes([show(22), movie(90), ...shows(12)], never)).toBeCloseTo(
+      alone + 3,
+      3,
+    );
+  });
+
+  it("fits both halves before a reservation", () => {
+    const every = { ...around, clockAlignment: "every_show" } as const;
+
+    expect(endsOf([show(22), movie(90)], 2, every, 0, 116).at(-1)).toBeCloseTo(
+      116,
+      3,
+    );
+  });
+});
+
+describe("the catch-up block's length", () => {
+  const seconds = (past: number, timeZone = "UTC") => {
+    const planned = planCatchUp(EIGHT + past * 1000, timeZone);
+    return planned === null ? null : planned / 1000;
+  };
+
+  it("runs to the next half hour, up to 29 minutes", () => {
+    expect(seconds(17 * 60)).toBe(13 * 60);
+    expect(seconds(47 * 60)).toBe(13 * 60);
+    expect(seconds(31)).toBe(29 * 60);
+    expect(seconds(90)).toBe(28.5 * 60);
+  });
+
+  it("is none within 30 seconds of a half hour", () => {
+    expect(
+      [0, 20, 30, 29.5 * 60, 30 * 60].map((past) => seconds(past)),
+    ).toEqual([null, null, null, null, null]);
+  });
+
+  it("follows the programming timezone's half hours", () => {
+    // Kathmandu is 5:45 ahead, so 8:15 there is a quarter past.
+    expect(seconds(0, "Asia/Kathmandu")).toBe(15 * 60);
   });
 });

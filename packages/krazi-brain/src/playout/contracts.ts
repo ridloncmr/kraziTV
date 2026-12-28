@@ -1,3 +1,5 @@
+import type { BreakClip } from "../breaks/contracts.js";
+import type { FilledPromoClip, HeldPromoClip } from "../promos/contracts.js";
 import type { ScheduleMediaStatus } from "../schedule/contracts.js";
 
 /**
@@ -41,13 +43,50 @@ export interface PlayoutMedia {
   sourceHints: SourceHints | null;
 }
 
+/** A catalog clip as its entry stored it, with its media as it is now. */
+interface PlayoutCatalogClip extends BreakClip {
+  title: string;
+  media: PlayoutMedia;
+}
+
+/** A filled promo as its entry stored it, with its media as it is now. */
+interface PlayoutPromoClip extends FilledPromoClip {
+  /** The advertised file. */
+  media: PlayoutMedia;
+  /**
+   * Whether the channel still has an entry for the advertised file at the
+   * advertised start, read in the entry's own snapshot. Regeneration can move
+   * or drop the airing after the promo is chosen.
+   */
+  isStillScheduled: boolean;
+}
+
+/** One clip of an entry's stored break. */
+export type PlayoutClip = PlayoutCatalogClip | PlayoutPromoClip | HeldPromoClip;
+
+/** One of an entry's stored breaks. */
+interface PlayoutBreak {
+  /** The offset into the program's media, or null for the break after it. */
+  offsetMs: number | null;
+  /** In the order they air. */
+  clips: readonly PlayoutClip[];
+}
+
 /** One persisted schedule entry with its media, read in one snapshot. */
 export interface PlayoutEntry {
   id: string;
   mediaItemId: string;
   title: string;
   startsAt: number;
+  /** When the next program may start, after this one's media and breaks. */
   endsAt: number;
+  /**
+   * The media's length when the entry was generated, which its segments are
+   * worked out from whatever the media's length is now (ADR 0025).
+   */
+  durationMs: number;
+  /** In the order they air; empty when it has none. */
+  breaks: readonly PlayoutBreak[];
   createdAt: number;
   updatedAt: number;
   media: PlayoutMedia;
@@ -60,24 +99,22 @@ export interface ReservedTimeRange {
 }
 
 /**
- * Where a channel stream worker continues from (ADR 0024): a program by its
- * schedule entry, or planned off-air time by its end, which stays fixed while
- * it airs even if purge moves its start.
+ * Where a channel stream worker continues from: an entry's item by its position
+ * in the entry's expansion, from 0 (ADR 0025), or planned off-air time by its
+ * end, which stays fixed while it airs even if purge moves its start (ADR 0024).
  */
 export type PlayoutCursor =
-  | { kind: "program"; scheduleEntryId: string }
+  | { kind: "program"; scheduleEntryId: string; position: number }
   | { kind: "off_air"; endsAt: number };
 
-/** One program a channel transmits, derived from one schedule entry. */
-export interface ProgramPlayoutItem {
-  type: "program";
+/** What a program and a clip share: one file, or part of one, from an entry. */
+interface EntryPlayoutItem {
   channelId: string;
   scheduleRevision: number;
-  /** The source entry's ID: the item's identity and program cursor. */
+  /** The entry it belongs to; with `position`, its identity and cursor. */
   scheduleEntryId: string;
-  mediaItemId: string;
-  /** Internal packaging input; public responses omit it. */
-  mediaPath: string;
+  /** Its index in the entry's expansion, from 0. */
+  position: number;
   /** Internal packaging input; public responses omit it. */
   hasAudio: boolean;
   /** Internal packaging input: false means packaging renders black video. */
@@ -89,11 +126,58 @@ export interface ProgramPlayoutItem {
   title: string;
   startsAt: number;
   endsAt: number;
-  /** The media's playable length, which can differ from its airtime. */
+  /**
+   * The whole media's length, which can differ from the item's airtime. In an
+   * entry with breaks it is the length the entry was generated with. A filled
+   * promo gives where its excerpt ends instead, and a held one its own length.
+   */
   durationMs: number;
+  /** Where in its media the item starts. */
   startOffsetMs: number;
   createdAt: number;
   updatedAt: number;
+}
+
+/** A program, or one segment of it between breaks. */
+interface ProgramPlayoutItem extends EntryPlayoutItem {
+  type: "program";
+  mediaItemId: string;
+  /** Internal packaging input; public responses omit it. */
+  mediaPath: string;
+}
+
+/** What a promo says about the show it advertises, before it is worded. */
+interface PlayoutPromo {
+  showName: string;
+  /**
+   * The airing it advertises, or null when it claims no time, because none was
+   * chosen or the schedule no longer has it.
+   */
+  airing: {
+    startsAt: number;
+    /** Whether it starts as the promo's own entry ends. */
+    isNext: boolean;
+  } | null;
+}
+
+/** One clip in a program's break. */
+interface ClipPlayoutItem extends EntryPlayoutItem {
+  type: "clip";
+  /** Null for a promo still held when it airs, which has no file. */
+  mediaItemId: string | null;
+  /**
+   * Internal packaging input; public responses omit it. Null for a held promo,
+   * over which the stand-in airs.
+   */
+  mediaPath: string | null;
+  /** Null for every clip but a filled promo. */
+  promo: PlayoutPromo | null;
+  clipKind: BreakClip["kind"];
+  /**
+   * The facts about the program its break belongs to, whose canvas it airs on,
+   * the break after the program included. Internal packaging input.
+   */
+  show: Pick<PlayoutMedia, "sourceFacts" | "sourceHints">;
 }
 
 /**
@@ -109,9 +193,12 @@ export interface OffAirPlayoutItem {
 }
 
 /**
- * One thing on a channel's playout timeline: a program or planned off-air time.
+ * One thing on a channel's playout timeline: a program or one segment of it, a
+ * clip in one of its breaks, which may be a promo's excerpt of a show, or
+ * planned off-air time.
  */
-export type PlayoutItem = ProgramPlayoutItem | OffAirPlayoutItem;
+export type PlayoutItem =
+  ProgramPlayoutItem | ClipPlayoutItem | OffAirPlayoutItem;
 
 interface FollowingPlayoutBase {
   channelId: string;
@@ -119,8 +206,8 @@ interface FollowingPlayoutBase {
 }
 
 /**
- * The contiguous playable items after a cursor, possibly none, or
- * `stale_entry` when regeneration deleted the cursor's entry or off-air time.
+ * The contiguous items after a cursor, possibly none, or `stale_entry` when the
+ * cursor's entry, its position in it, or its off-air time is gone.
  */
 export type FollowingPlayout =
   | (FollowingPlayoutBase & {

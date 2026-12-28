@@ -2,6 +2,7 @@
 import type {
   BreakDetection,
   BreakDetectionFacts,
+  ChapterMark,
   FileState,
 } from "@krazitv/media";
 
@@ -21,6 +22,17 @@ export class ControlledBreakDetector {
   readonly started: PendingBreakCheck[] = [];
   /** What the disk says of every file; a test changes it to replace or delete one. */
   stamp: FileState["stamp"] = { fileSize: 700, fileModifiedAt: 1_600 };
+
+  /** What each file's own chapter marks are, by path; one left out has none. */
+  readonly chapters = new Map<string, ChapterMark[]>();
+  /** The paths whose chapters were read, in order. */
+  readonly chapterReads: string[] = [];
+
+  /** Reads the marks above; an arrow so it can be passed as a function. */
+  readonly readChapters = async (path: string): Promise<ChapterMark[]> => {
+    this.chapterReads.push(path);
+    return this.chapters.get(path) ?? [];
+  };
 
   /** Reads the state above; an arrow so it can be passed as a function. */
   readonly readState = async (): Promise<FileState> => ({

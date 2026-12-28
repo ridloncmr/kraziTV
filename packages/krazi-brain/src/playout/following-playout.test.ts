@@ -27,7 +27,7 @@ function following(
     scheduleRevision: SCHEDULE_REVISION,
     reservations: [],
     anchorTime: 0,
-    cursor: { kind: "program", scheduleEntryId: from.id },
+    cursor: { kind: "program", scheduleEntryId: from.id, position: 0 },
     entries: [from, ...candidates],
     count,
   });
@@ -55,6 +55,7 @@ describe("selectFollowingPlayout", () => {
           channelId: CHANNEL_ID,
           scheduleRevision: SCHEDULE_REVISION,
           scheduleEntryId: "entry_1",
+          position: 0,
           mediaItemId: first.mediaItemId,
           mediaPath: first.media.path,
           hasAudio: true,
@@ -140,7 +141,7 @@ describe("selectFollowingPlayout", () => {
       scheduleRevision: SCHEDULE_REVISION,
       reservations: [],
       anchorTime: 0,
-      cursor: { kind: "program", scheduleEntryId: "entry_gone" },
+      cursor: { kind: "program", scheduleEntryId: "entry_gone", position: 0 },
       entries: [first, second],
       count: 2,
     });

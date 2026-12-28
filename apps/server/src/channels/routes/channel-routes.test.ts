@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { BreakScanService } from "../../break-scan/break-scan-service.js";
 import { createChannel, updateChannel } from "../../testing/api-requests.js";
 import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
 import {
@@ -318,6 +319,18 @@ describe("DELETE /channels/:id", () => {
     expect(first.statusCode).toBe(204);
     expect(repeated.statusCode).toBe(204);
     expect((await get(server, "/channels/channel-001")).statusCode).toBe(404);
+  });
+
+  it("has the break scan look again, since its shows may need no check any more", async () => {
+    const lookAgain = vi.spyOn(BreakScanService.prototype, "lookAgain");
+    const server = await startServer();
+    await createChannel(server, { number: "69", name: "Krazi Comedy" });
+    lookAgain.mockClear();
+
+    await server.inject({ method: "DELETE", url: "/channels/channel-001" });
+
+    expect(lookAgain).toHaveBeenCalledOnce();
+    lookAgain.mockRestore();
   });
 
   it("frees the deleted channel's number", async () => {

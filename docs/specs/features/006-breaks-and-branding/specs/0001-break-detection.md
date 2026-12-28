@@ -284,8 +284,8 @@ so the show leaves and returns in the dark.
 - "Near" is within 3 seconds.
 - Nothing in the first or last 3 minutes of a show is trusted, or 15 minutes
   of a movie.
-- Where spec 0004 can choose between trusted points about equally well placed, one
-  with black or silence beats a chapter alone.
+- [Spec 0004](0004-breaks-and-the-clock.md#where) says which trusted point a
+  break uses when several are about equally well placed.
 - Of two trusted points within 60 seconds, the one with the longer black wins.
   This is the only way a check can replace a chapter mark: with a better spot
   close by.
@@ -381,7 +381,8 @@ in this spec. The fixture keeps times only, never media.
 
 - `media_break_scans`: one row per item with its state, probed size and
   modified time, rules version, loudness, when it finished, how long it took,
-  how many tries it has had, why it failed, and the owner's no-breaks choice.
+  how many tries it has had, why it failed, the owner's no-breaks choice, and
+  the file's size and modified time when the owner last edited its break points.
 - `media_break_requests`: items the owner asked to have checked, whether they
   go first, and whether they run while paused. Deleted when the item finishes.
 - One server setting: whether the scan is paused.

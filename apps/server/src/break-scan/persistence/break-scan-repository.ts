@@ -1,9 +1,10 @@
 import {
   BREAK_RULES_VERSION,
-  deriveBreakPoints,
   dropLoneSilences,
   hasChanged,
   type BreakCandidate,
+  type ChapterMark,
+  type FileState,
 } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
@@ -13,26 +14,37 @@ import {
 } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
-import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import {
+  jsonIdList,
+  parameterChunks,
+} from "../../database/writes/parameter-chunks.js";
+import {
+  CHAPTERS_VERSION,
   findChapters,
   haveChaptersBeenRead,
+  saveUnreadChapters,
 } from "../../media-items/persistence/media-chapters.js";
 import type {
   BreakCheckOutcome,
   BreakCheckRequest,
   BreakCheckTarget,
+  BreakEdit,
+  BreakEditResult,
   StoredItemBreaks,
 } from "../contracts.js";
+import { findFilesLeft } from "../order/find-files-left.js";
+import { applyBreakEdit } from "./apply-break-edit.js";
+import { isCheckCurrent, isKnownStamp, needsCheck } from "./needs-check.js";
+import { readItemBreaks, summarizeBreaks } from "./read-item-breaks.js";
 
 /** Shown to the owner, who can ask again. */
 const FILE_CHANGED_REASON =
   "The file changed or could not be read during the check";
 
 /**
- * Stores the checks the owner asked for and what each one found. A check is
- * saved whole or not at all, and only while its request still stands: removing
- * the item from the catalog deletes the request.
+ * Stores the checks the owner asked for, what each check found, and the owner's
+ * edits, and reads which file to check next. A check is saved whole or not at
+ * all, and only while its item is still cataloged.
  */
 export class BreakScanRepository {
   readonly #db: Kysely<DatabaseSchema>;
@@ -80,57 +92,77 @@ export class BreakScanRepository {
   }
 
   /**
-   * Reads the requested item to check next. One whose file went missing since
-   * it was asked for keeps waiting, and is found once a scan sees the file.
+   * Reads the requested item to check next, passing over those being checked.
+   * One whose file went missing since it was asked for keeps waiting, and is
+   * found once a scan sees the file.
    */
-  async findNextRequested(): Promise<BreakCheckTarget | undefined> {
-    const row = await this.#db
-      .selectFrom("media_break_requests as requests")
-      .innerJoin("media_items as items", "items.id", "requests.media_item_id")
-      .leftJoin("content_facts as content", "content.media_item_id", "items.id")
-      .select([
+  async findNextRequested(
+    checkingIds: readonly string[],
+  ): Promise<BreakCheckTarget | undefined> {
+    const row = await selectTargets(this.#db)
+      .innerJoin(
+        "media_break_requests as requests",
+        "requests.media_item_id",
         "items.id",
-        "items.media_root_id",
-        "items.path",
-        "items.duration_ms",
-        "items.has_audio",
-        "items.probed_file_size",
-        "items.probed_file_modified_at",
-        "content.content_type",
-      ])
-      .where("items.status", "=", "available")
-      .where("items.removed_at", "is", null)
+      )
+      .where("items.id", "not in", jsonIdList(checkingIds))
       .orderBy("requests.goes_first", "desc")
       .orderBy("requests.requested_at")
       .orderBy("items.id")
-      // The schema guarantees both facts for an available item.
-      .$narrowType<{ duration_ms: number; has_audio: number }>()
       .executeTakeFirst();
-    return (
-      row && {
-        mediaItemId: row.id,
-        mediaRootId: row.media_root_id,
-        path: row.path,
-        facts: {
-          durationMs: row.duration_ms,
-          hasAudio: fromSqliteBoolean(row.has_audio),
-          isMovie: row.content_type === "movie",
-        },
-        fileSize: row.probed_file_size,
-        fileModifiedAt: row.probed_file_modified_at,
-      }
-    );
+    return row && toTarget(row, { isRequested: true });
+  }
+
+  /** Lists the files to check unasked on these channels, in the order to check them. */
+  findFilesLeft(channelIds: readonly string[], now: number): Promise<string[]> {
+    return findFilesLeft(this.#db, channelIds, now);
   }
 
   /**
-   * Saves how a check ended and ends its request, in one transaction. Nothing
-   * is written once the request is gone, because the item was removed during
-   * the check.
+   * Reads one of the files `findFilesLeft` listed, or nothing when it no longer
+   * needs a check: that list was made a while ago, and its chapter marks may
+   * have been read or become breaks enough since.
+   */
+  async findLeft(mediaItemId: string): Promise<BreakCheckTarget | undefined> {
+    const row = await selectTargets(this.#db)
+      .innerJoin("media_roots as roots", "roots.id", "items.media_root_id")
+      .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
+      .select([
+        "scans.state",
+        "scans.probed_file_size as checked_file_size",
+        "scans.probed_file_modified_at as checked_file_modified_at",
+      ])
+      .where("items.id", "=", mediaItemId)
+      .where("roots.enabled", "=", toSqliteBoolean(true))
+      .executeTakeFirst();
+    if (row === undefined || !needsCheck(row)) return undefined;
+    return (await this.#usesChapterMarks(mediaItemId))
+      ? undefined
+      : toTarget(row, { isRequested: false });
+  }
+
+  /**
+   * Stores the chapters read from a file no scan had read them from, and
+   * answers whether they are breaks enough to leave the file unchecked.
+   */
+  async saveChapters(
+    mediaItemId: string,
+    chapters: readonly ChapterMark[],
+  ): Promise<boolean> {
+    await runImmediateTransaction(this.#db, (trx) =>
+      saveUnreadChapters(trx, mediaItemId, chapters),
+    );
+    return this.#usesChapterMarks(mediaItemId);
+  }
+
+  /**
+   * Saves how a check ended and ends its request, if it had one, in one
+   * transaction. Nothing is written once the item was removed.
    *
    * What was found counts only for the file the check started with, so a file a
    * scan cataloged anew meanwhile is recorded as changed. A scan that only
-   * learned a state unknown until then proves no change, but a new length or
-   * sound does: the check measured with the old ones. If `isAskedAgain` says
+   * learned the state the check itself read proves no change, but a new length
+   * or sound does: the check measured with the old ones. If `isAskedAgain` says
    * the item was asked for since, the request stays for the new file instead.
    * It is read inside the transaction, so no request slips past it.
    */
@@ -140,25 +172,28 @@ export class BreakScanRepository {
     finishedAt: number,
     isAskedAgain: () => boolean,
   ): Promise<void> {
-    const { mediaItemId, facts, fileSize, fileModifiedAt } = target;
+    const { mediaItemId, facts } = target;
+    const stamp = isKnownStamp(target) ? target : outcome.stamp;
     return runImmediateTransaction(this.#db, async (trx) => {
       const item = await trx
-        .selectFrom("media_break_requests as requests")
-        .innerJoin("media_items as items", "items.id", "requests.media_item_id")
+        .selectFrom("media_items")
         .select([
-          "items.probed_file_size as fileSize",
-          "items.probed_file_modified_at as fileModifiedAt",
-          "items.duration_ms",
-          "items.has_audio",
+          "probed_file_size as fileSize",
+          "probed_file_modified_at as fileModifiedAt",
+          "duration_ms",
+          "has_audio",
         ])
-        .where("items.id", "=", mediaItemId)
+        .where("id", "=", mediaItemId)
+        .where("removed_at", "is", null)
         .executeTakeFirst();
       if (item === undefined) return;
-      const isSameFile =
-        outcome.kind !== "file_changed" &&
-        !hasChanged(target, item) &&
+      const hasSameFacts =
         item.duration_ms === facts.durationMs &&
         item.has_audio === toSqliteBoolean(facts.hasAudio);
+      const isSameFile =
+        outcome.kind !== "file_changed" &&
+        hasSameFacts &&
+        !hasChanged(stamp, item);
       if (!isSameFile && isAskedAgain()) return;
 
       await trx
@@ -169,11 +204,12 @@ export class BreakScanRepository {
         ...(await saveOutcome(
           trx,
           mediaItemId,
-          isSameFile ? outcome : { kind: "file_changed" },
+          // Measured with other facts, so it must not vouch for a state that
+          // only the disk gave it, or the file would never be checked again.
+          hasSameFacts ? stamp : target,
+          isSameFile ? outcome : { kind: "file_changed", stamp },
         )),
         finished_at: finishedAt,
-        probed_file_size: fileSize,
-        probed_file_modified_at: fileModifiedAt,
       };
       await trx
         .insertInto("media_break_scans")
@@ -185,69 +221,82 @@ export class BreakScanRepository {
     });
   }
 
-  /**
-   * Reads one item's breaks, or undefined when it is not cataloged. Trust comes
-   * from today's rules, whichever ones gathered the evidence. One transaction,
-   * so evidence and state never come from two different checks.
-   */
-  read(mediaItemId: string): Promise<StoredItemBreaks | undefined> {
-    return this.#db.transaction().execute(async (trx) => {
-      const item = await trx
-        .selectFrom("media_items as items")
-        .leftJoin(
-          "content_facts as content",
-          "content.media_item_id",
-          "items.id",
-        )
-        .leftJoin(
-          "media_break_scans as scans",
-          "scans.media_item_id",
-          "items.id",
-        )
-        .leftJoin(
-          "media_break_requests as requests",
-          "requests.media_item_id",
-          "items.id",
-        )
-        .select([
-          "items.duration_ms",
-          "content.content_type",
-          "scans.state",
-          "scans.finished_at",
-          "scans.failure_reason",
-          "requests.requested_at",
-        ])
-        .where("items.id", "=", mediaItemId)
-        .where("items.removed_at", "is", null)
-        .executeTakeFirst();
-      if (item === undefined) return undefined;
-      const evidence = {
-        candidates: await findCandidates(trx, mediaItemId),
-        chapters: await findChapters(trx, mediaItemId),
-        edits: { addedMs: [], removedMs: [], noBreaks: false },
-      };
-      return {
-        state: item.state ?? "unchecked",
-        finishedAt: item.finished_at,
-        failureReason: item.failure_reason,
-        isRequested: item.requested_at !== null,
-        breakPoints:
-          // Never probed, so there is no telling where its ends are.
-          item.duration_ms === null
-            ? []
-            : deriveBreakPoints(evidence, {
-                durationMs: item.duration_ms,
-                isMovie: item.content_type === "movie",
-              }),
-      };
-    });
+  /** Stores one owner's edit under write authority. No check ever undoes it. */
+  edit(mediaItemId: string, edit: BreakEdit): Promise<BreakEditResult> {
+    return runImmediateTransaction(this.#db, (trx) =>
+      applyBreakEdit(trx, mediaItemId, edit),
+    );
   }
+
+  /** Reads one item's breaks, or undefined when it is not cataloged. */
+  async read(mediaItemId: string): Promise<StoredItemBreaks | undefined> {
+    const items = await readItemBreaks(this.#db, [mediaItemId]);
+    return items.get(mediaItemId);
+  }
+
+  /** Whether one item's own marks are breaks enough, by the rule every list uses. */
+  async #usesChapterMarks(mediaItemId: string): Promise<boolean> {
+    const breaks = await summarizeBreaks(this.#db, [mediaItemId]);
+    return breaks.get(mediaItemId)?.usesChapterMarks ?? false;
+  }
+}
+
+/** Starts a read of what a check needs to know of each file that can be checked. */
+function selectTargets(db: Kysely<DatabaseSchema>) {
+  return (
+    db
+      .selectFrom("media_items as items")
+      .leftJoin("content_facts as content", "content.media_item_id", "items.id")
+      .select([
+        "items.id",
+        "items.media_root_id",
+        "items.path",
+        "items.duration_ms",
+        "items.has_audio",
+        "items.probed_file_size",
+        "items.probed_file_modified_at",
+        "items.chapters_version",
+        "content.content_type",
+      ])
+      .where("items.status", "=", "available")
+      .where("items.removed_at", "is", null)
+      // The schema guarantees both facts for an available item.
+      .$narrowType<{ duration_ms: number; has_audio: number }>()
+  );
+}
+
+/** Keeps the row shape inside this module. */
+function toTarget(
+  row: Awaited<
+    ReturnType<ReturnType<typeof selectTargets>["executeTakeFirstOrThrow"]>
+  >,
+  { isRequested }: Pick<BreakCheckTarget, "isRequested">,
+): BreakCheckTarget {
+  return {
+    mediaItemId: row.id,
+    mediaRootId: row.media_root_id,
+    path: row.path,
+    facts: {
+      durationMs: row.duration_ms,
+      hasAudio: fromSqliteBoolean(row.has_audio),
+      isMovie: row.content_type === "movie",
+    },
+    fileSize: row.probed_file_size,
+    fileModifiedAt: row.probed_file_modified_at,
+    isRequested,
+    hasUnreadChapters: row.chapters_version !== CHAPTERS_VERSION,
+  };
 }
 
 /**
  * Replaces the item's evidence if the check found any, and returns the scan
  * columns its outcome sets. A failure sets few, so it keeps what the last
- * successful check stored.
+ * successful check stored. If that check was of an earlier version of the file,
+ * its rules version goes: the row is about to name the new version, which no
+ * check has succeeded on.
+ *
+ * A check in an unknown state names no version, so the row keeps the one it
+ * had, and with it what an earlier check of that version found.
  *
  * Silences no chapter mark could use are left out, unless the marks are still
  * to be read: they arrive with a later scan, which does not check the file
@@ -256,10 +305,25 @@ export class BreakScanRepository {
 async function saveOutcome(
   trx: Kysely<DatabaseSchema>,
   mediaItemId: string,
+  stamp: FileState["stamp"],
   outcome: BreakCheckOutcome,
 ) {
+  const version = isKnownStamp(stamp) && {
+    probed_file_size: stamp.fileSize,
+    probed_file_modified_at: stamp.fileModifiedAt,
+  };
   if (outcome.kind !== "found") {
+    const last = await trx
+      .selectFrom("media_break_scans")
+      .select([
+        "probed_file_size as fileSize",
+        "probed_file_modified_at as fileModifiedAt",
+      ])
+      .where("media_item_id", "=", mediaItemId)
+      .executeTakeFirst();
     return {
+      ...version,
+      ...(last && !isCheckCurrent(last, stamp) && { rules_version: null }),
       state: "failed" as const,
       failure_reason:
         outcome.kind === "failed" ? outcome.reason : FILE_CHANGED_REASON,
@@ -271,29 +335,13 @@ async function saveOutcome(
     : candidates;
   await replaceCandidates(trx, mediaItemId, kept);
   return {
+    ...version,
     state: "checked" as const,
     rules_version: BREAK_RULES_VERSION,
     loudness_lufs: loudnessLufs,
     took_ms: tookMs,
     failure_reason: null,
   };
-}
-
-/** Reads one item's stored evidence in file order. */
-async function findCandidates(
-  db: Kysely<DatabaseSchema>,
-  mediaItemId: string,
-): Promise<BreakCandidate[]> {
-  return db
-    .selectFrom("media_break_candidates")
-    .select([
-      "instant_ms as instantMs",
-      "black_ms as blackMs",
-      "silence_ms as silenceMs",
-    ])
-    .where("media_item_id", "=", mediaItemId)
-    .orderBy("position")
-    .execute();
 }
 
 /** Swaps one item's evidence for new evidence, given in file order. */

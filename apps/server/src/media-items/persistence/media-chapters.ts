@@ -2,6 +2,11 @@ import type { ChapterMark } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import type { MediaChapterTable } from "../../database/schema/media-chapter-table.js";
+import {
+  jsonIdList,
+  parameterChunks,
+} from "../../database/writes/parameter-chunks.js";
 
 /**
  * Written with every probe that read the file's chapters, even when it found
@@ -18,15 +23,36 @@ export async function findChapters(
   db: Kysely<DatabaseSchema>,
   mediaItemId: string,
 ): Promise<ChapterMark[]> {
-  return db
-    .selectFrom("media_chapters")
-    .select(["start_ms as startMs", "title"])
-    .where("media_item_id", "=", mediaItemId)
-    .orderBy("position")
-    .execute();
+  const byItem = await findChaptersByItem(db, [mediaItemId]);
+  return byItem.get(mediaItemId) ?? [];
 }
 
-/** Whether a scan has read one item's chapters, even if it found none. */
+/**
+ * Reads the chapter marks of any number of items in one statement, each item's
+ * in file order. An item with none is left out.
+ */
+export async function findChaptersByItem(
+  db: Kysely<DatabaseSchema>,
+  mediaItemIds: readonly string[],
+): Promise<Map<string, ChapterMark[]>> {
+  const rows = await db
+    .selectFrom("media_chapters")
+    .select(["media_item_id", "start_ms", "title"])
+    .where("media_item_id", "in", jsonIdList(mediaItemIds))
+    .orderBy("media_item_id")
+    .orderBy("position")
+    .execute();
+  const byItem = new Map<string, ChapterMark[]>();
+  for (const [id, own] of Map.groupBy(rows, (row) => row.media_item_id)) {
+    byItem.set(
+      id,
+      own.map(({ start_ms, title }) => ({ startMs: start_ms, title })),
+    );
+  }
+  return byItem;
+}
+
+/** Whether one item's chapters have been read, even if there were none. */
 export async function haveChaptersBeenRead(
   db: Kysely<DatabaseSchema>,
   mediaItemId: string,
@@ -41,19 +67,43 @@ export async function haveChaptersBeenRead(
 }
 
 /**
- * Lists the items whose files can be read but whose chapters no scan has read,
- * so a break scan can read them before it decides whether to decode anything.
+ * Stores the chapters of a file no scan had read them from, inside the caller's
+ * write transaction. Changes nothing once a scan has, since the scan read the
+ * file it cataloged, or once the item was removed.
  */
-export async function findItemsWithUnreadChapters(
-  db: Kysely<DatabaseSchema>,
-): Promise<string[]> {
-  const rows = await db
-    .selectFrom("media_items")
-    .select("id")
-    .where("status", "=", "available")
+export async function saveUnreadChapters(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemId: string,
+  chapters: readonly ChapterMark[],
+): Promise<void> {
+  const unread = await trx
+    .updateTable("media_items")
+    .set({ chapters_version: CHAPTERS_VERSION })
+    .where("id", "=", mediaItemId)
     .where("removed_at", "is", null)
     .where("chapters_version", "is distinct from", CHAPTERS_VERSION)
-    .orderBy("id")
+    .returning("id")
+    .executeTakeFirst();
+  if (unread === undefined) return;
+  // An older version's chapters may be there.
+  await trx
+    .deleteFrom("media_chapters")
+    .where("media_item_id", "=", mediaItemId)
     .execute();
-  return rows.map(({ id }) => id);
+  for (const chunk of parameterChunks(toChapterRows(mediaItemId, chapters))) {
+    await trx.insertInto("media_chapters").values(chunk).execute();
+  }
+}
+
+/** One item's chapter marks as rows, whose positions keep the file's order. */
+export function toChapterRows(
+  mediaItemId: string,
+  chapters: readonly ChapterMark[],
+): MediaChapterTable[] {
+  return chapters.map(({ startMs, title }, position) => ({
+    media_item_id: mediaItemId,
+    position,
+    start_ms: startMs,
+    title,
+  }));
 }

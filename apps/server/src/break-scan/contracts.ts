@@ -2,6 +2,7 @@ import type {
   BreakDetection,
   BreakDetectionFacts,
   BreakPoint,
+  FileState,
 } from "@krazitv/media";
 
 /** One file to check, as the catalog described it when the check started. */
@@ -10,19 +11,32 @@ export interface BreakCheckTarget {
   mediaRootId: string;
   path: string;
   facts: BreakDetectionFacts;
-  /** The cataloged size and time, stored with the result so a later change can be noticed. */
+  /**
+   * The cataloged size and time, stored with the result so a later change can
+   * be noticed. While the catalog knows none, what the check read is stored.
+   */
   fileSize: number | null;
   fileModifiedAt: number | null;
+  /**
+   * Whether the owner asked for it. A file kraziTV chose is skipped instead
+   * when its chapter marks turn out to be breaks enough.
+   */
+  isRequested: boolean;
+  /** Whether no scan has read its chapters, so they are read before a check. */
+  hasUnreadChapters: boolean;
 }
 
 /**
  * How one check of a file ended. `file_changed` is a file that was replaced,
  * deleted, or unreadable during it, so nothing found belongs to one file.
+ * `stamp` is what the disk said of the file as it was opened, with nulls when
+ * the check ended before that could be read.
  */
-export type BreakCheckOutcome =
+export type BreakCheckOutcome = { stamp: FileState["stamp"] } & (
   | { kind: "found"; found: BreakDetection }
   | { kind: "failed"; reason: string; error: unknown }
-  | { kind: "file_changed" };
+  | { kind: "file_changed" }
+);
 
 /** What is stored about one media item's breaks, with trust worked out as it is read. */
 export interface StoredItemBreaks {
@@ -31,8 +45,32 @@ export interface StoredItemBreaks {
   finishedAt: number | null;
   failureReason: string | null;
   isRequested: boolean;
+  /** Whether the owner keeps the file whole, which leaves it no break points. */
+  noBreaks: boolean;
+  /** Whether the owner changed anything about its breaks. */
+  isEdited: boolean;
+  /**
+   * Whether the file changed after the owner last edited its break points, so
+   * a different cut may have moved them.
+   */
+  isFileChanged: boolean;
+  /**
+   * Whether its chapter marks are breaks enough that kraziTV never checks it
+   * unasked. False once a check of this version of the file has succeeded,
+   * since what it found counts too.
+   */
+  usesChapterMarks: boolean;
   /** In file order; includes chapter marks even before the first check. */
   breakPoints: BreakPoint[];
+}
+
+/** What a list or filter of many media items needs to know of each one's breaks. */
+export interface BreakSummary extends Pick<
+  StoredItemBreaks,
+  "usesChapterMarks"
+> {
+  /** Break points good enough to use, the owner's edits included. */
+  trustedCount: number;
 }
 
 /** One media item's breaks, and whether a check of it is due or under way. */
@@ -42,3 +80,22 @@ export interface ItemBreaks extends Omit<StoredItemBreaks, "isRequested"> {
 
 /** `unavailable` is a cataloged item whose file the last scan could not read. */
 export type BreakCheckRequest = "requested" | "not_found" | "unavailable";
+
+/**
+ * One change the owner makes to a file's breaks, in whole milliseconds from its
+ * start. Accepting a possible break point is adding one at its instant.
+ */
+export type BreakEdit =
+  | { kind: "add"; instantMs: number }
+  | { kind: "move"; fromMs: number; toMs: number }
+  | { kind: "remove"; instantMs: number }
+  /** Keeps the file whole, or stops doing so; the owner's break points stay stored. */
+  | { kind: "keep_whole"; keepWhole: boolean }
+  | { kind: "undo_all" };
+
+/** `unavailable` is a file never probed, so no instant is known to be inside it. */
+export type BreakEditResult =
+  | { kind: "edited" }
+  | { kind: "not_found" }
+  | { kind: "unavailable" }
+  | { kind: "past_end"; durationMs: number };

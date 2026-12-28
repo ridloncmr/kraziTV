@@ -43,8 +43,10 @@ export {
   detectBreaks,
   type BreakDetection,
 } from "./break-detection/detect-breaks.js";
+export { BreakPreviewer } from "./break-detection/previews/break-previewer.js";
 export { BREAK_RULES_VERSION } from "./break-detection/detection-thresholds.js";
 export { deriveBreakPoints } from "./break-detection/trust/derive-break-points.js";
+export { hasEnoughChapterMarks } from "./break-detection/trust/usable-chapter-marks.js";
 export { dropLoneSilences } from "./break-detection/trust/drop-lone-silences.js";
 export {
   hasEnoughChapterMarks,
@@ -60,6 +62,7 @@ export type {
   SourceFacts,
   StoredDetection,
 } from "./probe/contracts.js";
+export { readChapters } from "./probe/ffprobe/read-chapters.js";
 export { readFileState, type FileState } from "./probe/read-file-state.js";
 export { MediaProbeError } from "./probe/media-probe-error.js";
 export {

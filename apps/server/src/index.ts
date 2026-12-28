@@ -1,6 +1,10 @@
+import { availableParallelism } from "node:os";
+
 import {
+  BreakPreviewer,
   createMediaProber,
   detectBreaks,
+  readChapters,
   readFileState,
   TmdbClient,
 } from "@krazitv/media";
@@ -98,7 +102,12 @@ const broadcastProfiles = new BroadcastProfileRepository(database.db);
 const assignments = new AssignmentRepository(database.db);
 const rules = new RuleRepository(database.db);
 const reservations = new ReservationRepository(database.db);
-const schedules = new ScheduleService(database.db, { programmingTimezone });
+// A change to a channel's shows may leave files to check for breaks; the
+// closure resolves the checks when one is applied.
+const schedules = new ScheduleService(database.db, {
+  programmingTimezone,
+  onProgrammingChanged: () => breakScans.lookAgain(),
+});
 // Reads on the writer's clock and timezone, so previews match what it writes.
 const schedulePreview = new SchedulePreview(
   database.db,
@@ -166,11 +175,11 @@ const quickLook = new QuickLookService({
   now: () => runtime.now(),
   log: logger,
 });
-// Decodes whole files, so it gives way to channels and everything else.
+// Checks and previews give way to channels and everything else.
 const breakDecodeSpawner = new NodeProcessSpawner({
   lowPriority: {
     onFailure: (err) =>
-      logger.warn({ err }, "Could not lower FFmpeg's priority"),
+      logger.warn({ err }, "Could not lower the priority of FFmpeg or ffprobe"),
   },
 });
 // Never starts a check beside a scan; the closure resolves the scanner when a
@@ -184,10 +193,27 @@ const breakScans = new BreakScanService({
       { ffmpegPath, spawner: breakDecodeSpawner },
       stop,
     ),
+  readChapters: (path, signal) =>
+    readChapters(
+      path,
+      {
+        ffprobePath: probeConfig.ffprobePath,
+        timeoutMs: probeConfig.timeoutMs,
+        spawner: breakDecodeSpawner,
+      },
+      signal,
+    ),
   readState: readFileState,
+  // None until channels can have commercials (breaks and branding spec 0003).
+  channelsWithCommercials: async () => [],
+  maxRunning: Math.max(1, Math.floor(availableParallelism() / 2)),
   isScanning: (): boolean => scanner.isAnyRootScanning(),
   now: () => runtime.now(),
   log: logger,
+});
+const breakPreviews = new BreakPreviewer({
+  ffmpegPath,
+  spawner: breakDecodeSpawner,
 });
 // One limited prober serves every scan so the ffprobe budget is process-wide.
 // Built after schedules and the logger: each completed scan job ensures schedules.
@@ -247,6 +273,7 @@ const server = buildServer(
     trackMappings,
     metadataRefresh,
     breakScans,
+    breakPreviews,
     quickLook,
     mediaRoots,
     scanner,

@@ -8,11 +8,15 @@ const MINUTE = 60_000;
 
 const strong = (minutes: number): BreakPoint => ({
   offsetMs: minutes * MINUTE,
-  hasBlackOrSilence: true,
+  evidence: "black_or_silence",
 });
 const chapter = (minutes: number): BreakPoint => ({
   offsetMs: minutes * MINUTE,
-  hasBlackOrSilence: false,
+  evidence: "chapter_mark",
+});
+const owners = (minutes: number): BreakPoint => ({
+  offsetMs: minutes * MINUTE,
+  evidence: "owner",
 });
 
 interface Program {
@@ -163,6 +167,18 @@ describe("placeBreaks", () => {
       ).toEqual([[11, 2]]);
     });
 
+    it("takes the owner's point over a slightly nearer found one", () => {
+      const found = [strong(11), chapter(11)];
+      for (const nearer of found) {
+        expect(
+          breaksOf({ adMinutes: 2, points: [nearer, owners(11.9)] }),
+        ).toEqual([[11.9, 2]]);
+      }
+      expect(
+        breaksOf({ adMinutes: 2, points: [strong(11), owners(12.1)] }),
+      ).toEqual([[11, 2]]);
+    });
+
     it("takes the nearer of two equally strong points", () => {
       expect(
         breaksOf({ adMinutes: 2, points: [strong(10), strong(11.5)] }),
@@ -273,14 +289,14 @@ describe("placeBreaks", () => {
       ]);
     });
 
-    it("airs half after it, up to 5 minutes, on before and after only", () => {
+    it("airs what it has after it, up to 5 minutes, on before and after only", () => {
       const points = [30, 60].map(strong);
       const settings = beforeAndAfter;
 
-      expect(breaksOf({ ...movie, adMinutes: 6, points, settings })).toEqual([
+      expect(breaksOf({ ...movie, adMinutes: 3, points, settings })).toEqual([
         ["after", 3],
       ]);
-      expect(breaksOf({ ...movie, adMinutes: 14, points, settings })).toEqual([
+      expect(breaksOf({ ...movie, adMinutes: 7, points, settings })).toEqual([
         ["after", 5],
       ]);
     });

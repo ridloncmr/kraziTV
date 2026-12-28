@@ -1,3 +1,6 @@
+import type { ShuffleProgress } from "../breaks/clips/shuffle-cycle.js";
+import type { ClipProgress, FilledBreak } from "../breaks/contracts.js";
+
 /**
  * Every way a collection-sourced block can order its collection. The one
  * list of values: the server's request validation and persisted columns
@@ -99,6 +102,13 @@ export const NO_PROGRESS: PlaybackProgress = Object.freeze({
   resetCount: 0,
 });
 
+/** How far a channel has played through its Infomercials bucket. */
+export interface InfomercialProgress {
+  shuffle: ShuffleProgress;
+  /** When the last one started, which tells whether a night has aired any yet. */
+  lastStartedAt: number;
+}
+
 /** Why a source cannot produce any schedule entry. */
 export type UnschedulableReason =
   "empty_collection" | "no_schedulable_members" | "media_item_unschedulable";
@@ -108,8 +118,22 @@ export interface GeneratedScheduleEntry {
   mediaItemId: string;
   title: string;
   startsAt: number;
+  /** When the next program may start, after this one's media and breaks. */
   endsAt: number;
+  /** The media's own length, without breaks. */
   durationMs: number;
+  /** The breaks that air with it, in order; absent when it has none. */
+  breaks?: readonly FilledBreak[];
+  /**
+   * The channel's clip progress after its breaks, for regeneration to restore;
+   * absent before any clip has aired.
+   */
+  clipProgress?: ClipProgress;
+  /**
+   * The Infomercials bucket's progress after it, for regeneration to restore;
+   * only an entry the infomercial window aired carries it.
+   */
+  infomercialProgress?: InfomercialProgress;
   sequenceNumber: number;
   programmingBlockId: string;
   mediaCollectionId: string | null;
