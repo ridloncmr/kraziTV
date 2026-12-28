@@ -156,6 +156,16 @@ describe("removeFromCatalog", () => {
         })),
       )
       .execute();
+    await db
+      .insertInto("media_break_edits")
+      .values(
+        ids.map((id) => ({
+          ...id,
+          instant_ms: 60_000,
+          action: "removed" as const,
+        })),
+      )
+      .execute();
 
     await runImmediateTransaction(db, (trx) =>
       removeFromCatalog(trx, { mediaItemIds: ["a"] }, LATER),
@@ -165,6 +175,7 @@ describe("removeFromCatalog", () => {
       "media_break_scans",
       "media_break_candidates",
       "media_break_requests",
+      "media_break_edits",
     ] as const) {
       await expect(
         db.selectFrom(table).select("media_item_id").execute(),

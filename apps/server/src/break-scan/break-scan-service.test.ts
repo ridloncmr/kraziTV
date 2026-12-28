@@ -1,139 +1,35 @@
-import {
-  BREAK_RULES_VERSION,
-  BreakDetectionError,
-  type BreakDetection,
-} from "@krazitv/media";
+import { BREAK_RULES_VERSION, BreakDetectionError } from "@krazitv/media";
 import { sql } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
 import { removeFromCatalog } from "../catalog-removal/writes/remove-from-catalog.js";
-import { CHAPTERS_VERSION } from "../media-items/persistence/media-chapters.js";
+import {
+  FADE,
+  FOUND,
+  MARK,
+  MINUTE,
+  setUpBreakScans,
+  SILENCE_BY_MARK,
+} from "../testing/break-scan-setup.js";
 import {
   FIXTURE_TIME,
   itemFixture,
   rootFixture,
-  titledItemFixture,
 } from "../testing/catalog-fixtures.js";
 import { ControlledBreakDetector } from "../testing/controlled-break-detector.js";
 import { flushMicrotasks } from "../testing/flush-microtasks.js";
-import { manualClock } from "../testing/manual-clock.js";
 import { recordingLog } from "../testing/recording-log.js";
 import { createBarrier } from "../testing/test-barrier.js";
-import {
-  cleanUpTestEnvironment,
-  openTestDatabase,
-} from "../testing/test-environment.js";
+import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 import { BreakScanService } from "./break-scan-service.js";
 import { BreakScanRepository } from "./persistence/break-scan-repository.js";
 
 afterEach(cleanUpTestEnvironment);
 
-const MINUTE = 60_000;
-const FADE = { instantMs: 20 * MINUTE, blackMs: 400, silenceMs: 900 };
-const LONE_SILENCE = { instantMs: 30 * MINUTE, blackMs: 0, silenceMs: 700 };
-const SILENCE_BY_MARK = {
-  instantMs: 40 * MINUTE + 2_000,
-  blackMs: 0,
-  silenceMs: 500,
-};
-const MARK = { startMs: 40 * MINUTE, title: "Act Two" };
-const FOUND: BreakDetection = {
-  candidates: [FADE, LONE_SILENCE, SILENCE_BY_MARK],
-  loudnessLufs: -23.5,
-  tookMs: 19_000,
-};
-
-/** Seeds cataloged items "a" and "b", whose chapters no scan has read. */
-async function setup() {
-  const { db } = await openTestDatabase();
-  await db.insertInto("media_roots").values(rootFixture).execute();
-  await db
-    .insertInto("media_items")
-    .values(
-      ["a", "b"].map((id) =>
-        titledItemFixture(id, {
-          probed_file_size: 700,
-          probed_file_modified_at: 1_600,
-        }),
-      ),
-    )
-    .execute();
-  const detector = new ControlledBreakDetector();
-  const clock = manualClock(FIXTURE_TIME);
-  const log = recordingLog();
-  const scan = { running: false };
-  const breaks = new BreakScanRepository(db);
-  const service = new BreakScanService({
-    breaks,
-    detect: detector.detect,
-    readState: detector.readState,
-    isScanning: () => scan.running,
-    now: clock.now,
-    log,
-  });
-  /** Waits for the nth check of the test, counted from 1, to start. */
-  const started = (count: number) =>
-    vi.waitFor(() => {
-      expect(detector.started).toHaveLength(count);
-      return detector.started[count - 1];
-    });
-  /** Waits until an item has no check waiting or under way, and reads it. */
-  const settled = (id: string) =>
-    vi.waitFor(async () => {
-      const breaks = await service.read(id);
-      expect(breaks?.request).toBeNull();
-      return breaks;
-    });
-  const readChapters = async (id: string, marks: (typeof MARK)[]) => {
-    await db
-      .updateTable("media_items")
-      .set({ chapters_version: CHAPTERS_VERSION })
-      .where("id", "=", id)
-      .execute();
-    for (const [position, { startMs, title }] of marks.entries()) {
-      await db
-        .insertInto("media_chapters")
-        .values({ media_item_id: id, position, start_ms: startMs, title })
-        .execute();
-    }
-  };
-  /** Stands for a scan that catalogs a new version of "a", already on disk. */
-  const catalogNewVersion = () =>
-    db
-      .updateTable("media_items")
-      .set({ probed_file_size: 900, probed_file_modified_at: 2_600 })
-      .where("id", "=", "a")
-      .execute();
-  const candidates = () =>
-    db
-      .selectFrom("media_break_candidates")
-      .select(["media_item_id", "instant_ms"])
-      .orderBy("media_item_id")
-      .orderBy("position")
-      .execute();
-  const scanRows = () =>
-    db.selectFrom("media_break_scans").selectAll().execute();
-  return {
-    db,
-    detector,
-    clock,
-    log,
-    scan,
-    breaks,
-    service,
-    started,
-    settled,
-    readChapters,
-    catalogNewVersion,
-    candidates,
-    scanRows,
-  };
-}
-
 describe("BreakScanService", () => {
   it("checks a requested file and stores what it found with the file's state", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, clock } = context;
     await context.readChapters("a", []);
 
@@ -160,6 +56,10 @@ describe("BreakScanService", () => {
       finishedAt: FIXTURE_TIME + 20_000,
       failureReason: null,
       request: null,
+      noBreaks: false,
+      isEdited: false,
+      isFileChanged: false,
+      usesChapterMarks: false,
       breakPoints: [
         { ...FADE, chapter: null, origin: "found", trust: "trusted" },
       ],
@@ -177,12 +77,14 @@ describe("BreakScanService", () => {
         tries: 0,
         failure_reason: null,
         no_breaks: 0,
+        edited_file_size: null,
+        edited_file_modified_at: null,
       },
     ]);
   });
 
   it("judges a file matched as a movie by the movie rules", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     await context.db
       .insertInto("content_facts")
       .values({ media_item_id: "a", content_type: "movie", genres: "[]" })
@@ -200,7 +102,7 @@ describe("BreakScanService", () => {
   });
 
   it("stores silence alone only near a chapter mark", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     await context.readChapters("a", [MARK]);
 
     await context.service.request("a");
@@ -223,7 +125,7 @@ describe("BreakScanService", () => {
   });
 
   it("stores every silence of a file whose chapters were never read", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
 
     await context.service.request("a");
     (await context.started(1)).resolve(FOUND);
@@ -238,7 +140,7 @@ describe("BreakScanService", () => {
   });
 
   it("replaces the earlier candidates only when a new check succeeds", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service } = context;
     const later = { ...FADE, instantMs: 50 * MINUTE };
     await service.request("a");
@@ -267,7 +169,7 @@ describe("BreakScanService", () => {
   });
 
   it("writes nothing of a check whose saving fails, and tries it again later", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { db, service } = context;
     await service.request("a");
     (await context.started(1)).resolve({ ...FOUND, candidates: [FADE] });
@@ -294,7 +196,7 @@ describe("BreakScanService", () => {
   });
 
   it("goes on to the next file after a failure, one file at a time in the order asked", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, clock } = context;
     await service.request("b");
     clock.advance(1);
@@ -317,7 +219,7 @@ describe("BreakScanService", () => {
   });
 
   it("records a check cut short with no shutdown as failed, instead of repeating it", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     await context.service.request("a");
     // As a decode does whose output runs past its limit.
     (await context.started(1)).stop.abort();
@@ -330,7 +232,7 @@ describe("BreakScanService", () => {
   });
 
   it("starts a check asked for during a catalog scan only once the scan ends", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, scan, detector } = context;
     scan.running = true;
 
@@ -347,7 +249,7 @@ describe("BreakScanService", () => {
   });
 
   it("starts no second file when a scan begins during the first", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, scan, detector } = context;
     await service.request("a");
     await service.request("b");
@@ -363,7 +265,7 @@ describe("BreakScanService", () => {
   });
 
   it("writes nothing for a check that shutdown stopped, and starts it over at the next boot", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, db } = context;
     await service.request("a");
     const check = await context.started(1);
@@ -388,7 +290,7 @@ describe("BreakScanService", () => {
   });
 
   it("saves nothing for an item removed from the catalog during its check", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, db } = context;
     await service.request("a");
     await service.request("b");
@@ -406,7 +308,7 @@ describe("BreakScanService", () => {
   });
 
   it("checks a replaced file again when asked during its check, storing nothing of the mix", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, detector } = context;
     await service.request("a");
     const old = await context.started(1);
@@ -434,7 +336,7 @@ describe("BreakScanService", () => {
   ])(
     "stores no result for a file %s on disk during its check, and moves on",
     async (_, stamp) => {
-      const context = await setup();
+      const context = await setUpBreakScans();
       const { service, detector } = context;
       await service.request("a");
       (await context.started(1)).resolve({ ...FOUND, candidates: [FADE] });
@@ -461,7 +363,7 @@ describe("BreakScanService", () => {
   );
 
   it("leaves nothing waiting after a refused request", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, detector, db } = context;
     await service.request("a");
     const check = await context.started(1);
@@ -480,7 +382,7 @@ describe("BreakScanService", () => {
   });
 
   it("keeps a result when a scan only learns the file's size and time during the check", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, db } = context;
     const setStamp = (size: number | null, modifiedAt: number | null) =>
       db
@@ -501,7 +403,7 @@ describe("BreakScanService", () => {
   });
 
   it("ends a renewed request for a file that is gone, instead of repeating it", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, detector } = context;
     await service.request("a");
     const check = await context.started(1);
@@ -517,7 +419,7 @@ describe("BreakScanService", () => {
   });
 
   it("stores no result when a scan catalogs a new version during the check", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     await context.service.request("a");
     const check = await context.started(1);
     // Replaced before the check started, so the disk never changes during it.
@@ -552,7 +454,7 @@ describe("BreakScanService", () => {
   ])(
     "stores no result measured with another file's facts: $name",
     async ({ before, after }) => {
-      const context = await setup();
+      const context = await setUpBreakScans();
       const setItem = (values: typeof before | typeof after) =>
         context.db
           .updateTable("media_items")
@@ -573,7 +475,7 @@ describe("BreakScanService", () => {
   );
 
   it("checks an unchanged file once when asked again during its check", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service } = context;
     await service.request("a");
     const check = await context.started(1);
@@ -591,7 +493,7 @@ describe("BreakScanService", () => {
     ["item", { mediaItemIds: ["a"] }],
     ["root", { mediaRootId: rootFixture.id }],
   ])("stops a check when its %s is removed", async (_, removed) => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, db } = context;
     await service.request("a");
     const check = await context.started(1);
@@ -611,7 +513,7 @@ describe("BreakScanService", () => {
   });
 
   it("starts the next file as soon as the one under way is removed", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, db } = context;
     await service.request("a");
     await context.started(1);
@@ -628,7 +530,7 @@ describe("BreakScanService", () => {
   it.each(["shutdown", "a catalog scan"])(
     "starts no check when %s begins while the next file is being found",
     async (cause) => {
-      const context = await setup();
+      const context = await setUpBreakScans();
       const { service, breaks, scan, detector } = context;
       const barrier = createBarrier();
       const findNext = breaks.findNextRequested.bind(breaks);
@@ -655,7 +557,7 @@ describe("BreakScanService", () => {
   );
 
   it("keeps the request of a check that fails as shutdown begins", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service } = context;
     await service.request("a");
     (await context.started(1)).reject(new BreakDetectionError("Interrupted"));
@@ -669,7 +571,7 @@ describe("BreakScanService", () => {
   });
 
   it("keeps a request waiting while its file is missing, without holding up others", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, db, scan } = context;
     scan.running = true;
     await service.request("a");
@@ -695,7 +597,7 @@ describe("BreakScanService", () => {
   });
 
   it("judges evidence that older rules gathered by today's rules, without a check", async () => {
-    const context = await setup();
+    const context = await setUpBreakScans();
     const { service, db } = context;
     await service.request("a");
     (await context.started(1)).resolve({ ...FOUND, candidates: [FADE] });
