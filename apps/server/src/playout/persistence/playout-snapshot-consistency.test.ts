@@ -64,7 +64,7 @@ const readFollowingItems =
     const following = await readFollowing(
       trx,
       { channelId, scheduleRevision, anchorTime },
-      { kind: "program", scheduleEntryId: AIRING_ENTRY_ID },
+      { kind: "program", scheduleEntryId: AIRING_ENTRY_ID, position: 0 },
       FOLLOWING_COUNT,
     );
     if (following.status !== "selected") {

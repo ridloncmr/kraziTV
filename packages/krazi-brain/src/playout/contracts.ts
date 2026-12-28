@@ -1,3 +1,4 @@
+import type { BreakClip } from "../breaks/contracts.js";
 import type { ScheduleMediaStatus } from "../schedule/contracts.js";
 
 /**
@@ -41,13 +42,35 @@ export interface PlayoutMedia {
   sourceHints: SourceHints | null;
 }
 
+/** One clip as its entry stored it, with its media as the catalog has it now. */
+export interface PlayoutClip extends BreakClip {
+  title: string;
+  media: PlayoutMedia;
+}
+
+/** One of an entry's stored breaks. */
+interface PlayoutBreak {
+  /** The offset into the program's media, or null for the break after it. */
+  offsetMs: number | null;
+  /** In the order they air. */
+  clips: readonly PlayoutClip[];
+}
+
 /** One persisted schedule entry with its media, read in one snapshot. */
 export interface PlayoutEntry {
   id: string;
   mediaItemId: string;
   title: string;
   startsAt: number;
+  /** When the next program may start, after this one's media and breaks. */
   endsAt: number;
+  /**
+   * The media's length when the entry was generated, which its segments are
+   * worked out from whatever the media's length is now (ADR 0025).
+   */
+  durationMs: number;
+  /** In the order they air; empty when it has none. */
+  breaks: readonly PlayoutBreak[];
   createdAt: number;
   updatedAt: number;
   media: PlayoutMedia;
@@ -60,21 +83,22 @@ export interface ReservedTimeRange {
 }
 
 /**
- * Where a channel stream worker continues from (ADR 0024): a program by its
- * schedule entry, or planned off-air time by its end, which stays fixed while
- * it airs even if purge moves its start.
+ * Where a channel stream worker continues from: an entry's item by its position
+ * in the entry's expansion, from 0 (ADR 0025), or planned off-air time by its
+ * end, which stays fixed while it airs even if purge moves its start (ADR 0024).
  */
 export type PlayoutCursor =
-  | { kind: "program"; scheduleEntryId: string }
+  | { kind: "program"; scheduleEntryId: string; position: number }
   | { kind: "off_air"; endsAt: number };
 
-/** One program a channel transmits, derived from one schedule entry. */
-export interface ProgramPlayoutItem {
-  type: "program";
+/** What a program and a clip share: one file, or part of one, from an entry. */
+interface EntryPlayoutItem {
   channelId: string;
   scheduleRevision: number;
-  /** The source entry's ID: the item's identity and program cursor. */
+  /** The entry it belongs to; with `position`, its identity and cursor. */
   scheduleEntryId: string;
+  /** Its index in the entry's expansion, from 0. */
+  position: number;
   mediaItemId: string;
   /** Internal packaging input; public responses omit it. */
   mediaPath: string;
@@ -89,11 +113,31 @@ export interface ProgramPlayoutItem {
   title: string;
   startsAt: number;
   endsAt: number;
-  /** The media's playable length, which can differ from its airtime. */
+  /**
+   * The whole media's length, which can differ from the item's airtime. In an
+   * entry with breaks it is the length the entry was generated with.
+   */
   durationMs: number;
+  /** Where in its media the item starts. */
   startOffsetMs: number;
   createdAt: number;
   updatedAt: number;
+}
+
+/** A program, or one segment of it between breaks. */
+interface ProgramPlayoutItem extends EntryPlayoutItem {
+  type: "program";
+}
+
+/** One clip in a program's break. */
+interface ClipPlayoutItem extends EntryPlayoutItem {
+  type: "clip";
+  clipKind: BreakClip["kind"];
+  /**
+   * The facts about the program its break belongs to, whose canvas it airs on,
+   * the break after the program included. Internal packaging input.
+   */
+  show: Pick<PlayoutMedia, "sourceFacts" | "sourceHints">;
 }
 
 /**
@@ -109,9 +153,11 @@ export interface OffAirPlayoutItem {
 }
 
 /**
- * One thing on a channel's playout timeline: a program or planned off-air time.
+ * One thing on a channel's playout timeline: a program or one segment of it, a
+ * clip in one of its breaks, or planned off-air time.
  */
-export type PlayoutItem = ProgramPlayoutItem | OffAirPlayoutItem;
+export type PlayoutItem =
+  ProgramPlayoutItem | ClipPlayoutItem | OffAirPlayoutItem;
 
 interface FollowingPlayoutBase {
   channelId: string;
@@ -119,8 +165,8 @@ interface FollowingPlayoutBase {
 }
 
 /**
- * The contiguous playable items after a cursor, possibly none, or
- * `stale_entry` when regeneration deleted the cursor's entry or off-air time.
+ * The contiguous items after a cursor, possibly none, or `stale_entry` when the
+ * cursor's entry, its position in it, or its off-air time is gone.
  */
 export type FollowingPlayout =
   | (FollowingPlayoutBase & {

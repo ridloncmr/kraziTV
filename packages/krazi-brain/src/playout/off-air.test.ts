@@ -83,7 +83,7 @@ const offAir = (from: number, to: number) => ({
 // Each item as `<entry ID or off_air>@<from>-<to>` in minutes.
 function shape(
   items: readonly ({ startsAt: number; endsAt: number } & (
-    { type: "off_air" } | { type: "program"; scheduleEntryId: string }
+    { type: "off_air" } | { type: "program" | "clip"; scheduleEntryId: string }
   ))[],
 ): string[] {
   return items.map(
@@ -233,7 +233,7 @@ describe("planned off-air time", () => {
 
   it("walks following items from a program through off-air time to the reserved program and back", () => {
     const following = followingAfter(
-      { kind: "program", scheduleEntryId: "p1" },
+      { kind: "program", scheduleEntryId: "p1", position: 0 },
       4,
     );
 
