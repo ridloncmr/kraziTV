@@ -406,8 +406,9 @@ infomercials overnight.
 - Migration `057`: a programming block says it is the window's, and a schedule
   entry keeps the infomercial cycle's progress INFO-002 put on it, where
   CLOCK-009 stores the other buckets' if that fits, or else in a new column.
-  CLOCK-009's restore reads only the last kept entry, so in either place this
-  cycle's is read from the last one that carries it. An infomercial is no
+  CLOCK-009 stores a row for each cycle key an entry moved and restores each
+  key's newest, so in either place this cycle's is read from the last kept entry
+  that carries it. An infomercial is no
   collection's program:
   `schedule_entries_playback` requires `playback_index` and `playback_mode` to
   be null together.

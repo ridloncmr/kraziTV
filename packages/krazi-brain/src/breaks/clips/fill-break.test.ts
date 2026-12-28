@@ -37,6 +37,7 @@ function fill(
     startsAt: NOON,
     timeZone: CHICAGO,
     channelSeed: 42,
+    programSeriesKey: null,
     buckets: { ...EMPTY, ...buckets },
     progress: CLIPS_START,
     longestBreakMinutes: 3,

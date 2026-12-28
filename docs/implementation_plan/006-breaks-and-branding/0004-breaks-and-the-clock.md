@@ -89,7 +89,7 @@ six in the ADR, and the rule for a cut that is written into an entry
 | What does the playout cursor's "position within the entry" count?                                                                                                                                  | The item's index in the entry's expansion, from 0. An entry with no breaks has one item at position 0.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | How are clips chosen to reach a break's length?                                                                                                                                                    | Bumpers and the promo are placed first and count toward the length. Commercials follow in shuffle order while the next one brings the break closer to its target. Between shows, filler then tops the break up by the same rule. The cycle never skips ahead to find a better fit, with one exception: a clip too long to bring the break nearer its target at all, or to fit under its hard limit, is held for a later break, or it would block its bucket for good. A held clip keeps its claim until it airs, however many cycles pass, and those waiting go longest wait first. A clip the last break aired, from any bucket, is held too, unless no other could air. |
 | "Each bucket plays in shuffle cycles, as random collections do", but [programming spec 0010](../../specs/features/002-programming/specs/0010-shuffled-random-playback.md) is a draft with no plan. | CLOCK-005 builds the shuffle cycle as one pure function in kraziBrain. If spec 0010 is built first, CLOCK-005 uses its function; if later, spec 0010 uses this one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| What happens to a bucket's shuffle progress when the schedule regenerates?                                                                                                                         | It is restored to where the last kept entry left it. Each entry stores the progress as it stood after its breaks, because clip rows do not show held clips or the cycle. A fresh rebuild keeps it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| What happens to a bucket's shuffle progress when the schedule regenerates?                                                                                                                         | It is restored to where the last kept entry left it. The progress each entry's breaks moved is stored beside it, because clip rows do not show held clips or the cycle. A fresh rebuild keeps it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | The spec measures a clip's loudness "once when it is first cataloged", but a file often becomes a clip later, when the owner sets its folder's type.                                               | The break scan's service measures any clip without a measurement, ahead of shows, since each takes seconds. The spec was changed to say so. A clip not yet measured airs at the typical loudness.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | What is the typical loudness?                                                                                                                                                                      | −24 LUFS. A clip's gain is one fixed number worked out when its item is selected; no live loudness filter runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | A clip in the airing entry's remaining breaks is removed from the catalog, or goes missing.                                                                                                        | Its place and length stay, and the ordinary stand-in airs there. Future entries regenerate without it, as BKT-003 already does.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -712,7 +712,7 @@ clips; and that pausing stops it.
 ### CLOCK-009: Store breaks with their entries
 
 **Goal**: What generation decided about an entry's breaks is written with the
-entry, and goes when the entry goes.
+entry, and goes when the entry goes, except shuffle progress.
 
 **Scope**:
 
@@ -727,18 +727,31 @@ entry, and goes when the entry goes.
   `ends_at` from being a fraction, text, or a number too large to read back
   exactly.
 - Migration `055`: `schedule_entry_breaks` and `schedule_break_clips`, as the
-  spec's **Data Model Impact** lists them, and with each entry the shuffle
-  progress CLOCK-006 put on it, per bucket and cycle key, and the one list of
-  what the last break aired. The key is text, so BRAND-014 adds keys with no
-  migration. The held clips in it can be most of a bucket: 449 of 500 in a test
-  whose filler was nearly all 22-minute cartoons. A clip row keeps the media
-  item, kind, and length it was chosen with. Its source check allows a generated
-  clip, which no ticket here writes.
+  spec's **Data Model Impact** lists them, and with each entry the one list of
+  what the last break aired. A clip row keeps the media item, kind, and length
+  it was chosen with. Its source check allows a generated clip, which no ticket
+  here writes.
+- Migration `055`: shuffle progress, one row per channel, cycle key and entry
+  sequence number, only for the keys that entry's breaks moved. Comparing its
+  `clipProgress` with the entry before it finds them. `ClipProgress` in
+  kraziBrain stays whole. Storing it whole would cost too much: a series with a
+  bumper of its own has a key for each direction, about 260 bytes as JSON, so 500
+  such series come to about 260 KB an entry, or 40 MB for 72 hours. The key is
+  text, so BRAND-014 adds keys with no migration. The held clips in a row can be
+  most of a bucket: 449 of 500 in a test whose filler was nearly all 22-minute
+  cartoons. A bumper key's row also stores `timesHeldBack`, a count for each held
+  bumper that has one, and most have none. Without it a restored show would start
+  its wait again.
+- Do not tie progress rows to their entry with a cascading delete. Purge deletes
+  ended entries, and the newest row for a key may belong to one. Purge may delete
+  a progress row only when an entry that has also ended has a newer one for its
+  key.
 - Writing a chunk writes its entries' breaks, clips, and progress in the same
   transaction.
-- Regeneration deletes the breaks of the entries it deletes and restores each
-  bucket's progress from the last kept entry, as stored. It never works it out
-  from clip rows: a held clip leaves no row, and no row names the cycle.
+- Regeneration deletes the breaks of the entries it deletes, and the progress
+  rows past the last kept entry, then restores each key's progress from its
+  newest row left. It never works it out from clip rows: a held clip leaves no
+  row, and no row names the cycle.
 - The regeneration boundary is the end of the airing entry with its breaks.
   The airing entry's rows are never rewritten.
 - Purge treats a clip in a stored break as holding its media item, and deletes
@@ -763,10 +776,10 @@ entry, and goes when the entry goes.
   restore in `schedules/persistence/`, beside `generated-blocks.ts` and
   `collection-progress.ts`, and follow those two for shape.
 - Generation continues breaks from the last kept entry alone: its `clipProgress`,
-  absent until a clip has aired and then starting from `CLIPS_START`, and when
-  its program ended, which `programEndsAt` in kraziBrain's
-  `breaks/entry-breaks.ts` gives. An entry inside a reservation carries progress
-  too.
+  put together from the newest row of each key and its own list, absent until a
+  clip has aired and then starting from `CLIPS_START`, and when its program
+  ended, which `programEndsAt` in kraziBrain's `breaks/entry-breaks.ts` gives. An
+  entry inside a reservation carries progress too.
 - Generation still receives no clips, so tests pass generated breaks in
   through fixtures.
 - A removed clip in the airing entry keeps its row; see the choices table.
@@ -775,7 +788,9 @@ entry, and goes when the entry goes.
 breaks. Regeneration tests that future breaks are deleted, the airing entry's
 are untouched, and bucket progress returns to exactly where it stood, so
 regenerating twice gives the same clips. Purge tests that a removed clip in an
-unended entry is kept and goes once the entry ends. A migration test that
+unended entry is kept and goes once the entry ends. Tests that an entry writes
+progress rows only for the keys it moved, and that a series whose last entry was
+purged still continues its cycle after a regeneration. A migration test that
 existing rows, indexes, and block references survive the rebuild, that an entry
 ending after its media now inserts, and that one ending at or before its start,
 at 2500.5, at the text `later`, or at 2^60 is refused. A test that a cut in the

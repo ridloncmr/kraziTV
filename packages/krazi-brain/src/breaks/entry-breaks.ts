@@ -18,6 +18,7 @@ import {
   CLIPS_START,
   fillBreak,
   type FillBreakRequest,
+  hasCommercialsOrFiller,
 } from "./clips/fill-break.js";
 import type {
   BreakInputs,
@@ -75,8 +76,7 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       program.isInfomercial === true
         ? (request.nightAt(entry.startsAt)?.closesAt ?? null)
         : null,
-    hasCommercialsOrFiller:
-      buckets.commercials.length + buckets.filler.length > 0,
+    hasCommercialsOrFiller: hasCommercialsOrFiller(buckets),
   };
   const next = nextProgram(adTime);
   const totalMs = request.isInReservation ? 0 : planAdTime(adTime);
@@ -127,6 +127,7 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       startsAt,
       timeZone: request.timeZone,
       channelSeed: request.channelSeed,
+      programSeriesKey: inputs.seriesKeys?.get(entry.mediaItemId) ?? null,
       buckets,
       progress,
       longestBreakMinutes: settings.longestBreakMinutes,

@@ -1,6 +1,7 @@
 // CLOCK-006: programs come out of generation timed with their breaks.
 import { describe, expect, it } from "vitest";
 
+import { MOST_BREAKS_HELD_BACK } from "../breaks/clips/bumpers-for.js";
 import { CLIPS_START } from "../breaks/clips/fill-break.js";
 import type {
   BreakInputs,
@@ -791,6 +792,128 @@ describe("generation with breaks: clips that miss their target", () => {
       ).toEqual([false, true]);
     },
   );
+});
+
+describe("a show's own bumper", () => {
+  const seriesKeys = new Map(
+    ["a", "b"].flatMap((prefix) =>
+      numberedMedia(prefix, 7, 22).map(({ id }) => [id, `tmdb:${prefix}`]),
+    ),
+  );
+  /** Shows with a bumper of their own, one without, and one of no series. */
+  const lineup = (): Partial<GenerateProgrammingOptions> => ({
+    ...busy,
+    createBlockId: sequentialBlockIds(),
+    breaks: breakInputs({
+      settings: { clockAlignment: "never", adsInShows: "heavy" },
+      buckets: {
+        ...ADS,
+        bumpers: [
+          ...bumperClips("going", 2, "out"),
+          ...bumperClips("back-a", 1, "in", { seriesKey: "tmdb:a" }),
+          ...bumperClips("back-c", 1, "in", { seriesKey: "tmdb:c" }),
+          ...bumperClips("back-any", 1, "in", { seriesKey: null }),
+        ],
+      },
+      breakPoints: pointsIn(
+        [...seriesKeys.keys(), "film", "late1", "late2"],
+        [6, 12, 18],
+      ),
+      seriesKeys,
+    }),
+  });
+
+  it("brings back that show alone, and the general one every other", () => {
+    const { entries } = generate(lineup());
+    const seen = new Set<string>();
+
+    for (const { mediaItemId, breaks = [] } of entries) {
+      for (const { offsetMs, clips } of breaks) {
+        if (offsetMs === null) continue;
+        expect(clips[0]?.mediaItemId).toMatch(/^going/);
+        expect(clips.at(-1)?.mediaItemId).toBe(
+          mediaItemId.startsWith("a") ? "back-a-0" : "back-any-0",
+        );
+        seen.add(mediaItemId.slice(0, 1));
+      }
+    }
+    expect([...seen].sort()).toEqual(["a", "b", "f", "l"]);
+  });
+
+  it("never loses the owner's bumper to a show whose turns keep ending on it", () => {
+    const ofSeries = (prefix: string) =>
+      numberedMedia(prefix, 6, 22).map(({ id }) => [id, prefix] as const);
+    const series = new Map([...ofSeries("a"), ...ofSeries("g")]);
+    // One break inside each program and none after, as 22 minutes comes to.
+    const run = (chunkSize: number) =>
+      generateInChunks(
+        options({
+          createBlockId: sequentialBlockIds(),
+          through: at(7 * 24 * 60),
+          maxEntries: 1000,
+          assignments: [
+            {
+              ...episodes(22, 6, "a"),
+              ordinary: { kind: "programs", count: 2 },
+            },
+            {
+              ...episodes(22, 6, "g"),
+              ordinary: { kind: "programs", count: 1 },
+            },
+          ],
+          breaks: breakInputs({
+            buckets: {
+              ...ADS,
+              bumpers: [
+                ...bumperClips("owner", 1, "in"),
+                ...bumperClips("own-a", 1, "in", { seriesKey: "a" }),
+                ...bumperClips("own-g", 1, "in", { seriesKey: "g" }),
+              ],
+            },
+            breakPoints: pointsIn([...series.keys()], [7, 15]),
+            seriesKeys: series,
+          }),
+        }),
+        chunkSize,
+      );
+    const inOne = run(10_000);
+    const breaks = inOne.entries.flatMap(({ mediaItemId, breaks = [] }) =>
+      breaks.map(({ offsetMs, clips }) => ({
+        show: series.get(mediaItemId),
+        isAfter: offsetMs === null,
+        id: clips.at(-1)?.mediaItemId,
+      })),
+    );
+    const inG = breaks.filter(({ show }) => show === "g");
+
+    expect(breaks.some(({ isAfter }) => isAfter)).toBe(false);
+    const owners = [...inG.keys()].filter(
+      (index) => inG[index]?.id === "owner-0",
+    );
+    expect(owners.length).toBeGreaterThan(5);
+    // Its own may end one cycle and start the next while the owner's is held.
+    for (const [turn, index] of owners.entries()) {
+      expect(index - (owners[turn - 1] ?? -1)).toBeLessThanOrEqual(
+        MOST_BREAKS_HELD_BACK + 2,
+      );
+    }
+    const repeats = breaks.filter(({ id }, index) => {
+      return id === breaks[index - 1]?.id;
+    });
+    expect(repeats.length).toBeLessThan(breaks.length * 0.02);
+    expect(run(7)).toEqual(inOne);
+  });
+
+  it("generates the same in chunks, with every show's progress", () => {
+    const run = (chunkSize: number) =>
+      generateInChunks(options(lineup()), chunkSize);
+    const inOne = run(10_000);
+
+    expect(run(1)).toEqual(inOne);
+    expect(
+      Object.keys(inOne.entries.at(-1)?.clipProgress?.shuffles ?? {}).sort(),
+    ).toEqual(["bumper:in", "bumper:in:tmdb:a", "bumper:out", "commercial"]);
+  });
 });
 
 describe("generation with breaks: the same answer every time", () => {
