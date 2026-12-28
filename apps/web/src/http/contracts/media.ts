@@ -193,6 +193,24 @@ export interface MediaItemPage {
   items: MediaItem[];
   total: number;
 }
+/** A media root, or a folder in it, named by its full path on the server. */
+export interface MediaFolderRef {
+  mediaRootId: string;
+  path: string;
+}
+/** A folder holding cataloged files, with how many at every level below it. */
+export interface CatalogFolder {
+  name: string;
+  path: string;
+  itemCount: number;
+}
+/**
+ * `GET /media-items/folder`: one page of what is directly in a folder, its
+ * folders before its files, with one total over both.
+ */
+export interface MediaFolderPage extends MediaItemPage {
+  folders: CatalogFolder[];
+}
 /** What a catalog removal takes out: one root with its items, or listed items. */
 export type CatalogRemovalTarget =
   { mediaRootId: string } | { mediaItemIds: string[] };
