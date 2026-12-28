@@ -2,7 +2,8 @@
 // child process, so a crash in here ends only the child. It reads the SVG from
 // stdin and writes one JSON `RenderOutcome` to stdout. It is JavaScript because
 // Node loads it by path, and only JavaScript has the same path in `src/`, where
-// tests run, and in `dist/`.
+// tests run, and in `dist/`. Its one argument is how many milliseconds it may
+// live.
 //
 // The renderer is resvg's WebAssembly build, which cannot reach the disk or the
 // network: it has no way to call out. resvg's native build does read image
@@ -10,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { buffer } from "node:stream/consumers";
+import { Worker } from "node:worker_threads";
 
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 
@@ -19,6 +21,7 @@ const WASM_HEADER_BYTES = 8;
 const WASM_MEMORY_SECTION = 5;
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 
+endAfter(Number(process.argv[2]));
 try {
   const wasmPath = createRequire(import.meta.url).resolve(
     "@resvg/resvg-wasm/index_bg.wasm",
@@ -29,6 +32,21 @@ try {
   // The caller reports the last line, which Node would make its own version.
   console.error(String(error));
   process.exitCode = 1;
+}
+
+/**
+ * Ends this process when its time is up, because a caller that has died can no
+ * longer stop it. Drawing holds the main thread, where a timer would never
+ * fire, so the timer runs in a thread of its own. That thread does not keep a
+ * finished process alive.
+ *
+ * @param {number} lifetimeMs
+ */
+function endAfter(lifetimeMs) {
+  new Worker(
+    `setTimeout(() => process.kill(process.pid, "SIGKILL"), ${lifetimeMs})`,
+    { eval: true },
+  ).unref();
 }
 
 /**

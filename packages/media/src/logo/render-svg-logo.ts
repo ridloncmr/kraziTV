@@ -11,6 +11,9 @@ const RENDERER_PATH = fileURLToPath(
   new URL("./render-svg-child.js", import.meta.url),
 );
 const RENDER_TIMEOUT_MS = 10_000;
+// How much longer the child lets itself live, so that while this process runs,
+// its own timeout comes first even when it is busy.
+const CHILD_EXTRA_LIFETIME_MS = 5_000;
 // Above the largest picture, 1024 by 1024 at four bytes a pixel, in base64.
 const OUTPUT_LIMIT_BYTES = 8 * 1024 * 1024;
 
@@ -33,7 +36,8 @@ type RenderOutcome = { png: string } | { refusal: LogoRefusal };
  *
  * A small SVG can ask for hours of drawing, and a crash in the renderer ends
  * the process it runs in, so the work happens in a child process that is
- * stopped when its time runs out. Never settles while that child is running.
+ * stopped when its time runs out. Never settles while that child is running. If
+ * this process dies first, the child ends itself a few seconds after its time.
  * Rejects with a `LogoRefusedError` when the picture cannot be a logo, and
  * with another error when the renderer itself failed.
  */
@@ -49,7 +53,11 @@ export async function renderSvgLogo(
   return withinBudget(timeoutMs, signal, async (stop) => {
     const { exit, stdout, stderrTail } = await runChildProcess(
       spawner,
-      { command: process.execPath, args: [RENDERER_PATH], input: svg },
+      {
+        command: process.execPath,
+        args: [RENDERER_PATH, String(timeoutMs + CHILD_EXTRA_LIFETIME_MS)],
+        input: svg,
+      },
       stop,
       { stdoutLimitBytes: OUTPUT_LIMIT_BYTES },
     );

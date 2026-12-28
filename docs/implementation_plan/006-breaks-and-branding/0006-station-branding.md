@@ -336,7 +336,8 @@ draws an untrusted SVG as a PNG in a child process with a time and a memory
 limit, and `checkPngLogo`, which checks an uploaded PNG. (FIX-006 moved the
 drawing out of a worker thread on 2026-12-28, after the test process running it
 died once with SIGILL. The cause is unknown and may remain; a crash now fails
-one drawing instead of ending the server.) `checkPngLogo` first walks the
+one drawing instead of ending the server, and a child whose server died ends
+itself.) `checkPngLogo` first walks the
 file's chunks: one whole still PNG and nothing after it, at most 4096 pixels on
 a side, no more picture data than that size needs, and little besides the
 picture. Only then does ffprobe open it. Both refuse with a `LogoRefusedError`

@@ -99,6 +99,18 @@ const ENDLESS = Buffer.from(
   ),
 );
 
+// Hands its input to the command it is given, reports that child's ID on
+// stderr, and dies at once. The child keeps this process's output pipes.
+const DYING_CALLER = `
+  const [command, ...args] = process.argv.slice(1);
+  const child = require("node:child_process").spawn(command, args, {
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+  process.stderr.write(String(child.pid));
+  child.stdin.on("finish", () => process.kill(process.pid, "SIGKILL"));
+  process.stdin.pipe(child.stdin);
+`;
+
 // Above the renderer's own 10 s limit, so a slow machine reports that instead.
 const TEST_TIMEOUT_MS = 20_000;
 
@@ -295,6 +307,36 @@ describe("renderSvgLogo", { timeout: TEST_TIMEOUT_MS }, () => {
     expect(child().terminate("SIGKILL")).toBe(false);
   });
 
+  it("ends by itself, even while drawing, when its caller was killed", async ({
+    onTestFailed,
+  }) => {
+    const { spawner, spawn, child } = watchedSpawner();
+    spawn.mockImplementationOnce(({ command, args, input }) =>
+      new NodeProcessSpawner().spawn({
+        command: process.execPath,
+        args: ["-e", DYING_CALLER, command, ...args],
+        input,
+      }),
+    );
+    const drawing = renderSvgLogo(ENDLESS, { timeoutMs: 1_000, spawner });
+    let rendererId = "";
+    child().stderr.on("data", (chunk: Buffer) => {
+      rendererId += chunk.toString();
+    });
+    onTestFailed(() => {
+      process.kill(Number(rendererId), "SIGKILL");
+    });
+
+    // The timeout is reported only if the renderer still ran when it passed,
+    // and could stop only the caller, already dead. The call settles once the
+    // renderer has closed the pipes it was left, which only its end does.
+    await expectRefusal(drawing, "too_complex");
+    await expect(child().exited).resolves.toEqual({
+      code: null,
+      signal: "SIGKILL",
+    });
+  });
+
   it("stops a cancelled drawing, leaving no child", async () => {
     const { spawner, child } = watchedSpawner();
     const cancel = new AbortController();
@@ -356,6 +398,41 @@ describe("renderSvgLogo", { timeout: TEST_TIMEOUT_MS }, () => {
       child.exit(exit);
 
       await expect(drawing).rejects.toMatchObject({ name: "Error", message });
+    },
+  );
+
+  it("stops a renderer that writes too much", async () => {
+    const spawner = new FakeProcessSpawner();
+    const child = new FakeProcess();
+    spawner.enqueue(child);
+    const drawing = renderSvgLogo(Buffer.from(svg(LEFT_HALF)), { spawner });
+    child.stdout.write(Buffer.alloc(8 * 1024 * 1024 + 1));
+    await vi.waitFor(() =>
+      expect(child.terminationSignals).toEqual(["SIGTERM"]),
+    );
+    child.exit({ code: null, signal: "SIGTERM" });
+
+    await expect(drawing).rejects.toMatchObject({
+      name: "Error",
+      message: "The SVG renderer wrote too much",
+    });
+  });
+
+  it.each([
+    ["nothing", "", "SyntaxError"],
+    ["half an answer", '{"png":"', "SyntaxError"],
+    ["an answer without a picture", "{}", "TypeError"],
+  ])(
+    "reports a renderer that wrote %s as a failure, not a bad file",
+    async (_name, answer, name) => {
+      const spawner = new FakeProcessSpawner();
+      const child = new FakeProcess();
+      spawner.enqueue(child);
+      const drawing = renderSvgLogo(Buffer.from(svg(LEFT_HALF)), { spawner });
+      child.stdout.write(answer);
+      child.exit({ code: 0, signal: null });
+
+      await expect(drawing).rejects.toMatchObject({ name });
     },
   );
 
