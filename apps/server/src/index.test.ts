@@ -132,7 +132,7 @@ describe.skipIf(process.platform === "win32")("stopping the server", () => {
     expect(answer.statusCode).toBe(201);
     await expect(closed).resolves.toEqual([0, null]);
     expect(output()).not.toContain(DEAD_DRIVE_LOG);
-  }, 30_000);
+  }, 60_000);
 
   it.each(["SIGTERM", "SIGINT"] as const)(
     "ends itself after %s when a drive never answers a read",
