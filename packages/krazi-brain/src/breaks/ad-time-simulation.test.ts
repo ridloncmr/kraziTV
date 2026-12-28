@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import { hash32 } from "../schedule/seeded-hash.js";
+import { defaultBreakSettings } from "../testing/break-settings.js";
 import { planAdTime } from "./ad-time.js";
 import type { UpcomingProgram } from "./contracts.js";
 
@@ -50,14 +51,7 @@ function simulate(run: number, lateMs: number) {
     const adTime = planAdTime({
       startsAt: clock,
       timeZone: "UTC",
-      settings: {
-        clockAlignment: "every_couple_of_hours",
-        commercialsAir: "during_and_between_shows",
-        adsInShows: "light",
-        adsInMovies: "light",
-        movieBreaks: "throughout",
-        longestBreakMinutes: 3,
-      },
+      settings: defaultBreakSettings,
       programs: programs.slice(index, index + 12),
       reservationStartsAt: null,
       hasCommercialsOrFiller: true,

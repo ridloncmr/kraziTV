@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { defaultBreakSettings } from "../testing/break-settings.js";
 import { type AdTimeRequest, planAdTime } from "./ad-time.js";
 import type {
   AdAmount,
@@ -15,15 +16,6 @@ const CLOCKS: readonly ClockAlignment[] = [
   "every_show",
   "never",
 ];
-
-const defaults: BreakSettings = {
-  clockAlignment: "every_couple_of_hours",
-  commercialsAir: "during_and_between_shows",
-  adsInShows: "light",
-  adsInMovies: "light",
-  movieBreaks: "throughout",
-  longestBreakMinutes: 3,
-};
 
 const show = (minutes: number): UpcomingProgram => ({
   durationMs: minutes * MINUTE,
@@ -52,7 +44,7 @@ function adMinutes(
     planAdTime({
       startsAt,
       timeZone: "UTC",
-      settings: { ...defaults, ...settings },
+      settings: { ...defaultBreakSettings, ...settings },
       programs,
       reservationStartsAt: room === undefined ? null : startsAt + room * MINUTE,
       hasCommercialsOrFiller: true,
