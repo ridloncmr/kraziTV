@@ -15,6 +15,7 @@ type ApiErrorCode =
   | "channels_airing"
   | "channels_left_unschedulable"
   | "episode_not_in_series"
+  | "folder_no_answer"
   | "folder_not_found"
   | "folder_unreadable"
   | "forbidden_origin"
