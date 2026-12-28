@@ -8,7 +8,8 @@ import {
 } from "../testing/auth-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
 import { elapse } from "../testing/fake-time.js";
-import { mediaRoot } from "../testing/scan-fixtures.js";
+import { mediaRoot, waitingRoot } from "../testing/scan-fixtures.js";
+import { trayIcon } from "../testing/tray-queries.js";
 
 afterEach(() => {
   cleanup();
@@ -177,20 +178,25 @@ it("follows a look turned on until it ends, then reads the roots once more", asy
   expect([reads(PATH), reads(ROOTS)]).toEqual(stopped);
 });
 
-it("shows what the look found in a Media Library already in front, with Account Settings closed", async () => {
+it("shows each count in a Media Library already in front as soon as Gregg has it, while a dead drive holds the look", async () => {
   const { api, window } = await openUnderFakeTime(off);
   await turnOn(api, window);
   fireEvent.click(button(window, "Close Account Settings"));
   const library = openShortcut("Media Library");
   await elapse(0);
-  expect(within(library).queryByText("/found")).toBeNull();
+  expect(within(library).queryByText(/new files?$/)).toBeNull();
 
-  // A root's path stands for any fact of it the look changed.
-  api.reply(ROOTS, [mediaRoot({ path: "/found" })]);
-  api.reply(PATH, on);
+  // The healthy root has answered; the look still waits for the other.
+  const dead = mediaRoot({ id: "dead", path: "/media/dead" });
+  api.reply(ROOTS, [waitingRoot("TV Shows", 12), dead]);
   await poll(1);
+  expect(trayIcon("12 new files found")).toBeTruthy();
+  within(library).getByText("12 new files");
 
-  within(library).getByText("/found");
+  // Counts that stay as they are reload no window.
+  const reviews = api.requestsTo("/metadata/match-reviews").length;
+  await poll(5);
+  expect(api.requestsTo("/metadata/match-reviews")).toHaveLength(reviews);
 });
 
 it("follows a second look after an earlier one ended", async () => {

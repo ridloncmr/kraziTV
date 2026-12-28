@@ -11,7 +11,8 @@ export interface TypedEntry {
 }
 
 /** What the worker posts for each path it is sent. */
-type TypedFolderAnswer = { entries: TypedEntry[] } | { error: unknown };
+type TypedFolderAnswer =
+  { entries: TypedEntry[] } | { error: Error; code?: string };
 
 /**
  * Lists folders with their entries' types, one file call at a time on a thread
@@ -25,9 +26,8 @@ export class TypedFolderReader {
   #worker: Worker | undefined;
 
   /**
-   * Lists one folder. Wait for it before the next. A failure keeps Node's
-   * message but not its `code`, which is lost on the way from the worker, so
-   * never branch on it.
+   * Lists one folder, failing with Node's message and `code`. Wait for it
+   * before the next.
    */
   async read(path: string): Promise<TypedEntry[]> {
     this.#worker ??= new Worker(
@@ -37,7 +37,9 @@ export class TypedFolderReader {
     const answered = once(this.#worker, "message");
     this.#worker.postMessage(path);
     const [answer] = (await answered) as [TypedFolderAnswer];
-    if ("error" in answer) throw answer.error;
+    if ("error" in answer) {
+      throw Object.assign(answer.error, { code: answer.code });
+    }
     return answer.entries;
   }
 
