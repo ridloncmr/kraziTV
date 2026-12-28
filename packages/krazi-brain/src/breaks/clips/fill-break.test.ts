@@ -196,6 +196,17 @@ describe("a bucket's turns", () => {
     }
   });
 
+  it("never skip ahead to a shorter clip that would fit better", () => {
+    const even = clips("ad", 10);
+    const mixed = even.map((clip, index) =>
+      index % 2 === 0 ? clip : { ...clip, durationMs: 2 * MINUTE },
+    );
+    const firstTen = (commercials: BucketClip[]) =>
+      idsOf(fillEach({ commercials }, repeat(8)).flat()).slice(0, 10);
+
+    expect(firstTen(mixed)).toEqual(firstTen(even));
+  });
+
   it("ends a break short rather than air a clip in it twice", () => {
     const [chosen = []] = fillEach({ commercials: clips("ad", 3) }, repeat(1));
 
@@ -295,6 +306,43 @@ describe("a clip's hours", () => {
   });
 });
 
+describe("a clip that lost its turn", () => {
+  it("waits for the next cycle, even once its hours come", () => {
+    const night = clips("night", 1, 30, [NIGHT]);
+    const commercials = [...clips("day", 9), ...night];
+    const one = { planned: { offsetMs: 1, targetMs: 30 * SECOND } };
+    const atNight = { ...one, startsAt: NOON + 11 * HOUR };
+    const order = idsOf(fillEach({ commercials }, repeat(10, atNight)).flat());
+    const turn = order.indexOf("night-0");
+    // Seed 42 gives the night ad neither the first turn nor one near the end.
+    expect(turn).toBeGreaterThan(0);
+    expect(turn).toBeLessThan(8);
+
+    const aired = idsOf(
+      fillEach({ commercials }, [
+        ...repeat(turn + 1, one),
+        ...repeat(18 - turn, atNight),
+      ]).flat(),
+    );
+    const day = order.filter((id) => id !== "night-0");
+    expect(aired.slice(0, 9)).toEqual(day);
+    expect(aired.slice(9)).toContain("night-0");
+  });
+
+  it("never lets one promo air twice running while another may", () => {
+    const promos = [...clips("day", 2, 15), ...clips("night", 1, 15, [NIGHT])];
+    const aired = idsOf(
+      fillEach(
+        { promos },
+        repeat(40, { planned: { offsetMs: null, targetMs: 0 } }),
+      ).flat(),
+    );
+
+    expect(aired).toHaveLength(40);
+    expect(aired.some((id, index) => id === aired[index + 1])).toBe(false);
+  });
+});
+
 describe("filler", () => {
   const LONG = { offsetMs: null, targetMs: 8 * MINUTE };
 
@@ -345,6 +393,72 @@ describe("filler", () => {
       ).filled;
       expect(kindsOf(chosen)).toEqual(["filler"]);
     }
+  });
+
+  it("that overshoots stays out when commercials land closer", () => {
+    const planned = { offsetMs: null, targetMs: 200 * SECOND };
+    const filler = clips("cartoon", 1, 390);
+    const commercials = clips("ad", 20);
+    const { clips: chosen } = fill({ commercials, filler }, { planned }).filled;
+    // The same ads as a mid-show break, where filler is never considered.
+    expect(chosen).toEqual(
+      fill({ commercials }, { planned: { ...planned, offsetMs: 1 } }).filled
+        .clips,
+    );
+    expect(lengthOf(chosen)).toBe(210 * SECOND);
+
+    // One ad would end 170 seconds short, so 190 over is still further.
+    const oneAd = { commercials: clips("ad", 1) };
+    expect(
+      kindsOf(fill({ ...oneAd, filler }, { planned }).filled.clips),
+    ).toEqual(["commercial"]);
+    expect(
+      kindsOf(
+        fill({ ...oneAd, filler: clips("cartoon", 1, 300) }, { planned }).filled
+          .clips,
+      ),
+    ).toEqual(["filler"]);
+  });
+
+  it("that overshoots does not hold up shorter filler behind it", () => {
+    const filler = [...clips("cartoon", 1, 390), ...clips("short", 5, 60)];
+    const breaks = fillEach(
+      { commercials: clips("ad", 20), filler },
+      repeat(5, { planned: { offsetMs: null, targetMs: 200 * SECOND } }),
+    );
+
+    expect(
+      new Set(idsOf(breaks.flat()).filter((id) => /^short/.test(id))).size,
+    ).toBe(5);
+    expect(idsOf(breaks.flat())).not.toContain("cartoon-0");
+  });
+
+  it("fills on once every commercial that fits has aired in the break", () => {
+    const filler = clips("short", 20);
+    for (const [commercials, kinds] of [
+      [clips("ad", 1), ["filler", "commercial"]],
+      [clips("ad", 1, 600), ["filler"]],
+    ] as const) {
+      const { clips: chosen } = fill(
+        { commercials, filler },
+        { planned: BETWEEN },
+      ).filled;
+      expect(kindsOf(chosen)).toEqual(kinds);
+      expect(lengthOf(chosen)).toBe(BETWEEN.targetMs);
+
+      const midShow = fill({ commercials, filler }).filled.clips;
+      expect(kindsOf(midShow)).not.toContain("filler");
+    }
+  });
+
+  it("stays out while a commercial that could air keeps its turn", () => {
+    const planned = { offsetMs: null, targetMs: 150 * SECOND };
+    const { clips: chosen } = fill(
+      { commercials: clips("ad", 5, 120), filler: clips("short", 5, 30) },
+      { planned },
+    ).filled;
+
+    expect(kindsOf(chosen)).toEqual(["commercial"]);
   });
 
   it("too long for the break leaves it to commercials", () => {

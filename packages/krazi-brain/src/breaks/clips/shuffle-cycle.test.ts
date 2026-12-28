@@ -16,6 +16,9 @@ const items = (count: number): Item[] =>
     mediaItemId: `item-${index}`,
   }));
 
+const repeatOf = (id: string, count: number) =>
+  Array.from({ length: count }, () => id);
+
 /** Plays `count` items, each step judged by `judge`. */
 function play(
   set: readonly Item[],
@@ -73,6 +76,121 @@ describe("the shuffle cycle", () => {
     const without = set.filter((item) => item.mediaItemId !== ids[3]);
 
     expect(play(without, 6, { from: progress }).ids).toEqual(ids.slice(4));
+  });
+
+  it("replays and skips nothing when an item joins or leaves part way", () => {
+    for (let seed = 0; seed < 60; seed += 1) {
+      for (const size of [2, 3, 5]) {
+        const set = items(size);
+        for (let played = 1; played < size * 3; played += 1) {
+          const { ids, progress } = play(set, played, { seed });
+          const before = ids.slice(progress.cycle * size);
+          /** Everything the cycle under way plays, before and after a change. */
+          const cycleWith = (changed: readonly Item[]) => {
+            const aired = [...before];
+            let from = progress;
+            for (;;) {
+              const next = takeNext(changed, seed, from, () => "play");
+              if (next?.progress.cycle !== progress.cycle) return aired;
+              aired.push(next.item.mediaItemId);
+              from = next.progress;
+            }
+          };
+
+          const joined = cycleWith([...set, { mediaItemId: "new" }]);
+          expect(new Set(joined).size).toBe(joined.length);
+          expect(joined).toEqual(
+            expect.arrayContaining(set.map((item) => item.mediaItemId)),
+          );
+
+          for (const gone of set) {
+            const stayed = set.filter((item) => item !== gone);
+            const aired = cycleWith(stayed);
+            expect(new Set(aired).size).toBe(aired.length);
+            expect(aired).toEqual(
+              expect.arrayContaining(stayed.map((item) => item.mediaItemId)),
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("never plays one twice in a row while another may, whatever loses its turn", () => {
+    for (let seed = 0; seed < 100; seed += 1) {
+      for (const [day, night] of [
+        [2, 1],
+        [3, 1],
+        [5, 5],
+      ] as const) {
+        const { ids } = play(
+          [
+            ...items(day),
+            ...items(night).map(({ mediaItemId }) => ({
+              mediaItemId: `night-${mediaItemId}`,
+            })),
+          ],
+          day * 8,
+          {
+            seed,
+            judge: ({ mediaItemId }) =>
+              mediaItemId.startsWith("night") ? "lose_turn" : "play",
+          },
+        );
+        expect(ids).toHaveLength(day * 8);
+        expect(ids.some((id, index) => id === ids[index + 1])).toBe(false);
+      }
+    }
+  });
+
+  it("does not open a cycle with a held item that closed the last one", () => {
+    for (let seed = 0; seed < 50; seed += 1) {
+      for (const size of [2, 3, 5]) {
+        const set = items(size);
+        const late = play(set, size, { seed }).ids[0];
+        const { progress } = play(set, size - 1, {
+          seed,
+          judge: (item) => (item.mediaItemId === late ? "hold" : "play"),
+        });
+        const { ids } = play(set, 2, { seed, from: progress });
+
+        expect(ids[0]).toBe(late);
+        expect(ids[1]).not.toBe(late);
+      }
+    }
+  });
+
+  it("plays the last item again when no other may", () => {
+    const { ids } = play(items(4), 5, {
+      judge: ({ mediaItemId }) =>
+        mediaItemId === "item-2" ? "play" : "lose_turn",
+    });
+
+    expect(ids).toEqual(repeatOf("item-2", 5));
+  });
+
+  it("keeps the turn of an item held again when one behind it plays", () => {
+    const set = items(10);
+    const { ids } = play(set, 10);
+    const { progress } = play(set, 1, {
+      judge: ({ mediaItemId }) =>
+        mediaItemId === ids[0] ||
+        mediaItemId === ids[1] ||
+        mediaItemId === ids[2]
+          ? "hold"
+          : "play",
+    });
+    const second = play(set, 1, {
+      from: progress,
+      judge: ({ mediaItemId }) => (mediaItemId === ids[0] ? "hold" : "play"),
+    });
+    expect(second.ids).toEqual([ids[1]]);
+
+    expect(play(set, 8, { from: second.progress }).ids).toEqual([
+      ids[0],
+      ids[2],
+      ...ids.slice(4),
+    ]);
   });
 
   it("gives an item that loses its turn none until the next cycle", () => {

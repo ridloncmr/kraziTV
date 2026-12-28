@@ -4,7 +4,15 @@ import { hash32 } from "../../schedule/seeded-hash.js";
 export interface ShuffleProgress {
   /** Which shuffle cycle is playing, from 0. */
   cycle: number;
-  /** The last item to take its turn in the cycle, or null before the first. */
+  /**
+   * The last item that took its turn in the cycle's order, which marks the
+   * place in it, or null before the first.
+   */
+  placeMediaItemId: string | null;
+  /**
+   * The last item to play, so the next cycle does not open with it. A held
+   * item plays out of order, so this is not always the place.
+   */
   lastMediaItemId: string | null;
   /**
    * Items whose turn in this cycle came when they could not be placed. They
@@ -16,6 +24,7 @@ export interface ShuffleProgress {
 /** Where every shuffle starts. */
 export const SHUFFLE_START: ShuffleProgress = {
   cycle: 0,
+  placeMediaItemId: null,
   lastMediaItemId: null,
   heldMediaItemIds: [],
 };
@@ -34,7 +43,8 @@ interface ShuffleItem {
 
 /**
  * Finds the next item to play after `progress`, or null when none may. Every
- * item plays once in a cycle before any plays again. Each item is offered to
+ * item plays once in a cycle before any plays again, and the one that closed
+ * a cycle opens the next only when no other may play. Each item is offered to
  * `judge` in turn, through the end of the next cycle at most, which reaches
  * every one of them. Turns are used up only when something plays: a search
  * that ends in null leaves the caller's progress as it stands.
@@ -48,7 +58,7 @@ export function takeNext<Item extends ShuffleItem>(
   const waiting = progress.heldMediaItemIds.flatMap(
     (id) => items.find((item) => item.mediaItemId === id) ?? [],
   );
-  let held: string[] = [];
+  const held: string[] = [];
   for (const [index, item] of waiting.entries()) {
     const verdict = judge(item);
     if (verdict === "stop") return null;
@@ -57,33 +67,66 @@ export function takeNext<Item extends ShuffleItem>(
       const rest = waiting.slice(index + 1).map((other) => other.mediaItemId);
       return {
         item,
-        progress: { ...progress, heldMediaItemIds: [...held, ...rest] },
+        progress: {
+          ...progress,
+          lastMediaItemId: item.mediaItemId,
+          heldMediaItemIds: [...held, ...rest],
+        },
       };
     }
   }
 
-  for (const cycle of [progress.cycle, progress.cycle + 1]) {
-    const isCurrent = cycle === progress.cycle;
-    // A held item owes its play to its own cycle, and gets a new turn in
-    // the next one.
-    if (!isCurrent) held = [];
-    const turns = isCurrent
-      ? remainingTurns(items, seed, progress)
-      : cycleOrder(items, seed, cycle);
-    for (const item of turns) {
-      const verdict = judge(item);
-      if (verdict === "stop") return null;
-      if (verdict === "hold") held.push(item.mediaItemId);
-      if (verdict === "play") {
-        return {
-          item,
-          progress: {
-            cycle,
-            lastMediaItemId: item.mediaItemId,
-            heldMediaItemIds: held,
-          },
-        };
-      }
+  const { cycle } = progress;
+  const current = takeInOrder(
+    remainingTurns(items, seed, progress),
+    cycle,
+    held,
+    judge,
+  );
+  if (current === "stop") return null;
+  if (current !== null) return current;
+
+  // A held item owes its play to its own cycle, and gets a new turn in the
+  // next one, so none is carried over. Holding the item that played last
+  // keeps it from playing twice in a row without moving any other's place.
+  const order = cycleOrder(items, seed, cycle + 1);
+  const next = takeInOrder(order, cycle + 1, [], (item) =>
+    item.mediaItemId === progress.lastMediaItemId ? "hold" : judge(item),
+  );
+  if (next === "stop") return null;
+  if (next !== null) return next;
+  // Nothing else may play, so the last one may again.
+  const again = takeInOrder(order, cycle + 1, [], judge);
+  return again === "stop" ? null : again;
+}
+
+/**
+ * Offers `turns` of one cycle in order until one plays, adding those held on
+ * the way to `held`. Null means the turns ran out, and "stop" that `judge`
+ * ended the search.
+ */
+function takeInOrder<Item extends ShuffleItem>(
+  turns: readonly Item[],
+  cycle: number,
+  held: readonly string[],
+  judge: (item: Item) => TurnVerdict,
+): { item: Item; progress: ShuffleProgress } | "stop" | null {
+  const nowHeld = [...held];
+  for (const item of turns) {
+    const { mediaItemId } = item;
+    const verdict = judge(item);
+    if (verdict === "stop") return "stop";
+    if (verdict === "hold") nowHeld.push(mediaItemId);
+    if (verdict === "play") {
+      return {
+        item,
+        progress: {
+          cycle,
+          placeMediaItemId: mediaItemId,
+          lastMediaItemId: mediaItemId,
+          heldMediaItemIds: nowHeld,
+        },
+      };
     }
   }
   return null;
@@ -97,38 +140,25 @@ export function takeNext<Item extends ShuffleItem>(
 function remainingTurns<Item extends ShuffleItem>(
   items: readonly Item[],
   seed: number,
-  { cycle, lastMediaItemId }: ShuffleProgress,
+  { cycle, placeMediaItemId }: ShuffleProgress,
 ): readonly Item[] {
   const order = cycleOrder(items, seed, cycle);
-  if (lastMediaItemId === null) return order;
-  const last = order.findIndex((item) => item.mediaItemId === lastMediaItemId);
-  if (last !== -1) return order.slice(last + 1);
-  const lastKey = orderKey(seed, cycle, lastMediaItemId);
-  return order.filter(
-    (item) => orderKey(seed, cycle, item.mediaItemId) > lastKey,
+  if (placeMediaItemId === null) return order;
+  const place = order.findIndex(
+    (item) => item.mediaItemId === placeMediaItemId,
   );
-}
-
-/**
- * One cycle's order. A cycle that would open with the item the last one
- * closed on swaps its first two, so nothing plays twice in a row. Two items
- * have no third to swap with, so they keep one order and alternate.
- */
-function cycleOrder<Item extends ShuffleItem>(
-  items: readonly Item[],
-  seed: number,
-  cycle: number,
-): readonly Item[] {
-  if (items.length <= 2) return hashedOrder(items, seed, 0);
-  const order = hashedOrder(items, seed, cycle);
-  if (cycle === 0) return order;
-  const [first, second, ...rest] = order;
-  const previous = hashedOrder(items, seed, cycle - 1).at(-1);
-  return first !== undefined &&
-    second !== undefined &&
-    first.mediaItemId === previous?.mediaItemId
-    ? [second, first, ...rest]
-    : order;
+  if (place !== -1) return order.slice(place + 1);
+  const gone = {
+    key: orderKey(seed, cycle, placeMediaItemId),
+    mediaItemId: placeMediaItemId,
+  };
+  return order.filter(
+    ({ mediaItemId }) =>
+      comparePlaces(
+        { key: orderKey(seed, cycle, mediaItemId), mediaItemId },
+        gone,
+      ) > 0,
+  );
 }
 
 // Orders already sorted, by the set they are of. A chunk of generation takes
@@ -140,7 +170,7 @@ const sortedOrders = new WeakMap<object, Map<string, readonly unknown[]>>();
  * The items sorted by their keys for one cycle, and by ID on a tie. The same
  * array must hold the same items every time, because its orders are kept.
  */
-function hashedOrder<Item extends ShuffleItem>(
+function cycleOrder<Item extends ShuffleItem>(
   items: readonly Item[],
   seed: number,
   cycle: number,
@@ -152,17 +182,27 @@ function hashedOrder<Item extends ShuffleItem>(
   if (known !== undefined) return known as readonly Item[];
   const order = items
     .map((item) => ({ item, key: orderKey(seed, cycle, item.mediaItemId) }))
-    .sort(
-      (a, b) =>
-        a.key - b.key || (a.item.mediaItemId < b.item.mediaItemId ? -1 : 1),
+    .sort((a, b) =>
+      comparePlaces(
+        { key: a.key, mediaItemId: a.item.mediaItemId },
+        { key: b.key, mediaItemId: b.item.mediaItemId },
+      ),
     )
     .map(({ item }) => item);
   orders.set(cacheKey, order);
   return order;
 }
 
+/** Orders two places in one cycle by key, and by ID when their keys are equal. */
+function comparePlaces(
+  a: { key: number; mediaItemId: string },
+  b: { key: number; mediaItemId: string },
+): number {
+  return a.key - b.key || (a.mediaItemId < b.mediaItemId ? -1 : 1);
+}
+
 /**
- * An item's place in one cycle. It depends on no other item, so adding or
+ * An item's key in one cycle. It depends on no other item, so adding or
  * removing one leaves the order of the rest alone.
  */
 function orderKey(seed: number, cycle: number, mediaItemId: string): number {
