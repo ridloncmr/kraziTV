@@ -12,6 +12,7 @@ import type { MetadataMatchCandidateTable } from "./metadata-match-candidate-tab
 import type { MetadataMatchTable } from "./metadata-match-table.js";
 import type { MetadataProviderRefTable } from "./metadata-provider-ref-table.js";
 import type { MediaBreakCandidateTable } from "./media-break-candidate-table.js";
+import type { MediaBreakEditTable } from "./media-break-edit-table.js";
 import type { MediaBreakRequestTable } from "./media-break-request-table.js";
 import type { MediaBreakScanTable } from "./media-break-scan-table.js";
 import type { MediaChapterTable } from "./media-chapter-table.js";
@@ -44,6 +45,7 @@ export interface DatabaseSchema {
   media_break_scans: MediaBreakScanTable;
   media_break_candidates: MediaBreakCandidateTable;
   media_break_requests: MediaBreakRequestTable;
+  media_break_edits: MediaBreakEditTable;
   saved_probes: SavedProbeTable;
   deleted_media_files: DeletedMediaFileTable;
   media_collections: MediaCollectionTable;
