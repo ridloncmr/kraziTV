@@ -66,6 +66,30 @@ export function decideRule(
 }
 
 /**
+ * Returns when other rules than those active at `instant` first take over, or
+ * `until` when none does before it. A rule that only starts or stops applying
+ * changes nothing by itself: it may be empty, or outranked.
+ */
+export function activeRulesHoldUntil(
+  rules: readonly ProgrammingRule[],
+  assignments: readonly ProgrammingAssignment[],
+  instant: number,
+  timeZone: string,
+  until: number,
+): number {
+  const activeIds = ({ active }: RuleDecision) =>
+    active.map(({ id }) => id).join("+");
+  const now = decideRule(rules, assignments, instant, timeZone);
+  let { validUntil } = now;
+  while (validUntil < until) {
+    const later = decideRule(rules, assignments, validUntil, timeZone);
+    if (activeIds(later) !== activeIds(now)) return validUntil;
+    ({ validUntil } = later);
+  }
+  return until;
+}
+
+/**
  * Resolves which assignments take turns under the active rules, each once
  * and in saved assignment order. With a feature rule active, every active
  * rule's sources take turns alone in a context named for the sorted feature

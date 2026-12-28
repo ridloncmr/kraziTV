@@ -1,3 +1,4 @@
+import type { BreakInputs, ClipProgress } from "../breaks/contracts.js";
 import {
   type CollectionProgress,
   type GeneratedScheduleEntry,
@@ -28,6 +29,7 @@ import {
   FIRST_CHECKPOINT,
   memberSource,
 } from "./rotation/rotation.js";
+import { breakTiming, type EntryTiming } from "./entry-timing.js";
 import type { DecisionSeed } from "./programming-decisions.js";
 import {
   airReservation,
@@ -72,6 +74,8 @@ export interface GenerateProgrammingOptions extends DecisionSeed {
   maxEntries: number;
   /** Names each new block; IDs are provenance, never entropy. */
   createBlockId: () => string;
+  /** What the channel's breaks are planned from; absent means it airs none. */
+  breaks?: BreakInputs | undefined;
 }
 
 type ProgrammingResult =
@@ -88,6 +92,8 @@ type ProgrammingResult =
       /** Applicable rules each new block's decision dropped as unusable, for explaining them. */
       ruleSkips: (RuleSkip & { blockId: string })[];
       nextSequenceNumber: number;
+      /** The channel's clip progress after the last entry; absent before any clip has aired. */
+      clipProgress: ClipProgress | undefined;
       /**
        * Where coverage now reaches: the end of the last entry, or of any
        * reservation entered, past whose last program off-air time covers the
@@ -116,10 +122,19 @@ interface OpenTurn {
  * the reservation, whose own programs air from its exact start. Stops at
  * `through` or `maxEntries`, and returns what to persist so the next call
  * resumes exactly, from the blocks and progress alone. Never touches
- * persistence; the output depends only on the inputs.
+ * persistence; the output depends only on the inputs. With breaks, each
+ * ordinary program is followed by its own, and the next one starts after them.
  */
 export function generateProgramming(
   options: GenerateProgrammingOptions,
+): ProgrammingResult {
+  return runProgramming(options, breakTiming(options, runProgramming));
+}
+
+/** Generates as `generateProgramming` says, with each entry timed by `timing`. */
+export function runProgramming(
+  options: GenerateProgrammingOptions,
+  timing: EntryTiming | undefined,
 ): ProgrammingResult {
   const { assignments, latestTurn, through, maxEntries } = options;
   const reservations = [...options.reservations].sort(
@@ -164,12 +179,18 @@ export function generateProgramming(
   let startsAt = options.startsAt;
   let sequenceNumber = options.nextSequenceNumber;
   let decision: ReturnType<typeof decideRule> | undefined;
+  let mediaMs = 0;
 
   // Generates from one source at `startsAt` and keeps its entries and
   // progress, so ordinary turns and collection reservations share one path.
   const airSource = (
     source: ScheduleSource,
-    window: { through: number; hardEnd: number | undefined; turn?: TurnSize },
+    window: {
+      through: number;
+      hardEnd: number | undefined;
+      turn?: TurnSize;
+      maxEntries?: number;
+    },
   ): GenerationResult => {
     const key =
       source.kind === "collection"
@@ -185,7 +206,7 @@ export function generateProgramming(
       through: window.through,
       hardEnd: window.hardEnd,
       nextSequenceNumber: sequenceNumber,
-      maxEntries: maxEntries - entries.length,
+      maxEntries: window.maxEntries ?? maxEntries - entries.length,
       turn: window.turn,
     });
     if (generated.kind !== "generated" || generated.entries.length === 0) {
@@ -204,9 +225,32 @@ export function generateProgramming(
     return generated;
   };
 
-  while (entries.length < maxEntries) {
+  // Times the entry at `index`, once everything it leaves behind is recorded.
+  const timeEntryAt = (
+    index: number,
+    reservation: { startsAt: number | null; isEntered: boolean },
+  ): void => {
+    const entry = entries[index];
+    if (timing === undefined || entry === undefined) return;
+    mediaMs += entry.durationMs;
+    entries[index] = timing.timeEntry(
+      entry,
+      {
+        blocks,
+        entries: entries.slice(0, index + 1),
+        progress: [...progress.values()],
+      },
+      reservation,
+    );
+  };
+
+  while (
+    entries.length < maxEntries &&
+    (entries.length === 0 || mediaMs <= (timing?.stopAfterMediaMs ?? Infinity))
+  ) {
     const reservation = findReservationAt(reservations, startsAt);
     if (reservation !== undefined) {
+      const firstIndex = entries.length;
       const aired = airReservation(reservation, {
         startsAt,
         kept: entries.length === 0 ? latestTurn : undefined,
@@ -224,6 +268,9 @@ export function generateProgramming(
       entries.push(...aired.entries);
       sequenceNumber += aired.entries.length;
       if (aired.started !== undefined) blocks.push(aired.started);
+      for (let index = firstIndex; index < entries.length; index += 1) {
+        timeEntryAt(index, { startsAt: null, isEntered: true });
+      }
       open = undefined;
       startsAt = aired.continuesAt;
       continue;
@@ -328,6 +375,8 @@ export function generateProgramming(
       through: Math.min(through, decision.validUntil),
       hardEnd,
       turn: open.size,
+      // Breaks move when the next program starts, so each is timed first.
+      ...(timing === undefined ? {} : { maxEntries: 1 }),
     });
     // An open turn's member is always schedulable, so this never happens.
     if (generated.kind !== "generated" || generated.turn === undefined) {
@@ -347,6 +396,13 @@ export function generateProgramming(
       }
     }
     startsAt = generated.generatedThrough;
+    if (timing !== undefined && generated.entries.length > 0) {
+      timeEntryAt(entries.length - 1, {
+        startsAt: hardEnd ?? null,
+        isEntered: false,
+      });
+      startsAt = entries.at(-1)?.endsAt ?? startsAt;
+    }
     if (generated.deferred && hardEnd !== undefined) {
       // The deferred program waits for the next turn; off-air time covers the
       // time until the reservation starts.
@@ -368,6 +424,7 @@ export function generateProgramming(
     skips,
     ruleSkips,
     nextSequenceNumber: sequenceNumber,
+    clipProgress: entries.at(-1)?.clipProgress ?? options.breaks?.progress,
     generatedThrough: startsAt,
   };
 }

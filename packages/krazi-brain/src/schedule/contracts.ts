@@ -1,3 +1,5 @@
+import type { ClipProgress, FilledBreak } from "../breaks/contracts.js";
+
 /**
  * Every way a collection-sourced block can order its collection. The one
  * list of values: the server's request validation and persisted columns
@@ -108,8 +110,17 @@ export interface GeneratedScheduleEntry {
   mediaItemId: string;
   title: string;
   startsAt: number;
+  /** When the next program may start, after this one's media and breaks. */
   endsAt: number;
+  /** The media's own length, without breaks. */
   durationMs: number;
+  /** The breaks that air with it, in order; absent when it has none. */
+  breaks?: readonly FilledBreak[];
+  /**
+   * The channel's clip progress after its breaks, for regeneration to restore;
+   * absent before any clip has aired.
+   */
+  clipProgress?: ClipProgress;
   sequenceNumber: number;
   programmingBlockId: string;
   mediaCollectionId: string | null;

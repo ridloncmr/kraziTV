@@ -1,5 +1,6 @@
 import {
-  ABOUT_AS_CLOSE_MS,
+  airsOnlyAround,
+  EVIDENCE_DISTANCE_MS,
   LEAST_BETWEEN_BREAKS_MS,
   MOST_BESIDE_MOVIE_MS,
   MOST_BREAK_GROWTH,
@@ -16,14 +17,17 @@ const MINUTE_MS = 60_000;
 /** Everything one program's breaks are placed from. */
 export interface BreakPlacementRequest {
   program: UpcomingProgram;
-  /** The program's own ad time, from `planAdTime`. */
+  /**
+   * The program's own ad time. Of a movie on `before_and_after_only`, only what
+   * airs after it.
+   */
   adTimeMs: number;
   /** The program's trusted break points, in any order. */
   breakPoints: readonly BreakPoint[];
   settings: BreakSettings;
   /**
-   * The half of the next program's ad time that airs before it, when that is a
-   * movie on `before_and_after_only`; otherwise zero.
+   * What the next program puts in the break before it, when that is a movie on
+   * `before_and_after_only`; otherwise zero.
    */
   nextMovieShareMs: number;
   /** A program inside a reservation gets no breaks. */
@@ -79,22 +83,11 @@ function afterTarget(
   { program, adTimeMs, settings, nextMovieShareMs }: BreakPlacementRequest,
   inside: readonly PlannedBreak[],
 ): number {
-  const splits = airsOnlyAround(program, settings);
-  const own = splits
-    ? Math.round(adTimeMs / 2)
-    : adTimeMs - inside.reduce((sum, { targetMs }) => sum + targetMs, 0);
-  const total = own + nextMovieShareMs;
-  return splits || nextMovieShareMs > 0
+  const insideMs = inside.reduce((sum, { targetMs }) => sum + targetMs, 0);
+  const total = adTimeMs - insideMs + nextMovieShareMs;
+  return airsOnlyAround(program, settings) || nextMovieShareMs > 0
     ? Math.min(total, MOST_BESIDE_MOVIE_MS)
     : total;
-}
-
-/** Whether this is a movie whose ads the owner wants kept out of it. */
-function airsOnlyAround(
-  { isMovie }: UpcomingProgram,
-  { movieBreaks }: BreakSettings,
-): boolean {
-  return isMovie && movieBreaks === "before_and_after_only";
 }
 
 /** A run of chosen offsets, and how far in all they are from even spacing. */
@@ -119,7 +112,7 @@ function chooseOffsets(
   let runs: Run[] = [{ offsets: [], distance: 0 }];
   for (let place = 1; place <= count; place += 1) {
     const ideal = (durationMs * place) / (count + 1);
-    runs = points.flatMap(({ offsetMs, hasBlackOrSilence }) => {
+    runs = points.flatMap(({ offsetMs, evidence }) => {
       const before = nearestRun(
         runs.filter(
           ({ offsets }) => offsetMs - (offsets.at(-1) ?? -Infinity) >= apart,
@@ -127,8 +120,7 @@ function chooseOffsets(
       );
       if (before === undefined) return [];
       const distance =
-        Math.abs(offsetMs - ideal) +
-        (hasBlackOrSilence ? 0 : ABOUT_AS_CLOSE_MS);
+        Math.abs(offsetMs - ideal) + EVIDENCE_DISTANCE_MS[evidence];
       return [
         {
           offsets: [...before.offsets, offsetMs],
