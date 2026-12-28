@@ -127,8 +127,10 @@ function toSelectedPlayoutItem(
     channelId: item.channelId,
     scheduleEntryId: item.scheduleEntryId,
     scheduleRevision: item.scheduleRevision,
-    mediaItemId: item.mediaItemId,
-    mediaPath: item.mediaPath,
+    // A held promo has no file. No path is ever readable at "", so the stand-in
+    // airs over it.
+    mediaItemId: item.mediaItemId ?? "",
+    mediaPath: item.mediaPath ?? "",
     hasAudio: item.hasAudio,
     hasVideo: item.hasVideo,
     sourceFacts: item.sourceFacts,

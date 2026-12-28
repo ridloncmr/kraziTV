@@ -145,7 +145,7 @@ does not say what blocks it.
 - [Breaks And Branding Spec 0004 Implementation Plan: Breaks And The Clock](006-breaks-and-branding/0004-breaks-and-the-clock.md) - 7 of 19 tickets complete
 - [Breaks And Branding Spec 0005 Implementation Plan: Infomercial Window](006-breaks-and-branding/0005-infomercial-window.md) - 3 of 10 tickets complete
 - [Breaks And Branding Spec 0006 Implementation Plan: Station Branding](006-breaks-and-branding/0006-station-branding.md) - 3 of 18 tickets complete
-- [Breaks And Branding Spec 0007 Implementation Plan: Generated Promos](006-breaks-and-branding/0007-generated-promos.md) - 2 of 17 tickets complete
+- [Breaks And Branding Spec 0007 Implementation Plan: Generated Promos](006-breaks-and-branding/0007-generated-promos.md) - 3 of 17 tickets complete
 
 <!-- plan-index:end -->
 
