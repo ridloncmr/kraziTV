@@ -1,6 +1,6 @@
 import type { ScheduleInputChange } from "../../schedules/contracts.js";
-import type { AutomaticEditResult, CollectionCriterion } from "../contracts.js";
-import { criterionKey } from "../criteria/collection-criterion.js";
+import type { AutomaticEditResult, ListedCriterion } from "../contracts.js";
+import { storedCriterion } from "../criteria/collection-criterion.js";
 import { readMatchableItems } from "../criteria/matchable-items.js";
 import {
   findAutomaticCollection,
@@ -17,7 +17,7 @@ import {
  */
 export function criterionChange(
   collectionId: string,
-  criterion: CollectionCriterion,
+  criterion: ListedCriterion,
   name: string | undefined,
 ): ScheduleInputChange<AutomaticEditResult> {
   return async (trx, now) => {
@@ -25,7 +25,7 @@ export function criterionChange(
     if ("kind" in collection) {
       return { value: collection, affectedChannelIds: [] };
     }
-    const stored = criterionKey(criterion);
+    const stored = storedCriterion(criterion);
     await trx
       .updateTable("media_collections")
       .set({

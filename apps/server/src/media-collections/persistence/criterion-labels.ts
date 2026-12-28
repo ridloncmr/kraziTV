@@ -1,3 +1,4 @@
+import { currentPathPlatform, mediaPathSegments } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
@@ -14,8 +15,8 @@ import { readMatchableItems } from "../criteria/matchable-items.js";
  * can show its basis without the browser knowing TMDB IDs. A series or
  * franchise is named by the same effective facts and rule as its picker, so
  * a card and the picker never disagree, or by its TMDB ID once no cataloged
- * item names it; a tag or genre is named by its own name. Reads only what the given
- * criteria need.
+ * item names it; a tag or genre is named by its own name, and a folder by its
+ * path below its media root. Reads only what the given criteria need.
  */
 export async function labelCriteria(
   executor: Kysely<DatabaseSchema>,
@@ -23,7 +24,7 @@ export async function labelCriteria(
 ): Promise<Map<string, string>> {
   const labels = new Map<string, string>();
   const tmdbCriteria = criteria.flatMap((criterion) =>
-    criterion.kind === "tag" || criterion.kind === "genre" ? [] : [criterion],
+    "tmdbId" in criterion ? [criterion] : [],
   );
   // A genre is named by itself.
   for (const criterion of criteria) {
@@ -60,5 +61,30 @@ export async function labelCriteria(
       labels.set(criterionKey({ kind: "tag", tagId: tag.id }), tag.name);
     }
   }
+  const folders = criteria.filter((criterion) => criterion.kind === "folder");
+  if (folders.length > 0) {
+    const roots = await executor
+      .selectFrom("media_roots")
+      .select("path")
+      .where("removed_at", "is", null)
+      .execute();
+    const rootPaths = roots.map((root) => root.path);
+    for (const folder of folders) {
+      labels.set(criterionKey(folder), folderLabel(folder.path, rootPaths));
+    }
+  }
   return labels;
+}
+
+// A folder's path below its closest media root, joined as the path itself is.
+// A media root, or a folder no root holds, has only its full path.
+function folderLabel(path: string, rootPaths: readonly string[]): string {
+  const platform = currentPathPlatform();
+  const below = rootPaths
+    .flatMap((root) => mediaPathSegments(root, path, platform)?.length ?? [])
+    .sort((a, b) => a - b)[0];
+  const separator = platform === "win32" ? "\\" : "/";
+  return below === undefined
+    ? path
+    : path.split(separator).slice(-below).join(separator);
 }

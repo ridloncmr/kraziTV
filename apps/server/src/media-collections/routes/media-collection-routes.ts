@@ -4,7 +4,9 @@ import { z } from "zod";
 
 import {
   sendApiError,
+  sendFolderNotFound,
   sendInvalidRequest,
+  sendMediaRootNotFound,
   sendUnknownMediaItems,
 } from "../../http/api-error.js";
 import {
@@ -18,7 +20,10 @@ import type {
   MediaCollectionSummary,
 } from "../contracts.js";
 import { toApiTimestamp } from "../../http/api-timestamp.js";
-import { collectionCriterionSchema } from "../criteria/collection-criterion.js";
+import {
+  listedCriterionSchema,
+  newCriterionSchema,
+} from "../criteria/collection-criterion.js";
 import type { MediaCollectionRepository } from "../persistence/media-collection-repository.js";
 import { membershipChange } from "../persistence/replace-collection-members.js";
 import { criterionChange } from "../maintenance/criterion-change.js";
@@ -33,7 +38,7 @@ const createBody = z
   .strictObject({
     name: longNameField,
     mediaItemIds: mediaItemIds.optional(),
-    criterion: collectionCriterionSchema.optional(),
+    criterion: newCriterionSchema.optional(),
   })
   .refine(
     (body) => body.mediaItemIds === undefined || body.criterion === undefined,
@@ -42,7 +47,7 @@ const createBody = z
 
 // Naming a collection applies its exclusions, as changing its criterion would.
 const previewBody = z.strictObject({
-  criterion: collectionCriterionSchema,
+  criterion: listedCriterionSchema,
   mediaCollectionId: z.string().optional(),
 });
 
@@ -50,7 +55,7 @@ const previewBody = z.strictObject({
 const patchBody = z
   .strictObject({
     name: longNameField.optional(),
-    criterion: collectionCriterionSchema.optional(),
+    criterion: listedCriterionSchema.optional(),
   })
   .refine((body) => body.name !== undefined || body.criterion !== undefined, {
     message: "Give a name, a criterion, or both",
@@ -75,10 +80,27 @@ export function registerMediaCollectionRoutes(
       return sendInvalidRequest(reply, body.error);
     }
 
-    if (body.data.criterion !== undefined) {
+    const { criterion } = body.data;
+    if (criterion?.kind === "folder") {
+      const result = await mediaCollections.createFromFolder(
+        body.data.name,
+        criterion,
+      );
+      switch (result.kind) {
+        case "root_not_found":
+          return sendMediaRootNotFound(reply, criterion.mediaRootId);
+        case "folder_not_found":
+          return sendFolderNotFound(reply, criterion);
+        default:
+          return reply
+            .status(result.kind === "created" ? 201 : 200)
+            .send(toApiMediaCollection(result.collection));
+      }
+    }
+    if (criterion !== undefined) {
       const collection = await mediaCollections.createAutomatic(
         body.data.name,
-        body.data.criterion,
+        criterion,
       );
       return reply.status(201).send(toApiMediaCollection(collection));
     }

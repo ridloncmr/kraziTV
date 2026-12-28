@@ -1,10 +1,11 @@
 // Wire shapes of media collections, their members, and recommendations.
 import type { MediaItem } from "./media.js";
-/** What an automatic collection matches on: one TMDB series or movie franchise, one tag, or one genre. */
+/** What an automatic collection matches on: one TMDB series or movie franchise, one tag, one genre, or one folder by its full path on the server. */
 export type CollectionCriterion =
   | { kind: "series" | "franchise"; tmdbId: number }
   | { kind: "tag"; tagId: string }
-  | { kind: "genre"; name: string };
+  | { kind: "genre"; name: string }
+  | { kind: "folder"; path: string };
 export interface MediaCollection {
   id: string;
   name: string;
