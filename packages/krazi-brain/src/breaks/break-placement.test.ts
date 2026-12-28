@@ -184,6 +184,14 @@ describe("placeBreaks", () => {
         ["after", 8],
       ]);
     });
+
+    it("spaces evenly for the breaks that fit, not the ones wanted", () => {
+      // 8 and 12 are too close to both be used, so the middle, 11, is the aim.
+      expect(breaksOf({ adMinutes: 8, points: [8, 12].map(strong) })).toEqual([
+        [12, 5.33],
+        ["after", 2.67],
+      ]);
+    });
   });
 
   it("airs it all after with no point, or between shows only", () => {

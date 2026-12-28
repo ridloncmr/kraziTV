@@ -527,6 +527,8 @@ changes for a channel with empty buckets.
   progress, each program's break points, and whether it is a movie. It returns
   each bucket's progress.
 - Chunked calls still give the same entries as one long call.
+- On Before and after only, a movie lands on its half hour with the ad time
+  that really airs after it, not with all of its ad time.
 
 **Out of scope**: Reading those inputs from the database (CLOCK-015). Storing
 breaks (CLOCK-009).
@@ -1036,7 +1038,9 @@ after the airing entry; the guide window and XMLTV for that channel list no clip
 and leave no gap; the preview's breaks equal the breaks then generated; changing
 the programming timezone regenerates a channel with a full Commercials bucket
 and no rules, so a clip's hours move with it; and a channel with neither rules
-nor anything in a bucket is left untouched.
+nor anything in a bucket is left untouched. The clamp near a program's ends and
+the rule for programs under 6 s are tested here, because placeBreaks uses points
+at or past an end as given.
 
 **Docs impact**: `wiki/Breaks.md`: remove the sentence saying nothing airs yet,
 and say that a clip shorter than 3 seconds never airs, and that a break you put
