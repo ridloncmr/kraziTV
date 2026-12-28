@@ -69,9 +69,9 @@ recommends the way with the smaller one. CLOCK-002 chooses that way and names
 the fault as a known limit, and the fault is listed for the owner. No ticket
 stops. The fault it found is in today's code: a process that was not started
 ahead of its boundary cuts off the end of what it airs. FIX-001, a pull request
-of its own outside this plan, fixes it after a cold tune before CLOCK-014, so
-CLOCK-002 names no limit for that case. An unprepared recovery loses 1.98 s the
-same way, and CLOCK-002 names that as a known limit unless FIX-001 fixes it.
+of its own outside this plan, fixes it after a cold tune before CLOCK-014, and
+covers unprepared recoveries the same way. CLOCK-002 names the one limit left: a
+slow encoder tuned just before a boundary.
 
 ### Choices The Spec Leaves Open
 
@@ -96,15 +96,22 @@ six in the ADR, and the rule for a cut that is written into an entry
 | When are a clip's hours checked?                                                                                                                                                                   | At the instant its break starts, in the programming timezone. A clip whose turn comes outside its hours loses that turn until the next cycle, so a night-only ad never holds up the day's.                                                                                         |
 | "Breaks grow within the setting's limits" before a Special. What are the limits on **Never**?                                                                                                      | Breaks shrink on every setting, to none if needed, before a program that fits without them is deferred. On **Never** they do not grow; the time left is off air. On the other two settings the Special's start is a landing the search must take when the allowed rate reaches it. |
 
-CLOCK-002 added two on 2026-12-28 without the owner, both in [ADR 0025](../../adrs/0025-breaks-inside-a-schedule-entry.md):
+CLOCK-002 added four on 2026-12-28 without the owner, all in
+[ADR 0025](../../adrs/0025-breaks-inside-a-schedule-entry.md):
 
 - **How short may a clip be?** At least the prepare lead, 3 s. The next FFmpeg
   process cannot start before the clip does, and took up to 2.75 s to be ready.
   BKT-004's resolver leaves a shorter clip out, so counts and empty buckets come
-  out right, and CLOCK-015 drops a break point that close to either end of its
-  program.
+  out right.
+- **What if the owner puts a break point that close to an end?** It is never
+  dropped. It stays stored and shown where they put it, and CLOCK-015 airs its
+  break at the nearest instant that works. One kraziTV found there is not used.
 - **May the next item commit after a schedule change?** Yes, when it belongs to
-  the airing entry and the change did not affect it (CLOCK-011).
+  the airing entry, the change did not affect it, and it is still airing at the
+  commit (CLOCK-011).
+- **What if the show itself goes missing, or is found shorter, while it airs?**
+  An entry with breaks keeps every item, and the stand-in airs over what cannot
+  play (CLOCK-010).
 
 ### Left To Later Plans
 
@@ -223,15 +230,16 @@ run".
 **Status**
 
 Complete on 2026-12-28.
-[ADR 0025](../../adrs/0025-breaks-inside-a-schedule-entry.md) says a schedule
-entry owns its breaks and airs as several playout items, with one FFmpeg process
-per clip. Decided without the owner: a clip must last at least 3 seconds, a
-break point that close to either end of its program is not used, and a schedule
-change does not make the airing entry's next item stale unless it affects that
-item. CLOCK-009, CLOCK-014, and BKT-004 were changed to match. An unprepared
-recovery, which loses 1.98 s, stays a known limit unless the separate fix for the
-cold-tune loss covers it. Left for the owner: read the ADR, and watch a channel
-on Plex, tuning in during a break too.
+[ADR 0025](../../adrs/0025-breaks-inside-a-schedule-entry.md) says a schedule entry
+owns its breaks and airs as several playout items, with one FFmpeg process per
+clip. Decided without the owner: a clip must last at least 3 seconds; an owner's
+break point that close to either end of its program airs at the nearest instant
+that works; a schedule change does not make the airing entry's next item stale
+unless it affects that item; and an entry with breaks keeps every item when its
+show goes missing. CLOCK-009 to CLOCK-012, CLOCK-014, CLOCK-015, CLOCK-019,
+BKT-004, and BKT-006 were changed to match. One loss stays a known limit: a slow
+encoder tuned just before a boundary. Left for the owner: read the ADR, and
+watch a channel on Plex, tuning in during a break too.
 
 **Goal**: An accepted ADR says how a schedule entry owns its breaks, before
 any code depends on it.
@@ -245,11 +253,10 @@ any code depends on it.
   breaks, the one after the show included, air on that show's canvas; a clip's volume is matched;
   and whether a break is one FFmpeg process or one per clip.
 - It records the first six rows of **Choices The Spec Leaves Open**.
-- It names one known limit from CLOCK-001: a process started at or after its
-  boundary, as in an unprepared recovery, loses the end of what it airs, 1.98 s in
-  the one run that measured it.
-  Read FIX-001's pull request first, and leave the limit out if it fixed that
-  too. Describe the fault; nothing in the repository defines FIX-001.
+- CLOCK-001 found that a process started at or after its boundary loses the end
+  of what it airs. Read FIX-001's pull request first and name only what it
+  leaves: a slow encoder tuned just before a boundary. Describe the fault;
+  nothing in the repository defines FIX-001.
 - It states the rule for a cut written into an entry with breaks: the write
   sets the entry's end only, the media length stays, and break and clip rows
   that start at or after the cut are deleted (CLOCK-009).
@@ -258,13 +265,14 @@ any code depends on it.
   per break.
 - It says what it changes in
   [ADR 0003](../../adrs/0003-materialized-schedule-entries.md),
+  [ADR 0008](../../adrs/0008-shared-active-channel-stream-workers.md),
   [ADR 0024](../../adrs/0024-planned-off-air-coverage.md),
   [ADR 0015](../../adrs/0015-scheduled-interruption.md), and
-  [ADR 0016](../../adrs/0016-prepared-ffmpeg-process.md), and each of those
-  gains a dated amendment line pointing to it.
+  [ADR 0016](../../adrs/0016-prepared-ffmpeg-process.md), and each of those gains a
+  dated amendment line pointing to it.
 - `GLOSSARY.md`: **Schedule entry**, **Playout item**, **Playout cursor**,
-  **Regeneration boundary**, and **Native canvas** say what changes, and
-  **Landing** is added.
+  **Regeneration**, **Regeneration boundary**, **Cut**, **Playable**, and
+  **Native canvas** say what changes, and **Landing** is added.
 - If CLOCK-001's result changes a choice, update this plan's choices table in
   the same change.
 - If the ADR chooses one process per break, rewrite CLOCK-010 to CLOCK-012 in
@@ -294,8 +302,8 @@ takes the number before this one.
 reviewer's challenge and the answers are in the PR. The reviewer checks every
 later ticket in this plan against the ADR.
 
-**Docs impact**: The new ADR, `docs/adrs/README.md`, the four
-amended ADRs, `GLOSSARY.md`, this plan.
+**Docs impact**: The new ADR, `docs/adrs/README.md`, the five amended ADRs,
+`GLOSSARY.md`, this plan.
 
 ### CLOCK-003: Work out how much ad time a program gets
 
@@ -619,11 +627,15 @@ entry, and goes when the entry goes.
 **Scope**:
 
 - Migration `055` also rebuilds `schedule_entries` to replace the check
-  `ends_at = starts_at + duration_ms` with `ends_at > starts_at`, following
-  `019-ordered-playback-modes.ts`: SQLite cannot alter a check, so it is a
-  foreign-keys-off table rebuild. Without it the first entry with breaks fails
-  to insert. The check cannot require the entry to outlast its media: a cut
-  written into an entry with breaks can end it sooner and keeps `duration_ms`.
+  `ends_at = starts_at + duration_ms` with one that requires `ends_at` to be a safe
+  integer, as `safeIntegerAtLeast` in `005-schedules.ts` does, and greater than
+  `starts_at`, following `019-ordered-playback-modes.ts`: SQLite cannot alter a
+  check, so it is a foreign-keys-off table rebuild. Without it the first entry
+  with breaks fails to insert. The check cannot require the entry to outlast its
+  media: a cut written into an entry with breaks can end it sooner and keeps
+  `duration_ms`. The integer test is needed because only the old equality kept
+  `ends_at` from being a fraction, text, or a number too large to read back
+  exactly.
 - Migration `055`: `schedule_entry_breaks` and `schedule_break_clips`, as the
   spec's **Data Model Impact** lists them, and each channel's shuffle progress per
   bucket and cycle key. The key is text, so BRAND-014 adds keys with no migration. A clip row keeps the media item, kind, and length it was chosen
@@ -665,11 +677,13 @@ are untouched, and bucket progress returns to exactly where it stood, so
 regenerating twice gives the same clips. Purge tests that a removed clip in an
 unended entry is kept and goes once the entry ends. A migration test that
 existing rows, indexes, and block references survive the rebuild, that an entry
-ending after its media now inserts, and that one ending at or before its start is
-refused. A test that a cut in the middle of the show writes into an entry with
-breaks, and that generation never ends an entry before its media. A test that after a written cut the entry expands exactly as it did
-before the write, with no break row past the cut. A test
-that a database with no break rows serves the schedule it served before.
+ending after its media now inserts, and that one ending at or before its start,
+at 2500.5, at the text `later`, or at 2^60 is refused. A test that a cut in the
+middle of the show writes into an entry with breaks, and that generation never
+ends an entry before its media and ends one with no breaks exactly at its
+media's length. A test that after a written cut the entry expands exactly as it
+did before the write, with no break row past the cut. A test that a database
+with no break rows serves the schedule it served before.
 
 **Docs impact**: None.
 
@@ -694,8 +708,15 @@ entry as its program segments and clips.
 - A cut clips the entry as a whole: the item it falls in ends there and those
   after it are dropped.
 - `findAiringAt` still answers with the whole entry and its end.
-- A clip whose media is not playable keeps its item and its length. An entry
-  whose own media is not playable yields no items, as today.
+- A clip whose media is not playable keeps its item and its length. So does an
+  entry with breaks whose show is not playable, or is now shorter than when it
+  was scheduled: every segment and clip keeps its place and length, and the
+  stand-in airs over what cannot play. Work segments out from the entry's stored
+  `duration_ms`, which `PlayoutEntry` gains, and give each program item that as
+  its `durationMs`, so a shorter file never makes channel state or the worker
+  refuse a segment. An unknown audio fact counts as having sound; a wrong guess
+  airs the stand-in. An entry with no breaks whose media is not playable yields
+  no item, as today.
 
 **Out of scope**: Database reads and the signal contract (CLOCK-011), beyond
 the two defaults that keep the server compiling.
@@ -715,17 +736,22 @@ the two defaults that keep the server compiling.
   signal cursor straight into kraziBrain in
   `channels/runtime/signal-playout-adapter.ts`. `breaks` defaults to none in
   the playout read, and the adapter passes position 0, until CLOCK-011.
+- `isPlayableMedia` stays the check for an entry with no breaks and for BKT-004.
+  The expansion is the one place that keeps an unplayable item.
 - `GLOSSARY.md`: **Channel state** and **Join offset** say what changes.
 
 **Verification**: Tests that an entry with two mid-show breaks and one after
 expands to three segments and its clips, contiguous to the millisecond, ending
-at the entry's end; that each segment starts at the offset the last one
-stopped; that tuning in at any instant of the entry gives the right item and
-offset; that following from each position returns the next item, across the
-entry's end into the next entry and into off air; that a cursor to a position
-the entry no longer has is stale; that a cut mid-clip ends that clip and drops
-the rest; and that the regeneration boundary of an entry airing its first
-break is the entry's end.
+at the entry's end; that each segment starts at the offset the last one stopped;
+that tuning in at any instant of the entry gives the right item and offset; that
+following from each position returns the next item, across the entry's end into
+the next entry and into off air; that a cursor to a position the entry no longer
+has is stale; that a cut mid-clip ends that clip and drops the rest; that an
+entry with breaks gives the same items, and channel state the same current item
+at every instant, before and after its show is marked missing, fails a probe, or
+is found shorter than a later segment's start; that an entry with no breaks and
+a missing show still gives `media_unavailable`; and that the regeneration
+boundary of an entry airing its first break is the entry's end.
 
 **Docs impact**: `GLOSSARY.md`.
 
@@ -745,11 +771,16 @@ schedule rows, and a transition commits only if it still matches.
   left empty for the break after a show, where CLOCK-013 uses the typical one.
 - The worker's playout projection and transition loop pass the position
   through.
-- The transition coordinator revalidates a candidate by entry and position. Today
-  any schedule revision change makes a candidate stale; relax that only for an
-  item of the airing entry that still has the same content, start, and end at
-  that position. PROMO-009 adds
-  one that it can: a promo's words depend on later entries.
+- The transition coordinator revalidates a candidate by entry and position.
+  Today any schedule revision change makes a candidate stale; relax that only
+  for an item after its entry's first, when that position still names an item
+  with the same content, start, and end, and that item covers the clock read
+  after the write lock is held. Content is the media item and the offset the
+  item starts at in it, not a viewer's join offset. `TransitionCandidate`
+  carries only the channel, cursor, and revision today, so it gains those four
+  values. An entry's first item and off-air time keep the revision check.
+  PROMO-009 adds one case that keeps it too: a promo's words depend on later
+  entries.
 - Public API responses for channel state and the playout timeline say which
   entry an item belongs to and whether it is a clip, and never a media path.
 
@@ -773,9 +804,12 @@ schedule rows, and a transition commits only if it still matches.
 **Verification**: Server tests that a worker walking an entry with breaks
 receives every item once, in order, with no gap, and continues into the next
 entry; that a regeneration between two clips of a future entry makes the
-prepared item stale and one in the airing entry does not; that an interruption
-during a clip is honored at the cut; and that the API reports a clip with its
-show. `npm run test:ffmpeg` is not needed: no argument changes.
+prepared item stale and one in the airing entry does not; that a prepared item a
+cut left 1 s long is stale when the write lock is held until after it ended;
+that a show marked missing during its own break keeps the worker and its
+subscribers, airs the remaining clips, and prepares each later segment; that an
+interruption during a clip is honored at the cut; and that the API reports a
+clip with its show. `npm run test:ffmpeg` is not needed: no argument changes.
 
 **Docs impact**: None.
 
@@ -893,11 +927,12 @@ watches one at the end of the run, under CLOCK-019.
 **Blocking dependencies**: CLOCK-013.
 
 **Implementation notes**: Owner: media-engineer. The show resumes at its frame
-after a cold tune only once the loss at the first boundary is fixed ([ADR 0025](../../adrs/0025-breaks-inside-a-schedule-entry.md),
-**Known Limits**). Check that the fix is on the branch before starting. Reuse
-`boundary.test.ts`'s assertions, except its delivery-pause one, and
-`captured-frames.ts`. `CONTRIBUTING.md` says how to run one
-browser test. Run under the run order's FFmpeg rule, with nothing beside it.
+after a cold tune only once a process makes up for its startup
+([ADR 0018](../../adrs/0018-join-backlog.md)). Check that FIX-001, the pull request
+that does so, is on the branch before starting. Reuse `boundary.test.ts`'s
+assertions, except its delivery-pause one, and `captured-frames.ts`.
+`CONTRIBUTING.md` says how to run one browser test. Run under the run order's
+FFmpeg rule, with nothing beside it.
 
 **Verification**: `npm run test:ffmpeg` output, and the result in each of the
 two browsers, in this ticket's Status block.
@@ -917,9 +952,12 @@ two browsers, in this ticket's Status block.
 - A program is a movie when its `content_type` says so, or when it is
   unmatched and 70 minutes or longer.
 - A break point maps to an instant and whether it had black or silence. One
-  closer to either end of its program than the prepare lead is left out, an
-  owner's own included: the segment there would be too short to prepare the next
-  item. Read the constant BKT-004 reads.
+  closer to either end of its program than the prepare lead would leave a
+  segment too short to prepare the next item. An owner's own is passed to
+  kraziBrain as the nearest instant that far from the end, and its stored point
+  does not change; two that land on one instant are one. One kraziTV found,
+  chapter marks included, is left out. In a program shorter than twice the lead
+  neither is passed. Read the constant BKT-004 reads.
 - The schedule preview reads the same inputs, so it shows the same breaks.
 - A finished break scan regenerates nothing.
 - A bucket, bumper, or setting change already regenerates; check that each
@@ -952,21 +990,25 @@ direction.
   or extension. Say so in the release notes line this ticket adds to its
   Status block.
 
-**Verification**: Server tests on a seeded channel: with commercials and
-trusted points, an episode on **Every show** airs two breaks inside and one
-after; with an empty Commercials bucket and a full Promos bucket, one promo
-airs between shows and nothing lines up; a point the owner removed holds no
-break; one the owner added 2 s before the end holds none; an untrusted candidate holds none; a break scan finishing changes no
-stored entry and the next extension uses its points; editing a bucket while a
-show airs changes future entries only; removing a bucket's last member stops
-that kind from airing after the airing entry; the guide window and XMLTV for
-that channel list no clip and leave no gap; the preview's breaks equal the
-breaks then generated; changing the programming timezone regenerates a channel
-with a full Commercials bucket and no rules, so a clip's hours move with it;
-and a channel with neither rules nor anything in a bucket is left untouched.
+**Verification**: Server tests on a seeded channel: with commercials and trusted
+points, an episode on **Every show** airs two breaks inside and one after; with
+an empty Commercials bucket and a full Promos bucket, one promo airs between
+shows and nothing lines up; a point the owner removed holds no break; one the
+owner added 2 s before the end holds a break 3 s before it and is still stored
+and returned at 2 s; a chapter mark 2 s before the end holds none; an untrusted
+candidate holds none; a break scan finishing changes no stored entry and the
+next extension uses its points; editing a bucket while a show airs changes
+future entries only; removing a bucket's last member stops that kind from airing
+after the airing entry; the guide window and XMLTV for that channel list no clip
+and leave no gap; the preview's breaks equal the breaks then generated; changing
+the programming timezone regenerates a channel with a full Commercials bucket
+and no rules, so a clip's hours move with it; and a channel with neither rules
+nor anything in a bucket is left untouched.
 
-**Docs impact**: `wiki/Breaks.md`: remove the sentence saying nothing airs
-yet, and say that a clip shorter than 3 seconds never airs. `wiki/How-Programming-Works.md`: a short section on breaks.
+**Docs impact**: `wiki/Breaks.md`: remove the sentence saying nothing airs yet,
+and say that a clip shorter than 3 seconds never airs, and that a break you put
+in a file's first or last 3 seconds airs 3 seconds in from that end.
+`wiki/How-Programming-Works.md`: a short section on breaks.
 
 ### CLOCK-016: Choose break settings on the Breaks tab
 

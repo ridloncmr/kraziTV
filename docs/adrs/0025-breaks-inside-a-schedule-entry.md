@@ -8,10 +8,13 @@ branding feature is built. A Plex failure there reopens the choice of
 [one FFmpeg process per clip](#transmission).
 
 Amends [ADR 0003](0003-materialized-schedule-entries.md)'s entry end and
-transition revalidation, [ADR 0015](0015-scheduled-interruption.md)'s cuts,
+transition revalidation,
+[ADR 0008](0008-shared-active-channel-stream-workers.md)'s rule that a new schedule
+revision invalidates the prepared item,
+[ADR 0015](0015-scheduled-interruption.md)'s cuts,
 [ADR 0016](0016-prepared-ffmpeg-process.md)'s prepare lead, and
-[ADR 0024](0024-planned-off-air-coverage.md)'s playout cursor, regeneration
-boundary, and revision check.
+[ADR 0024](0024-planned-off-air-coverage.md)'s playout cursor, regeneration boundary,
+and revision check.
 
 ## Context
 
@@ -46,6 +49,16 @@ process per clip with one for a whole break. Every measurement below is from it.
   promo advertises may be filled in or replaced later
   ([spec 0007](../specs/features/006-breaks-and-branding/specs/0007-generated-promos.md)),
   and that moves nothing.
+- **An entry with breaks keeps every item, whatever happens to its show.** If
+  the show is marked missing, fails a later probe, or is found shorter, its
+  segments keep their places and lengths, worked out from the entry's
+  `duration_ms` and never from the media's length today. A segment whose file
+  can still be read plays; the stand-in airs over one that cannot, and the clips
+  air as planned. An entry with one item survives this because its FFmpeg
+  process already holds the file open. One with breaks opens the show again
+  after each break, so dropping its items would end the broadcast for everyone
+  watching. An entry with no breaks is unchanged: it yields no item to a new
+  tune while its show is not playable.
 
 ### The Playout Timeline
 
@@ -74,12 +87,18 @@ process per clip with one for a whole break. Every measurement below is from it.
   can end before its media would have, and no database check may forbid that. An
   entry with no breaks is written as before.
 - **A transition revalidates the entry and the position.** A new schedule
-  revision alone no longer makes the airing entry's next item stale: it still
-  commits when that position still names an item with the same content, start,
-  and end. Otherwise saving any change during a break would throw away a good
-  preparation and pay for an unprepared start. The strict revision check stays
-  for the first item of another entry, for off-air time, and for a promo, whose
-  words depend on later entries.
+  revision alone no longer makes a later item of the airing entry stale. It
+  still commits when both of these hold, read after the write lock is held:
+
+  - its position still names an item with the same content, start, and end,
+    where content is the media item and the offset the item starts at in it; and
+  - that item covers the instant of the commit, so one that ended during a long
+    wait for the lock never airs.
+
+  Otherwise saving any change during a break would throw away a good preparation
+  and pay for an unprepared start. The strict revision check stays for an
+  entry's first item, for off-air time, and for a promo, whose words depend on
+  later entries.
 
 ### Transmission
 
@@ -106,13 +125,19 @@ process per clip with one for a whole break. Every measurement below is from it.
   is missing.
 - **SignalPackager never learns why an item was chosen.** It receives a file, an
   offset, a length, the facts that decide the canvas, and the loudness.
-- **Every item an entry expands into lasts at least the prepare lead, 3 s**,
-  unless a cut shortens it. The next process cannot start before the item ahead
-  of it does, and took up to 1.99 s to be ready for a clip and up to 2.75 s for a
-  returning show. Two seconds is too short, and nothing between two and three
-  was measured. So a shorter clip never counts as one its bucket can air, and a
-  break point closer than that to either end of its program is not used. Both
-  rules read the server's one prepare lead setting.
+- **Every clip, and every segment of a program with a break inside it, lasts at
+  least the prepare lead, 3 s**, unless a cut shortens it. A program with no
+  break inside it may still be shorter, as today. The next process cannot start
+  before the item ahead of it does, and took up to 1.99 s to be ready for a clip
+  and up to 2.75 s for a returning show. Two seconds is too short, and nothing
+  between two and three was measured. So a shorter clip never counts as one its
+  bucket can air.
+- **An owner's break point is never dropped for being too near an end.** One
+  within 3 s of either end of its program stays stored and shown where the owner
+  put it, and its break airs at the nearest instant that works: 3 s after the
+  start or 3 s before the end. A program under 6 s has no such instant, so its
+  break airs after it. A point kraziTV found that close is not used. These rules
+  and the clip minimum read the server's one prepare lead setting.
 
 ### Choosing Breaks
 
@@ -146,25 +171,26 @@ The owner agreed to these on 2026-12-27. All are kraziBrain's.
 - A viewer who tunes in near the start of a clip, or just before one ends, has
   almost nothing banked, the state [ADR 0018](0018-join-backlog.md) ties to Plex
   freezing after a tune. The browser and Plex checks must include such a tune.
+- A show whose file is deleted or renamed while it airs plays to its next break,
+  and the stand-in airs over its later segments. Without breaks it plays to its
+  end.
 - An unreadable clip loses its airtime, pauses delivery for 4.3 s, and slips the
   timeline by 0.7 s. A clip whose file is cut off loses its remainder and slips
   it by 2.7 s.
 - The timeline grew about 27 ms at each splice after the first, so a viewer who
   stays tuned slowly falls further behind the live edge.
-- Changing the prepare lead changes how short a clip may be.
+- Changing the prepare lead changes how short a clip may be, and how near an end
+  a break may air.
 
 ### Known Limits
 
-- **An unprepared recovery loses the end of what it airs**: 1.98 s in the one
-  run that measured it. This is an FFmpeg process started at or after its
-  boundary because the prepared item went stale or a cut was learned late.
+- **A slow encoder tuned just before a boundary can still lose the end of the
+  item before it.** It is still encoding the join backlog when the boundary
+  comes. [ADR 0018](0018-join-backlog.md) owns the backlog and what a process's
+  startup may cost the item it airs.
 - **A cut that leaves less than the prepare lead of a clip**, or of a show
   segment, gives the next item less time to be ready, so delivery may pause for
-  the rest of its startup.
+  the rest of its startup. A software retry
+  ([ADR 0023](0023-software-retry-for-hardware-items.md)) has the same effect, because
+  it starts only once the hardware process has failed.
 - Only software encoding was measured, and only in browsers.
-
-One fault is not accepted as a limit. After a cold tune, today's code cuts 2.0
-to 2.9 s off the end of the item before the first boundary, because nothing
-makes up for FFmpeg's startup. It affects programs with or without breaks and is
-being fixed separately, before breaks are proven on real FFmpeg. If that fix
-also covers unprepared recoveries, it removes the first limit above.

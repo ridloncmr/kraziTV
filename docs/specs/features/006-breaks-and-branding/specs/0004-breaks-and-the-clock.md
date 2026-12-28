@@ -114,6 +114,11 @@ minutes or more counts as one.
   break**, and the rest airs after the show.
 - With no trusted point, or on **Between shows only**, it all airs after.
 - A single break airs inside the show when it has a point for it.
+- A break point the owner set is never dropped for being too near an end. One
+  within 3 seconds of the start or end of its program stays where the owner put
+  it in Break Finder, and its break airs at the nearest instant that works, 3
+  seconds in from that end. A program under 6 seconds has no such instant, so
+  its break airs after it. A point kraziTV found that close is not used.
 
 ### What
 
@@ -166,7 +171,9 @@ minutes or more counts as one.
   measured too. One not yet measured is assumed typical. A show or movie skipped for its
   [chapter marks](0001-break-detection.md#skipping-files-with-chapter-marks) has
   no measurement, so a typical loudness is assumed.
-- A missing or failing clip gets the ordinary stand-in.
+- A missing or failing clip gets the ordinary stand-in. So does each part of a
+  show whose file goes missing or turns out shorter while it airs: the breaks
+  still air and the channel stays on.
 
 ## Data Model Impact
 
@@ -216,6 +223,8 @@ minutes or more counts as one.
 - The same inputs generate the same breaks and clips.
 - Finishing a break scan changes no entry already generated.
 - Editing a bucket never changes the entry airing, its remaining breaks included.
+- A show marked missing while it airs plays on wherever its file can still be
+  read, its breaks still air, and nobody watching is disconnected.
 - Tuning in during a break joins the clip at the right offset, and the show
   resumes at the frame it left.
 - The guide and XMLTV list no clip and leave no gap where one airs.
