@@ -320,6 +320,109 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## SVG Renderer
+
+The server turns an uploaded SVG into a PNG with **@resvg/resvg-wasm** 2.6.2,
+used unmodified, which npm installs and the Docker image includes. It is
+[resvg-js](https://github.com/yisibl/resvg-js/tree/v2.6.2) built around a fork
+of [resvg](https://github.com/zimond/resvg/tree/3495d870). Both are under the
+[Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/), and those two
+links are their source code. The package ships no license file, so its notices
+are here.
+
+Its WebAssembly file also contains these Rust libraries. Each one's source is
+at `https://crates.io/crates/<name>`.
+
+Under the Apache License 2.0, whose text is in **Web App Libraries**:
+unicode-general-category, and
+[woff2](https://github.com/yisibl/woff2-rs/tree/88cce4c), which is not on
+crates.io in this version.
+
+Under the zlib license: adler32, and slotmap, Copyright (c) 2021 Orson Peters.
+
+Under the BSD 3-clause license: alloc-no-stdlib, Copyright (c) 2016 Dropbox,
+Inc., and tiny-skia and tiny-skia-path:
+
+```text
+Copyright (c) 2011 Google Inc. All rights reserved.
+Copyright (c) 2020 Yevhenii Reizner All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived
+    from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+Under the MIT license, whose text follows the list:
+
+| Libraries                                                                | Copyright (c)                              |
+| ------------------------------------------------------------------------ | ------------------------------------------ |
+| arrayvec                                                                 | Ulrik Sverdrup "bluss" 2015-2023           |
+| base64                                                                   | 2015 Alice Maz                             |
+| bitvec                                                                   | 2018 myrrlyn (Alexander Payne)             |
+| brotli-decompressor                                                      | 2016 Dropbox, Inc.                         |
+| bytemuck, tinyvec                                                        | 2019 Daniel "Lokathor" Gee                 |
+| bytes                                                                    | 2018 Carl Lerche                           |
+| data-url                                                                 | 2013-2022 The rust-url developers          |
+| deflate                                                                  | 2016 oyvindln                              |
+| flate2, js-sys, wasm-bindgen                                             | 2014 Alex Crichton                         |
+| fontdb, roxmltree, simplecss, svgtypes, ttf-parser, xmlparser, xmlwriter | 2018-2020 Yevhenii Reizner                 |
+| gif, png                                                                 | 2015 nwin                                  |
+| imagesize                                                                | 2017 Maiddog                               |
+| jpeg-decoder                                                             | 2016 The jpeg-decoder Developers           |
+| kurbo                                                                    | 2018 Raph Levien                           |
+| miniz_oxide                                                              | 2017, 2020 Frommi                          |
+| pathfinder_content, pathfinder_geometry, pathfinder_simd                 | Patrick Walton                             |
+| rctree                                                                   | 2018 Simon Sapin, 2018 Yevhenii Reizner    |
+| rustybuzz                                                                | HarfBuzz developers, 2020 Yevhenii Reizner |
+| serde, serde_json                                                        | Erick Tryzelaar and David Tolnay           |
+| smallvec                                                                 | 2018 The Servo Project Developers          |
+| unicode-bidi                                                             | 2015 The Rust Project Developers           |
+| weezl                                                                    | 2020 HeroicKatora                          |
+
+```text
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Built-In Videos And Music
 
 `packages/signal/assets/` holds the backgrounds and music kraziTV offers for
@@ -373,7 +476,7 @@ of its Debian and Node.js base:
 - **Node.js**, under the MIT license and the licenses of the code it bundles,
   in the image at `/usr/local/LICENSE`.
 - **npm dependencies of the server**, each with its own license file under
-  `node_modules/` in the image.
+  `node_modules/` in the image, except the one in **SVG Renderer** above.
 
 Source for every Debian package in a published image, at its exact version,
 is available from Debian at [sources.debian.org](https://sources.debian.org/)
