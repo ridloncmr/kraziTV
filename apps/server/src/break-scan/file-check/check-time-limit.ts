@@ -45,6 +45,7 @@ export function startCheckTimeLimit(
   if (calledOff.aborted) onCalledOff();
 
   return {
+    /** Turns a stop into words for the owner, whatever it made `work` reject with. */
     async run(work) {
       try {
         const value = await untilStopped(work(stop), stop.signal, timers);
@@ -60,6 +61,7 @@ export function startCheckTimeLimit(
         ),
       };
     },
+    /** Lets go of `calledOff` too, which outlives this limit. */
     cancel() {
       timer.cancel();
       calledOff.removeEventListener("abort", onCalledOff);
