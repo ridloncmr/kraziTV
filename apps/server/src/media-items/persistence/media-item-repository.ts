@@ -8,6 +8,7 @@ import {
   jsonIdList,
   parameterChunks,
 } from "../../database/writes/parameter-chunks.js";
+import { filterByBreaks } from "../../break-scan/persistence/filter-by-breaks.js";
 import type {
   CatalogDecade,
   MediaFolderPage,
@@ -69,10 +70,12 @@ export class MediaItemRepository {
    * on repeated reads. `total` counts every match, so callers can page without
    * loading the catalog. Exclusions bind as one JSON parameter, so any number
    * of IDs stays under SQLite's parameter limit. A folder that is not in its
-   * media root matches nothing, as any other unknown filter value does.
+   * media root matches nothing, as any other unknown filter value does. A
+   * breaks filter is worked out last, over only what everything else keeps, and
+   * before paging, so pages and `total` count the same rows.
    */
   async list(query: MediaItemQuery): Promise<MediaItemPage> {
-    const { folder: ref } = query.filter ?? {};
+    const { folder: ref, breaks = [] } = query.filter ?? {};
     const folder =
       ref && (await findMediaFolder(this.#db, ref, this.#platform));
     if (folder !== undefined && folder.kind !== "found") {
@@ -95,7 +98,20 @@ export class MediaItemRepository {
           ...(folder === undefined ? [] : [isBelowFolder(eb, folder)]),
         ]),
       );
-    return readPage(matching, query.limit, query.offset);
+    if (breaks.length === 0) {
+      return readPage(matching, query.limit, query.offset);
+    }
+    const candidates = await matching.select("media_items.id").execute();
+    const kept = await filterByBreaks(
+      this.#db,
+      candidates.map(({ id }) => id),
+      breaks,
+    );
+    return readPage(
+      matching.where("media_items.id", "in", jsonIdList(kept)),
+      query.limit,
+      query.offset,
+    );
   }
 
   /**

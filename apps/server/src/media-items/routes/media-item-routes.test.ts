@@ -134,6 +134,7 @@ describe("GET /media-items", () => {
     ["a non-numeric limit", "?limit=ten"],
     ["an unknown parameter", "?sort=title"],
     ["an unknown match state", "?matchState=pending"],
+    ["an unknown breaks value", "?breaks=some"],
     ["a non-numeric series", "?seriesTmdbId=abc"],
   ])("rejects %s as an invalid request", async (_case, query) => {
     const server = await startServer();
@@ -584,6 +585,28 @@ describe("content metadata", () => {
         states.map((state) => `matchState=${state}`).join("&"),
       ),
     ).resolves.not.toContain(PATHS.extra);
+  });
+
+  it("filters by breaks in a query or a body", async () => {
+    const server = await startWithMetadata();
+    const everything = await filteredPaths(server, "");
+
+    // Nothing in this catalog was checked or has a chapter mark.
+    await expect(filteredPaths(server, "breaks=not_checked")).resolves.toEqual(
+      everything,
+    );
+    await expect(
+      filteredPaths(
+        server,
+        "breaks=has_breaks&breaks=none_found&breaks=uses_chapter_marks",
+      ),
+    ).resolves.toEqual([]);
+    const response = await server.inject({
+      method: "POST",
+      url: "/media-items/search",
+      payload: { filter: { breaks: ["none_found", "not_checked"] } },
+    });
+    expect(response.json()).toMatchObject({ total: everything.length });
   });
 
   it("finds changed files and unlisted episodes as their labels name them", async () => {
