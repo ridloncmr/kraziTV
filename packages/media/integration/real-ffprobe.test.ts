@@ -18,6 +18,7 @@ let anamorphicMediaPath: string;
 let interlacedMediaPath: string;
 let progressiveMediaPath: string;
 let twoPictureMediaPath: string;
+let chapteredMediaPath: string;
 
 beforeAll(async () => {
   requireExecutable("ffmpeg", ffmpegPath, "FFMPEG_PATH");
@@ -106,6 +107,26 @@ beforeAll(async () => {
     ...["-pix_fmt", "yuv420p", "-c:v", "ffv1", "-c:v:0", "copy"],
     twoPictureMediaPath,
   ]);
+
+  // One chapter off the whole second and one without a title.
+  chapteredMediaPath = join(fixtureDirectory, "chaptered.mkv");
+  const chaptersPath = join(fixtureDirectory, "chapters.ffmetadata");
+  await writeFile(
+    chaptersPath,
+    [
+      ";FFMETADATA1",
+      ...["[CHAPTER]", "TIMEBASE=1/1000", "START=0", "END=1250"],
+      "title=Cold Open",
+      ...["[CHAPTER]", "TIMEBASE=1/1000", "START=1250", "END=3000"],
+      "",
+    ].join("\n"),
+  );
+  generateMediaFile([
+    ...["-f", "lavfi", "-i", "color=c=blue:s=64x64:r=25:d=3"],
+    ...["-f", "ffmetadata", "-i", chaptersPath],
+    ...["-map", "0:v:0", "-map_chapters", "1", "-c:v", "mpeg4"],
+    chapteredMediaPath,
+  ]);
   // Several cold process launches can be slow while Windows Defender scans them.
 }, 30_000);
 
@@ -155,6 +176,43 @@ describe(
       });
       // AAC framing can shift the container duration by a few milliseconds.
       expect(Math.abs(result.durationMs - 2_000)).toBeLessThan(50);
+    });
+
+    it("reads chapter marks", async () => {
+      await expect(prober().probe(chapteredMediaPath)).resolves.toMatchObject({
+        durationMs: 3_000,
+        chapters: [
+          { startMs: 0, title: "Cold Open" },
+          { startMs: 1_250, title: null },
+        ],
+      });
+    });
+
+    it("leaves the probe of a file without chapters unchanged", async () => {
+      const { size, mtimeMs } = await stat(silentMediaPath);
+      await expect(prober().probe(silentMediaPath)).resolves.toEqual({
+        durationMs: 2_503,
+        hasAudio: false,
+        hasVideo: true,
+        video: {
+          codec: "mpeg4",
+          profile: "Simple Profile",
+          level: 1,
+          width: 64,
+          height: 64,
+          sampleAspectRatio: { num: 1, den: 1 },
+          pixelFormat: "yuv420p",
+          // The header is silent, and a flat color shows no fields either.
+          fieldOrder: null,
+          fieldOrderSource: null,
+          frameRate: { num: 30_000, den: 1_001 },
+        },
+        audio: null,
+        subtitleTracks: [],
+        chapters: [],
+        fileSize: size,
+        fileModifiedAt: Math.trunc(mtimeMs),
+      });
     });
 
     it("detects whether a picture is interlaced when its header is silent", async () => {

@@ -38,6 +38,7 @@ export const PROBE_RESULT: MediaProbeResult = {
     channelLayout: "stereo",
   },
   subtitleTracks: [],
+  chapters: [],
   fileSize: 700_000_000,
   fileModifiedAt: 1_600_000_000_000,
 };

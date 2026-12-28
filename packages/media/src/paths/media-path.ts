@@ -9,6 +9,15 @@ export interface NormalizedMediaPath {
   pathKey: string;
 }
 
+/** A folder in a media root, with what finds the files below it by key. */
+interface MediaFolder extends NormalizedMediaPath {
+  /**
+   * What the path key of every file below the folder starts with. Ends in the
+   * separator, so `TV` never holds the files of `TV Shows`.
+   */
+  keyPrefix: string;
+}
+
 // A drive root (C:\) or a complete UNC share root (\\server\share\), excluding
 // the \\?\ and \\.\ device namespaces.
 const WINDOWS_ROOT = /^(?:[A-Za-z]:\\|\\\\(?![?.]\\)[^\\]+\\[^\\]+\\)$/;
@@ -41,6 +50,28 @@ export function normalizeMediaPath(
 }
 
 /**
+ * Gives the identity of a folder in a media root, or of the root itself, so
+ * stored folder keys, catalog queries, and `mediaPathSegments` agree on which
+ * files a folder holds. Folder paths may come from a request, so one that is
+ * not absolute or not in the root is undefined.
+ */
+export function mediaFolderKey(
+  rootPath: string,
+  folderPath: string,
+  platform: PathPlatform,
+): MediaFolder | undefined {
+  const root = normalizeMediaPath(rootPath, platform);
+  const folder = normalizeMediaPath(folderPath, platform);
+  if (root === undefined || folder === undefined) {
+    return undefined;
+  }
+  const keyPrefix = folderPrefix(folder.pathKey, platform);
+  return keyPrefix.startsWith(folderPrefix(root.pathKey, platform))
+    ? { ...folder, keyPrefix }
+    : undefined;
+}
+
+/**
  * Splits a normalized media path into its folder and file names below a
  * normalized root, so callers read the hierarchy without re-deriving platform
  * separators. Matches the root by the platform's identity rules and returns
@@ -51,8 +82,7 @@ export function mediaPathSegments(
   path: string,
   platform: PathPlatform,
 ): string[] | undefined {
-  const separator = platform === "win32" ? "\\" : "/";
-  const prefix = rootPath.endsWith(separator) ? rootPath : rootPath + separator;
+  const prefix = folderPrefix(rootPath, platform);
   const head = path.slice(0, prefix.length);
   const matches =
     platform === "win32"
@@ -61,7 +91,18 @@ export function mediaPathSegments(
   if (!matches || path.length === prefix.length) {
     return undefined;
   }
-  return path.slice(prefix.length).split(separator);
+  return path.slice(prefix.length).split(pathSeparator(platform));
+}
+
+// Ends a folder in one separator, which a bare drive or filesystem root already has.
+function folderPrefix(folder: string, platform: PathPlatform): string {
+  const separator = pathSeparator(platform);
+  return folder.endsWith(separator) ? folder : folder + separator;
+}
+
+// Follows the catalog's platform rather than the host's, so tests cover both.
+function pathSeparator(platform: PathPlatform): string {
+  return platform === "win32" ? "\\" : "/";
 }
 
 // Rejects driveless, device, and aliasing paths so one directory has one identity key.
