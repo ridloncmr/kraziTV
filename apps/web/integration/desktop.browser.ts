@@ -1003,7 +1003,7 @@ test("notices a new file, then scans only that file from Gregg's balloon", async
   await page.getByRole("button", { name: "start", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Start programs" })
-    .getByRole("button", { name: "Account Settings", exact: true })
+    .getByRole("button", { name: /^Account Settings/ })
     .click();
   const settings = page.getByRole("region", {
     name: "Account Settings",
