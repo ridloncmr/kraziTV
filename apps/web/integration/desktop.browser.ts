@@ -1044,7 +1044,7 @@ test("notices a new file, then scans only that file from Gregg's balloon", async
   await expect(
     page.getByRole("button", { name: "1 new file found", exact: true }),
   ).toHaveCount(0);
-  await expect(media.getByText("Bravo", { exact: true })).toBeVisible();
+  await expect(media.getByRole("cell", { name: /^Bravo / })).toBeVisible();
   expect(controlled.started.map(({ path }) => path)).toEqual([alpha, bravo]);
   expect(errors).toEqual([]);
 });
