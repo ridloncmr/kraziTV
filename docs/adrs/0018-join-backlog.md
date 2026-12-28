@@ -263,8 +263,9 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
 
   A graphics chip shared with other programs does the same. 1920x802 film at
   23.976 fps, tuned 4 s in with a boundary 4 s later, lost nothing with the
-  chip to itself, about 0.1 s beside one other full-speed 1080p encode, 3 s
-  beside two, and 4 s beside three.
+  chip to itself, about 0.1 s beside one other full-speed 1080p encode, and 3 s
+  beside two. Beside three, the tune answered about 4.3 s in, after the
+  boundary.
 
   A tune that answers after the boundary shows none of the first program.
   Programs lost about as much before this amendment, and reading further ahead
