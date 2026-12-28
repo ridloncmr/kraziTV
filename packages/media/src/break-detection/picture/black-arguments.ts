@@ -1,3 +1,5 @@
+import { extname } from "node:path";
+
 import type { TimeSpan } from "../contracts.js";
 import {
   BLACK_PICTURE_SHARE,
@@ -6,12 +8,27 @@ import {
 } from "../detection-thresholds.js";
 import { lengthMs } from "../time-spans.js";
 
+/**
+ * How much earlier an MPEG-TS window starts decoding. FFmpeg seeks those files
+ * to the next keyframe, not the one before, so the window's start, or all of
+ * it, would be silently skipped. Keyframes further apart than this still can.
+ */
+const MPEG_TS_LEAD_MS = 12_000;
+
 /** Decodes every frame of one stretch, looking for black. */
 export function buildWindowArguments(path: string, window: TimeSpan): string[] {
+  // Other containers seek exactly, and a lead would only slow them down.
+  const isMpegTs = extname(path).toLowerCase() === ".ts";
+  const decoded: TimeSpan = {
+    startMs: Math.max(0, window.startMs - (isMpegTs ? MPEG_TS_LEAD_MS : 0)),
+    endMs: window.endMs,
+  };
   return buildBlackArguments(
     path,
-    [...["-ss", seconds(window.startMs)], ...["-t", seconds(lengthMs(window))]],
+    ["-ss", seconds(decoded.startMs), "-t", seconds(lengthMs(decoded))],
     MIN_BLACK_MS,
+    // Black in the lead belongs to no silence, so it must not be reported.
+    isMpegTs ? [`trim=start=${seconds(window.startMs)}`] : [],
   );
 }
 
@@ -37,8 +54,10 @@ function buildBlackArguments(
   path: string,
   inputOptions: string[],
   minBlackMs: number,
+  firstFilters: string[] = [],
 ): string[] {
   const filters = [
+    ...firstFilters,
     "scale=320:-2",
     "tpad=stop=1:color=white",
     `blackdetect=d=${minBlackMs / 1_000}:pic_th=${BLACK_PICTURE_SHARE}`,
