@@ -79,21 +79,21 @@ ticket that rests on it.
 
 ## Reconnaissance
 
-| Capability                | Current file                                                                                                                                       | What changes                                                                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| A daily time window       | `packages/krazi-brain/src/calendar/applicability.ts` (`appliesAt`, `nextApplicabilityChange`), `calendar/contracts.ts`, `calendar/local-time.ts`   | Reused whole. The window is calendar conditions with any date, every weekday, and a time window.                    |
-| Taking over from rules    | `packages/krazi-brain/src/krazi-plan/generate-programming.ts` (the reservation check, then `decideRule`)                                           | The window is asked between the two: after a Special, before any rule.                                              |
-| A block that took no turn | `krazi-plan/reservations/reservation-programs.ts` (`airReservation`, `kept`, `reservationEndedTurn`), `krazi-plan/contracts.ts` (`GeneratedBlock`) | The pattern for the window's block: the checkpoint stands, and a chunk starting inside it continues the kept block. |
-| Hard ends                 | `schedule/schedule-policy.ts` (`fitsBefore`), `schedule/generate-schedule-entries.ts` (`hardEnd`, `deferred`)                                      | Reused for **To** and for a Special inside the window.                                                              |
-| Built by spec 0004        | CLOCK-003's search and constants, CLOCK-004's placement, CLOCK-005's shuffle cycle and hours check, CLOCK-006's generation inputs and dry run      | All reused. This plan writes no second search, shuffle, or hours check.                                             |
-| Break settings            | CLOCK-007's `channel_break_settings`, its read and write, and `configurationChange` in `apps/server/src/schedules/channel-input-change.ts`         | Three more columns and fields.                                                                                      |
-| Bucket contents           | BKT-004's resolver in `apps/server/src/channel-buckets/`; CLOCK-009's bucket shuffle progress; CLOCK-015's generation inputs                       | The Infomercials bucket is read like the others and passed as the window's programs.                                |
-| Stored blocks             | `apps/server/src/database/schema/programming-block-table.ts`, `schedules/persistence/generated-blocks.ts`                                          | A block says it is the window's.                                                                                    |
-| Guide wording             | `apps/server/src/schedules/guide/guide-program.ts` (`guideProgram`, `guidePrograms`), `apps/server/src/plex/xmltv-programme.ts`                    | `guidePrograms` learns which entries the window aired and whether titles are hidden.                                |
-| Timezone change           | `apps/server/src/schedules/timezone-change.ts`                                                                                                     | Nothing. It already regenerates every channel; a test proves the window moves with it.                              |
-| Breaks tab                | `apps/web/src/channels/breaks/` (BKT-006), the time fields `channels/rules/rule-dialog.tsx` uses, BKT-009's hours arithmetic                       | The Infomercials bucket gains its window. Reuse the time fields and the minutes-of-day arithmetic.                  |
-| Rule words                | `apps/web/src/channels/rules/rule-words.ts`, `apps/web/src/channels/use-channel-programming.ts`                                                    | The Breaks tab reads the channel's rules it already loads.                                                          |
-| Explaining a turn         | `apps/web/src/channels/preview/` (`preview-words.ts`, `upcoming-programming.tsx`), `apps/server/src/schedules/preview/schedule-preview.ts`         | A turn the window aired reads **Infomercials**.                                                                     |
+| Capability                | Current file                                                                                                                                       | What changes                                                                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A daily time window       | `packages/krazi-brain/src/calendar/applicability.ts` (`appliesAt`, `nextApplicabilityChange`), `calendar/contracts.ts`, `calendar/local-time.ts`   | Reused whole. The window is calendar conditions with any date, every weekday, and a time window.                                                                          |
+| Taking over from rules    | `packages/krazi-brain/src/krazi-plan/generate-programming.ts` (the reservation check, then `decideRule`)                                           | The window is asked between the two: after a Special, before any rule.                                                                                                    |
+| A block that took no turn | `krazi-plan/reservations/reservation-programs.ts` (`airReservation`, `kept`, `reservationEndedTurn`), `krazi-plan/contracts.ts` (`GeneratedBlock`) | The pattern for the window's block: the checkpoint stands, and a chunk starting inside it continues the kept block.                                                       |
+| Hard ends                 | `schedule/schedule-policy.ts` (`fitsBefore`), `schedule/generate-schedule-entries.ts` (`hardEnd`, `deferred`)                                      | Reused for **To** and for a Special inside the window.                                                                                                                    |
+| Built by spec 0004        | CLOCK-003's search and constants, CLOCK-004's placement, CLOCK-005's shuffle cycle and hours check, CLOCK-006's generation inputs and dry run      | All reused. This plan writes no second search, shuffle, or hours check.                                                                                                   |
+| Break settings            | CLOCK-007's `channel_break_settings`, its read and write, and `configurationChange` in `apps/server/src/schedules/channel-input-change.ts`         | Three more columns and fields.                                                                                                                                            |
+| Bucket contents           | BKT-004's resolver in `apps/server/src/channel-buckets/`; CLOCK-009's bucket shuffle progress; CLOCK-015's generation inputs                       | The Infomercials bucket is read like the others and passed as the window's programs. INFO-004 adds to the bucket read whether the bucket gives a window.                  |
+| Stored blocks             | `apps/server/src/database/schema/programming-block-table.ts`, `schedules/persistence/generated-blocks.ts`                                          | A block says it is the window's. The block writer refuses a block with no source and no Special today; INFO-005 lets the mark through.                                    |
+| Guide wording             | `apps/server/src/schedules/guide/guide-program.ts` (`guideProgram`, `guidePrograms`), `apps/server/src/plex/xmltv-programme.ts`                    | `guidePrograms` learns which entries the window aired and whether titles are hidden. Its two callers are `plex/plex-routes.ts` and `schedules/routes/schedule-routes.ts`. |
+| Timezone change           | `apps/server/src/schedules/timezone-change.ts` (`recordTimezoneUnlessRulesNeedIt`, `programmingTimezoneChange`)                                    | Both regenerate only channels that have a programming rule. INFO-005 widens both to channels whose Infomercials bucket gives a window.                                    |
+| Breaks tab                | `apps/web/src/channels/breaks/` (BKT-006), the time fields `channels/rules/rule-dialog.tsx` uses, BKT-009's hours arithmetic                       | The Infomercials bucket gains its window. Reuse the time fields and the minutes-of-day arithmetic.                                                                        |
+| Rule words                | `apps/web/src/channels/rules/rule-words.ts`, `apps/web/src/channels/use-channel-programming.ts`                                                    | The Breaks tab reads the channel's rules it already loads.                                                                                                                |
+| Explaining a turn         | `apps/web/src/channels/preview/` (`preview-words.ts`, `upcoming-programming.tsx`), `apps/server/src/schedules/preview/schedule-preview.ts`         | A turn the window aired reads **Infomercials**. `preview-words.ts` words only turns today; it has no line for a Special.                                                  |
 
 Test helpers to reuse: `packages/krazi-brain/src/testing/`
 (`programming-assignments.ts`, `reservations.ts`, `schedule-media.ts`);
@@ -154,6 +154,9 @@ had not happened.
 - Generation takes an optional window: its two minutes, the Infomercials
   bucket's programs with their lengths and hours, and the bucket's shuffle
   progress. It returns the progress.
+- Each infomercial entry carries its position in the shuffle cycle, as
+  `playbackIndex` does for a collection, so INFO-005 can store it without
+  reopening kraziBrain's entry contract.
 - Before each program, after a Special and before any rule is asked: if the
   window is open and the next infomercial in the shuffle cycle ends by **To** and
   by the next Special's start, it airs. Otherwise the rules decide as today.
@@ -194,6 +197,12 @@ had not happened.
   chunked calls give the same entries as one long call.
 - CLOCK-006's dry run calls this same path, so the programs ahead include
   infomercials without more code.
+- Whether the window is in effect at an instant (open, and the bucket gives a
+  window) is one function in `infomercials/`, so programming spec 0016's
+  `describeRuleWeek` can later ask the function generation asks.
+- The block's mark on `GeneratedBlock` must leave `apps/server` compiling:
+  `schedules/persistence/generated-blocks.ts` maps rows to that type. Read a
+  stored block back as not the window's until INFO-005.
 - See the first five rows of **Choices The Spec Leaves Open**.
 
 **Verification**: Tests that a show airing at 2:00 finishes and an infomercial
@@ -281,21 +290,30 @@ regenerates the channel when the window moves.
 - A change to either minute is a configuration change, as the other break
   settings are. A change to hide-titles alone regenerates nothing.
 - Refused: a minute outside 0 to 1439, and equal minutes.
+- BKT-004's bucket read gives the Infomercials bucket whether it gives a
+  window: something schedulable that is no longer than the window. It gives
+  each of that bucket's members how many of its programs are too long for the
+  window, and how many are under the duration floor.
 
 **Out of scope**: Using the window (INFO-005).
 
-**Blocking dependencies**: CLOCK-007. CLOCK-009 for migration order.
+**Blocking dependencies**: CLOCK-007. CLOCK-009 for migration order. INFO-001
+for the window's shape.
 
 **Implementation notes**: Owner: backend-engineer. Use the `tdd` skill. Check
 the minutes with what BKT-002 uses for a member's hours; do not write a second
-check. The window's shape comes from INFO-001 if it has merged, and otherwise
-from the calendar window type.
+check. The window's shape comes from INFO-001. The bucket read's new fields go
+in `apps/server/src/channel-buckets/`, after BKT-005 and before BRAND-013; use
+`isSchedulableMedia` for the duration floor.
 
 **Verification**: Route tests for the defaults with no row, each refusal, and
 a round trip. Regeneration tests that moving **From** regenerates from the
 regeneration boundary and leaves the airing entry alone; that an identical
 write regenerates nothing; and that hide-titles alone leaves the schedule
-revision where it was. A migration test, with a row written before it keeping
+revision where it was. Bucket read tests that a bucket holding only a clip
+under the duration floor, or only a program longer than the window, gives no
+window and counts it on its member; and that the other five buckets gain no
+field. A migration test, with a row written before it keeping
 its other settings.
 
 **Docs impact**: None.
@@ -307,7 +325,10 @@ infomercials overnight.
 
 **Scope**:
 
-- Migration `057`: a programming block says it is the window's.
+- Migration `057`: a programming block says it is the window's, and a schedule
+  entry keeps its position in the infomercial cycle. That is a new column:
+  `schedule_entries_playback` requires `playback_index` and `playback_mode` to
+  be null together.
 - Generation inputs read the window's minutes, the Infomercials bucket's
   programs from BKT-004's resolver, kept to the schedulable ones, and the
   bucket's shuffle progress. The schedule preview reads the same.
@@ -317,6 +338,8 @@ infomercials overnight.
   continues the night and never takes it for a turn.
 - A bucket change and a window change already regenerate. Check that each now
   changes future nights and never the airing entry.
+- A programming timezone change regenerates a channel with a window even when
+  it has no rule.
 - Public API responses that describe a block say when it is the window's.
 
 **Out of scope**: The guide's wording (INFO-006). Screens.
@@ -330,10 +353,16 @@ adds the bucket reads this extends and switches breaks on.
 - `schedule-service.ts` is over 700 lines. New code goes in
   `schedules/persistence/`, beside CLOCK-009's bucket progress.
 - An infomercial is a schedule entry, not a break clip, so CLOCK-009's restore
-  cannot see it. Record on the entry what it consumed of the cycle, as
-  `playback_index` does for a collection, and restore from the kept entries.
-  Reuse that column if its checks allow it without a collection; otherwise
-  add the column in `057`.
+  cannot see it. Store the cycle position INFO-002 puts on the entry in `057`'s
+  new column, and restore from the kept entries.
+- The block writer in `generated-blocks.ts` throws on a block with no source
+  and no Special. Let the mark through there.
+- `timezone-change.ts` finds its channels in `programming_rules` only, and
+  `recordTimezoneUnlessRulesNeedIt` just records the timezone when no rule
+  exists. Widen both to channels whose Infomercials bucket gives a window.
+- CLOCK-017 also edits `schedules/preview/schedule-preview.ts` and
+  `http/contracts/programming.ts`. Each adds its own field; the second to merge
+  rebases.
 - A deleted assignment already leaves a block with no assignment and no
   Special. The mark is what tells the two apart; do not infer it.
 - After this merges, an owner who filled the bucket on an earlier release gets
@@ -349,8 +378,10 @@ every later one; regenerating twice gives the same infomercials; extending
 coverage through three nights in small chunks equals one long generation; a
 Special at 3:00 airs at 3:00; a horror rule from midnight to 4 AM airs nothing
 after the 2:00 show ends, and its show's next episode the following night is
-the one after its last; changing the programming timezone moves the window;
-and the preview's entries equal the entries then generated. A migration test.
+the one after its last; changing the programming timezone moves the window on
+a channel with no rules, and leaves a channel with neither rules nor a window
+untouched; and the preview's entries equal the entries then generated. A
+migration test.
 
 **Docs impact**: `wiki/How-Programming-Works.md`: the window sits above every
 rule and below Specials.
@@ -380,6 +411,10 @@ the real title.
 guides word entries through `guidePrograms`; change it once and keep
 `guideProgram` pure. Read the marks and the setting for the whole guide window
 in one query each, not per entry. The two words live in one constant.
+`guidePrograms` is called from `apps/server/src/plex/plex-routes.ts` and
+`schedules/routes/schedule-routes.ts`; change both calls, and
+`plex/xmltv-programme.ts` if hiding needs it. BRAND-018 edits `plex/` too; the
+second to merge rebases.
 
 **Verification**: Tests that an infomercial lists by title with the choice
 off, and as **Paid Programming** with it on, in the guide route and in XMLTV;
@@ -399,14 +434,17 @@ holds them.
 
 - The Infomercials bucket shows **From** and **To** in 12-hour form, 2:00 AM
   and 5:00 AM at first, and **Hide titles in the guide**.
-- While the bucket is empty it says that infomercials will air between those
-  times once it holds something. Once it does, it says they air every day
-  between them, and that the show airing at **From** finishes first.
+- While the bucket gives no window it says that infomercials will air between
+  those times once it holds something that fits. Once it gives one, it says
+  they air every day between them, and that the show airing at **From**
+  finishes first. Whether it gives a window is INFO-004's field on the bucket
+  read; the web app works nothing out.
 - BKT-009's sentence about uncovered hours follows the window in this bucket. It
   shows only when members' hours leave part of the window uncovered, and names that
   part: "Nothing here can air from 4 AM to 5 AM." The rest of the day is not
   mentioned.
-- An infomercial longer than the window says so on its row.
+- A member with programs too long for the window, or under the duration
+  floor, says so on its row, from INFO-004's counts.
 - Equal times are refused in place.
 - Each change saves when made, as the rest of the tab does.
 
@@ -415,19 +453,22 @@ holds them.
 **Blocking dependencies**: INFO-004. CLOCK-017, the last ticket to edit the
 tab.
 
-**Implementation notes**: Owner: web-engineer. Reuse the time fields BKT-009
-uses for a member's hours. Words go in the Breaks tab's words file.
+**Implementation notes**: Owner: web-engineer. Reuse the shared time control
+BKT-009 moved out of the rule dialog. Words go in the Breaks tab's words
+file.
 
 **Verification**: Web tests that the defaults show with no saved row; that
 each field sends its minute and the tick box its choice; that equal times send
-nothing and say why; that the sentence differs for an empty and a full bucket;
+nothing and say why; that the sentence differs for a bucket that gives no window and one that does,
+and that a bucket holding only a too-long program reads as giving none; that a
+member's row names its too-long programs;
 that a member allowed 2 AM–5 AM in a 2 AM–5 AM window gives no uncovered-hours
 sentence and one allowed 2 AM–4 AM names 4 AM to 5 AM;
 and that a failed write shows its error and restores the value.
 
 **Docs impact**: `wiki/Breaks.md`, an **Infomercials** section: the window,
-the catch-up block in a sentence, and hiding titles. `wiki/images/` through
-the screenshot script.
+the catch-up block in a sentence, and hiding titles. No screenshot here: the
+run order leaves every screenshot for the owner at the end.
 
 ### INFO-008: Name the rules the window replaces
 
@@ -436,8 +477,8 @@ which hours.
 
 **Scope**:
 
-- When the bucket holds something and the window covers hours a rule would
-  program, the bucket says so, one sentence per rule in saved rule order:
+- When the bucket gives a window (INFO-004's field) and the window covers hours
+  a rule would program, the bucket says so, one sentence per rule in saved rule order:
   "This replaces your Horror rule from 2 AM to 4 AM."
 - A rule with no hours of its own loses the whole window.
 - An empty rule, one naming no shows, is never mentioned, since it programs
@@ -445,7 +486,7 @@ which hours.
 - A rule or a window that crosses midnight is handled, and a rule the window
   splits in two names both ranges.
 - The sentences follow a change to **From**, **To**, or the rules at once.
-- Nothing is said while the bucket is empty.
+- Nothing is said while the bucket gives no window.
 
 **Out of scope**: Days and dates; see the choices table. Any change to the
 Rules tab.
@@ -461,8 +502,8 @@ the hours as `rule-words.ts` does.
 **Verification**: Tests of the function for a rule inside the window, around
 it, overlapping one end, crossing midnight, with no hours, and not touching
 it. Web tests that the sentence appears for the spec's example, that two rules
-give two sentences, that a rule with no shows gives none, that moving **To** changes the hours named, and that an
-empty bucket shows none.
+give two sentences, that a rule with no shows gives none, that moving **To** changes the hours named, and that a
+bucket that gives no window shows none.
 
 **Docs impact**: `wiki/Breaks.md`, in the **Infomercials** section;
 `wiki/Rules.md`, a sentence that the infomercial window wins over every rule.
@@ -484,9 +525,10 @@ an infomercial, not a rule or the lineup.
 
 **Blocking dependencies**: INFO-005. CLOCK-017, for the Breaks tab's preview.
 
-**Implementation notes**: Owner: web-engineer. Find how a Special's block is
-worded in `preview-words.ts` and follow it. The web contract's block type
-gains the mark INFO-005 serves.
+**Implementation notes**: Owner: web-engineer. `preview-words.ts` words only
+turns and has no line for a Special to follow, so add the **Infomercials**
+line beside the turn words. The web contract's block type gains the mark
+INFO-005 serves.
 
 **Verification**: Web tests that a window block reads **Infomercials** with no
 show or rule controls, that the turn after it reads as before, and that the
@@ -496,34 +538,39 @@ Breaks tab's preview lists the long break under the show airing at **From**.
 
 ### INFO-010: Accept the spec end to end
 
-**Goal**: Every acceptance criterion is shown, on tests and on the demo
-library.
+**Goal**: Every acceptance criterion this plan can show is shown on tests, and
+the rest are handed on by name.
 
 **Scope**:
 
 - Walk the spec's **Acceptance Criteria** and name, for each, the test that
   proves it. Add any missing test.
-- On the demo library, add two short infomercials to a channel's bucket, set
-  the window to open a few minutes ahead, and watch the show finish, the
-  catch-up block, and the first infomercial on TV.
-- Read the guide and XMLTV for that night with **Hide titles in the guide**
-  off and on.
-- The spec's **On the Week tab** section is built and accepted with programming
-  spec 0016, not here. Check that spec 0016 still points to it.
-- Refresh the wiki screenshots and review `wiki/Breaks.md` against the
-  screens.
-- Set the spec's `Status:` line.
+- Name the server tests that show one night's window opening (the show
+  finishes, the catch-up block, the first infomercial) and the guide and XMLTV
+  with **Hide titles in the guide** off and on.
+- Add two infomercials of a few minutes each to
+  `scripts/demo-library/make-media.mjs`, for the owner's watch. Do not run the
+  demo library.
+- The Week tab does not exist. The spec's **On the Week tab** section and its
+  two criteria are built and accepted with programming spec 0016, not here.
+  Check that spec 0016 still points to them.
+- Review `wiki/Breaks.md` against the words the web tests render.
+- Set the spec's `Status:` line to complete, noting that **On the Week tab**
+  and its two criteria are built and accepted with programming spec 0016.
+- Name in the Status block what is left for the owner: watching one night's
+  window open on the demo library, reading its guide in Plex, and the wiki
+  screenshots. None is part of this ticket; the run order lists them.
 
 **Out of scope**: New behavior.
 
 **Blocking dependencies**: INFO-003, INFO-006, INFO-008, INFO-009.
 
-**Implementation notes**: Owner: reviewer for the walk, in a separate session
-from the implementers; docs-maintainer for the wiki and screenshots. The demo
-library needs infomercials of a few minutes each: add them to
-`scripts/demo-library/make-media.mjs`.
+**Implementation notes**: Owner: backend-engineer, in a separate session from
+the implementers, including the wiki review and the status line. A separate
+reviewer session checks the walk and edits nothing.
 
 **Verification**: The criterion-by-criterion list, in this ticket's Status
-block or linked from it.
+block or linked from it. The ticket is complete when that list and its tests
+are merged.
 
 **Docs impact**: The spec's status line; `wiki/Breaks.md`.

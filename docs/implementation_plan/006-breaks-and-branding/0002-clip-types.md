@@ -43,9 +43,9 @@ puts typed files in buckets later.
 | 4. Suggestions | CLIP-009 to CLIP-011 | **Review suggestions…**, with accept and decline.                              |
 | Acceptance     | CLIP-012             | Every acceptance criterion, checked end to end.                                |
 
-Phases 1 and 2 and CLIP-004 can start now, beside break detection. CLIP-005
-carries the first migration and waits for BRK-013, the last break detection
-migration.
+Phase 1 and CLIP-004 can start now, beside break detection. CLIP-002 follows
+CLIP-004, and CLIP-003 waits for the quick look's LOOK-005. CLIP-005 carries
+the first migration and waits for BRK-013, the last break detection migration.
 
 ### Choices The Spec Leaves Open
 
@@ -60,31 +60,34 @@ The first three are this plan's. The owner answered the fourth on 2026-12-27.
 
 ## Reconnaissance
 
-| Capability            | Current file                                                                                                                                                                                                                                                                | What changes                                                                     |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Filler, the old word  | About 100 files: `packages/krazi-brain/src/playout/`, `packages/signal/src/` (`ffmpeg/packaging/`, `channel-worker/`, `krazi-morph/`), server `playout/`, `reservations/`, `schedules/`, `channels/runtime/`, web `http/contracts/`, `program-guide/`, `channels/specials/` | Renamed to off air. No database column holds the word.                           |
-| Paths                 | `packages/media/src/paths/media-path.ts` (`mediaPathSegments`, `currentPathPlatform`)                                                                                                                                                                                       | Folder levels and the type resolver read paths through it.                       |
-| Path hints            | `packages/media/src/path-hints/` (`folder-names.ts` and its `EXTRAS_FOLDERS`, `series-episode.ts`)                                                                                                                                                                          | Suggestions read the same hints; type folder names sit beside the extras names.  |
-| Item listing          | `apps/server/src/media-items/persistence/media-item-repository.ts`, `item-conditions.ts`, `routes/media-item-routes.ts`                                                                                                                                                     | A below-a-folder condition, a type condition, and the type on each item.         |
-| Outstanding files     | `item-conditions.ts` (`isRetryable`), `countMatchesByRoot`, `catalog-scan/enrichment/group-lookups.ts` (`wouldSearch`, `groupLookups`)                                                                                                                                      | All three skip clips and infomercials through one condition.                     |
-| Lookup retry, reviews | `content-metadata/persistence/metadata-match-repository.ts`, `content-metadata/match-choice/review-steps.ts`                                                                                                                                                                | Never offer or look up a clip.                                                   |
-| Scan writing          | `apps/server/src/catalog-scan/writer/catalog-scan-writer.ts`                                                                                                                                                                                                                | A new file gets its folder's type.                                               |
-| Recommendations       | `media-collections/recommendations/recommendations.ts`, `criteria/matchable-items.ts`                                                                                                                                                                                       | Recommendations leave clips out. Criteria matching does not change.              |
-| Batch write by owner  | `apps/server/src/source-hints/` (`source-hint-repository.ts`, `source-hint-routes.ts`), `database/writes/parameter-chunks.ts`                                                                                                                                               | The pattern for writing a type across many files.                                |
-| Stored decisions      | `media-collections/recommendations/recommendation-decisions.ts`                                                                                                                                                                                                             | The pattern for remembering a declined suggestion.                               |
-| Media Library         | `apps/web/src/media-library/media-library-app.tsx` (425 lines), `media-library-dialogs.tsx`, `controls/popups/row-menu.tsx`                                                                                                                                                 | The view switch, folder rows, type words, and three dialogs. The file is split.  |
-| Review list           | `apps/web/src/media-library/content-metadata/review-matches-dialog.tsx`                                                                                                                                                                                                     | The pattern for **Review suggestions…**.                                         |
-| Filter dialog         | `apps/web/src/catalog-filter/catalog-filter-dialog.tsx`, used by Media Library, `collections/editor/catalog-picker.tsx`, and `media-search/`                                                                                                                                | One more section, in every place at once.                                        |
-| Tray reminders        | `apps/web/src/tray-reminders/tray-reminder-list.ts`                                                                                                                                                                                                                         | Nothing. Its counts come from the root counts and recommendations changed above. |
+| Capability            | Current file                                                                                                                                                                                                                                                          | What changes                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Filler, the old word  | 109 files: `packages/krazi-brain/src/playout/`, `packages/signal/src/` (`ffmpeg/packaging/`, `channel-worker/`, `krazi-morph/`), server `playout/`, `reservations/`, `schedules/`, `channels/runtime/`, web `http/contracts/`, `program-guide/`, `channels/specials/` | Renamed to off air. No database column holds the word.                                                                          |
+| Paths                 | `packages/media/src/paths/media-path.ts` (`mediaPathSegments`, `currentPathPlatform`)                                                                                                                                                                                 | Folder levels and the type resolver read paths through it.                                                                      |
+| Path hints            | `packages/media/src/path-hints/` (`folder-names.ts` and its `EXTRAS_FOLDERS`, `series-episode.ts`)                                                                                                                                                                    | Suggestions read the same hints. `EXTRAS_FOLDERS` is private; type folder names live in `clip-types/` and compare the same way. |
+| Item listing          | `apps/server/src/media-items/persistence/media-item-repository.ts`, `item-conditions.ts`, `routes/media-item-routes.ts`                                                                                                                                               | A below-a-folder condition, a type condition, and the type on each item.                                                        |
+| Outstanding files     | `item-conditions.ts` (`isRetryable`), `countMatchesByRoot`, `catalog-scan/enrichment/group-lookups.ts` (`wouldSearch`, `groupLookups`)                                                                                                                                | All three skip clips and infomercials through one condition.                                                                    |
+| Lookup retry, reviews | `content-metadata/persistence/metadata-match-repository.ts`, `content-metadata/match-choice/review-steps.ts`                                                                                                                                                          | Never offer or look up a clip.                                                                                                  |
+| Scan writing          | `apps/server/src/catalog-scan/writer/catalog-scan-writer.ts`                                                                                                                                                                                                          | A new file gets its folder's type.                                                                                              |
+| Recommendations       | `media-collections/recommendations/recommendations.ts`, `criteria/matchable-items.ts`                                                                                                                                                                                 | Recommendations leave clips out. Criteria matching does not change.                                                             |
+| Batch write by owner  | `apps/server/src/source-hints/` (`source-hint-repository.ts`, `source-hint-routes.ts`), `database/writes/parameter-chunks.ts`                                                                                                                                         | The pattern for writing a type across many files.                                                                               |
+| Stored decisions      | `media-collections/recommendations/recommendation-decisions.ts`                                                                                                                                                                                                       | The pattern for remembering a declined suggestion.                                                                              |
+| Media Library         | `apps/web/src/media-library/media-library-app.tsx` (425 lines), `media-library-dialogs.tsx`, `controls/popups/row-menu.tsx`                                                                                                                                           | The view switch, folder rows, type words, and three dialogs. The file is split.                                                 |
+| Review list           | `apps/web/src/media-library/content-metadata/review-matches-dialog.tsx`                                                                                                                                                                                               | The pattern for **Review suggestions…**.                                                                                        |
+| Filter dialog         | `apps/web/src/catalog-filter/catalog-filter-dialog.tsx`, used by Media Library, `collections/editor/catalog-picker.tsx`, and `media-search/`                                                                                                                          | One more section, in every place at once.                                                                                       |
+| Tray reminders        | `apps/web/src/tray-reminders/tray-reminder-list.ts`                                                                                                                                                                                                                   | Nothing. Its counts come from the root counts and recommendations changed above.                                                |
 
 Not built yet, and this plan does not build them: buckets and the rule that
-clips in them skip the duration floor (spec 0003), the break scan's own
-exclusion of clips (BRK-024), and the quick look (MVP spec 0013), whose
-new-files scan will write through the same scan writer CLIP-006 changes.
+clips in them skip the duration floor (spec 0003), and the break scan's own
+exclusion of clips (BRK-024). The quick look (MVP spec 0013) is built first:
+its new-files scan writes through the same scan writer CLIP-006 changes, and
+its LOOK-005 edits the Media Library file CLIP-003 splits.
 
 Test helpers to reuse: `apps/server/src/testing/catalog-fixtures.ts`,
 `controlled-prober.ts`, `api-requests.ts`, and `test-environment.ts`;
-`packages/media/src/testing/tmdb-fetch.ts` to prove no TMDB request is made;
+`apps/server/src/testing/scripted-tmdb-fetch.ts` and `enrichment-scan.ts`,
+whose recorded requests prove no TMDB request is made (the server cannot
+import `packages/media/src/testing/`);
 `apps/web/src/testing/admin-fixtures.ts` and `media-library-actions.ts`.
 
 ## Tickets
@@ -102,12 +105,24 @@ in active docs, and nothing transmitted or listed changes.
   the playout cursor's kind become `"off_air"`, `FillerPlayoutItem` becomes
   `OffAirPlayoutItem`, and so on.
 - The API changes with it: `type: "filler"` becomes `type: "off_air"`, and the
-  error code `airing_filler_conflict` becomes `airing_off_air_conflict`. The
-  web app changes in the same commit.
+  error code `airing_filler_conflict` becomes `airing_off_air_conflict`. Every
+  API field with the word changes too, such as `fillerIntervals`,
+  `FillerInterval`, and `fillerEndsAt`. The web app changes in the same commit.
+- The comments in `Dockerfile` and `.env.example` that say "the filler
+  screen".
 - A new ADR supersedes
   [ADR 0014](../../adrs/0014-planned-filler-coverage.md) with the same
-  decisions in the new word. Mark 0014 superseded and point `GLOSSARY.md`,
-  `AGENTS.md`, and active specs at the successor.
+  decisions in the new word. It restates ADR 0014 with its ADR 0015 and ADR
+  0022 amendments folded in and changes no decision. Its status reads
+  `Accepted on <merge date>`, under the owner's delegation of 2026-12-27: the
+  owner settled the rename in the feature README's **Settled Before
+  Implementation**. Mark 0014 superseded, add the new row to
+  `docs/adrs/README.md`, and point `GLOSSARY.md` and the three documents that
+  link ADR 0014 at the successor: the programming feature README, the breaks
+  and branding feature README, and spec 0002. `AGENTS.md` has no link to
+  change.
+- `docs/knowledge_base/ffmpeg-filler-text.md` is renamed, with its line in
+  `docs/knowledge_base/README.md`.
 - `GLOSSARY.md`: **Filler** becomes **Off air**, the playout cursor and the
   other entries that say filler follow, and the note above the Breaks And
   Branding table goes. Add **Filler**, the clip type, to that table.
@@ -120,22 +135,29 @@ name.
 
 **Implementation notes**:
 
-- Owner: backend-engineer, with architect for the ADR. Use the
-  `domain-modeling` skill.
+- Owner: backend-engineer, who also writes the ADR. Use the `domain-modeling`
+  skill.
+- A separate reviewer session challenges the ADR and rejects the PR if any
+  decision differs from ADR 0014, 0015, or 0022. A different decision is not
+  this ticket's to make. The owner's read of the ADR is in the run order's
+  **Left For The Owner** and holds nothing up.
 - Rename in dependency order, kraziBrain, then SignalPackager, then server and
   web, and let the type checker find what is left. Change no assertion except
   the renamed word.
-- This touches about 100 files. Merge it soon after branching, and start it
-  when no other ticket is open in kraziBrain or SignalPackager.
+- This touches 109 files across kraziBrain, SignalPackager, the server, the
+  web app, and scripts, and cannot be split: a partial rename leaves typecheck
+  red. Merge it soon after branching. For when it starts and what waits for
+  it, see the run order's rule for this ticket.
 
-**Verification**: `npm run test:ffmpeg` passes; see the run order's rule on real
-FFmpeg runs. The FFmpeg argument tests for the off air screen and the XMLTV
-tests pass with no expected value changed. A search for `filler` in `packages/`
-and `apps/` finds only the clip type added to the glossary's meaning, and none
-in `wiki/`.
+**Verification**: `npm run test:ffmpeg` passes, run under the run order's FFmpeg
+rule; CI does not run it, so paste its summary into the PR. The FFmpeg argument
+tests for the off air screen and the XMLTV tests pass with no expected value
+changed. `git grep -i filler -- packages apps scripts Dockerfile .env.example wiki`
+finds nothing, except CLIP-004's clip type if it merged first.
 
-**Docs impact**: The new ADR, ADR 0014's status, `GLOSSARY.md`, `AGENTS.md`
-links, and active specs that link ADR 0014. No wiki change: owners already see
+**Docs impact**: The new ADR, ADR 0014's status, `docs/adrs/README.md`,
+`GLOSSARY.md`, the renamed knowledge-base note and its README line, and the
+three documents that link ADR 0014. No wiki change: owners already see
 **Off air**.
 
 ### CLIP-002: Read one folder level from the catalog
@@ -159,14 +181,15 @@ below it?" from cataloged paths alone.
 
 **Out of scope**: Reading the disk. Folder types (CLIP-005).
 
-**Blocking dependencies**: None.
+**Blocking dependencies**: CLIP-004, for the folder key.
 
 **Implementation notes**:
 
 - Owner: backend-engineer. Use the `tdd` skill.
 - Compare by `path_key` and bound the read by the folder's prefix, so SQLite
-  uses `media_items_root_path_key_unique`. Take the separator and case rule from
-  `currentPathPlatform`; show names from `path`, never from the key.
+  uses `media_items_root_path_key_unique`. Take the folder's key and prefix
+  from the function CLIP-004 exports; write no second separator or case rule.
+  Show names from `path`, never from the key.
 - A folder named `TV` must not match `TV Shows`: the prefix ends with the
   separator.
 - BRK-024 sends this `folder` filter for its bulk request.
@@ -204,6 +227,10 @@ back up.
 **Implementation notes**:
 
 - Owner: web-engineer.
+- Do not start until LOOK-005 of the
+  [quick look plan](../001-mvp/0013-quick-look.md) has merged: both edit
+  `media-library-app.tsx`, and LOOK-005 adds to the root row and menu this
+  ticket moves.
 - `media-library-app.tsx` is at 425 lines. Move the cataloged media list, with
   its toolbar, into its own component first, then add the view to it. Folder
   rows and the path get their own files; regroup `media-library/` if the
@@ -229,6 +256,10 @@ shows the folder again; a selection made in a folder survives leaving it.
   its path, and the typed folders of its media root, and returns the file's
   own type, else the closest folder's, else `show`.
 - The media root itself may be a typed folder.
+- Export from `packages/media/src/paths/` the one function that turns a media
+  root and a folder path into the folder's key and its prefix, with the
+  separator and case rule. CLIP-002's SQL condition, the resolver, CLIP-005's
+  stored folder key, and BKT-001 all use it.
 - Export only what the server imports.
 
 **Out of scope**: Storage. Suggestions (CLIP-009).
@@ -286,8 +317,9 @@ effective type.
 no file outside; a closer folder overrides it; a file's own type overrides
 both; **Same as folder** returns the file to its folder's type; changing an
 outer folder leaves files under a closer typed folder alone; collection and
-assignment members are untouched. A migration test that existing items read
-`show`. Route tests for an unknown root, a folder with no cataloged file, and
+assignment members are untouched. For the three-level and Windows fixtures,
+the files CLIP-002's condition selects for a folder are exactly those the
+resolver places under it. A migration test that existing items read `show`. Route tests for an unknown root, a folder with no cataloged file, and
 an unknown type.
 
 **Docs impact**: None.
@@ -299,7 +331,10 @@ its first commit, and no clip or infomercial is ever searched for on TMDB.
 
 **Scope**:
 
-- The scan writer gives each new file its folder's effective type.
+- The scan writer gives each new file its folder's effective type, in a full
+  scan and in the quick look's new-files scan.
+- A clip type field on `CatalogFilter` and the filter routes, matching
+  `effective_clip_type`. CLIP-007 puts it on screen.
 - Scan enrichment skips every file whose effective type is not show: no
   search, no extra record, no match row.
 - `isRetryable` requires a show, so the outstanding lookup retry, each root's
@@ -319,22 +354,30 @@ stored facts inside TMDB's cache limit whatever the type.
 **Implementation notes**:
 
 - Owner: backend-engineer. Use the `tdd` skill.
+- Do not start until LOOK-003 of the
+  [quick look plan](../001-mvp/0013-quick-look.md) has merged: the new-files
+  scan writes through the same writer, and its files must also take their
+  folder's type.
 - One exported condition, "is a show", beside `isRetryable` in
-  `item-conditions.ts`. Every read above uses it.
+  `item-conditions.ts`. Every read above uses it. The type condition goes in
+  `filterConditions` in the same file.
 - A scan knows a new file's type before it writes the row: load the root's
   typed folders and resolve in memory.
 - A scan can run for an hour, and the owner may type a folder meanwhile. The
   commit reads the typed folders again inside its transaction and resolves with
   those. The earlier read only decides what enrichment skips.
 
-**Verification**: Scan tests with `tmdb-fetch.ts`: a new file under a
+**Verification**: Scan tests with `scripted-tmdb-fetch.ts` and
+`enrichment-scan.ts` from `apps/server/src/testing/`: a new file under a
 commercials folder commits as a commercial, makes no TMDB request, and leaves
-the root's outstanding counts at zero; a show beside it is looked up as
-before; a folder typed after enrichment starts gives its new files that type when
+the root's outstanding counts at zero; the same holds for a `new_files` scan; a
+show beside it is looked up as before; a folder typed after enrichment starts gives its new files that type when
 the scan commits. Tests that an outstanding retry, a folder retry, and an item retry
 each skip a clip; that a file with choices to review leaves **Review matches**
 when it becomes a clip; that a matched series retyped as filler is not
 recommended; and that an automatic collection keeps its retyped members.
+Repository tests that the type filter keeps files by effective type, including
+one typed only by its folder.
 
 **Docs impact**: None here; CLIP-008 explains it where the owner sets a type.
 
@@ -345,8 +388,7 @@ is not a show.
 
 **Scope**:
 
-- A clip type field on `CatalogFilter` and the filter routes, matching
-  `effective_clip_type`.
+- The web contract for CLIP-006's clip type filter field.
 - The filter dialog's **Type** section, with the seven types, in Media Library
   and the collection picker. The existing **Type** section becomes
   **Content**.
@@ -356,11 +398,12 @@ is not a show.
 
 **Out of scope**: Setting a type (CLIP-008).
 
-**Blocking dependencies**: CLIP-005, CLIP-003.
+**Blocking dependencies**: CLIP-005, CLIP-003, CLIP-006 for the server's
+filter field.
 
 **Implementation notes**:
 
-- Owner: web-engineer, including the server's filter field.
+- Owner: web-engineer.
 - The dialog already has a **Type** section for movie, episode, extra, and
   unidentified. Rename it **Content**, keeping its options and its
   `contentType` key, and name the new section **Type**.
@@ -369,8 +412,7 @@ is not a show.
 - BRK-016 adds a **Breaks** section to the same dialog and the same
   `filterConditions`; see the run order.
 
-**Verification**: Repository tests that the filter keeps files by effective
-type, including one typed only by its folder. Dialog tests that **Content** holds the four old options, and that **Type**
+**Verification**: Dialog tests that **Content** holds the four old options, and that **Type**
 appears in Media Library and the collection picker and sends its values. Row
 tests that a commercial shows its type, a show shows none, and a clip never
 reads **Not looked up**.
@@ -421,7 +463,9 @@ section; `wiki/Naming-Your-Files.md`, a pointer for folders of commercials.
 
 - In `packages/media/src/clip-types/`: folder names that mean a type, such as
   `Commercials`, `Ads`, `Bumpers`, `Promos`, `Station ID`, and `Infomercials`,
-  compared as extras folder names are.
+  compared as extras folder names are: a lower-cased match on the whole name.
+  `EXTRAS_FOLDERS` in `path-hints/folder-names.ts` is private, so the names
+  and the comparison live here.
 - A function from a file's path hints, duration, whether it is an extra, and
   whether it has an accepted match, to a suggestion or none: the type, the
   evidence, and whether it starts ticked.
@@ -466,6 +510,9 @@ itself.
   Accepting writes through CLIP-005: a whole group suggested by its
   folder's name sets that folder's type, unless a file below the folder was
   declined. That case, and anything else, sets each accepted file's own type.
+- A folder-name group's folder is the closest folder whose name gave the
+  evidence, such as `Commercials/`; files in its subfolders belong to the same
+  group.
 - A declined suggestion stays declined across scans.
 
 **Out of scope**: The dialog (CLIP-011).
@@ -477,15 +524,16 @@ itself.
 - Owner: backend-engineer. Use the `tdd` skill.
 - Follow `recommendation-decisions.ts` for the decisions and
   `readMatchableItems` for one read of the catalog.
-- Media Library polls the count while it is open. Measure it on a 20,000-file
-  catalog, and remember parsed path hints as `wouldSearch` does if it is slow.
-  Do not store suggestions.
+- Media Library polls the count while it is open. A test seeds 20,000 items
+  and records the count route's time in the Status block. Above 250 ms,
+  remember parsed path hints as `wouldSearch` does. Do not store suggestions.
 
 **Verification**: Route tests: nothing changes type until accepted; a declined
 file is absent from the list and the count after a rescan; the count equals
 the list for a mixed catalog; accepting a whole folder-name group types the
 folder and a file scanned into it later; accepting part of one types only
-those files; accepting the rest of a group after declining one file leaves the
+those files; a group whose evidence folder has subfolders types that folder,
+not a subfolder; accepting the rest of a group after declining one file leaves the
 declined file a show and the folder untyped; accepting a group longer than one
 page types all of it; a short file in a folder typed as filler is not suggested; a file the owner typed by hand is never suggested; an accepted
 file leaves the list.
@@ -535,24 +583,30 @@ with each kind of evidence in the owner's words.
 
 - Walk the spec's **Acceptance Criteria** and name, for each, the test that
   proves it. Add any missing test.
-- Check on the demo library that a folder's count matches the files below it
-  at three levels, and that **Review suggestions**' count matches its list.
-- Add a folder of short clips to the demo library, refresh the wiki
-  screenshots, and add the new sections to `wiki/_Sidebar.md` if they need
-  entries.
+- Name the server tests on the three-level fixture that prove a folder's count
+  matches the files below it, and that **Review suggestions**' count matches
+  its list. CLIP-002 and CLIP-010 already have both; add one only if missing.
+- Edit `scripts/demo-library/library.mjs` to add a folder of short clips. Do
+  not run the demo.
+- Add the new sections to `wiki/_Sidebar.md` if they need entries.
 - Set the spec's `Status:` line.
 
-**Out of scope**: New behavior.
+**Out of scope**: New behavior. Running the demo library and refreshing wiki
+screenshots: both are in the run order's **Left For The Owner**, and this
+ticket does not wait for them.
 
 **Blocking dependencies**: CLIP-001, CLIP-011, BRK-024.
 
-**Implementation notes**: Owner: reviewer for the walk, in a separate session
-from the implementers; docs-maintainer for the wiki and screenshots. BRK-024
-proves the criterion that **Find breaks** on a mixed folder checks only the
-shows.
+**Implementation notes**: Owner: backend-engineer, in a separate session from
+the implementers, including the wiki words. A separate reviewer session checks
+the walk and edits nothing. BRK-024 proves the criterion that **Find breaks**
+on a mixed folder checks only the shows.
 
 **Verification**: The criterion-by-criterion list, in this ticket's Status
-block or linked from it.
+block or linked from it. The ticket is complete when that and any added test
+are merged. The Status block names what is outstanding for the owner: the
+screenshots of the folder view, **What's in this folder…**, and **Review
+suggestions**, taken from the demo library.
 
 **Docs impact**: The spec's status line; `wiki/Media-Library.md` reviewed
-against the finished screens.
+against the web tests' rendered words.

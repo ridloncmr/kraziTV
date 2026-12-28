@@ -59,13 +59,21 @@ clip and no break point, so every schedule is the one it is today. Phases 2 to
 entries include break time that the playout timeline cannot air. It is not ready
 to release, though, between BKT-006 and INFO-008; see the run order.
 
-**If CLOCK-001 finds that clips cannot air back to back without a visible
-fault, stop** and take the result to the owner before CLOCK-002 is written.
+**Nothing here waits for the owner.** CLOCK-002's ADR merges as accepted under
+the owner's delegation of 2026-12-27, after a separate reviewer session
+challenges it. The owner reads it, and watches a channel on Plex, at the end of
+the run; see **Left For The Owner** in the run order.
+
+**If CLOCK-001 finds a visible fault both ways**, it records the fault and
+recommends the way with the smaller one. CLOCK-002 chooses that way and names
+the fault as a known limit, and the fault is listed for the owner. No ticket
+stops.
 
 ### Choices The Spec Leaves Open
 
 The owner agreed to all of these on 2026-12-27. CLOCK-002 records the first
-six in the ADR.
+six in the ADR, and the rule for a cut that is written into an entry
+(CLOCK-009).
 
 | Question                                                                                                                                                                                           | Proposed choice                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -95,31 +103,35 @@ six in the ADR.
 
 ## Reconnaissance
 
-| Capability             | Current file                                                                                                                                                          | What changes                                                                                                                 |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Choosing programs      | `packages/krazi-brain/src/krazi-plan/generate-programming.ts` (`airSource`, the reservation hard end)                                                                 | Each program is followed by its break planning. Reservations bound a program with its breaks.                                |
-| Timing entries         | `packages/krazi-brain/src/schedule/generate-schedule-entries.ts` (`endsAt = startsAt + durationMs`, `fitsBefore`), `schedule/contracts.ts`                            | An entry's end includes its breaks, and `GeneratedScheduleEntry` carries them.                                               |
-| Seeded choices         | `packages/krazi-brain/src/schedule/seeded-hash.ts` (`hash32`, `deriveCollectionSeed`), `schedule/playback-selection.ts` (`selectRandom`)                              | Reused for break seeds. `selectRandom` picks by index and is not a shuffle cycle.                                            |
-| Restoring progress     | `packages/krazi-brain/src/schedule/regeneration.ts`, `apps/server/src/schedules/persistence/collection-progress.ts`                                                   | The pattern for restoring a bucket's shuffle progress.                                                                       |
-| Local time             | `packages/krazi-brain/src/calendar/local-time.ts`, `calendar/contracts.ts` (`startMinute`, `endMinute`)                                                               | Reused for a clip's hours and for the half hour, DST included.                                                               |
-| Entry to playout item  | `packages/krazi-brain/src/playout/playout-item.ts` (`toPlayoutItem`, `itemStartingAt`, `buildPlayoutTimeline`), `playout/contracts.ts`                                | One entry becomes several items. `startOffsetMs` already exists on a program item and is always 0.                           |
-| Cursor and following   | `packages/krazi-brain/src/playout/following-playout.ts` (`cursorEnd`), `packages/signal/src/playout/contracts.ts` (`PlayoutCursor`)                                   | The program cursor gains a position, in both packages.                                                                       |
-| Channel state          | `packages/krazi-brain/src/playout/channel-state.ts` (`deriveChannelState`, `findAiringAt`)                                                                            | Finds the item inside the entry and its join offset. `findAiringAt` still answers for the whole entry.                       |
-| Cuts                   | `packages/krazi-brain/src/playout/cuts.ts`                                                                                                                            | Unchanged: it clips the entry. Expansion then drops or shortens the items past the cut.                                      |
-| Writing a chunk        | `apps/server/src/schedules/schedule-service.ts` (`#writeChunk`, 719 lines), `schedules/persistence/schedule-repository.ts`, `generated-blocks.ts`                     | Writes and deletes breaks with their entries. Apply the stateful-class check; do not grow the service.                       |
-| Generation inputs      | `apps/server/src/schedules/persistence/programming-inputs.ts`, `assignment-sources.ts`                                                                                | Also reads break settings, bucket clips, break points, and which programs are movies.                                        |
-| Preview                | `apps/server/src/schedules/preview/schedule-preview.ts` (`#previewGeneration`)                                                                                        | Returns each entry's breaks. It already runs the same generation without writing.                                            |
-| Playout reads          | `apps/server/src/playout/persistence/playout-reads.ts`, `playout-snapshot.ts`                                                                                         | Reads an entry's breaks and clips in the same snapshot as the entry.                                                         |
-| Signal mapping         | `apps/server/src/channels/runtime/signal-playout-mapping.ts`, `sqlite-transition-coordinator.ts`                                                                      | Maps segments and clips, and revalidates a transition by entry and position.                                                 |
-| Worker's view of items | `packages/signal/src/channel-worker/playout-projection.ts`, `transition-loop.ts`                                                                                      | Follows a cursor with a position. One item is still prepared ahead ([ADR 0016](../../adrs/0016-prepared-ffmpeg-process.md)). |
-| Canvas                 | `packages/signal/src/krazi-morph/plan-packaging.ts` (`planFrame`, the `previous_item` rule filler uses), `krazi-morph/contracts.ts`                                   | A clip in any of a show's breaks takes that show's canvas and frame rate, scaled to fit with bars.                           |
-| FFmpeg arguments       | `packages/signal/src/ffmpeg/packaging/arguments/ffmpeg-arguments.ts`                                                                                                  | A volume gain. Nothing applies one today.                                                                                    |
-| Real-FFmpeg suite      | `packages/signal/integration/` (`boundary.test.ts`, `native-canvas.test.ts`, `real-ffmpeg.ts`, `captured-frames.ts`, `captured-sound.ts`)                             | The spike and the proof are written here.                                                                                    |
-| Guide and XMLTV        | `apps/server/src/schedules/guide/guide-program.ts`, `apps/server/src/plex/xmltv-programme.ts`                                                                         | Nothing: both list an entry from `startsAt` to `endsAt`. Tests prove no clip and no gap.                                     |
-| Purge                  | `apps/server/src/catalog-removal/purge/purge-removed-media.ts`                                                                                                        | A clip in a stored break holds its media item, as an entry does.                                                             |
-| Built by other plans   | BRK-004's trust rules and BRK-009's read of an item's break points; BRK-002's sound decode; BKT-004's resolver; BKT-005's bumper direction; CLIP-005's effective type | All reused. This plan writes no second trust rule, sound decode, or bucket reader.                                           |
-| Breaks tab             | `apps/web/src/channels/breaks/` (BKT-006), `apps/web/src/channels/broadcast/choice-field.tsx`, `channels/preview/upcoming-programming.tsx`                            | Gains the settings and a preview. Reuse the choice field and the upcoming list.                                              |
-| What is airing         | `apps/web/src/channel-observation/` (`airing-words.ts`, `channel-now-next.tsx`), `apps/web/src/live-monitor/`, `apps/web/src/tv/`                                     | Says a break is airing and names its show.                                                                                   |
+| Capability             | Current file                                                                                                                                                              | What changes                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Choosing programs      | `packages/krazi-brain/src/krazi-plan/generate-programming.ts` (`airSource`, the reservation hard end)                                                                     | Each program is followed by its break planning. Reservations bound a program with its breaks.                                |
+| Timing entries         | `packages/krazi-brain/src/schedule/generate-schedule-entries.ts` (`endsAt = startsAt + durationMs`, `fitsBefore`), `schedule/contracts.ts`                                | An entry's end includes its breaks, and `GeneratedScheduleEntry` carries them.                                               |
+| Seeded choices         | `packages/krazi-brain/src/schedule/seeded-hash.ts` (`hash32`, `deriveCollectionSeed`), `schedule/playback-selection.ts` (`selectRandom`)                                  | Reused for break seeds. `selectRandom` picks by index and is not a shuffle cycle.                                            |
+| Restoring progress     | `packages/krazi-brain/src/schedule/regeneration.ts`, `apps/server/src/schedules/persistence/collection-progress.ts`                                                       | The pattern for restoring a bucket's shuffle progress.                                                                       |
+| Local time             | `packages/krazi-brain/src/calendar/local-time.ts`, `calendar/contracts.ts` (`startMinute`, `endMinute`)                                                                   | Reused for a clip's hours and for the half hour, DST included.                                                               |
+| Entry to playout item  | `packages/krazi-brain/src/playout/playout-item.ts` (`toPlayoutItem`, `itemStartingAt`, `buildPlayoutTimeline`), `playout/contracts.ts`                                    | One entry becomes several items. `startOffsetMs` already exists on a program item and is always 0.                           |
+| Cursor and following   | `packages/krazi-brain/src/playout/following-playout.ts` (`cursorEnd`), `packages/signal/src/playout/contracts.ts` (`PlayoutCursor`)                                       | The program cursor gains a position, in both packages.                                                                       |
+| Channel state          | `packages/krazi-brain/src/playout/channel-state.ts` (`deriveChannelState`, `findAiringAt`)                                                                                | Finds the item inside the entry and its join offset. `findAiringAt` still answers for the whole entry.                       |
+| Cuts                   | `packages/krazi-brain/src/playout/cuts.ts`                                                                                                                                | Unchanged: it clips the entry. Expansion then drops or shortens the items past the cut.                                      |
+| Writing a chunk        | `apps/server/src/schedules/schedule-service.ts` (`#writeChunk`, 719 lines), `schedules/persistence/schedule-repository.ts`, `generated-blocks.ts`                         | Writes and deletes breaks with their entries. Apply the stateful-class check; do not grow the service.                       |
+| Generation inputs      | `apps/server/src/schedules/persistence/programming-inputs.ts`, `assignment-sources.ts`                                                                                    | Also reads break settings, bucket clips, break points, and which programs are movies.                                        |
+| Preview                | `apps/server/src/schedules/preview/schedule-preview.ts` (`#previewGeneration`)                                                                                            | Returns each entry's breaks. It already runs the same generation without writing.                                            |
+| Playout reads          | `apps/server/src/playout/persistence/playout-reads.ts`, `playout-snapshot.ts`                                                                                             | Reads an entry's breaks and clips in the same snapshot as the entry.                                                         |
+| Signal mapping         | `apps/server/src/channels/runtime/signal-playout-mapping.ts`, `sqlite-transition-coordinator.ts`                                                                          | Maps segments and clips, and revalidates a transition by entry and position.                                                 |
+| Worker's view of items | `packages/signal/src/channel-worker/playout-projection.ts`, `transition-loop.ts`                                                                                          | Follows a cursor with a position. One item is still prepared ahead ([ADR 0016](../../adrs/0016-prepared-ffmpeg-process.md)). |
+| Canvas                 | `packages/signal/src/krazi-morph/plan-packaging.ts` (`planFrame`, the `previous_item` rule filler uses), `krazi-morph/contracts.ts`                                       | A clip in any of a show's breaks takes that show's canvas and frame rate, scaled to fit with bars.                           |
+| FFmpeg arguments       | `packages/signal/src/ffmpeg/packaging/arguments/ffmpeg-arguments.ts`                                                                                                      | A volume gain. Nothing applies one today.                                                                                    |
+| Entry times check      | `apps/server/src/database/migrations/005-schedules.ts` (`schedule_entries_times`: `ends_at = starts_at + duration_ms`); rebuild precedent `019-ordered-playback-modes.ts` | CLOCK-009 rebuilds `schedule_entries` so an entry may end after its media does. SQLite cannot alter a check.                 |
+| Written cut            | `apps/server/src/reservations/persistence/reservation-rows.ts` (sets `ends_at` and `duration_ms` to the cut)                                                              | For an entry with breaks it sets `ends_at` only and deletes the break rows past the cut (CLOCK-009).                         |
+| Timezone change        | `apps/server/src/schedules/timezone-change.ts` (`recordTimezoneUnlessRulesNeedIt`, `programmingTimezoneChange`)                                                           | Both regenerate only channels with a rule. CLOCK-015 widens them to channels whose buckets give breaks.                      |
+| Plan reasons on screen | `apps/web/src/http/contracts/broadcast.ts`, `apps/web/src/live-monitor/broadcast/plan-reason-words.ts`                                                                    | A hand-written mirror that drops a rule it has no words for. CLOCK-012 and CLOCK-013 add theirs.                             |
+| Real-FFmpeg suite      | `packages/signal/integration/` (`boundary.test.ts`, `native-canvas.test.ts`, `real-ffmpeg.ts`, `captured-frames.ts`, `captured-sound.ts`)                                 | The spike and the proof are written here.                                                                                    |
+| Guide and XMLTV        | `apps/server/src/schedules/guide/guide-program.ts`, `apps/server/src/plex/xmltv-programme.ts`                                                                             | Nothing: both list an entry from `startsAt` to `endsAt`. Tests prove no clip and no gap.                                     |
+| Purge                  | `apps/server/src/catalog-removal/purge/purge-removed-media.ts`                                                                                                            | A clip in a stored break holds its media item, as an entry does.                                                             |
+| Built by other plans   | BRK-004's trust rules and BRK-009's read of an item's break points; BRK-002's sound decode; BKT-004's resolver; BKT-005's bumper direction; CLIP-005's effective type     | All reused. This plan writes no second trust rule, sound decode, or bucket reader.                                           |
+| Breaks tab             | `apps/web/src/channels/breaks/` (BKT-006), `apps/web/src/channels/broadcast/choice-field.tsx`, `channels/preview/upcoming-programming.tsx`                                | Gains the settings and a preview. Reuse the choice field and the upcoming list.                                              |
+| What is airing         | `apps/web/src/channel-observation/` (`airing-words.ts`, `channel-now-next.tsx`), `apps/web/src/live-monitor/`, `apps/web/src/tv/`                                         | Says a break is airing and names its show.                                                                                   |
 
 Test helpers to reuse: `packages/krazi-brain/src/testing/` (`playout-entries.ts`,
 `programming-assignments.ts`, `reservations.ts`, `schedule-media.ts`);
@@ -133,7 +145,7 @@ Test helpers to reuse: `packages/krazi-brain/src/testing/` (`playout-entries.ts`
 
 ### CLOCK-001: Run the splice spike
 
-**Goal**: Know, from real FFmpeg and real players, how a break of short clips
+**Goal**: Know, from real FFmpeg and real browsers, how a break of short clips
 must be transmitted.
 
 **Scope**:
@@ -145,15 +157,20 @@ must be transmitted.
   process for the whole break.
 - For each, record: whether delivery pauses at any splice, whether the one
   prepared item ([ADR 0016](../../adrs/0016-prepared-ffmpeg-process.md)) is
-  ready in time for a 15-second clip, and whether TV in Chrome and Firefox and
-  a Plex client play through without freezing or resyncing.
+  ready in time for a 15-second clip, and whether TV in Chromium and Firefox
+  plays through without freezing or resyncing.
+- For the browsers, record one viewer's stream for each way and play each
+  recording through TV in Chromium and Firefox, as
+  `docs/knowledge_base/surround-browser-check.md` did. Install Playwright's
+  Firefox for this; add it to no suite.
 - Run both with the clips scaled onto the show's canvas, and once at their own
   size, to confirm what the spec expects of
   [ADR 0021](../../adrs/0021-continuous-splice-timestamps.md)'s workaround.
 - Write the result to `docs/knowledge_base/break-splice-spike.md`: what was
   run, the measurements, and which way the ADR should choose.
 
-**Out of scope**: Production code. Loudness.
+**Out of scope**: Production code. Loudness. A Plex client: the owner watches
+one on a real channel at the end of the run, under CLOCK-019.
 
 **Blocking dependencies**: None.
 
@@ -162,12 +179,15 @@ must be transmitted.
 - Owner: media-engineer. Use the `research` skill for the note.
 - Make the clips with `packages/signal/integration/real-ffmpeg.ts`. Commit no
   media and no spike code.
-- This decodes and encodes on the owner's PC. Ask the owner first, run one
-  process tree, and cap its memory; see **Rules For This Feature** in the run
-  order.
+- This decodes and encodes on the owner's PC. Run it under the run order's
+  FFmpeg rule; see **Rules For This Feature** there.
+- If both ways show a fault, do not stop: record it, recommend the way with the
+  smaller fault, and say so in the Status block.
 
 **Verification**: The knowledge-base note, with a table of both ways against
-each player.
+Chromium and Firefox, the delivery and preparation measurements, and a
+recommendation. Its Plex column reads "checked by the owner at the end of the
+run".
 
 **Docs impact**: `docs/knowledge_base/break-splice-spike.md`.
 
@@ -185,6 +205,12 @@ any code depends on it.
   breaks, the one after the show included, air on that show's canvas; a clip's volume is matched;
   and whether a break is one FFmpeg process or one per clip.
 - It records the first six rows of **Choices The Spec Leaves Open**.
+- It states the rule for a cut written into an entry with breaks: the write
+  sets the entry's end only, the media length stays, and break and clip rows
+  that start at or after the cut are deleted (CLOCK-009).
+- It says the owner watches a channel on Plex at the end of the run, and that a
+  Plex failure there reopens the choice between one process per clip and one
+  per break.
 - It says what it changes in
   [ADR 0003](../../adrs/0003-materialized-schedule-entries.md),
   CLIP-001's successor to
@@ -195,21 +221,34 @@ any code depends on it.
 - `GLOSSARY.md`: **Schedule entry**, **Playout item**, **Playout cursor**,
   **Regeneration boundary**, and **Native canvas** say what changes, and
   **Landing** is added.
-- If CLOCK-001's result or the owner's review changes a choice, update this
-  plan's choices table in the same change.
+- If CLOCK-001's result changes a choice, update this plan's choices table in
+  the same change.
+- If the ADR chooses one process per break, rewrite CLOCK-010 to CLOCK-012 in
+  the same PR to match: what an item is, what the cursor's position counts, and
+  how CLOCK-012 packages a break. Split CLOCK-012 there if it grows past one PR,
+  then run `npm run plan:status`.
 
 **Out of scope**: Code.
 
 **Blocking dependencies**: CLOCK-001. CLIP-001, whose ADR replaces ADR 0014 and
 takes the number before this one.
 
-**Implementation notes**: Owner: architect. Use the `domain-modeling` and
-`writing-for-agents` skills. The owner accepts the ADR; a draft binds nothing.
-If the owner changes a choice that a later ticket here rests on, edit that
-ticket in the same change.
+**Implementation notes**:
 
-**Verification**: The ADR's status reads Accepted with the date. The reviewer
-checks every later ticket in this plan against it.
+- Owner: architect. Use the `domain-modeling` and `writing-for-agents` skills.
+- The ADR merges reading `Accepted on <merge date>`, under the owner's
+  delegation of 2026-12-27, once a separate reviewer session has challenged it
+  and its points are answered. The owner's read of it is an end-of-run item; a
+  change the owner asks for then is made then.
+- Put a **Decide** block at the top of the PR description, as a record for
+  that read: (a) one process per clip or per break, with CLOCK-001's numbers
+  and the recommendation; (b) any choice the spike changed; (c) "everything
+  else is the six choices agreed on 2026-12-27".
+- Do nothing else in this plan until it merges.
+
+**Verification**: The ADR's status reads Accepted with the merge date. The
+reviewer's challenge and the answers are in the PR. The reviewer checks every
+later ticket in this plan against the ADR.
 
 **Docs impact**: The new ADR, `docs/adrs/README.md`, the four
 amended ADRs, `GLOSSARY.md`, this plan.
@@ -254,12 +293,19 @@ in kraziBrain.
   still land on its own half hours.
 - Keep every number from the spec's tables in one data file the function
   reads.
-- Write a simulation test: seeded runs of the function alone, over a list of
-  runtimes with the shape the spec describes, in runs of three episodes, with
-  every break length possible. Report the average rate and how long a late
-  channel takes to be on time. **If it does clearly worse than the spec's
-  2026-12-25 figures, stop and tell the owner**: searching again before every
-  program is this plan's choice, not the simulation's.
+- Write a simulation test: seeded runs of the function alone, in runs of three
+  episodes, with every break length possible. It reads a committed list of
+  runtimes (lengths only) if one exists; without one it uses 22- and 44-minute
+  episodes, each up to 3 minutes longer or shorter, with every fourth program a
+  movie of 85 to 130 minutes. The spec's 2026-12-25 figures came from the
+  owner's library and have no script, so they cannot be reproduced.
+- Report the average rate and how long a late channel takes to be on time. It
+  passes when **Every couple of hours** averages 4 to 7 minutes of ads per hour
+  and half of late starts are on time within 3.5 hours.
+- On a fail, do not stop and do not tune the spec's table: searching again
+  before every program is this plan's choice, not the simulation's. Record the
+  figures in the Status block, complete the ticket, and the item is listed for
+  the owner.
 
 **Verification**: Tests for each row of the table; five 22-minute episodes
 from 8:00 on **Every couple of hours** land at 10:00; one on **Every show**
@@ -288,6 +334,12 @@ breaks: where each goes and how long it aims to be.
 - **Movie breaks**: **Throughout** as above; **Before and after only** as the
   choices table says, each break capped at 5 minutes and the rest dropped.
 - A program inside a reservation gets no breaks.
+- With no ad time and a promo, bumper, or station ID bucket that isn't empty, a
+  program still gets one after-show break with a target of zero, for CLOCK-005
+  to fill. The same holds when a break shrinks to zero.
+- A following movie's before share arrives as an input and joins this
+  program's after break, capped as the choices table says. CLOCK-006 supplies
+  it.
 
 **Out of scope**: Deciding which points are trusted: only trusted points are
 passed in. Clips.
@@ -307,7 +359,10 @@ breaks inside and one after; that no break falls on an instant not passed in;
 that two points 4 minutes apart never both hold a break in a show; that one
 point takes up to 6 minutes and the rest follows the show; that no point and
 **Between shows only** both put it all after; that the stronger of two near
-points wins and the nearer of two unequal ones wins; and the movie cases.
+points wins and the nearer of two unequal ones wins; that a channel with only a
+Promos bucket gets one after-show break of target zero and one with every
+bucket empty gets none; that a before share passed in joins the after break
+within its cap; and the movie cases.
 
 **Docs impact**: None.
 
@@ -382,6 +437,8 @@ changes for a channel with empty buckets.
   `durationMs` stays the media's length.
 - Before each program, a dry run of kraziPlan from the current state supplies
   the programs ahead for CLOCK-003, timed at the preferred rate.
+- When the next program in the dry run is a movie on **Before and after only**,
+  its before share is passed to CLOCK-004 for this program's after break.
 - A program with its breaks must end before a reservation starts. Its breaks
   shrink, to none if needed, to make it fit. It is deferred, as today, only when
   its media alone does not fit.
@@ -402,7 +459,11 @@ breaks (CLOCK-009).
 - `generate-programming.ts` is 420 lines. Break planning is called from it and
   lives in `breaks/`; do not add the search to the loop's body.
 - The dry run must not consume progress, write a block, or count toward
-  `maxEntries`. It ends as soon as it has three hours or one program.
+  `maxEntries`, nor stop at the chunk's `through`: a look-ahead near a chunk's
+  end must see the same programs as one in its middle. It ends as soon as it
+  has three hours or one program.
+- This is the largest ticket in the plan. If it will not fit one PR, tell the
+  orchestrator before splitting; do not split it yourself.
 - With no clip in any bucket, every existing kraziBrain test passes unchanged.
   Add no break-shaped field to an entry that has none if the tests compare
   whole entries; default it.
@@ -431,6 +492,8 @@ one changes.
 - A read and a write in `apps/server/src/channel-buckets/`, or a domain beside
   it if that folder would then span too much. The read returns defaults when
   no row exists.
+- The read also returns the amounts table from CLOCK-003's data file, so the
+  screen never copies it.
 - The write is a configuration change: it regenerates from the regeneration
   boundary and advances the configuration revision. A write that changes
   nothing regenerates nothing.
@@ -442,15 +505,19 @@ one changes.
 **Out of scope**: Using the settings (CLOCK-015). The infomercial window's
 columns (spec 0005).
 
-**Blocking dependencies**: CLOCK-002. BKT-005 for migration order.
+**Blocking dependencies**: CLOCK-003, for the setting names and the amounts
+table. BKT-005 for migration order.
 
 **Implementation notes**: Owner: backend-engineer. Use the `tdd` skill. Follow
 `broadcast-profiles/` for one row per channel with defaults, and wrap the
 write in `configurationChange` as BKT-002 does. The setting names come from
-CLOCK-003's contracts.
+CLOCK-003's contracts. In `apps/server/src/channel-buckets/` add new files
+only; BRK-023 edits that folder in the same wave, so rebase on it if it merges
+first.
 
-**Verification**: Route tests for defaults with no row, each refusal, and a
-round trip of every choice. Regeneration tests as BKT-002's: a write
+**Verification**: Route tests for defaults with no row, each refusal, a
+round trip of every choice, and that the amounts returned equal CLOCK-003's
+data file. Regeneration tests as BKT-002's: a write
 regenerates from the boundary and leaves the airing entry alone, and an
 identical write regenerates nothing. A migration test.
 
@@ -507,6 +574,11 @@ entry, and goes when the entry goes.
 
 **Scope**:
 
+- Migration `055` also rebuilds `schedule_entries` to replace the check
+  `ends_at = starts_at + duration_ms` with `ends_at >= starts_at + duration_ms`,
+  following `019-ordered-playback-modes.ts`: SQLite cannot alter a check, so it
+  is a foreign-keys-off table rebuild. Without it the first entry with breaks
+  fails to insert.
 - Migration `055`: `schedule_entry_breaks` and `schedule_break_clips`, as the
   spec's **Data Model Impact** lists them, and each channel's shuffle progress per
   bucket and cycle key. The key is text, so BRAND-014 adds keys with no migration. A clip row keeps the media item, kind, and length it was chosen
@@ -521,6 +593,11 @@ entry, and goes when the entry goes.
   break rows with their ended entries.
 - Find every read that takes an entry's length from `ends_at - starts_at` and
   make it read `duration_ms` where it means the media.
+- The written cut in `reservations/persistence/reservation-rows.ts`, which runs
+  when a reservation is deleted after its cut aired: for an entry with breaks
+  it sets `ends_at` only and leaves `duration_ms`, and it deletes the break and
+  clip rows that start at or after the cut. An entry with no breaks is written
+  as today. CLOCK-002's ADR states the rule.
 
 **Out of scope**: Reading breaks for playout (CLOCK-011). Real inputs
 (CLOCK-015).
@@ -541,7 +618,11 @@ entry, and goes when the entry goes.
 breaks. Regeneration tests that future breaks are deleted, the airing entry's
 are untouched, and bucket progress returns to exactly where it stood, so
 regenerating twice gives the same clips. Purge tests that a removed clip in an
-unended entry is kept and goes once the entry ends. A migration test. A test
+unended entry is kept and goes once the entry ends. A migration test that
+existing rows, indexes, and block references survive the rebuild, that an entry
+ending after its media now inserts, and that one ending before it is still
+refused. A test that after a written cut the entry expands exactly as it did
+before the write, with no break row past the cut. A test
 that a database with no break rows serves the schedule it served before.
 
 **Docs impact**: None.
@@ -570,7 +651,8 @@ entry as its program segments and clips.
 - A clip whose media is not playable keeps its item and its length. An entry
   whose own media is not playable yields no items, as today.
 
-**Out of scope**: Database reads and the signal contract (CLOCK-011).
+**Out of scope**: Database reads and the signal contract (CLOCK-011), beyond
+the two defaults that keep the server compiling.
 
 **Blocking dependencies**: CLOCK-006, for the break shapes.
 
@@ -582,6 +664,11 @@ entry as its program segments and clips.
 - An entry with no breaks must give exactly the one item it gives today, at
   position 0, so every existing playout test passes with only the cursor's
   shape changed.
+- Keep `apps/server` compiling without touching its behavior: it builds
+  `PlayoutEntry` in `playout/persistence/playout-repository.ts` and passes the
+  signal cursor straight into kraziBrain in
+  `channels/runtime/signal-playout-adapter.ts`. `breaks` defaults to none in
+  the playout read, and the adapter passes position 0, until CLOCK-011.
 - `GLOSSARY.md`: **Channel state** and **Join offset** say what changes.
 
 **Verification**: Tests that an entry with two mid-show breaks and one after
@@ -625,8 +712,8 @@ schedule rows, and a transition commits only if it still matches.
 
 **Implementation notes**:
 
-- Owner: backend-engineer, with media-engineer for `packages/signal`. Use the
-  `tdd` skill.
+- Owner: backend-engineer, including the contract and worker changes in
+  `packages/signal`. Use the `tdd` skill.
 - SignalPackager must not learn why an item was chosen. It receives a media
   file, an offset, a length, and facts; `clip` appears only where a log or a
   plan reason needs a name.
@@ -658,7 +745,10 @@ show. `npm run test:ffmpeg` is not needed: no argument changes.
   picture changes size only when the next show starts. A program has none and is
   planned as today.
 - The transmission CLOCK-002 chose: one process per clip, or one per break.
-- Broadcast diagnostics show a clip's plan with its reason.
+- Broadcast diagnostics show a clip's plan with its reason. Add the rule to
+  `apps/web/src/http/contracts/broadcast.ts` and its sentence to
+  `apps/web/src/live-monitor/broadcast/plan-reason-words.ts`; the web app drops
+  a rule it has no words for.
 
 **Out of scope**: Volume (CLOCK-013). The station bug (spec 0006).
 
@@ -672,14 +762,17 @@ show. `npm run test:ffmpeg` is not needed: no argument changes.
 - A clip must be planned from the show's facts and hints exactly as the show
   was, ceiling included, or the canvas differs by a rounding step and the
   splice changes size anyway. Test for equality, not closeness.
-- If CLOCK-002 chose one process per break, this ticket is larger than it
-  looks: say so to the orchestrator and split it before starting.
+- If CLOCK-002 chose one process per break, it rewrote this ticket in its own
+  PR. Build what the ticket says now.
+- CLOCK-018 may be open beside this one and edits the same words file. The
+  second to merge rebases.
 
 **Verification**: kraziMorph tests that a 4:3 SD clip after a 1080p show plans
 the show's exact canvas and rate with bars; that a show with a shape hint
 gives its clips the hinted canvas; that every clip in the break after a show plans that
-show's canvas, whatever their own sizes; and argument tests for the filter. `npm run test:ffmpeg`, after asking
-the owner.
+show's canvas, whatever their own sizes; argument tests for the filter; and a
+web test for the reason's sentence. `npm run test:ffmpeg`, under the run
+order's FFmpeg rule, with its summary in the PR.
 
 **Docs impact**: `GLOSSARY.md`: **Native canvas** names the exception, if
 CLOCK-002 left it for here.
@@ -695,7 +788,9 @@ CLOCK-002 left it for here.
   clip airs between shows.
 - A clip with no measurement of its own is assumed typical.
 - The gain is limited, so a nearly silent clip is not raised into noise.
-- A plan reason reports the gain.
+- A plan reason reports the gain. Add the rule to
+  `apps/web/src/http/contracts/broadcast.ts` and its sentence to
+  `apps/web/src/live-monitor/broadcast/plan-reason-words.ts`.
 
 **Out of scope**: Changing a show's volume. A live loudness filter.
 
@@ -710,14 +805,16 @@ loudness and not either show's.
 **Verification**: Plan tests for a loud clip in a quiet show, a quiet clip in
 a loud show, an unmeasured clip, an unmeasured show, and the limit. An
 integration test with `captured-sound.ts` that a clip made 12 dB louder than
-its show airs within 2 dB of it. `npm run test:ffmpeg`, after asking the
-owner.
+its show airs within 2 dB of it. A web test for the reason's sentence.
+`npm run test:ffmpeg`, under the run order's FFmpeg rule, with its summary in
+the PR.
 
 **Docs impact**: None.
 
 ### CLOCK-014: Prove a break on real FFmpeg and in a browser
 
-**Goal**: The spec's last acceptance criterion passes on the real thing.
+**Goal**: The spec's last acceptance criterion passes on real FFmpeg and in
+two browsers.
 
 **Scope**:
 
@@ -728,20 +825,24 @@ owner.
   left.
 - The same test with a break of mixed SD and HD clips after a show and a second
   show of another size: one canvas until the second show starts.
-- A browser check that TV plays the same signal through the break without
-  freezing, in Chrome and Firefox.
-- A Plex client check by the owner.
+- A browser check: play a recording of the integration test's signal through
+  TV in Chromium and Firefox, without freezing, as
+  `docs/knowledge_base/surround-browser-check.md` did. Install Playwright's
+  Firefox for it; the browser suite is Chromium-only
+  (`apps/web/playwright.config.ts`) and stays so.
 
-**Out of scope**: New behavior. If it fails, fix it in a ticket of its own.
+**Out of scope**: New behavior. If it fails, fix it in a ticket of its own. A
+Plex client: no channel Plex can tune has a break until CLOCK-015, so the owner
+watches one at the end of the run, under CLOCK-019.
 
 **Blocking dependencies**: CLOCK-013.
 
 **Implementation notes**: Owner: media-engineer. Reuse `boundary.test.ts`'s
 assertions and `captured-frames.ts`. `CONTRIBUTING.md` says how to run one
-browser test. Ask the owner before each run and run nothing beside it.
+browser test. Run under the run order's FFmpeg rule, with nothing beside it.
 
-**Verification**: `npm run test:ffmpeg` output, and the browser result, in
-this ticket's Status block.
+**Verification**: `npm run test:ffmpeg` output, and the result in each of the
+two browsers, in this ticket's Status block.
 
 **Docs impact**: None.
 
@@ -762,12 +863,20 @@ this ticket's Status block.
 - A finished break scan regenerates nothing.
 - A bucket, bumper, or setting change already regenerates; check that each
   now changes future breaks and never the airing entry's.
+- A programming timezone change regenerates a channel whose buckets give
+  breaks even when it has no rule: clip hours and the half hour are both read
+  in that timezone. Today `recordTimezoneUnlessRulesNeedIt` and
+  `programmingTimezoneChange` in `schedules/timezone-change.ts` look only at
+  `programming_rules`. Widen both, in one shared query INFO-005 can add its
+  window to.
 
 **Out of scope**: Screens.
 
-**Blocking dependencies**: CLOCK-007, CLOCK-009, CLOCK-014. BRK-007: no found
-break airs before the owner's video passes. BRK-010 for the owner's edits.
-BKT-005 for bumper direction.
+**Blocking dependencies**: CLOCK-007, CLOCK-009, CLOCK-014. BRK-007, the
+ticket: the video is made and checked by an agent first. The owner's verdict on
+it comes at the end of the run and is not waited for; a failed verdict retunes
+BRK-004's rules then. BRK-010 for the owner's edits. BKT-005 for bumper
+direction.
 
 **Implementation notes**:
 
@@ -790,8 +899,10 @@ break; an untrusted candidate holds none; a break scan finishing changes no
 stored entry and the next extension uses its points; editing a bucket while a
 show airs changes future entries only; removing a bucket's last member stops
 that kind from airing after the airing entry; the guide window and XMLTV for
-that channel list no clip and leave no gap; and the preview's breaks equal the
-breaks then generated.
+that channel list no clip and leave no gap; the preview's breaks equal the
+breaks then generated; changing the programming timezone regenerates a channel
+with a full Commercials bucket and no rules, so a clip's hours move with it;
+and a channel with neither rules nor anything in a bucket is left untouched.
 
 **Docs impact**: `wiki/Breaks.md`: remove the sentence saying nothing airs
 yet. `wiki/How-Programming-Works.md`: a short section on breaks.
@@ -815,14 +926,15 @@ yet. `wiki/How-Programming-Works.md`: a short section on breaks.
 
 **Out of scope**: The preview and estimate (CLOCK-017).
 
-**Blocking dependencies**: CLOCK-007. BKT-009, BKT-010, and BRK-023, the last
-tickets to edit the tab.
+**Blocking dependencies**: CLOCK-007. BKT-008, BKT-009, BKT-010, and BRK-023,
+the last tickets to edit the tab.
 
 **Implementation notes**: Owner: web-engineer. Reuse `choice-field.tsx` from
 the Broadcast tab; if it must move to be shared, move it and do not copy it.
 Words go in the Breaks tab's words file. The example lengths come from one
-function fed the same rates the server uses, served with the settings, so the
-screen cannot drift from kraziBrain's table.
+function fed the amounts table CLOCK-007's read returns with the settings, so
+the screen cannot drift from kraziBrain's table. The web app holds no copy of
+a rate.
 
 **Verification**: Web tests that the settings are hidden with both buckets
 empty and appear when either fills; that each default shows with no saved
@@ -833,7 +945,8 @@ not-lining-up sentence shows only for a channel with no commercials and no
 filler.
 
 **Docs impact**: `wiki/Breaks.md`, a **Break settings** section with the
-amounts table. `wiki/images/` through the screenshot script.
+amounts table. No screenshot: the owner refreshes every wiki screenshot once,
+at the end of the run.
 
 ### CLOCK-017: Show what the settings do
 
@@ -857,8 +970,10 @@ each ad would repeat.
 
 **Blocking dependencies**: CLOCK-015, CLOCK-016.
 
-**Implementation notes**: Owner: web-engineer, with backend-engineer for the
-response. Reuse `upcoming-programming.tsx`'s list and its hook; do not add a
+**Implementation notes**: Owner: web-engineer, including the server's preview
+response. INFO-005 may be open beside this one and also edits
+`schedules/preview/schedule-preview.ts` and `http/contracts/programming.ts`;
+each adds its own field, and the second to merge rebases. Reuse `upcoming-programming.tsx`'s list and its hook; do not add a
 second preview request path. The estimate is one pure function with its own
 test. A stale preview is told apart by the configuration revision, as it is
 on the Preview tab.
@@ -902,7 +1017,8 @@ card spans its breaks and no card exists for a clip.
 
 ### CLOCK-019: Accept the spec end to end
 
-**Goal**: Every acceptance criterion is shown, on tests and on a real channel.
+**Goal**: Every acceptance criterion is shown by a named test, and what only
+the owner can watch is listed for the end of the run.
 
 **Scope**:
 
@@ -912,24 +1028,29 @@ card spans its breaks and no card exists for a clip.
   them, on both daylight-saving days; and removing a bucket's last member
   stops that kind from airing. Confirm the repetition estimate reads as spec
   0003 words it.
-- On the demo library, give a channel commercials, bumpers, and a promo, and
-  watch one episode through its breaks on TV.
-- With the owner, watch an hour of one real channel on Plex.
-- Refresh the wiki screenshots and review `wiki/Breaks.md` against the
-  screens.
+- Show a break airing and the show resuming on TV: a browser-suite test on
+  committed fixtures, or CLOCK-014's recorded signal played through TV, linked
+  from the Status block. Do not run the demo library.
+- Add short clips to `scripts/demo-library/make-media.mjs` if BKT-011 did not,
+  so the owner's demo has them. Do not run it.
+- Review `wiki/Breaks.md` against the web tests' rendered words.
 - Set the spec's `Status:` line.
+- Name in the Status block, as outstanding for the owner: an hour of one real
+  channel on Plex; one episode through its breaks on the demo library; and the
+  wiki screenshots. All three are in the run order's **Left For The Owner**. A
+  Plex failure reopens CLOCK-002's transmission choice.
 
 **Out of scope**: New behavior.
 
 **Blocking dependencies**: CLOCK-017, CLOCK-018.
 
-**Implementation notes**: Owner: reviewer for the walk, in a separate session
-from the implementers; docs-maintainer for the wiki and screenshots. The demo
-library needs short clips: add them to `scripts/demo-library/make-media.mjs`
-if BKT-011 did not.
+**Implementation notes**: Owner: backend-engineer, in a separate session from
+the implementers, who walks the criteria, adds any missing test, reviews the
+wiki page, and sets the status line. A separate reviewer session checks the
+walk and edits nothing. The ticket is complete when that is merged; it does not
+wait for the owner, the demo server, or a screenshot.
 
 **Verification**: The criterion-by-criterion list, in this ticket's Status
-block or linked from it.
+block or linked from it, with the three outstanding owner items named.
 
-**Docs impact**: The spec's status line; `wiki/Breaks.md`; `README.md` if a
-screenshot there shows the Breaks tab.
+**Docs impact**: The spec's status line; `wiki/Breaks.md`.

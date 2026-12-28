@@ -59,18 +59,18 @@ New server code goes in two places ([ADR 0010](../../adrs/0010-source-layout.md)
 
 Test helpers to reuse; do not write second copies:
 
-| Helper                                                              | Use                                                             |
-| ------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `apps/server/src/testing/test-environment.ts`, `api-requests.ts`    | `startTestServer`, `send`, and the scan-wait helper.            |
-| `apps/server/src/testing/discovery-fixtures.ts`                     | Fake listings and `PROBE_RESULT`.                               |
-| `apps/server/src/testing/controlled-prober.ts`                      | Count probes, and hold a scan in `probing`.                     |
-| `apps/server/src/testing/catalog-fixtures.ts`                       | Roots and items, including missing and probe-failed ones.       |
-| `apps/server/src/testing/manual-clock.ts`                           | Drive the 5-minute and 24-hour timers and the 15-minute rule.   |
-| `apps/server/src/testing/recording-log.ts`, `captured-log-lines.ts` | Assert a skipped root is logged.                                |
-| `apps/server/src/testing/query-counter.ts`                          | Prove removal's statement count still does not grow with items. |
-| `apps/server/src/testing/test-barrier.ts`                           | Start a scan while a look is listing.                           |
-| `apps/web/src/testing/browser-api.ts`, `admin-fixtures.ts`          | Canned roots with `newFiles`.                                   |
-| `apps/web/src/testing/media-library-actions.ts`, `injected-api.ts`  | Media Library tests and the browser suite against real routes.  |
+| Helper                                                              | Use                                                                                                                                |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/server/src/testing/test-environment.ts`, `api-requests.ts`    | `startTestServer`, `send`, and the scan-wait helper.                                                                               |
+| `apps/server/src/testing/discovery-fixtures.ts`                     | Fake listings and `PROBE_RESULT`.                                                                                                  |
+| `apps/server/src/testing/controlled-prober.ts`                      | Count probes, and hold a scan in `probing`.                                                                                        |
+| `apps/server/src/testing/catalog-fixtures.ts`                       | Roots and items, including missing and probe-failed ones.                                                                          |
+| `apps/server/src/testing/manual-clock.ts`                           | The 15-minute rule and `lookedAt`. It returns a `now` only. No server double fires a `TimerScheduler` timer, so LOOK-004 adds one. |
+| `apps/server/src/testing/recording-log.ts`, `captured-log-lines.ts` | Assert a skipped root is logged.                                                                                                   |
+| `apps/server/src/testing/query-counter.ts`                          | Prove removal's statement count still does not grow with items.                                                                    |
+| `apps/server/src/testing/test-barrier.ts`                           | Start a scan while a look is listing.                                                                                              |
+| `apps/web/src/testing/browser-api.ts`, `scan-fixtures.ts`           | Canned roots with `newFiles` (`mediaRoot`, `idleRoot`, `scanStatus`, `scanSummary`).                                               |
+| `apps/web/src/testing/media-library-actions.ts`, `injected-api.ts`  | Media Library tests and the browser suite against real routes.                                                                     |
 
 Glossary terms used, all already defined: **Quick look**, **New-files scan**,
 **Scan job**, **Catalog scan**, **Catalog removal**, **Purge**, **Saved
@@ -83,6 +83,17 @@ This plan has one migration, in LOOK-001. `043` is the latest on `main` as of
 [run order](../006-breaks-and-branding/README.md) reserves `045` to `062`. Update the
 count in
 `apps/server/src/database/database.test.ts`.
+
+## Order
+
+This folder has no run order, so `npm run plan:status` lists no **Ready to
+start** for these tickets. Build them in this order: LOOK-001, LOOK-002,
+LOOK-003, LOOK-004, then LOOK-005 and LOOK-006 together, then LOOK-007, then
+LOOK-008.
+
+Breaks and branding tickets that edit the same files wait for these, as their
+own notes say: BRK-008 and CLIP-006 for LOOK-003, BRK-011 for LOOK-004,
+CLIP-003 for LOOK-005, and BRK-022 for LOOK-007.
 
 ## Where The Spec Is Silent
 
@@ -201,6 +212,12 @@ writing anything.
 - Inject the listing and the stamp read as the scanner injects `discover`, so
   tests fake both.
 - Export from `packages/media` only the stamp function and its result type.
+- The shared function returns change time beside the stamp, not in it:
+  `MediaProbeResult`, saved probes, and `isUnchanged` keep their two fields.
+  Truncate modified time exactly as the prober does (`Math.trunc(mtimeMs)`),
+  or every file reads as changed.
+- BRK-001 and CLIP-004 may be open in `packages/media` at the same time; the
+  second to merge rebases.
 
 **Verification**:
 
@@ -248,7 +265,9 @@ only new and changed files, and still notices files that are gone.
 - After the commit, the purge and the schedule pass run as they do for a scan,
   and `#run` asks for the collection pass.
 
-**Out of scope**: Clearing the look's result (LOOK-004). Any web change.
+**Out of scope**: Clearing the look's result (LOOK-004). Any screen. The web
+contract and `apps/web/src/testing/scan-fixtures.ts` are updated here, so the
+web typecheck passes with the new `kind` and the required `recentCount`.
 
 **Blocking dependencies**: LOOK-002.
 
@@ -319,8 +338,16 @@ off and on.
   and `matchCounts` are.
 - The scanner tells the service when a `scan` or `new_files` job completes,
   and the service forgets that root's result.
-- The web contract in `apps/web/src/http/contracts/media.ts`, and a new
-  contract file for the setting.
+- The web contract in `apps/web/src/http/contracts/media.ts`, and `newFiles`
+  on the roots in `apps/web/src/testing/scan-fixtures.ts`, so the web typecheck
+  passes. The setting's web contract file is LOOK-006's: nothing imports it
+  until then, and `audit:strict` fails an export no file imports.
+- Add the service to `ServerDependencies`, to `startTestServer`'s defaults in
+  `apps/server/src/testing/test-environment.ts`, and to every
+  `new CatalogScanner(...)` in tests, including
+  `apps/server/src/testing/enrichment-scan.ts` and
+  `apps/web/integration/desktop.browser.ts`, so that suite's scanner tells the
+  test server's look when a scan completes.
 
 **Out of scope**: Any screen.
 
@@ -340,11 +367,15 @@ adds the job kind this ticket clears after.
 - The route is not a public route; the auth gate covers it like every setting.
 - Log a pass at `info` with its totals, and each skipped root with its reason.
   A skipped root is never an API error.
+- `manual-clock.ts` cannot fire a timer, `tracked-runtime.ts` uses real ones,
+  and the firing double in `packages/signal/src/testing/` cannot be imported
+  here. Add one small `TimerScheduler` double in `apps/server/src/testing/`
+  that records each delay and runs the callback when the test says.
 
 **Verification**:
 
-- With `manual-clock`: nothing runs before 5 minutes, one pass runs at 5
-  minutes, and the next at 24 hours after it ended.
+- With the new timer double and `manual-clock`: nothing runs before 5 minutes,
+  one pass runs at 5 minutes, and the next at 24 hours after it ended.
 - A file added to a scanned root shows in that root's `newFiles` after the next
   pass. A pass that finds nothing records zero counts, runs no probe, and
   writes nothing to the catalog.
@@ -404,8 +435,6 @@ those.
   for one file and for several, with and without files added.
 - Choosing **Scan new files** sends `kind: "new_files"` and opens the dialog on
   the job the server answered with.
-- Refresh the Media Library screenshot with
-  `scripts/live-app/wiki-screenshots.mjs` from the demo library.
 
 **Docs impact**: `wiki/Media-Library.md`: what the count means, what **Scan new
 files** does, and when to use **Scan** instead.
@@ -417,6 +446,7 @@ files** does, and when to use **Scan** instead.
 **Scope**:
 
 - A task link, **Look for new files**, after **Choose video encoder**.
+- A new web contract file for the setting.
 - Its view has one tick box, **Look for new files every day**, read from and
   saved to `/settings/quick-look`, built with `AccountTaskForm` and
   `useAccountTask` as the encoder view is.
@@ -442,8 +472,6 @@ files** does, and when to use **Scan** instead.
   and returns home; a failed save keeps the view open with the error.
 - Saving calls the shell's roots refresh. Turning it on keeps re-reading until
   `looking` is false and then stops; a count found by that look then shows.
-- Refresh the Account Settings screenshot with
-  `scripts/live-app/wiki-screenshots.mjs`.
 
 **Docs impact**: `wiki/Account-Settings.md`: the task, what the look does, and
 that **Scan new files** still works with it off.
@@ -523,21 +551,32 @@ implemented.
   and add any that is missing.
 - Set the spec's `Status:` line to `Implemented`.
 - Check the three wiki pages read as one account of the feature, and that the
-  [break detection spec](../../specs/features/006-breaks-and-branding/specs/0001-break-detection.md)
-  and its plan no longer call the quick look unbuilt.
+  [clip types plan](../006-breaks-and-branding/0002-clip-types.md)'s
+  reconnaissance, under its table, does not call the quick look unbuilt. The
+  break detection spec and plan already say it is built first.
+- Name in the Status block, as outstanding for the owner, one run of
+  `node scripts/live-app/wiki-screenshots.mjs` for `media-library.png` and
+  `account-settings.png`. It needs the demo server in the main checkout, and
+  no ticket waits for it.
 
 **Out of scope**: An "always scan new files" setting, which the spec leaves for
-later.
+later. Wiki screenshots.
 
 **Blocking dependencies**: LOOK-007.
 
 **Implementation notes**:
 
-- Owner: docs-maintainer for the documents; web-engineer for the walk.
+- Owner: web-engineer. The document edits are a `Status:` line and a few
+  sentences, done in the same PR. A separate reviewer session checks the walk
+  and the criterion table.
 - The walk needs a look on demand. Turn the setting off and on, which the spec
   says looks right away, instead of adding a test-only route.
-- The file in the walk must look older than 15 minutes; set its times when
-  creating it.
+- A file the test writes always has a change time of now, and `utimes` cannot
+  backdate it, so the 15-minute rule would hide it. Give the walk's scanner and
+  look service a `now` 20 minutes ahead, or an injected stamp read, through
+  `startScanServer`.
+- The walk is a Chromium test with the controlled prober. It needs nothing
+  from the owner.
 
 **Verification**:
 
@@ -546,5 +585,5 @@ later.
   acceptance criterion with its test.
 - `npm run plan:status` shows 8 of 8.
 
-**Docs impact**: The spec's `Status:` line; the breaks and branding plan's
-"not built yet" sentence.
+**Docs impact**: The spec's `Status:` line; the clip types plan's sentence
+about the quick look, if it still reads as unbuilt.

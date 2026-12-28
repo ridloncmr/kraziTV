@@ -129,17 +129,20 @@ and picks up new files after a scan.
 
 **Out of scope**: Choosing a folder on screen (BKT-008).
 
-**Blocking dependencies**: CLIP-002, whose below-a-folder rule this reuses.
+**Blocking dependencies**: CLIP-002, whose folder check this reuses. CLIP-004,
+whose pure below-a-folder rule over `mediaPathSegments` this reuses.
 
 **Implementation notes**:
 
-- Owner: backend-engineer, with web-engineer for the Collections words. Use
-  the `tdd` skill.
-- Matching runs in memory, so it needs
-  the below-a-folder rule as a pure function over `mediaPathSegments`. CLIP-002
-  and CLIP-004 each apply that rule; use theirs, moving it into
-  `packages/media/src/paths/` if it is not already where the server can call
-  it. Never write a third.
+- Owner: backend-engineer, including the Collections words in `apps/web`. They
+  go in the same PR: `LABELS` in
+  `apps/web/src/collection-types/collection-type.ts` is a record over every
+  collection type, so the web typecheck fails without the new one. Use the
+  `tdd` skill.
+- Matching runs in memory, so it needs the below-a-folder rule as a pure
+  function over `mediaPathSegments`. CLIP-004 exports that function, with the
+  folder's key and prefix, from `packages/media/src/paths/`; CLIP-002's check
+  is SQL and cannot be called here. Use CLIP-004's. Never write another.
 - See **Choices The Spec Leaves Open** if programming spec 0015 has landed.
 - `GLOSSARY.md`: add **Folder** to **Collection criterion** and **Collection
   type**.
@@ -223,7 +226,8 @@ stands in the way of letting it go.
 
 **Out of scope**: Purge, which needs no change: member rows are already gone.
 
-**Blocking dependencies**: BKT-002.
+**Blocking dependencies**: BKT-002. BKT-001, whose folder collection the scan
+test uses.
 
 **Implementation notes**:
 
@@ -255,8 +259,8 @@ reports how many.
 - A clip must be playable. The duration floor does not apply. A missing,
   failed, or removed clip is left out and stays in its collection.
 - The read route adds, to each bucket, how many different clips it can air and
-  their total length; and to each member, its name, what it is, and how many
-  clips it gives.
+  their total length; and to each member, its name, what it is, how many
+  items it holds, and how many of those it gives as clips.
 
 **Out of scope**: Deciding whether hours allow a clip at an instant, and
 passing clips to kraziBrain. Both are spec 0004's.
@@ -268,8 +272,9 @@ passing clips to kraziBrain. Both are spec 0004's.
 - Owner: backend-engineer. Use the `tdd` skill.
 - One read per channel, not one per member. A bucket can hold thousands of
   ads.
-- Search for the existing playable check before writing one; `GLOSSARY.md`
-  defines **Playable**. Reuse it, or move it where this can reach it.
+- The playable check is `isPlayableMedia` in
+  `packages/krazi-brain/src/playout/playout-item.ts`, exported from the
+  package index. Reuse it; `GLOSSARY.md` defines **Playable**.
 - BRK-023 asks this domain which channels have commercials. Export that only
   when BRK-023 imports it.
 
@@ -277,8 +282,9 @@ passing clips to kraziBrain. Both are spec 0004's.
 once and carries both members' hours; that a clip in one member with hours and
 one without airs any time; that a 5-second bumper under the duration floor is
 kept; that a missing clip is left out and its collection still holds it; that a
-TV episode put in Commercials counts; and that the counts on the route equal
-the resolver's.
+TV episode put in Commercials counts; that a member holding three items, one
+of them missing, reports three held and two given; and that the counts on the
+route equal the resolver's.
 
 **Docs impact**: None.
 
@@ -292,8 +298,8 @@ the resolver's.
   Null is either.
 - A batch write setting or clearing it on a list of media items, and the value
   on each API media item.
-- A read of one channel's Bumpers bucket as a paged list of its clips, each
-  with its direction, for BKT-010.
+- A read of one channel's Bumpers bucket as a paged list of API media items
+  (title, path, duration, `bumperDirection`), with a total, for BKT-010.
 - A change regenerates every channel whose Bumpers bucket holds the clip.
 
 **Out of scope**: Using the direction. Spec 0004 does.
@@ -326,7 +332,9 @@ regenerates a channel holding the clip and no other.
   "About 60 different ads."
 - **Remove** on each member. Removing the last one leaves **Nothing yet**;
   there is no on/off switch.
-- A member that gives no clip says why in place.
+- A member that gives no clip says why in place: **Nothing in it yet** when it
+  holds no item, else **None of its N files can be played right now**, from the
+  two counts BKT-004's read gives each member.
 - New web folder `apps/web/src/channels/breaks/`, with one words file for the
   bucket names and every sentence on the tab.
 
@@ -344,7 +352,9 @@ no empty place for them.
 - Bucket names come from CLIP-007's type words. Do not write the six again.
 
 **Verification**: Tests that the six buckets appear in order with **Nothing
-yet**; that members show their name and count; that **Remove** sends the bucket
+yet**; that members show their name and count; that a member holding nothing
+and a member holding only unplayable files each show their own sentence; that
+**Remove** sends the bucket
 without that member and the last removal shows **Nothing yet**; that a failed
 write keeps the member and shows the error; and that the tab is there for a
 channel with no shows.
@@ -413,13 +423,16 @@ hand again.
 **Out of scope**: Setting any type but the bucket's own.
 
 **Blocking dependencies**: BKT-001, BKT-007, CLIP-003, and CLIP-005 for
-the folder's type.
+the folder's type. CLIP-008, the last ticket to edit the folder row.
 
 **Implementation notes**:
 
 - Owner: web-engineer.
 - Reuse CLIP-003's folder rows and path. If they live under `media-library/`,
   move them where both can import them; do not copy them.
+- Decide where the tick box starts with one item-list request: CLIP-002's
+  `folder` filter with the existing `matchState` filter for accepted matches,
+  limit 1. Add no server field.
 - Folders are offered only where the picker is told to offer them, so the
   Lineup tab's picker does not change.
 - Set the type before making the collection and writing the bucket. If a later
@@ -459,7 +472,11 @@ bucket has nothing for part of it.
 - Hours are minutes of the day in the programming timezone. The sentence is
   plain arithmetic on those minutes, in one pure function; no date and no
   timezone enters it.
-- Reuse the time fields the rule dialog uses for a rule's hours.
+- The rule dialog's **Starts** and **Ends** inputs are inline in
+  `apps/web/src/channels/rules/rule-dialog.tsx`, which exports only
+  `RuleDialog`. Move the pair, and the `HH:MM`-to-minute conversion
+  `rule-draft.ts` uses, into one shared control and use it from both. Do not
+  copy them; INFO-007 reuses the same control.
 
 **Verification**: Tests that **Hours…** sends both minutes and **Any time**
 sends neither; that equal times are refused in the dialog; that 10 PM–4 AM
@@ -511,20 +528,27 @@ are handed on by name.
   reported; the last removal empties the bucket and leaves the airing entry
   alone) and check that spec 0004's plan names the rest. Check the same way that it names the repetition
   estimate, "Each would air about 4 times a day." If that plan does not exist yet, say so in this ticket's Status block.
-- On the demo library, add a folder of short clips to a bucket, scan a new
-  file into it, and check that the bucket's count rises.
-- Refresh the wiki screenshots and review `wiki/Breaks.md` against the screens.
+- Prove with a server test that a file scanned into a folder whose collection
+  is in a bucket raises the bucket's count. Name the BKT-003 and BKT-004 tests
+  that already do, or add one.
+- Review `wiki/Breaks.md` against the words the web tests render.
 - Set the spec's `Status:` line.
+- Name in the Status block what is left for the owner: the same check on the
+  demo library, and the wiki screenshots. Neither is part of this ticket; the
+  run order lists both.
 
 **Out of scope**: New behavior.
 
 **Blocking dependencies**: BKT-003, BKT-008, BKT-009, BKT-010.
 
-**Implementation notes**: Owner: reviewer for the walk, in a separate session
-from the implementers; docs-maintainer for the wiki and screenshots. BRK-023
-adds its sentence under Commercials and is accepted with break detection.
+**Implementation notes**: Owner: backend-engineer, in a separate session from
+the implementers, including the wiki review, the status line, and any missing
+web test. A separate reviewer session checks the walk and edits nothing. Do not
+run the demo library or the screenshot script. BRK-023 adds its sentence under
+Commercials and is accepted with break detection.
 
 **Verification**: The criterion-by-criterion list, in this ticket's Status
-block or linked from it.
+block or linked from it. The ticket is complete when that list and its tests
+are merged.
 
 **Docs impact**: The spec's status line; `wiki/Breaks.md`.
