@@ -18,6 +18,11 @@ const FIRST_LOOK_DELAY_MS = 5 * MINUTE_MS;
 const LOOK_INTERVAL_MS = 24 * 60 * MINUTE_MS;
 /** Generous for a big library on a slow network drive; only a dead one takes longer. */
 const ROOT_TIME_LIMIT_MS = 10 * MINUTE_MS;
+/**
+ * Node reads files on four threads, and each unfinished look can hold one for
+ * as long as its drive is dead. Two leaves the rest of the server two.
+ */
+const MAX_UNFINISHED_LOOKS = 2;
 
 interface QuickLookOptions {
   db: Kysely<DatabaseSchema>;
@@ -25,7 +30,7 @@ interface QuickLookOptions {
   /** The comparison a new-files scan runs, so both agree on what is new. */
   findNewFiles: (
     root: MediaRoot,
-    options: { signal: AbortSignal; now: () => number },
+    options: { signal: AbortSignal; now: () => number; oneReadAtATime: true },
   ) => Promise<NewFilesResult>;
   /** Whether a root has a running scan or retry job, which a look never races. */
   isScanning: (rootId: string) => boolean;
@@ -49,8 +54,11 @@ export class QuickLookService {
   readonly #waiting = new Map<string, WaitingFiles>();
   /** Roots scanned since their look began, whose answer is out of date. */
   readonly #scannedSince = new Set<string>();
-  /** Roots whose abandoned look still waits on a drive that never answered. */
-  readonly #unanswered = new Set<string>();
+  /**
+   * Each root's look that has not settled, including those given up on, whose
+   * drive may never answer. Every one holds at most one file thread.
+   */
+  readonly #unfinished = new Map<string, Promise<NewFilesResult>>();
   #enabled = false;
   #closing = false;
   #next: ScheduledTask | undefined;
@@ -163,6 +171,7 @@ export class QuickLookService {
   /** Looks at one root after another, so a pass never works two drives at once. */
   async #lookAtEveryRoot(stop: AbortSignal): Promise<void> {
     const { roots, log } = this.#options;
+    await this.#waitForEarlierLooks(stop);
     const totals = { looked: 0, skipped: 0, newCount: 0, changedCount: 0 };
     for (const root of await roots.list()) {
       const look = await this.#lookAt(root, stop);
@@ -185,28 +194,65 @@ export class QuickLookService {
   }
 
   /**
+   * Gives looks an earlier pass left behind one time limit to settle, so a
+   * drive that was only waking up when the owner turned the look off is looked
+   * at when it is turned on again, not skipped for a day.
+   */
+  async #waitForEarlierLooks(stop: AbortSignal): Promise<void> {
+    if (this.#unfinished.size === 0) return;
+    const limit = this.#startTimeLimit(stop);
+    try {
+      await unlessAborted(
+        Promise.allSettled(this.#unfinished.values()),
+        limit.signal,
+      );
+    } catch {
+      // Still unanswered: the pass skips what it must and looks at the rest.
+    } finally {
+      limit.cancel();
+    }
+  }
+
+  /** Starts one root's time to answer, which stopping the pass ends early. */
+  #startTimeLimit(stop: AbortSignal): {
+    signal: AbortSignal;
+    cancel: () => void;
+  } {
+    const limit = new AbortController();
+    const timer = this.#options.timers.setTimeout(
+      () => limit.abort(),
+      ROOT_TIME_LIMIT_MS,
+    );
+    return {
+      signal: AbortSignal.any([stop, limit.signal]),
+      cancel: () => timer.cancel(),
+    };
+  }
+
+  /**
    * Looks at one root, or says why it says nothing now. One root's failure
    * never ends the pass, so the roots after it are still looked at.
    */
   async #lookAt(root: MediaRoot, stop: AbortSignal): Promise<RootLook> {
-    const { findNewFiles, isScanning, now, timers, log } = this.#options;
+    const { findNewFiles, isScanning, now, log } = this.#options;
     if (!root.enabled) return skipped("disabled");
     if (root.lastScannedAt === null) return skipped("never scanned");
     if (isScanning(root.id)) return skipped("scan running");
-    // Each look at a dead drive can hold one of the few threads Node reads
-    // files on, so another would in time stop every file read in the server.
-    if (this.#unanswered.has(root.id)) return skipped("still not answering");
+    if (this.#unfinished.has(root.id)) return skipped("still not answering");
+    if (this.#unfinished.size >= MAX_UNFINISHED_LOOKS) {
+      return skipped("too many other roots not answering");
+    }
 
     this.#scannedSince.delete(root.id);
-    const limit = new AbortController();
-    const timer = timers.setTimeout(() => limit.abort(), ROOT_TIME_LIMIT_MS);
-    const signal = AbortSignal.any([stop, limit.signal]);
+    const limit = this.#startTimeLimit(stop);
     try {
-      this.#unanswered.add(root.id);
-      const answer = findNewFiles(root, { signal, now }).finally(() =>
-        this.#unanswered.delete(root.id),
-      );
-      const result = await unlessAborted(answer, signal);
+      const answer = findNewFiles(root, {
+        signal: limit.signal,
+        now,
+        oneReadAtATime: true,
+      }).finally(() => this.#unfinished.delete(root.id));
+      this.#unfinished.set(root.id, answer);
+      const result = await unlessAborted(answer, limit.signal);
       if (result.kind === "unavailable") return skipped(result.message);
       // Checked after the wait: a scan that started or finished during it
       // knows more than this look does.
@@ -227,7 +273,7 @@ export class QuickLookService {
       log.error({ err, rootId: root.id }, "Quick look at a media root failed");
       return skipped("failed unexpectedly");
     } finally {
-      timer.cancel();
+      limit.cancel();
     }
   }
 }
@@ -245,9 +291,10 @@ function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return Promise.race([
     work,
     new Promise<never>((_, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason as Error), {
-        once: true,
-      });
+      const stopWaiting = () => reject(signal.reason as Error);
+      // An already aborted signal fires no event.
+      if (signal.aborted) stopWaiting();
+      signal.addEventListener("abort", stopWaiting, { once: true });
     }),
   ]);
 }

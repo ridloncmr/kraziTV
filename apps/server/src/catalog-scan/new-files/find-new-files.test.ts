@@ -1,7 +1,11 @@
 import { utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { MediaDiscoveryError, type FileState } from "@krazitv/media";
+import {
+  MediaDiscoveryError,
+  readFileState,
+  type FileState,
+} from "@krazitv/media";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -15,6 +19,7 @@ import {
   PROBE_RESULT,
   type Discover,
 } from "../../testing/discovery-fixtures.js";
+import { flushMicrotasks } from "../../testing/flush-microtasks.js";
 import { manualClock } from "../../testing/manual-clock.js";
 import { createBarrier } from "../../testing/test-barrier.js";
 import {
@@ -339,6 +344,36 @@ describe("findNewFiles", () => {
 
     await rejection;
     expect(reads).toBe(3);
+  });
+
+  it("reads one file at a time when asked, and settles only once a stopped read has", async () => {
+    const { find } = await setup();
+    const controller = new AbortController();
+    const barrier = createBarrier();
+    let reads = 0;
+    let settled = false;
+    const result = find(["a", "b", "c"], {
+      signal: controller.signal,
+      oneReadAtATime: true,
+      readState: (path, options) =>
+        readFileState(path, {
+          ...options,
+          stat: async () => {
+            reads += 1;
+            await barrier.wait();
+            return { size: 700, mtimeMs: FIXTURE_TIME };
+          },
+        }),
+    }).finally(() => (settled = true));
+    const rejection = expect(result).rejects.toThrow();
+    await barrier.reached;
+    controller.abort();
+    await flushMicrotasks(20);
+    expect(settled).toBe(false);
+
+    barrier.release();
+    await rejection;
+    expect(reads).toBe(1);
   });
 
   it("finds a real file once it has sat for fifteen minutes", async () => {

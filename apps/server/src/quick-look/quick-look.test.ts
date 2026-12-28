@@ -3,10 +3,14 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { readFileState } from "@krazitv/media";
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { findNewFiles } from "../catalog-scan/new-files/find-new-files.js";
+import {
+  findNewFiles,
+  type FindNewFilesOptions,
+} from "../catalog-scan/new-files/find-new-files.js";
 import { SavedProbeRepository } from "../catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanner } from "../catalog-scan/scanner/catalog-scanner.js";
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
@@ -74,12 +78,14 @@ function rootRows(folders: Awaited<ReturnType<typeof makeFolders>>) {
 
 /**
  * Starts a listening server over the given scanned roots. `beforeListing`
- * runs before each look reads its root, so a test can hold or fail it.
+ * runs before each look reads its root, so a test can hold or fail it, and
+ * `reads` replaces a look's own file calls.
  */
 async function startServer(
   folders: Awaited<ReturnType<typeof makeFolders>>,
   roots: string[],
   beforeListing: (rootId: string) => Promise<void> = async () => {},
+  reads: Pick<FindNewFilesOptions, "discover" | "readState"> = {},
 ) {
   const prober = new ControlledProber();
   const timers = new ManualTimers();
@@ -87,6 +93,7 @@ async function startServer(
   const clock = manualClock(Date.now() + 60 * MINUTE);
   const log = recordingLog();
   const looked: string[] = [];
+  let service!: QuickLookService;
   const { server, db } = await startTestServer({
     dataDirectory: folders.dataDirectory,
     seed: async (db) => {
@@ -100,7 +107,7 @@ async function startServer(
       const find: FindNewFiles = async (root, options) => {
         looked.push(root.id);
         await beforeListing(root.id);
-        return findNewFiles(root, { db, ...options });
+        return findNewFiles(root, { db, ...options, ...reads });
       };
       const quickLook = new QuickLookService({
         db,
@@ -111,6 +118,7 @@ async function startServer(
         now: clock.now,
         log,
       });
+      service = quickLook;
       const scanner = new CatalogScanner({
         roots: mediaRoots,
         prober,
@@ -151,12 +159,15 @@ async function startServer(
         .filter((line) => line.message === "Quick look skipped a media root")
         .map((line) => line.fields as { rootId: string; reason: string }),
     log,
+    service,
     passEnds,
     /** Runs the pass waiting on a timer of this delay, to its end. */
     look: async (delayMs: number) => {
       timers.fire(delayMs);
       await passEnds();
     },
+    /** Lets the time limit now running pass, once the pass has started it. */
+    timeOut: () => vi.waitFor(() => timers.fire(ROOT_LIMIT)),
     /** What `GET /media-roots` says waits on a root. */
     newFiles: async (rootId: string) => {
       const { body } = await send(server, "GET", "/media-roots");
@@ -336,7 +347,9 @@ describe("skipped roots", () => {
     await expect(app.newFiles("dead")).resolves.toBeNull();
     await expect(app.newFiles("tv")).resolves.toMatchObject({ newCount: 1 });
 
-    await app.look(DAY);
+    app.timers.fire(DAY);
+    await app.timeOut();
+    await app.passEnds();
     expect(app.looked).toEqual(["dead", "tv", "tv"]);
     expect(app.skips()).toEqual([
       { rootId: "dead", reason: "did not answer in time" },
@@ -344,12 +357,87 @@ describe("skipped roots", () => {
     ]);
 
     dead.release();
-    await vi.waitFor(async () => {
-      await app.look(DAY);
-      await expect(app.newFiles("dead")).resolves.toMatchObject({
-        newCount: 1,
-      });
+    await app.look(DAY);
+    await expect(app.newFiles("dead")).resolves.toMatchObject({ newCount: 1 });
+  });
+
+  it("holds one read of a drive that dies while sizes are read, however many days pass", async () => {
+    const folders = await makeFolders("dead", "tv");
+    for (const file of ["A.mkv", "B.mkv", "C.mkv", "D.mkv"]) {
+      await folders.addFile("dead", file);
+    }
+    await folders.addFile("tv", "Added.mkv");
+    let held = 0;
+    const app = await startServer(folders, ["dead", "tv"], undefined, {
+      readState: (path, options) =>
+        path.startsWith(folders.folder("dead"))
+          ? readFileState(path, {
+              ...options,
+              stat: () => {
+                held += 1;
+                return NEVER;
+              },
+            })
+          : readFileState(path, options),
     });
+
+    app.timers.fire(FIRST_LOOK);
+    await vi.waitFor(() => expect(held).toBe(1));
+    await app.timeOut();
+    await app.passEnds();
+    for (let day = 1; day <= 4; day += 1) {
+      app.clock.advance(DAY);
+      app.timers.fire(DAY);
+      await app.timeOut();
+      await app.passEnds();
+      expect(held).toBe(1);
+      // The healthy root is still looked at every day.
+      await expect(app.newFiles("tv")).resolves.toEqual({
+        newCount: 1,
+        changedCount: 0,
+        lookedAt: new Date(app.clock.now()).toISOString(),
+      });
+    }
+  });
+
+  it("starts no look while two are unanswered, and looks at every root once they answer", async () => {
+    const names = ["a", "b", "c", "d"];
+    const folders = await makeFolders(...names);
+    const drives = createBarrier();
+    let held = 0;
+    const app = await startServer(folders, names, undefined, {
+      discover: async () => {
+        held += 1;
+        await drives.wait();
+        held -= 1;
+        return [];
+      },
+    });
+
+    app.timers.fire(FIRST_LOOK);
+    await app.timeOut();
+    await app.timeOut();
+    await app.passEnds();
+    expect(held).toBe(2);
+    expect(app.skips()).toEqual([
+      { rootId: "a", reason: "did not answer in time" },
+      { rootId: "b", reason: "did not answer in time" },
+      { rootId: "c", reason: "too many other roots not answering" },
+      { rootId: "d", reason: "too many other roots not answering" },
+    ]);
+
+    for (let day = 1; day <= 3; day += 1) {
+      app.timers.fire(DAY);
+      await app.timeOut();
+      await app.passEnds();
+      expect(held).toBe(2);
+    }
+    expect(app.looked).toEqual(["a", "b"]);
+
+    drives.release();
+    await app.look(DAY);
+    expect(app.looked).toEqual(["a", "b", ...names]);
+    expect(held).toBe(0);
   });
 
   it("logs one root's unexpected failure and looks at the rest", async () => {
@@ -515,6 +603,23 @@ describe("turning the look off and on", () => {
     expect(app.timers.delays).toEqual([DAY]);
   });
 
+  it("waits for a slow drive when turned off and on, instead of skipping it for a day", async () => {
+    const folders = await makeFolders("tv");
+    await folders.addFile("tv", "Added.mkv");
+    const waking = createBarrier();
+    const app = await startServer(folders, ["tv"], () => waking.wait());
+    app.timers.fire(FIRST_LOOK);
+    await waking.reached;
+
+    await send(app.server, "PUT", URL, { enabled: false });
+    await send(app.server, "PUT", URL, { enabled: true });
+    waking.release();
+    await app.passEnds();
+
+    expect(app.skips()).toEqual([]);
+    await expect(app.newFiles("tv")).resolves.toMatchObject({ newCount: 1 });
+  });
+
   it("stores nothing from a pass that was running when it was turned off", async () => {
     const folders = await makeFolders("tv", "zz");
     await folders.addFile("tv", "Added.mkv");
@@ -553,15 +658,41 @@ describe("turning the look off and on", () => {
 });
 
 describe("shutdown", () => {
-  it("ends a pass held by a drive that never answers, then closes cleanly", async () => {
+  it.each([
+    { name: "a pass", restarted: false },
+    { name: "a restarted pass", restarted: true },
+  ])(
+    "ends $name held by a drive that never answers, then closes cleanly",
+    async ({ restarted }) => {
+      const folders = await makeFolders("tv");
+      const app = await startServer(folders, ["tv"], () => NEVER);
+      app.timers.fire(FIRST_LOOK);
+      await vi.waitFor(() => expect(app.looked).toEqual(["tv"]));
+
+      // Off and on first, so the pass being closed is waiting for the earlier look.
+      if (restarted) {
+        await send(app.server, "PUT", URL, { enabled: false });
+        await send(app.server, "PUT", URL, { enabled: true });
+      }
+
+      await settleWithin(app.server.close(), 2_000, "Closing the server");
+
+      expect(app.timers.delays).toEqual([]);
+      expect(app.log.lines).toEqual([]);
+    },
+  );
+
+  it("does not wait for a dead drive when closed as a pass starts", async () => {
     const folders = await makeFolders("tv");
     const app = await startServer(folders, ["tv"], () => NEVER);
     app.timers.fire(FIRST_LOOK);
-    await vi.waitFor(() => expect(app.looked).toEqual(["tv"]));
+    await app.timeOut();
+    await app.passEnds();
 
-    await settleWithin(app.server.close(), 2_000, "Closing the server");
+    app.timers.fire(DAY);
+    // Stopped in the same turn, before the pass has begun its first wait.
+    await settleWithin(app.service.shutdown(), 2_000, "Stopping the look");
 
     expect(app.timers.delays).toEqual([]);
-    expect(app.log.lines).toEqual([]);
   });
 });

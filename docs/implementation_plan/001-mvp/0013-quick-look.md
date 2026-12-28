@@ -345,7 +345,8 @@ Complete on 2026-12-28. `QuickLookService` looks 5 minutes after the
 server listens and a day after each pass, `GET` and `PUT /settings/quick-look`
 turn it off and on, and `GET /media-roots` carries `newFiles`. Decided without
 the owner: a root that has not answered in 10 minutes is skipped, and is not
-asked again until its drive answers.
+asked again until its drive answers. While two roots are unanswered no other is
+looked at, so dead drives never hold more than two of Node's four file threads.
 
 **Goal**: The server looks 5 minutes after it starts and every 24 hours after
 that, reports what is waiting on each root, and the daily look can be turned

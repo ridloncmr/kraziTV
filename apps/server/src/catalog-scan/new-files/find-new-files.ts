@@ -24,6 +24,12 @@ export interface FindNewFilesOptions {
   db: Kysely<DatabaseSchema>;
   signal: AbortSignal;
   now: () => number;
+  /**
+   * Holds one file thread at most, and after an abort settles only once the
+   * last read has, so a caller that stops waiting still knows what a dead
+   * drive holds. Without it an abort ends the reads' wait at once.
+   */
+  oneReadAtATime?: boolean;
   /** Lists the root; tests replace it to control traversal. */
   discover?: (
     rootPath: string,
@@ -44,7 +50,7 @@ export type NewFilesResult =
  * Finds one root's new and changed files without opening a media file or
  * writing anything. A root that cannot be listed, or that lists nothing while
  * the catalog has files, is unavailable, since an unmounted drive often looks
- * empty. Rejects once the signal aborts, so a partial read is never a result.
+ * empty. Rejects if the signal aborts, so a partial read is never a result.
  */
 export async function findNewFiles(
   root: Pick<MediaRoot, "id" | "path">,
@@ -52,6 +58,7 @@ export async function findNewFiles(
     db,
     signal,
     now,
+    oneReadAtATime = false,
     discover = discoverMediaFiles,
     readState = readFileState,
   }: FindNewFilesOptions,
@@ -67,7 +74,7 @@ export async function findNewFiles(
   // given to finish. The catalog is read last, so whatever the owner deleted
   // meanwhile counts.
   const startedAt = now();
-  const listed = await readStates(files, signal, readState);
+  const listed = await readStates(files, { signal, oneReadAtATime, readState });
   const reads = { startedAt, endedAt: now() };
   const catalog = await readCatalogedFiles(db, root.id);
   signal.throwIfAborted();
@@ -80,21 +87,30 @@ export async function findNewFiles(
   return { kind: "found", ...sortListedFiles(listed, catalog, reads) };
 }
 
-/** Reads every file's state a few at a time, keeping the listing's order. */
+/** Reads every file's state, a few at a time or singly, keeping the listing's order. */
 async function readStates(
   files: readonly DiscoveredMediaFile[],
-  signal: AbortSignal,
-  readState: NonNullable<FindNewFilesOptions["readState"]>,
+  {
+    signal,
+    oneReadAtATime,
+    readState,
+  }: Required<
+    Pick<FindNewFilesOptions, "signal" | "oneReadAtATime" | "readState">
+  >,
 ): Promise<ListedFile[]> {
   const listed: ListedFile[] = [];
+  // Given the real signal, a read stops waiting while its thread is still held.
+  const readSignal = oneReadAtATime ? new AbortController().signal : signal;
   // One iterator shared by every reader hands each file out once.
   const queue = files.entries();
   const readNext = async (): Promise<void> => {
     for (const [index, file] of queue) {
       signal.throwIfAborted();
-      listed[index] = { file, state: await readState(file.path, { signal }) };
+      const state = await readState(file.path, { signal: readSignal });
+      listed[index] = { file, state };
     }
   };
-  await Promise.all(Array.from({ length: CONCURRENT_READS }, readNext));
+  const readers = oneReadAtATime ? 1 : CONCURRENT_READS;
+  await Promise.all(Array.from({ length: readers }, readNext));
   return listed;
 }
