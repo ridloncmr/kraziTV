@@ -31,6 +31,7 @@ export async function purgeRemovedMedia(
   now: number,
   alreadyAdvanced: ReadonlySet<string> = new Set(),
 ): Promise<void> {
+  await yieldToEventLoop();
   const purgeable = await findPurgeableItems(trx, now);
   const channelIds = new Set<string>();
   for (const itemIds of chunkByEntries(purgeable)) {
