@@ -57,6 +57,12 @@ export const programs: readonly (ProgramDefinition & { id: ProgramId })[] = [
     group: "Server",
   },
   {
+    id: "break-finder",
+    name: "Break Finder",
+    description: "Find places for commercials in your shows",
+    group: "Server",
+  },
+  {
     id: "account",
     name: "Account Settings",
     description:

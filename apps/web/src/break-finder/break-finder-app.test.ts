@@ -1,0 +1,230 @@
+// @vitest-environment jsdom
+import { createElement } from "react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { BreakScanStatus } from "../http/contracts/break-scan.js";
+import { breakScanStatus } from "../testing/break-scan-fixtures.js";
+import { BrowserApi } from "../testing/browser-api.js";
+import { elapse } from "../testing/fake-time.js";
+import { BreakFinderApp } from "./break-finder-app.js";
+
+const NOTHING_LEFT = { checking: 0, upNext: 0, checked: 12, failed: 0 };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 29, 18));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** Opens Break Finder on a server that reports `status`, and lets it load. */
+async function openBreakFinder(status: BreakScanStatus) {
+  const api = new BrowserApi();
+  api.reply("/break-scan", status);
+  vi.stubGlobal("fetch", api.fetch);
+  const view = render(createElement(BreakFinderApp, { visible: true }));
+  await elapse(0);
+  return { api, view, text: () => view.container.textContent };
+}
+
+it("shows how far it is, how long is left, and what to expect while it runs", async () => {
+  const { text } = await openBreakFinder(breakScanStatus());
+
+  expect(screen.getByRole("status").textContent).toBe("Looking for breaks");
+  expect(text()).toContain("Looking for breaks: 1,204 of 12,455 files checked");
+  const bar = screen.getByRole("progressbar", { name: "Files checked" });
+  expect(bar.getAttribute("aria-valuenow")).toBe("1204");
+  expect(bar.getAttribute("aria-valuemax")).toBe("12455");
+  expect(text()).toContain("Next 24 hours of shows ready in about 50 minutes");
+  expect(text()).toContain("Everything ready in about 1 day");
+  expect(text()).toContain(
+    "This can take days for a large library and keeps your processor busy. Faster computers finish sooner, and your channels keep playing.",
+  );
+});
+
+it("says it is working out the time until enough files have finished", async () => {
+  const { text } = await openBreakFinder(
+    breakScanStatus({ nextDayMsLeft: null, allMsLeft: null }),
+  );
+  expect(text()).toContain("Working out how long this will take…");
+  expect(text()).not.toContain("ready in");
+});
+
+it("says it waits for a media scan", async () => {
+  await openBreakFinder(breakScanStatus({ state: "waiting_for_media_scan" }));
+  expect(screen.getByRole("status").textContent).toBe(
+    "Waiting for a media scan to finish",
+  );
+  expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+});
+
+it("says how many files are left while paused", async () => {
+  const { text } = await openBreakFinder(breakScanStatus({ state: "paused" }));
+  expect(text()).toContain("Paused: 11,251 files left");
+  expect(screen.getByRole("progressbar")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+});
+
+it("says when the last file finished once all are checked, with nothing to pause", async () => {
+  const { text } = await openBreakFinder(
+    breakScanStatus({
+      state: "caught_up",
+      counts: { ...NOTHING_LEFT, checked: 12_455 },
+      lastFinishedAt: new Date(2026, 11, 29, 15, 12).toISOString(),
+      nextDayMsLeft: 0,
+      allMsLeft: 0,
+    }),
+  );
+  expect(text()).toContain(
+    "All caught up: 12,455 files checked, last one today at 3:12 PM",
+  );
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(text()).not.toContain("ready in");
+});
+
+it("says there is nothing to check yet, with nothing to pause", async () => {
+  await openBreakFinder(
+    breakScanStatus({
+      state: "nothing_to_check",
+      counts: { ...NOTHING_LEFT, checked: 0 },
+      totalCount: 0,
+      lastFinishedAt: null,
+      nextDayMsLeft: null,
+      allMsLeft: null,
+    }),
+  );
+  expect(screen.getByRole("status").textContent).toBe("Nothing to check yet.");
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it.each([
+  {
+    state: "caught_up",
+    waiting: { forRetry: 3, forFile: 0 },
+    title: "Nothing can be checked right now: 12 files checked",
+    line: "3 files couldn't be checked the first time and will be tried again later.",
+  },
+  {
+    state: "caught_up",
+    waiting: { forRetry: 0, forFile: 8_000 },
+    title: "Nothing can be checked right now: 12 files checked",
+    line: "8,000 files can't be found or read right now. kraziTV checks them when they're back.",
+  },
+  {
+    state: "paused",
+    waiting: { forRetry: 0, forFile: 1 },
+    title: "Paused: 12 files checked",
+    line: "1 file can't be found or read right now. kraziTV checks it when it's back.",
+  },
+] as const)(
+  "shows neither progress nor a time left with only waiting files left ($state, $waiting)",
+  async ({ state, waiting, title, line }) => {
+    const { text } = await openBreakFinder(
+      breakScanStatus({
+        state,
+        waiting,
+        counts: NOTHING_LEFT,
+        totalCount: 12,
+        nextDayMsLeft: 0,
+        allMsLeft: 0,
+      }),
+    );
+    expect(text()).toContain(title);
+    expect(text()).toContain(line);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(text()).not.toContain("ready in");
+    // Its files are checked once they can be, unless the owner says not to.
+    expect(screen.getByRole("button")).toBeTruthy();
+  },
+);
+
+it("pauses and resumes, and shows each at once", async () => {
+  const { api } = await openBreakFinder(breakScanStatus());
+  for (const route of ["pause", "resume"] as const)
+    api.handle(
+      `/break-scan/${route}`,
+      () => {
+        api.reply(
+          "/break-scan",
+          breakScanStatus({ state: route === "pause" ? "paused" : "running" }),
+        );
+        return api.response(null, 204);
+      },
+      "POST",
+    );
+
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  await elapse(0);
+  expect(screen.getByRole("status").textContent).toBe("Paused");
+
+  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+  await elapse(0);
+  expect(screen.getByRole("status").textContent).toBe("Looking for breaks");
+  expect(api.requestsTo("/break-scan/pause")).toHaveLength(1);
+  expect(api.requestsTo("/break-scan/resume")).toHaveLength(1);
+});
+
+it("does not take a pause back when the window closes before the server answers", async () => {
+  const { api, view } = await openBreakFinder(breakScanStatus());
+  api.hold("/break-scan/pause", "POST");
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  view.unmount();
+  expect(api.requestsTo("/break-scan/pause")[0]?.signal?.aborted).toBe(false);
+});
+
+it("says why a pause failed and goes on showing the work", async () => {
+  const { api, text } = await openBreakFinder(breakScanStatus());
+  api.reply(
+    "/break-scan/pause",
+    { error: { code: "schedule_busy", message: "busy" } },
+    "POST",
+    503,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  await elapse(0);
+  expect(screen.getByRole("alert").textContent).toBe(
+    "kraziTV is busy saving another change. Try again in a moment.",
+  );
+  expect(text()).toContain("1,204 of 12,455 files checked");
+});
+
+it("keeps the last known progress when a read fails, and recovers with the next", async () => {
+  const { api, text } = await openBreakFinder(breakScanStatus());
+  api.reply(
+    "/break-scan",
+    { error: { code: "internal_error", message: "broken" } },
+    "GET",
+    500,
+  );
+  await elapse(1_000);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(text()).toContain("1,204 of 12,455 files checked");
+
+  api.reply("/break-scan", breakScanStatus());
+  await elapse(1_000);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("reads every second while visible, and never while minimized or closed", async () => {
+  const { api, view } = await openBreakFinder(breakScanStatus());
+  const reads = () => api.requestsTo("/break-scan").length;
+  for (let second = 0; second < 3; second++) await elapse(1_000);
+  expect(reads()).toBe(4);
+
+  view.rerender(createElement(BreakFinderApp, { visible: false }));
+  await elapse(10_000);
+  expect(reads()).toBe(4);
+
+  view.rerender(createElement(BreakFinderApp, { visible: true }));
+  await elapse(0);
+  expect(reads()).toBe(5);
+
+  view.unmount();
+  await elapse(10_000);
+  expect(reads()).toBe(5);
+});

@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { PageRefreshScope } from "../http/resources/refresh-scope.js";
 import {
   adminFixtures,
@@ -19,10 +19,12 @@ import {
   defaultBroadcastProfile,
 } from "../testing/admin-fixtures.js";
 import { account } from "../testing/auth-fixtures.js";
+import { breakScanStatus } from "../testing/break-scan-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
 import { chooseOption } from "../testing/choose-option.js";
 import { serveCollection } from "../testing/collection-api.js";
 import { fakeBroadcasts } from "../testing/fake-broadcasts.js";
+import { elapse } from "../testing/fake-time.js";
 import { pressKey } from "../testing/press-key.js";
 import { regainFocus } from "../testing/regain-focus.js";
 import { DesktopShell } from "./desktop-shell.js";
@@ -356,6 +358,45 @@ it("reloads a window brought to the front, and every open window when the browse
 
   regainFocus();
   await waitFor(() => expect(api.requestsTo("/plex/setup")).toHaveLength(3));
+});
+
+it("opens Break Finder once from the desktop and Start, and stops reading its progress while minimized", async () => {
+  const api = new BrowserApi();
+  api.reply("/health", { status: "ok" });
+  api.reply("/media-roots", []);
+  api.reply("/break-scan", breakScanStatus());
+  vi.stubGlobal("fetch", api.fetch);
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  render(
+    createElement(DesktopShell, {
+      account,
+      onAccountChanged: () => {},
+      onLoggedOff: () => {},
+    }),
+  );
+  fireEvent.click(
+    within(screen.getByLabelText("Desktop programs")).getByRole("button", {
+      name: "Break Finder",
+    }),
+  );
+  await elapse(0);
+  fireEvent.click(screen.getByRole("button", { name: "start" }));
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Start programs" }),
+    ).getByRole("button", { name: /^Break Finder/ }),
+  );
+  await elapse(0);
+  const window = screen.getByRole("region", { name: "Break Finder" });
+  expect(within(window).getByText("Looking for breaks")).toBeTruthy();
+
+  fireEvent.click(
+    within(window).getByRole("button", { name: "Minimize Break Finder" }),
+  );
+  const reads = api.requestsTo("/break-scan").length;
+  await elapse(5_000);
+  expect(api.requestsTo("/break-scan")).toHaveLength(reads);
 });
 
 it("opens each channel in its own Channel Properties beside My Channels, follows a rename, and closes one when its channel is deleted", async () => {
