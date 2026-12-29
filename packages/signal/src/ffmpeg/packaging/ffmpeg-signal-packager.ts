@@ -13,6 +13,7 @@ import type { PlannedProcess, ReadinessTimeout } from "./session/contracts.js";
 import { FfmpegSignalSession } from "./session/ffmpeg-signal-session.js";
 import { itemContext } from "./session/item-log-context.js";
 import type { OutputReadinessInspector } from "../contracts.js";
+import { INITIAL_HOLD_LIMIT_MS } from "../join-backlog.js";
 import { MpegTsBacklogInspector } from "../mpeg-ts/mpeg-ts-backlog-inspector.js";
 import { MpegTsReadinessInspector } from "../mpeg-ts/mpeg-ts-readiness-inspector.js";
 import type {
@@ -74,11 +75,8 @@ const DEFAULT_ITEM_READINESS_TIMEOUT_MS = 15_000;
 // five seconds of silence reaches them before their picture freezes. A slow
 // read that recovers is not lost: its item returns (ADR 0020).
 const DEFAULT_OUTPUT_STALL_TIMEOUT_MS = 5_000;
-// How long a first viewer's tune may wait for the burst backlog. Plex waited
-// out 15 s tunes in testing; the server's startup timeout must exceed this.
-const INITIAL_HOLD_LIMIT_MS = 10_000;
-// The same limit for a first process on hardware, a second before the timeout
-// below: one still writing its burst then airs with the backlog it has, so
+// `INITIAL_HOLD_LIMIT_MS` for a first process on hardware, a second before the
+// timeout below: one still writing its burst then airs with the backlog it has, so
 // only one that is stuck fails and counts against the encoder.
 const INITIAL_HARDWARE_HOLD_LIMIT_MS = 7_000;
 // When a session's first hardware process gives way to its software retry. A

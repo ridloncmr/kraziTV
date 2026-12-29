@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { INITIAL_HOLD_LIMIT_MS } from "../src/ffmpeg/join-backlog.js";
 import { MpegTsBacklogInspector } from "../src/ffmpeg/mpeg-ts/mpeg-ts-backlog-inspector.js";
 import { SystemRuntime } from "../src/index.js";
 import { decodeCapture, groupBySize } from "./captured-frames.js";
@@ -200,11 +201,15 @@ describe("real FFmpeg cold tune", () => {
           boundaryMs,
           prepareLeadMs,
         );
-        // The first viewer's tune still answers with the whole backlog.
-        expect(
-          hasBacklogAtOnce,
-          `a tune that took ${tuneMs} ms came without its whole backlog, on a machine encoding this film at ${speed.toFixed(1)}x`,
-        ).toBe(true);
+        // The first viewer's tune answers with the whole backlog, unless it
+        // reached the limit on holding one (ADR 0018). Only a tune beside the
+        // late boundary can: the others' boundaries come before the limit.
+        const tune = `a tune that took ${tuneMs} ms came without its whole backlog, on a machine encoding this film at ${speed.toFixed(1)}x`;
+        if (tuneMs < INITIAL_HOLD_LIMIT_MS) {
+          expect(hasBacklogAtOnce, tune).toBe(true);
+        } else if (!hasBacklogAtOnce) {
+          console.warn(`${tune}: it reached the limit on holding a tune`);
+        }
         // Within a frame of the media each was due to show, and none past it.
         if (lossesMs.every((ms) => Math.abs(ms) <= 50)) return;
         // Load can arrive after the machine was timed. A tune slower than the
@@ -217,7 +222,7 @@ describe("real FFmpeg cold tune", () => {
           expect.fail(
             speed < 1.3
               ? `${report}: too busy for 1080p to catch up`
-              : `${report}: fast enough to catch up, so FFmpeg read too little ahead or kraziTV encodes slower than plain x264`,
+              : `${report}: fast enough to catch up when timed. Either load arrived after that, or FFmpeg read too little ahead, or kraziTV encodes slower than plain x264. A quiet machine rules out the first`,
           );
         }
         console.warn(`${report}: the tune was slow, so airing it again`);
