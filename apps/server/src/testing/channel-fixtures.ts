@@ -175,6 +175,8 @@ export const programmingBlockFixture: Insertable<ProgrammingBlockTable> = {
   resolved_kind: "programs",
   resolved_value: 3,
   marathon: 0,
+  purged_programs: 0,
+  purged_ms: 0,
   ended_by_edit: 0,
   winning_rule_id: null,
   reservation_id: null,

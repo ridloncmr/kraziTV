@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   type CollectionProgress,
   METADATA_PLAYBACK_MODES,
   NO_PROGRESS,
   type PlaybackMode,
-  type ProgressReset,
+  type ProgressSource,
   type RestorableEntry,
   restorePlaybackProgress,
 } from "@krazitv/krazi-brain";
@@ -11,20 +13,14 @@ import type { Insertable, Kysely } from "kysely";
 
 import type { ChannelCollectionProgressTable } from "../../database/schema/channel-collection-progress-table.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import { findLatestCollectionEntry } from "./schedule-repository.js";
+import type { ProgressScope } from "../contracts.js";
+import { findLatestSwappedProgram } from "./aired-content.js";
 
 // Every function here takes the caller's executor, as the schedule
 // repository's do: progress is written only inside the schedule
 // transaction that writes the entries it describes.
 
 type Executor = Kysely<DatabaseSchema>;
-
-/** One collection a channel plays in one playback mode. */
-interface ProgressScope {
-  channelId: string;
-  mediaCollectionId: string;
-  playbackMode: PlaybackMode;
-}
 
 /**
  * Loads the channel's progress through each collection and mode, leaving
@@ -65,32 +61,32 @@ export async function loadProgress(
 }
 
 /**
- * Sets the channel's progress through each collection and mode the deleted
- * entries drew from to what the kept schedule implies, so
- * regenerated entries continue where it ends. Runs after the deletion, so
- * every entry still on the channel is a kept one.
+ * Sets where the channel resumes in every collection and mode to what the kept
+ * schedule implies (`restorePlaybackProgress`), so regenerated entries
+ * continue where it ends. Runs after the deletion, so every entry still on the
+ * channel is a kept one.
  */
-export async function restoreDeletedProgress(
+export async function restoreProgress(
   trx: Executor,
   channelId: string,
   deletedEntries: readonly RestorableEntry[],
   now: number,
 ): Promise<void> {
-  for (const restored of await readRestoredProgress(
-    trx,
-    channelId,
-    deletedEntries,
-  )) {
-    await upsertProgress(trx, channelId, restored, now);
+  const restored = await readRestoredProgress(trx, channelId, deletedEntries);
+  // Each comes from its stored row, so the two lists match one to one. Most
+  // shows already are where they resume, and a write costs more than a read.
+  const stored = await loadProgress(trx, channelId, restored);
+  for (const [index, progress] of restored.entries()) {
+    if (isDeepStrictEqual(progress, stored[index])) continue;
+    await upsertProgress(trx, channelId, progress, now);
   }
 }
 
 /**
- * Computes, without writing, the progress each collection and mode the
- * deleted entries drew from returns to. Kept entries are those starting
- * before `keptBefore`, or every entry on the channel without it, as after
- * a deletion; a preview passes the regeneration boundary instead of
- * deleting, so it restores exactly as regeneration would.
+ * Computes, without writing, the progress a regeneration would restore.
+ * Kept entries are those starting before `keptBefore`, or every entry on the
+ * channel without it, as after a deletion; a preview passes the regeneration
+ * boundary instead of deleting, so it restores exactly as regeneration would.
  */
 export async function readRestoredProgress(
   trx: Executor,
@@ -98,39 +94,107 @@ export async function readRestoredProgress(
   deletedEntries: readonly RestorableEntry[],
   keptBefore?: number,
 ): Promise<CollectionProgress[]> {
-  const kept: RestorableEntry[] = [];
-  const resets: ProgressReset[] = [];
-  const searched = new Set<string>();
-  for (const { mediaCollectionId, playbackMode } of deletedEntries) {
-    if (mediaCollectionId === null || playbackMode === null) continue;
-    const key = JSON.stringify([mediaCollectionId, playbackMode]);
-    if (searched.has(key)) continue;
-    searched.add(key);
-    const latest = await findLatestCollectionEntry(
-      trx,
-      channelId,
-      mediaCollectionId,
-      playbackMode,
-      keptBefore,
-    );
-    if (latest !== undefined) kept.push(latest);
-    const reset = await trx
-      .selectFrom("channel_collection_progress")
-      .select(["reset_sequence_number", "reset_count"])
-      .where("channel_id", "=", channelId)
-      .where("media_collection_id", "=", mediaCollectionId)
-      .where("playback_mode", "=", playbackMode)
-      .executeTakeFirst();
-    if (reset?.reset_sequence_number != null) {
-      resets.push({
-        mediaCollectionId,
-        playbackMode,
-        resetSequenceNumber: reset.reset_sequence_number,
-        resetCount: reset.reset_count,
-      });
-    }
+  return restorePlaybackProgress(
+    await readProgressSources(trx, channelId, keptBefore),
+    deletedEntries,
+  );
+}
+
+/**
+ * Reads what each of the channel's progress rows is worked out from. Every
+ * entry drawn from a collection has a row, since generation writes both
+ * together. The search for the latest kept entry walks back through one
+ * show's history only as far as its first program still in the collection.
+ * Only what an ordered show aired after that has left the collection, and is
+ * looked for there as another file.
+ */
+async function readProgressSources(
+  trx: Executor,
+  channelId: string,
+  keptBefore: number | undefined,
+): Promise<ProgressSource[]> {
+  const rows = await trx
+    .selectFrom("channel_collection_progress as progress")
+    .leftJoin("schedule_entries as latest", (join) =>
+      join.on("latest.id", "=", (eb) =>
+        eb
+          .selectFrom("schedule_entries as kept")
+          .select("kept.id")
+          .whereRef("kept.channel_id", "=", "progress.channel_id")
+          .whereRef(
+            "kept.media_collection_id",
+            "=",
+            "progress.media_collection_id",
+          )
+          .whereRef("kept.playback_mode", "=", "progress.playback_mode")
+          .$if(keptBefore !== undefined, (query) =>
+            query.where("kept.starts_at", "<", keptBefore ?? 0),
+          )
+          .where((inner) =>
+            inner.exists(
+              inner
+                .selectFrom("media_collection_items as member")
+                .select("member.media_item_id")
+                .whereRef(
+                  "member.media_collection_id",
+                  "=",
+                  "progress.media_collection_id",
+                )
+                .whereRef("member.media_item_id", "=", "kept.media_item_id"),
+            ),
+          )
+          .orderBy("kept.sequence_number", "desc")
+          .limit(1),
+      ),
+    )
+    .select([
+      "progress.media_collection_id",
+      "progress.playback_mode",
+      "progress.reset_sequence_number",
+      "progress.reset_count",
+      "latest.sequence_number",
+      "latest.media_item_id",
+      "latest.playback_index",
+    ])
+    .where("progress.channel_id", "=", channelId)
+    .execute();
+  const sources: ProgressSource[] = [];
+  for (const row of rows) {
+    const scope = {
+      mediaCollectionId: row.media_collection_id,
+      playbackMode: row.playback_mode,
+    };
+    const resetSequence = row.reset_sequence_number ?? 0;
+    // One from before the reset no longer places the show.
+    const latest =
+      row.sequence_number === null ||
+      row.media_item_id === null ||
+      row.sequence_number < resetSequence
+        ? undefined
+        : {
+            sequenceNumber: row.sequence_number,
+            mediaItemId: row.media_item_id,
+            playbackIndex: row.playback_index,
+          };
+    const swapped =
+      row.playback_mode === "random"
+        ? undefined
+        : await findLatestSwappedProgram(
+            trx,
+            { channelId, ...scope },
+            latest,
+            resetSequence,
+            keptBefore,
+          );
+    const found = swapped ?? latest;
+    sources.push({
+      ...scope,
+      resetSequenceNumber: row.reset_sequence_number,
+      resetCount: row.reset_count,
+      latestKept: found === undefined ? undefined : { ...scope, ...found },
+    });
   }
-  return restorePlaybackProgress(deletedEntries, kept, resets);
+  return sources;
 }
 
 /**
