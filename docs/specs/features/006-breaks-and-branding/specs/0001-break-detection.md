@@ -344,9 +344,60 @@ rate. That is acceptable because unsure points are never used and the owner can
 remove a bad one. Shows without chapter marks may also differ from those with
 them, which is why most clips should come from files that have none.
 
-When finding more and being right compete, trust fewer points. The rules change
-until both tests pass, using fresh clips each time, and the results are recorded
-in this spec. The fixture keeps times only, never media.
+When finding more and being right compete, trust fewer points. The chapter mark
+test gets three rounds of tuning at most, and the video uses fresh clips each
+time. The results are recorded here. The fixture keeps times only, never media.
+
+#### Against chapter marks
+
+**The 70% target was missed.** Run on 2026-12-28 over 110 episodes of 68 shows
+and 24 movies from the owner's library, with their marks hidden:
+
+| Rules version | What changed                                       | Episode marks found    | Episodes' trusted points on a mark | Movies' trusted points on a mark |
+| ------------- | -------------------------------------------------- | ---------------------- | ---------------------------------- | -------------------------------- |
+| 5             | The starting rules                                 | 128 of 548 (23.4%)     | 127 of 173 (73.4%)                 | 10 of 19 (52.6%)                 |
+| 6             | A show's black must also last 0.5 s                | 127 of 548 (23.2%)     | 126 of 165 (76.4%)                 | 10 of 19 (52.6%)                 |
+| **7, kept**   | Black is under 5% brightness, not FFmpeg's own 10% | **123 of 548 (22.4%)** | **122 of 154 (79.2%)**             | **10 of 19 (52.6%)**             |
+
+- **What limits it is the shows, not the numbers.** Of the 425 missed marks,
+  390 (92%) have no black within 3 s, so no rule about black can find them. 27
+  (6%) have black with sound through it, 7 have black and silence that was not
+  trusted, and 1 gave way to a better point nearby. Trusting all 35 of those
+  would reach 29%.
+- **It depends on the show.** 33 of the 110 episodes had at least 70% of their
+  marks found, and 60 had none found. Shows made for channels with commercials
+  tend to do well. Shows made without them, such as The Sopranos, have marks
+  at scene changes, where there is no pause to find.
+- **A trusted point is usually right.** An agent looked at the frames around
+  all 41 trusted points with no mark near them, 32 in episodes and 9 in
+  movies. Most were real fades between scenes. Five were clear misses, all in
+  dark scenes: two in episodes and three in movies. A separate measurement of
+  the three movie points says version 7 drops two of them. Two more were
+  unclear.
+- **About half the files get no break.** With their marks hidden, 51 of the
+  110 episodes (46%) and 14 of the 24 movies (58%) had no trusted point at
+  all. These files all have marks, which kraziTV uses, so they do have breaks.
+  Nobody has measured the files without marks, which are the ones that depend
+  on this. If they are alike, about half will air whole.
+- **Mixed evidence.** The fixture, `scripts/break-accuracy/recorded-run.json`,
+  gives each file the version its picture was decoded under. 66 files are
+  under version 7 and 68 under version 5. Of those 68, 52 had no moment both
+  black and silent under version 5's looser limit, so they cannot gain a
+  trusted point. The other 16, 5 episodes and all 11 movies with such a
+  moment, still count black the old way. The separate measurement says version
+  7 changes nothing in the 5 episodes and makes the movies 10 of 17. All are
+  judged by version 7's trust rules.
+- The rules were chosen and measured on the same files, so expect a little
+  less on others.
+
+What could be tried next, none of it built:
+
+- A season's episodes helping each other, as the open question below says.
+- A sudden drop in volume during black, for the shows with sound through their
+  fades. It can add only a few points of the share.
+- Letting a show with no trusted point use a plain scene change with a long
+  silence. It would find more and be wrong more often, so the owner should
+  decide after the short video.
 
 ### Running
 
@@ -418,10 +469,10 @@ Trust is derived from candidates and edits, never stored.
 - Does pausing for a channel on the air matter in practice? The timing test ran
   with nothing on the air.
 - Can listening get cheaper? It is now most of the scan.
-- Shows with background noise through their fades may need a sudden drop in
-  volume rather than true silence. The chapter mark test will show how many.
+- Is a sudden drop in volume worth adding for shows with background noise through
+  their fades? The chapter mark test found it behind only 27 of 425 misses.
 - Can a season's episodes help each other, since breaks fall at similar times?
-  Only worth trying if 70% is out of reach.
+  70% is out of reach by tuning alone, so it may be worth trying.
 
 ## Acceptance Criteria
 

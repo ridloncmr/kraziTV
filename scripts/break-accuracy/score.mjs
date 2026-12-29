@@ -1,23 +1,17 @@
 // Scores the trust rules as they are now against `recorded-run.json`, with no
-// media and no decoding. Run it after every change to the rules. `--run` scores
-// a run folder that is not recorded instead.
+// media and no decoding. Run it after every change to the rules.
 //
 // Needs `npm run build:node` first, or it scores the rules as last built.
 //
 // Usage:
-//   node scripts/break-accuracy/score.mjs [--run <folder>]
+//   node scripts/break-accuracy/score.mjs
 
-import { parseArgs } from "node:util";
 import { BREAK_RULES_VERSION } from "@krazitv/media";
 import { summarize } from "./compare-with-marks.mjs";
 import { judgeFile } from "./judge-file.mjs";
 import { readRecordedRun } from "./recorded-run.mjs";
-import { openRunFolder } from "./run-folder.mjs";
 
-const { values } = parseArgs({ options: { run: { type: "string" } } });
-const files = values.run
-  ? openRunFolder(values.run).readChecked()
-  : readRecordedRun();
+const files = readRecordedRun();
 console.log(`Trust judged by rules version ${BREAK_RULES_VERSION}`);
 for (const [version, decoded] of Map.groupBy(
   files,

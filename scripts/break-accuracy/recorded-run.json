@@ -1,12 +1,13 @@
 {
   "files": [
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2570590,
       "tookMs": 46835,
       "marksMs": [0, 225642, 739822, 1262845, 1607606, 2293916, 2537576],
       "candidates": [
-        [224684, 2961, 3579],
+        [224580, 2753, 3579],
         [732879, 3003, 3569],
         [1259000, 3000, 1590],
         [1604960, 3000, 3170],
@@ -14,16 +15,18 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1378243,
       "tookMs": 15419,
       "marksMs": [0, 85952, 773706, 1287486, 1352885],
       "candidates": [
-        [773606, 1234, 1645],
+        [773572, 1101, 1645],
         [774545, 333, 1645]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1221984,
       "tookMs": 7705,
@@ -31,13 +34,15 @@
       "candidates": [[667628, 1376, 698]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3041414,
       "tookMs": 90970,
       "marksMs": [0, 104062, 372706, 680597, 1459667, 2123288, 2968549],
-      "candidates": [[1459315, 4340, 6870]]
+      "candidates": [[1459210, 4090, 6870]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1301780,
       "tookMs": 18976,
@@ -49,29 +54,33 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1408280,
       "tookMs": 9366,
       "marksMs": [0, 36720, 645720],
-      "candidates": [[644978, 2480, 1583]]
+      "candidates": [[644978, 2440, 1583]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3375870,
       "tookMs": 197098,
       "marksMs": [
         0, 237320, 564773, 1035451, 1438437, 2456704, 2866947, 3308514
       ],
-      "candidates": [[619619, 5088, null]]
+      "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2822884,
       "tookMs": 134710,
       "marksMs": [0, 39581, 822071, 1862277, 2765679],
-      "candidates": [[632967, 1209, null]]
+      "candidates": []
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 2946579,
       "tookMs": 77630,
@@ -84,16 +93,18 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1377519,
       "tookMs": 12094,
       "marksMs": [0, 86456, 700528, 1286697, 1356767],
       "candidates": [
-        [347889, 667, null],
-        [553720, 167, 751]
+        [347868, 626, null],
+        [553699, 125, 751]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3093760,
       "tookMs": 247497,
@@ -103,6 +114,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1268075,
       "tookMs": 8977,
@@ -114,6 +126,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3554551,
       "tookMs": 158775,
@@ -123,13 +136,15 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1314981,
       "tookMs": 8039,
       "marksMs": [0, 61040, 612920, 1275120],
-      "candidates": [[731234, 800, 370]]
+      "candidates": [[731194, 480, 370]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3453907,
       "tookMs": 149981,
@@ -142,6 +157,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3154174,
       "tookMs": 140196,
@@ -151,6 +167,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2587508,
       "tookMs": 15710,
@@ -166,6 +183,7 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1315616,
       "tookMs": 20533,
@@ -176,6 +194,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 2750123,
       "tookMs": 59699,
@@ -189,6 +208,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1607008,
       "tookMs": 60251,
@@ -196,50 +216,54 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3195259,
       "tookMs": 17647,
       "marksMs": [
         0, 46677, 824053, 1592688, 1815210, 2209070, 2714408, 3135162
       ],
-      "candidates": [[1814565, 2370, 3240]]
+      "candidates": [[1814560, 1900, 3240]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1188154,
       "tookMs": 10892,
       "marksMs": [0, 668034],
       "candidates": [
         [660786, 534, 447],
-        [668067, 2068, 2424]
+        [668051, 2035, 2424]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1452125,
       "tookMs": 20943,
       "marksMs": [0, 23023, 113030, 656656, 1331080, 1421170],
       "candidates": [
-        [656712, 167, 873],
-        [790950, 542, 2388],
-        [908922, 334, 1428]
+        [790950, 458, 2388],
+        [908839, 167, 1428]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2594725,
       "tookMs": 32899,
       "marksMs": [0, 123290, 164431, 761995, 1407673, 2064329, 2564862],
       "candidates": [
-        [761768, 1201, 1308],
-        [764712, 784, 539],
-        [1407365, 1390, 1640],
-        [1410440, 750, 410],
-        [2064030, 1450, 1420],
-        [2067035, 840, 450]
+        [761793, 1151, 1308],
+        [764712, 701, 539],
+        [1407380, 1360, 1640],
+        [1410440, 720, 410],
+        [2064045, 1370, 1420],
+        [2067035, 750, 450]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2561364,
       "tookMs": 41328,
@@ -255,36 +279,40 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3041252,
       "tookMs": 88800,
       "marksMs": [
         0, 113614, 469928, 907824, 1499999, 1859649, 2503042, 2962168
       ],
-      "candidates": [[237213, 417, 314]]
+      "candidates": [[237193, 376, 314]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1259297,
       "tookMs": 26092,
       "marksMs": [0, 207079, 399980, 808305, 1120325],
       "candidates": [
-        [206163, 2711, 2280],
-        [399324, 2503, 2319],
-        [807361, 2169, 3307]
+        [206155, 2669, 2280],
+        [399345, 2335, 2319],
+        [807382, 2086, 3307]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2713801,
       "tookMs": 56980,
       "marksMs": [97, 247289, 1062478, 1714546, 2267891, 2669500, 2711709],
       "candidates": [
-        [246872, 834, 6945],
-        [2268075, 2050, 10980]
+        [247039, 501, 6945],
+        [2267905, 1710, 10980]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1249373,
       "tookMs": 17427,
@@ -298,27 +326,17 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3264702,
       "tookMs": 267851,
       "marksMs": [
         0, 105063, 554888, 1313896, 1699948, 2206413, 2760091, 3168832
       ],
-      "candidates": [
-        [2335955, 250, null],
-        [2338420, 160, null],
-        [2340545, 330, null],
-        [2340985, 290, null],
-        [2345925, 170, null],
-        [2346550, 960, 460],
-        [2348095, 330, null],
-        [2350625, 120, 350],
-        [2591070, 120, null],
-        [2591505, 170, null],
-        [2591840, 420, null]
-      ]
+      "candidates": [[2346930, 340, null]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3135328,
       "tookMs": 102233,
@@ -332,10 +350,11 @@
       ],
       "candidates": [
         [2838645, 3550, 790],
-        [2955600, 960, 180208]
+        [2955455, 670, 180208]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1469312,
       "tookMs": 25184,
@@ -346,6 +365,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3504062,
       "tookMs": 97419,
@@ -361,19 +381,21 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2512297,
       "tookMs": 36046,
       "marksMs": [0, 189481, 230230, 807056, 1407239, 1947446, 2475056],
       "candidates": [
-        [231583, 3420, 2348],
-        [601456, 3545, 1893],
-        [1095910, 3370, 2880],
-        [1331065, 3380, 1490],
-        [1948030, 3550, 1880]
+        [231583, 3254, 2348],
+        [601456, 3253, 1893],
+        [1095870, 3290, 2880],
+        [1331065, 3290, 1490],
+        [1948030, 3420, 1880]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1648160,
       "tookMs": 60423,
@@ -381,6 +403,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3592010,
       "tookMs": 86057,
@@ -395,6 +418,7 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 4764798,
       "tookMs": 302555,
@@ -402,18 +426,12 @@
         0, 318235, 620954, 1117158, 1942732, 2491489, 3662993, 4577198
       ],
       "candidates": [
-        [198348, 2419, 345],
-        [1117640, 380, null],
-        [1118055, 130, null],
-        [1118405, 1040, 370],
-        [1119455, 330, null],
-        [1710230, 210, 580],
-        [1710565, 130, 580],
-        [1742135, 290, null],
-        [4576105, 5050, 5230]
+        [198348, 1835, 345],
+        [4576065, 4970, 5230]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1281833,
       "tookMs": 21232,
@@ -425,13 +443,15 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1443477,
       "tookMs": 20765,
       "marksMs": [0, 49049, 725016, 1400566],
-      "candidates": [[721689, 792, 824]]
+      "candidates": [[721680, 625, 824]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1660033,
       "tookMs": 33270,
@@ -439,6 +459,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3173246,
       "tookMs": 164502,
@@ -446,17 +467,19 @@
       "candidates": [[652235, 10427, null]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1415040,
       "tookMs": 9882,
       "marksMs": [0, 146680, 247047, 812945, 1217683, 1308407, 1348680],
       "candidates": [
-        [247297, 1168, 2106],
-        [813112, 1268, 2383],
-        [1217785, 1270, 3810]
+        [247264, 1101, 2106],
+        [813129, 1168, 2383],
+        [1217850, 1140, 3810]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1581632,
       "tookMs": 56331,
@@ -464,6 +487,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3341046,
       "tookMs": 86603,
@@ -475,9 +499,10 @@
         2150000, 2205000, 2290000, 2348000, 2424000, 2464000, 2502000, 2543000,
         2627000, 2823000, 2853000, 2955000, 3043000
       ],
-      "candidates": [[3159280, 840, 182196]]
+      "candidates": [[3159155, 590, 182196]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2576126,
       "tookMs": 36888,
@@ -491,13 +516,15 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1316864,
       "tookMs": 47944,
       "marksMs": [0, 153195, 854520, 1282198],
-      "candidates": [[854511, 1126, 749]]
+      "candidates": [[854511, 1085, 749]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1486016,
       "tookMs": 46637,
@@ -506,15 +533,14 @@
         1378000
       ],
       "candidates": [
-        [216988, 876, null],
-        [490740, 250, 334],
-        [537344, 1334, 455],
-        [611946, 2919, 709],
-        [771783, 1794, 358],
-        [1167020, 800, null]
+        [217009, 835, null],
+        [537344, 1293, 455],
+        [610360, 250, null],
+        [771783, 1794, 358]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 2741989,
       "tookMs": 32714,
@@ -535,30 +561,34 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1318528,
       "tookMs": 23568,
       "marksMs": [0, 98140, 828536, 1255671],
-      "candidates": [[828914, 1835, 598]]
+      "candidates": [[828914, 1710, 598]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1473750,
       "tookMs": 15734,
       "marksMs": [0, 461169, 843551, 1427217],
       "candidates": [
-        [461230, 1835, 1337],
-        [843426, 2711, 1151]
+        [461209, 1793, 1337],
+        [843426, 2586, 1151]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1365397,
       "tookMs": 16421,
       "marksMs": [0, 151985, 694360, 1318918],
-      "candidates": [[694186, 501, 440]]
+      "candidates": [[694153, 400, 440]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3297512,
       "tookMs": 73982,
@@ -570,6 +600,7 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2597609,
       "tookMs": 35407,
@@ -583,6 +614,7 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3545292,
       "tookMs": 49847,
@@ -596,18 +628,20 @@
         [1187000, 8590, 7140],
         [1744485, 8340, 5930],
         [2208315, 7920, 7480],
-        [2490355, 7260, 5510],
+        [2490355, 7090, 5510],
         [2876965, 7630, 6510]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3355000,
       "tookMs": 143588,
       "marksMs": [0, 692400, 1132760, 1762640, 2381399, 2972999],
-      "candidates": [[2620820, 4960, 660]]
+      "candidates": [[2620820, 4200, 660]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3125470,
       "tookMs": 105919,
@@ -623,6 +657,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1804669,
       "tookMs": 42562,
@@ -630,6 +665,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1736830,
       "tookMs": 44591,
@@ -637,6 +673,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2228893,
       "tookMs": 33299,
@@ -648,19 +685,21 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2698408,
       "tookMs": 35585,
       "marksMs": [0, 596221, 1487945, 2100932],
       "candidates": [
-        [551026, 1085, 548],
-        [595082, 3128, 3245],
-        [946404, 4004, 2352],
-        [1487440, 2460, 9030],
-        [2099955, 4420, 3150]
+        [551005, 1043, 548],
+        [595178, 2836, 3245],
+        [946404, 3879, 2352],
+        [1487420, 2420, 9030],
+        [2099935, 4380, 3150]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2649749,
       "tookMs": 34241,
@@ -669,20 +708,22 @@
         [635432, 3003, 1927],
         [1009510, 3000, 3420],
         [1434120, 3000, 1630],
-        [1962900, 3090, 1900]
+        [1962875, 3010, 1900]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1370720,
       "tookMs": 16123,
       "marksMs": [0, 91024, 740740, 1295494, 1355421],
       "candidates": [
-        [607257, 501, null],
-        [740490, 1568, 5867]
+        [607424, 167, null],
+        [740507, 1401, 5867]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1221472,
       "tookMs": 23737,
@@ -693,6 +734,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3579159,
       "tookMs": 99409,
@@ -700,6 +742,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1301822,
       "tookMs": 21212,
@@ -710,6 +753,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3476724,
       "tookMs": 110453,
@@ -719,18 +763,20 @@
       "candidates": [[1373120, 2090, null]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3447466,
       "tookMs": 64930,
       "marksMs": [0, 38038, 1016349, 1495828, 2170168, 2829493, 3363193],
       "candidates": [
         [1016370, 1080, 1290],
-        [1495510, 3090, 1690],
+        [1495665, 1290, 1690],
         [2170085, 1130, 2770],
         [2829450, 1120, 2350]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 2990014,
       "tookMs": 74175,
@@ -741,6 +787,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 934869,
       "tookMs": 19054,
@@ -748,6 +795,7 @@
       "candidates": [[577521, 8125, null]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3557672,
       "tookMs": 267295,
@@ -755,9 +803,10 @@
         0, 55889, 146647, 676009, 1147647, 1744076, 2349848, 3139136, 3489820,
         3556553
       ],
-      "candidates": [[2414600, 120, 500]]
+      "candidates": []
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1376862,
       "tookMs": 26287,
@@ -765,6 +814,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3001130,
       "tookMs": 215868,
@@ -772,11 +822,12 @@
         0, 99724, 549882, 1263303, 2006671, 2237526, 2510716, 2894391
       ],
       "candidates": [
-        [2287075, 250, null],
-        [2719895, 460, 440]
+        [2287140, 120, null],
+        [2719830, 210, 440]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3766263,
       "tookMs": 135220,
@@ -786,6 +837,7 @@
       "candidates": [[725266, 3629, null]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1289661,
       "tookMs": 12628,
@@ -800,6 +852,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3228542,
       "tookMs": 133698,
@@ -809,6 +862,7 @@
       "candidates": [[428220, 417, null]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2584180,
       "tookMs": 15813,
@@ -824,6 +878,7 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2583706,
       "tookMs": 34946,
@@ -834,6 +889,7 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1327553,
       "tookMs": 21054,
@@ -844,6 +900,7 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2652158,
       "tookMs": 46245,
@@ -854,12 +911,12 @@
       "candidates": [
         [663726, 2086, 2018],
         [1103100, 2710, 2280],
-        [1643350, 160, null],
         [1645460, 2170, 2110],
         [2161185, 2630, 2050]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1777025,
       "tookMs": 73766,
@@ -867,40 +924,42 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3194892,
       "tookMs": 25323,
       "marksMs": [
         0, 46677, 763326, 1315945, 1875070, 2211239, 2717011, 3134728
       ],
-      "candidates": [[2211080, 3200, 990]]
+      "candidates": [[2211130, 3100, 990]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1455044,
       "tookMs": 19610,
       "marksMs": [0, 106023, 196029, 602060, 1331080, 1421003],
       "candidates": [
-        [196282, 918, 1628],
-        [544356, 542, 1374],
+        [196231, 459, 1628],
+        [544266, 334, 1374],
         [562618, 250, 2926]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2634932,
       "tookMs": 33179,
       "marksMs": [0, 97014, 138805, 738438, 1345411, 1999764, 2604502],
       "candidates": [
-        [737328, 2736, 2459],
-        [740873, 968, 331],
-        [1344475, 2450, 2200],
-        [1347095, 130, null],
-        [1998980, 2580, 2500],
-        [2001720, 100, null]
+        [737328, 2652, 2459],
+        [740873, 918, 331],
+        [1344475, 2410, 2200],
+        [1998965, 2520, 2500]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2502569,
       "tookMs": 38315,
@@ -913,6 +972,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3131550,
       "tookMs": 105863,
@@ -928,16 +988,18 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2846920,
       "tookMs": 55503,
       "marksMs": [0, 241867, 783783, 1569777, 2352767, 2807888],
       "candidates": [
-        [783366, 2419, 4050],
-        [2351555, 4210, 7860]
+        [783324, 2336, 4050],
+        [2351555, 4130, 7860]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3901864,
       "tookMs": 309261,
@@ -950,6 +1012,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 2614279,
       "tookMs": 96856,
@@ -963,47 +1026,41 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3603945,
       "tookMs": 93890,
       "marksMs": [
         0, 271897, 768142, 1224181, 1632840, 2183139, 2706954, 3181929, 3494032
       ],
-      "candidates": [
-        [2598585, 7710, 1590],
-        [2603375, 3300, 1250],
-        [2618170, 4500, 1220],
-        [2621655, 3420, 1250],
-        [2632760, 670, 440],
-        [2634045, 250, null],
-        [2636965, 2800, 670],
-        [2641015, 750, null],
-        [3137465, 750, null]
-      ]
+      "candidates": [[2617735, 2670, 1220]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3480830,
       "tookMs": 46440,
       "marksMs": [
         0, 331414, 792083, 1350474, 1915622, 2447445, 3035324, 3413035
       ],
-      "candidates": [[331050, 5672, 2776]]
+      "candidates": [[331050, 5338, 2776]]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2571582,
       "tookMs": 38976,
       "marksMs": [0, 334751, 828536, 1306764, 1591090, 2206037, 2540329],
       "candidates": [
-        [333792, 3086, 3889],
+        [333751, 3003, 3889],
         [827835, 2502, 1225],
-        [1305900, 3300, 3240],
-        [1590025, 3750, 4190],
-        [2204955, 2760, 4600]
+        [1305835, 3130, 3240],
+        [1590010, 3420, 4190],
+        [2204935, 2720, 4600]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1315093,
       "tookMs": 14562,
@@ -1014,6 +1071,7 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3763936,
       "tookMs": 185180,
@@ -1022,18 +1080,15 @@
         3688018
       ],
       "candidates": [
-        [1322070, 420, null],
-        [1325700, 160, null],
-        [1336090, 750, 340],
-        [1337170, 1340, null],
-        [1340370, 3710, 580],
-        [1350775, 5090, 850],
-        [1426620, 3420, 420],
-        [2277400, 340, null],
-        [3449915, 2380, 1570]
+        [1322135, 290, null],
+        [1336090, 590, 340],
+        [1339705, 1000, 510],
+        [1352750, 460, 870],
+        [2277445, 250, null]
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 5513556,
       "tookMs": 285004,
@@ -1041,12 +1096,13 @@
         0, 310310, 780655, 1601767, 2530153, 3445359, 4522601, 5325278
       ],
       "candidates": [
-        [190692, 2711, 3526],
-        [4698090, 2660, 1680],
-        [5325030, 3840, 5070]
+        [190692, 1876, 3526],
+        [192693, 251, null],
+        [5325025, 3670, 5070]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1269503,
       "tookMs": 19297,
@@ -1054,6 +1110,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1282004,
       "tookMs": 20574,
@@ -1065,17 +1122,19 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 1443498,
       "tookMs": 12015,
       "marksMs": [0, 45379, 377878, 718176, 943568, 1400566],
       "candidates": [
-        [466967, 709, 2590],
-        [714887, 2086, 731],
-        [940225, 792, 962]
+        [466988, 583, 2590],
+        [714866, 2044, 731],
+        [940267, 626, 962]
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1495494,
       "tookMs": 35354,
@@ -1083,6 +1142,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 2174248,
       "tookMs": 31638,
@@ -1095,13 +1155,15 @@
       ]
     },
     {
+      "rulesVersion": 7,
       "isMovie": false,
       "durationMs": 3099113,
       "tookMs": 107690,
       "marksMs": [0, 552010, 1004962, 1449114, 1943900, 2377876, 2987276],
-      "candidates": [[846179, 167, 378]]
+      "candidates": [[846200, 125, 378]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1415024,
       "tookMs": 10129,
@@ -1113,6 +1175,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1559392,
       "tookMs": 67677,
@@ -1120,6 +1183,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 3182964,
       "tookMs": 59125,
@@ -1134,6 +1198,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 2848262,
       "tookMs": 103553,
@@ -1155,6 +1220,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 2572713,
       "tookMs": 37717,
@@ -1166,6 +1232,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1473504,
       "tookMs": 61224,
@@ -1183,6 +1250,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 2572720,
       "tookMs": 40631,
@@ -1190,6 +1258,7 @@
       "candidates": [[946400, 5400, null]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1333376,
       "tookMs": 26385,
@@ -1197,6 +1266,7 @@
       "candidates": [[661337, 1210, 871]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1348500,
       "tookMs": 15684,
@@ -1208,6 +1278,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": false,
       "durationMs": 1585365,
       "tookMs": 12502,
@@ -1219,6 +1290,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 6401424,
       "tookMs": 109242,
@@ -1233,6 +1305,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 6829887,
       "tookMs": 183670,
@@ -1257,6 +1330,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 5067996,
       "tookMs": 54860,
@@ -1272,6 +1346,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 15797728,
       "tookMs": 296928,
@@ -1294,6 +1369,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 5631692,
       "tookMs": 81445,
@@ -1310,6 +1386,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 8886883,
       "tookMs": 178536,
@@ -1322,6 +1399,7 @@
       "candidates": [[1000025, 291, null]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 7066159,
       "tookMs": 114188,
@@ -1338,6 +1416,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 12728768,
       "tookMs": 229821,
@@ -1356,6 +1435,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 6502793,
       "tookMs": 177353,
@@ -1366,6 +1446,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 5194837,
       "tookMs": 148151,
@@ -1376,6 +1457,7 @@
       "candidates": []
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 7273088,
       "tookMs": 157679,
@@ -1390,6 +1472,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 6968725,
       "tookMs": 156408,
@@ -1407,6 +1490,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 6735234,
       "tookMs": 204617,
@@ -1422,6 +1506,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 9267018,
       "tookMs": 300046,
@@ -1439,6 +1524,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 8405792,
       "tookMs": 140156,
@@ -1449,6 +1535,7 @@
       "candidates": [[1198935, 2340, 1000]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 6275008,
       "tookMs": 84998,
@@ -1460,6 +1547,7 @@
       "candidates": [[2753150, 140, null]]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 6243237,
       "tookMs": 98078,
@@ -1475,6 +1563,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 5479006,
       "tookMs": 70149,
@@ -1493,6 +1582,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 7895351,
       "tookMs": 203735,
@@ -1512,6 +1602,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 8526741,
       "tookMs": 235228,
@@ -1525,6 +1616,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 7641556,
       "tookMs": 173329,
@@ -1552,6 +1644,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 4660704,
       "tookMs": 73321,
@@ -1566,6 +1659,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 6578305,
       "tookMs": 106438,
@@ -1579,6 +1673,7 @@
       ]
     },
     {
+      "rulesVersion": 5,
       "isMovie": true,
       "durationMs": 6830523,
       "tookMs": 106360,

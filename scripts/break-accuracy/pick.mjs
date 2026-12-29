@@ -2,9 +2,6 @@
 // own chapter marks are good enough for kraziTV to use as breaks. It reads
 // headers with ffprobe, decodes nothing, and never writes to a library.
 //
-// `--unmarked` picks the other files instead, the ones a break scan would check,
-// to see how many the detector leaves without a break.
-//
 // Needs `npm run build:node` first. The run folder must stay out of the
 // repository, because it holds the library's paths.
 //
@@ -36,7 +33,6 @@ const { values } = parseArgs({
     movies: { type: "string", multiple: true, default: [] },
     "episode-count": { type: "string", default: "110" },
     "movie-count": { type: "string", default: "24" },
-    unmarked: { type: "boolean", default: false },
     // Another seed picks other files, for a fresh look after tuning.
     seed: { type: "string", default: "1" },
   },
@@ -73,8 +69,7 @@ async function pick(roots, wanted, isMovie) {
       continue;
     }
     const { durationMs, hasAudio, chapters } = facts;
-    const isMarked = hasEnoughChapterMarks(chapters, { durationMs, isMovie });
-    if (isMarked === values.unmarked) continue;
+    if (!hasEnoughChapterMarks(chapters, { durationMs, isMovie })) continue;
     run.picks.add({
       path,
       show,
