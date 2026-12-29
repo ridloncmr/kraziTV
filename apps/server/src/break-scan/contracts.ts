@@ -114,8 +114,8 @@ export type AskedFilesRefusal =
   | { kind: "collection_not_found"; mediaCollectionId: string };
 
 /**
- * How many files asking for some comes to. Files already waiting count, since
- * they will be checked; those the last scan could not read do not.
+ * How many files asking for some comes to. Whether a file is already waiting
+ * makes no difference; those the last scan could not read do not count.
  */
 export interface AskedFilesCount {
   /** Asked for even without those whose own chapter marks are enough. */

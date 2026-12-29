@@ -120,6 +120,53 @@ describe("BreakScanService, asked for many files", () => {
     }
   });
 
+  it("counts a file checked once as checked, also after a later check failed", async () => {
+    const context = await setUp();
+    const { service } = context;
+    await context.check("a", "found");
+    await context.check("a", "failed twice");
+    await service.pause();
+
+    for (const [files, others] of [
+      [COLLECTION, ["b"]],
+      [ROOT, ["b", "c", "d"]],
+      [LIBRARY, ["b", "c", "d"]],
+    ] as const) {
+      await expect(service.countAsked(files)).resolves.toMatchObject({
+        fileCount: others.length,
+        chapterMarkFileCount: 0,
+      });
+      await expect(service.requestMany(files, true)).resolves.toBe(
+        others.length,
+      );
+      expect(await context.requested()).toEqual(others);
+      await context.db.deleteFrom("media_break_requests").execute();
+    }
+    const count = context.checked().length;
+    await expect(service.requestMany(picked("a"), false)).resolves.toBe(1);
+    await service.resume();
+    expect(await context.checkedSince(count)).toEqual(["a"]);
+  });
+
+  it("checks files on a disabled media root", async () => {
+    for (const [files, ids] of [
+      [LIBRARY, ["a", "b", "c", "d"]],
+      [ROOT, ["a", "b", "c", "d"]],
+      [COLLECTION, ["a", "b"]],
+      [picked("c"), ["c"]],
+    ] as const) {
+      const context = await setUp();
+      const { service, db } = context;
+      await db.updateTable("media_roots").set({ enabled: 0 }).execute();
+
+      await expect(service.countAsked(files)).resolves.toMatchObject({
+        fileCount: ids.length,
+      });
+      await expect(service.requestMany(files, false)).resolves.toBe(ids.length);
+      expect(await context.checkedSince(0)).toEqual(ids);
+    }
+  });
+
   it("checks picked files that use their marks or were checked before", async () => {
     const context = await setUp();
     await context.readChapters("a", TWO_MARKS);

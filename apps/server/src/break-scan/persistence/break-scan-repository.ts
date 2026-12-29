@@ -23,7 +23,7 @@ import type {
   CheckNextRequest,
   StoredItemBreaks,
 } from "../contracts.js";
-import { findAskedFiles, sortAskedFiles } from "../order/find-asked-files.js";
+import { findAskedFiles, chooseAskedFiles } from "../order/find-asked-files.js";
 import { findChannelShows } from "../order/find-channel-shows.js";
 import { findFilesLeft } from "../order/find-files-left.js";
 import { applyBreakEdit } from "./apply-break-edit.js";
@@ -124,13 +124,15 @@ export class BreakScanRepository {
   }
 
   /**
-   * Asks for every file named that `sortAskedFiles` chooses, and answers how many
+   * Asks for every file named that `chooseAskedFiles` chooses, and answers how many
    * that is, or what does not exist. `onAccepted` runs inside each transaction
    * that stores some, as it does for one request.
    *
    * It goes a few hundred files at a time and lets the server do other work
    * between, as every channel on the air shares this thread. One that fails half
    * way leaves the first files asked for, and asking again does no harm.
+   * Free places are filled from the first files stored, so those few may not be
+   * the soonest to air of all.
    */
   async requestMany(
     files: AskedFiles,
@@ -145,10 +147,10 @@ export class BreakScanRepository {
     for (const chunk of parameterChunks(named)) {
       await yieldToEventLoop();
       fileCount += await runImmediateTransaction(this.#db, async (trx) => {
-        const sorted = await sortAskedFiles(trx, files.kind, chunk);
+        const chosen = await chooseAskedFiles(trx, files.kind, chunk);
         const asked = includesAll
-          ? [...sorted.needed, ...sorted.usingMarks]
-          : sorted.needed;
+          ? [...chosen.needed, ...chosen.usingMarks]
+          : chosen.needed;
         if (asked.length === 0) return 0;
         await storeRequests(trx, asked, includesAll, now);
         onAccepted(asked);
@@ -171,12 +173,12 @@ export class BreakScanRepository {
     };
     for (const chunk of parameterChunks(named)) {
       await yieldToEventLoop();
-      const sorted = await this.#db
+      const chosen = await this.#db
         .transaction()
-        .execute((trx) => sortAskedFiles(trx, files.kind, chunk));
-      count.fileCount += sorted.needed.length;
-      count.chapterMarkFileCount += sorted.usingMarks.length;
-      count.unreadChapterFileCount += sorted.unreadCount;
+        .execute((trx) => chooseAskedFiles(trx, files.kind, chunk));
+      count.fileCount += chosen.needed.length;
+      count.chapterMarkFileCount += chosen.usingMarks.length;
+      count.unreadChapterFileCount += chosen.unreadCount;
     }
     return count;
   }

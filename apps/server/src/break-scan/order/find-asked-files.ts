@@ -77,7 +77,7 @@ async function findCatalogedIds(
 }
 
 /** What asking for some of the files the owner named comes to. */
-interface SortedAskedFiles {
+interface ChosenAskedFiles {
   /** Asked for whether or not files whose own marks are enough are included. */
   needed: string[];
   /** Asked for only if those are included. */
@@ -91,13 +91,14 @@ interface SortedAskedFiles {
  * that no check ends between this and storing the requests. A file the last scan
  * could not read is left out. Files picked one by one are all asked for; of a
  * media root, a collection or the library, those a check of their current
- * version has succeeded on are left out.
+ * version has succeeded on are left out, even if a later one failed. A disabled
+ * media root's files are asked for too, as the owner named them.
  */
-export async function sortAskedFiles(
+export async function chooseAskedFiles(
   trx: Kysely<DatabaseSchema>,
   kind: AskedFiles["kind"],
   mediaItemIds: readonly string[],
-): Promise<SortedAskedFiles> {
+): Promise<ChosenAskedFiles> {
   const rows = await trx
     .selectFrom("media_items")
     .select(["id", "chapters_version"])

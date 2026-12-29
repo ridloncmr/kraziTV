@@ -1387,13 +1387,14 @@ media root, a collection, or the whole library, and answers with `fileCount`;
 answers with `fileCount`, the `chapterMarkFileCount` the flag would add, and the
 `unreadChapterFileCount` among the first. The gap in how a request ends is
 closed. Decided without the owner: files asked for many at a time run soonest to
-air first, then in the order asked for; files the last scan could not read are
-left out and not counted, and a picked file no longer in the catalog refuses the
-whole request; files already waiting are counted, since they will be checked; a
-file that was checked, then failed when checked again, counts as checked; and
-files on a disabled media root are included, as they are for **Check now**. A
-large request is stored a few hundred files at a time, so one cut off by a crash
-leaves part of it stored, and asking again completes it.
+air first, then in the order asked for, those asked for together by ID; files
+the last scan could not read are left out and not counted, and a picked file no
+longer in the catalog refuses the whole request; whether a file is already
+waiting makes no difference to the count; a file that was checked, then failed
+when checked again, counts as checked; and files on a disabled media root are
+included, as they are for **Check now**. A large request is stored a few hundred
+files at a time, so one cut off by a crash leaves part of it stored, and asking
+again completes it.
 
 **Goal**: The owner can ask for a set of files, a media root, a collection, or
 the whole library to be checked, and is told how many files that is.
