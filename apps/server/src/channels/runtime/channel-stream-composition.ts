@@ -15,10 +15,12 @@ import { toSignalLogger } from "./signal-log.js";
 import { SignalPlayoutAdapter } from "./signal-playout-adapter.js";
 import { SqliteTransitionCoordinator } from "./sqlite-transition-coordinator.js";
 
-// The MVP defaults SIG-011 selected from the Linux/Plex compatibility run;
-// spec 0006 records the evidence. Transition recovery and write-authority
-// waits keep its 2 s.
-const RECOVERY_TIMEOUT_MS = 2_000;
+// How far past a boundary a transition, and its wait for write authority, may
+// run before the worker gives up and every viewer is disconnected. A big first
+// scan's commit holds the server's one connection for seconds, so this outlasts
+// it, yet stays inside the ten seconds a viewer holds from the join backlog
+// (ADR 0018).
+const RECOVERY_TIMEOUT_MS = 8_000;
 // A first viewer's tune waits for the burst backlog, for at most the
 // packager's 10 s hold (ADR 0018); Plex waited out 15 s tunes in testing.
 const STARTUP_TIMEOUT_MS = 12_000;
