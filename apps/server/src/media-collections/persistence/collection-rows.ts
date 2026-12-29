@@ -118,6 +118,7 @@ export async function selectMembers(
       "media_items.path",
       "media_items.status",
       "media_items.duration_ms",
+      "media_items.effective_clip_type",
     ])
     .where("media_collection_items.media_collection_id", "=", mediaCollectionId)
     .orderBy("media_collection_items.position")
@@ -129,6 +130,7 @@ export async function selectMembers(
     path: row.path,
     status: row.status,
     durationMs: row.duration_ms,
+    clipType: row.effective_clip_type,
   }));
 }
 

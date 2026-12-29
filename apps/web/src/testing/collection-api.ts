@@ -55,10 +55,18 @@ export const catalogFranchises: CatalogGroup[] = [
 
 /** A cataloged item as a collection member at `position`: exactly the server's member projection, so no catalog-only field leaks in. */
 function memberOf(
-  { id, title, path, status, durationMs }: MediaItem,
+  { id, title, path, status, durationMs, clipType }: MediaItem,
   position: number,
 ): CollectionMember {
-  return { position, mediaItemId: id, title, path, status, durationMs };
+  return {
+    position,
+    mediaItemId: id,
+    title,
+    path,
+    status,
+    durationMs,
+    clipType,
+  };
 }
 
 /**

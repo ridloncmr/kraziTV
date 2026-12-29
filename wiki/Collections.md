@@ -83,7 +83,8 @@ too short stay in the collection but are skipped on the air. So are
 commercials, filler, and other files made for breaks that an automatic
 collection picked up by itself, such as a gag reel that matches the series. The
 top line counts them as "for breaks only". To air one as a program, put it in a
-manual collection, or add it to a channel as a show of its own.
+manual collection, or add it to a channel as a show of its own. A member that is
+not a show or movie has its type, such as **Commercial**, beside its title.
 
 **Automatic collections** show their members read-only. To keep one file
 out, click **Exclude from this collection** on its row. The exclusion

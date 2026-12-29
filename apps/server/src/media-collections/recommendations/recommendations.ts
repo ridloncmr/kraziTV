@@ -134,6 +134,7 @@ function toRecommendation(
       path: item.path,
       status: item.status,
       durationMs: item.durationMs,
+      clipType: item.clipType,
     })),
     seasonCount: criterion.kind === "series" ? countSeasons(members) : null,
     collectionId,

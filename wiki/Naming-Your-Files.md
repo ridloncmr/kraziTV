@@ -47,6 +47,13 @@ your library already follows Plex's conventions, you are done.
   inside the show's or movie's folder. kraziTV catalogs them but never
   confuses them with episodes.
 
+## Commercials and other clips
+
+Commercials, bumpers, and station IDs need no special names. Keep each kind in a
+folder of its own, such as `Commercials`, and tell kraziTV once what the folder
+holds, so it never looks them up on TMDB. See
+[Saying what a folder holds](Media-Library#saying-what-a-folder-holds).
+
 ## What kraziTV ignores
 
 Resolution, source, and codec tags such as `1080p`, `BluRay`, `x265`, and

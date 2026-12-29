@@ -314,5 +314,6 @@ function toApiMediaCollectionMember(member: MediaCollectionMember) {
     path: member.path,
     status: member.status,
     durationMs: member.durationMs,
+    clipType: member.clipType,
   };
 }

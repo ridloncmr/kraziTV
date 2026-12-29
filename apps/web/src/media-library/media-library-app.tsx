@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ClipTypeBadge } from "../clip-types/clip-type-badge.js";
 import { displayTime } from "../controls/formatting/display-time.js";
 import { RequestFeedback } from "../controls/dialogs/request-feedback.js";
 import { RowMenu } from "../controls/popups/row-menu.js";
@@ -64,11 +65,11 @@ export function MediaLibraryApp({
   const scan = useScanJob(roots.data, onMediaRootsChanged);
   // Which request the feedback reports, so an earlier root write's success
   // never reads as the result of a scan start.
-  const [lastRequest, setLastRequest] = useState<"root" | "scan" | "removal">(
+  const [lastRequest, setLastRequest] = useState<"root" | "scan" | "dialog">(
     "root",
   );
-  // The sentence a finished root toggle or removal leaves; sheets apply
-  // silently, but these change what the lists below will show.
+  // The sentence a finished root toggle, removal, or type change leaves;
+  // sheets apply silently, but these change what the lists below will show.
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<MediaLibraryDialog>({ kind: "none" });
   const rootList = useRef<HTMLFieldSetElement>(null);
@@ -92,13 +93,17 @@ export function MediaLibraryApp({
     setLastRequest("scan");
     void scan.retry(scope);
   }
-  /** Reports a finished removal and releases the selection it removed. */
-  function removed(feedback: string) {
-    setLastRequest("removal");
+  /** Reports what a dialog's write did, and reloads the lists and the tray, whose counts it can change. */
+  function filesChanged(feedback: string) {
+    setLastRequest("dialog");
     setNotice(feedback);
-    setChosen(new Set());
     refresh();
     onMediaRootsChanged();
+  }
+  /** Reports a finished removal and releases the selection it removed. */
+  function removed(feedback: string) {
+    setChosen(new Set());
+    filesChanged(feedback);
   }
   /** Enables or disables a root, then says what that means for its files. */
   function toggleRoot(root: MediaRoot) {
@@ -153,7 +158,11 @@ export function MediaLibraryApp({
       <RequestFeedback
         loading={roots.loading || mutation.pending || scan.starting}
         error={
-          (lastRequest === "scan" ? scan.error : mutation.error) ??
+          (lastRequest === "scan"
+            ? scan.error
+            : lastRequest === "root"
+              ? mutation.error
+              : undefined) ??
           roots.error ??
           browsing.error
         }
@@ -192,6 +201,7 @@ export function MediaLibraryApp({
                   <tr key={root.id} data-media-root={root.id}>
                     <td className="path-cell">
                       {root.path}
+                      <ClipTypeBadge clipType={root.clipType} />
                       {!root.enabled && (
                         <span className="row-badge">Disabled</span>
                       )}
@@ -262,6 +272,20 @@ export function MediaLibraryApp({
                                 }),
                             },
                             {
+                              label: "What's in this folder…",
+                              onSelect: () =>
+                                setDialog({
+                                  kind: "type",
+                                  subject: {
+                                    kind: "folder",
+                                    mediaRootId: root.id,
+                                    path: root.path,
+                                    itemCount: root.matchCounts.items,
+                                    clipType: root.clipType,
+                                  },
+                                }),
+                            },
+                            {
                               label: "Delete…",
                               onSelect: () =>
                                 setDialog({
@@ -297,6 +321,7 @@ export function MediaLibraryApp({
         onScan={startScan}
         onRetry={retryLookups}
         onRemoved={removed}
+        onTypeSet={filesChanged}
         onOpenChannels={() => openProgram("channels")}
         refresh={refresh}
       />

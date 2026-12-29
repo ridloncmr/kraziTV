@@ -177,6 +177,17 @@ export function CatalogedMedia({
               disabled={chosen.size === 0}
               onClick={() =>
                 onDialog({
+                  kind: "type",
+                  subject: { kind: "items", mediaItemIds: [...chosen] },
+                })
+              }
+            >
+              Type…
+            </button>
+            <button
+              disabled={chosen.size === 0}
+              onClick={() =>
+                onDialog({
                   kind: "remove",
                   subject: { kind: "items", mediaItemIds: [...chosen] },
                 })
@@ -223,7 +234,16 @@ export function CatalogedMedia({
               )}
             </thead>
             <tbody>
-              <FolderRows folders={folders} onOpen={openBelow} />
+              <FolderRows
+                folders={folders}
+                onOpen={openBelow}
+                onSetType={(folder) =>
+                  onDialog({
+                    kind: "type",
+                    subject: { kind: "folder", ...folder },
+                  })
+                }
+              />
               {items.map((item) => (
                 <tr
                   key={item.id}

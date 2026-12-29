@@ -599,6 +599,29 @@ it("shows a folder collection's folder, with no way to change it", async () => {
   ).toBeTruthy();
 });
 
+it.each([
+  { state: "an automatic", collection: officeCollection },
+  { state: "a manual", collection: adminFixtures.collections[0] },
+])(
+  "marks a commercial, and no show, on its member row in $state collection",
+  async ({ collection }) => {
+    const ad: MediaItem = {
+      ...episodes[0],
+      id: "ad",
+      title: "Slinky",
+      path: "/tv/show/slinky.mkv",
+      clipType: "commercial",
+    };
+    renderEditor(["e2", "ad"], collection, [ad]);
+
+    const row = (title: string) =>
+      within(screen.getByText(title).closest("tr")!);
+    await screen.findByText("Slinky");
+    expect(row("Slinky").getByText("Commercial")).toBeTruthy();
+    expect(row("Episode 2").queryByText("Show")).toBeNull();
+  },
+);
+
 it("excludes a member, lists excluded items labelled with whether they still qualify, and restores one", async () => {
   const { api } = renderEditor(["e2", "e10"], officeCollection);
   const exclusions = "/media-collections/office/exclusions";

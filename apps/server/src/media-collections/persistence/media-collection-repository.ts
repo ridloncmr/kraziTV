@@ -190,6 +190,7 @@ export class MediaCollectionRepository {
       path: item.path,
       status: item.status,
       durationMs: item.durationMs,
+      clipType: item.clipType,
     }));
   }
 

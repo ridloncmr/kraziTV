@@ -12,6 +12,8 @@ import { ReviewMatchesDialog } from "./content-metadata/review-matches-dialog.js
 import { TrackMappingDialog } from "./content-metadata/track-mapping-dialog.js";
 import { RemoveMediaDialog } from "./removal/remove-media-dialog.js";
 import type { RemovalSubject } from "./removal/removal-messages.js";
+import { SetTypeDialog } from "./set-type/set-type-dialog.js";
+import type { TypeSubject } from "./set-type/set-type-messages.js";
 
 /**
  * The one dialog the Media Library shows over its lists, with the subject it
@@ -23,6 +25,7 @@ export type MediaLibraryDialog =
   | { kind: "add" }
   | { kind: "filter" }
   | { kind: "remove"; subject: RemovalSubject }
+  | { kind: "type"; subject: TypeSubject }
   | { kind: "details"; item: MediaItem }
   | { kind: "choose"; item: MediaItem }
   | { kind: "map"; item: MediaItem }
@@ -32,7 +35,7 @@ export type MediaLibraryDialog =
  * Renders the Media Library's open dialog and moves between dialogs, such as
  * Details to Choose match. Every write a dialog makes reloads the lists
  * through `refresh`; requests whose outcome the page reports (a scan, a
- * lookup retry, a removal) go back to the page through their callbacks.
+ * lookup retry, a removal, a type) go back to the page through their callbacks.
  */
 export function MediaLibraryDialogs({
   dialog,
@@ -43,6 +46,7 @@ export function MediaLibraryDialogs({
   onScan,
   onRetry,
   onRemoved,
+  onTypeSet,
   onOpenChannels,
   refresh,
 }: {
@@ -61,6 +65,8 @@ export function MediaLibraryDialogs({
   onRetry: (scope: RetryScope) => void;
   /** A removal finished; the page reports it and clears its selection. */
   onRemoved: (feedback: string) => void;
+  /** A folder or some files got a type; the page reports it. */
+  onTypeSet: (feedback: string) => void;
   /** Opens My Channels, where a reservation blocking a removal is resolved. */
   onOpenChannels?: () => void;
   /** Reloads the page's lists after a write. */
@@ -111,6 +117,17 @@ export function MediaLibraryDialogs({
           }}
           onClose={close}
           onOpenChannels={onOpenChannels}
+        />
+      );
+    case "type":
+      return (
+        <SetTypeDialog
+          subject={dialog.subject}
+          onSaved={(feedback) => {
+            close();
+            onTypeSet(feedback);
+          }}
+          onClose={close}
         />
       );
     case "details": {

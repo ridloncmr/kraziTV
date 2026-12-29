@@ -1,5 +1,5 @@
 // Wire shapes of media collections, their members, and recommendations.
-import type { MediaItem } from "./media.js";
+import type { ClipType, MediaItem } from "./media.js";
 /** What an automatic collection matches on: one TMDB series or movie franchise, one tag, one genre, or one folder by its full path on the server. */
 export type CollectionCriterion =
   | { kind: "series" | "franchise"; tmdbId: number }
@@ -51,9 +51,14 @@ export interface CollectionMember {
   status: MediaItem["status"];
   durationMs: number | null;
   position: number;
+  /** What the file is for; a clip never airs as a program from an automatic collection. */
+  clipType: ClipType;
 }
 /** `GET /media-collections/:id/exclusions`: an item kept out, and whether it would match if restored. */
-export interface ExcludedItem extends Omit<CollectionMember, "position"> {
+export interface ExcludedItem extends Omit<
+  CollectionMember,
+  "position" | "clipType"
+> {
   /** Null while expired TMDB data leaves whether it matches unknown. */
   qualifies: boolean | null;
 }
