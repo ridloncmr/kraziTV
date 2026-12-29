@@ -17,6 +17,7 @@ import { sendMemberRefused } from "../../programming-assignments/routes/assignme
 import { configurationChange } from "../../schedules/channel-input-change.js";
 import type { ScheduleService } from "../../schedules/schedule-service.js";
 import type { BucketRepository } from "../persistence/bucket-repository.js";
+import { bucketFingerprint } from "../persistence/bucket-rows.js";
 import { BUCKETS } from "../contracts.js";
 
 // Hours obey the calendar rule a programming rule's window does; left out,
@@ -40,8 +41,10 @@ const hoursField = timeWindowField
   .nullable()
   .default(null);
 
-// Replaces the whole bucket, members in saved order; none turns it off.
+// Replaces the whole bucket, members in saved order; none turns it off. The
+// fingerprint is required, so no screen can write from a list it never read.
 const bucketBody = z.strictObject({
+  fingerprint: z.string(),
   members: z
     .array(z.strictObject({ source: memberSourceField, hours: hoursField }))
     .superRefine((members, context) =>
@@ -67,6 +70,7 @@ export function registerBucketRoutes(
     // The clips themselves can number thousands, so the API only counts them.
     return resolved.map(({ bucket, members, clips }) => ({
       bucket,
+      fingerprint: bucketFingerprint(members),
       clipCount: clips.length,
       totalDurationMs: clips.reduce((sum, clip) => sum + clip.durationMs, 0),
       members,
@@ -94,7 +98,7 @@ export function registerBucketRoutes(
       // What this bucket holds changed, as a collection's membership does.
       "membership_changed",
       configurationChange(id, "replaced", (trx, now) =>
-        buckets.replace(trx, id, bucket, body.data.members, now),
+        buckets.replace(trx, id, bucket, body.data, now),
       ),
     );
     switch (result.kind) {
@@ -103,6 +107,14 @@ export function registerBucketRoutes(
         return result.contents;
       case "channel_not_found":
         return sendChannelNotFound(reply, id);
+      case "out_of_date":
+        return sendApiError(
+          reply,
+          409,
+          "bucket_out_of_date",
+          "The bucket no longer holds what this change was built from",
+          { channelId: id, bucket },
+        );
       default:
         return sendMemberRefused(reply, result);
     }
