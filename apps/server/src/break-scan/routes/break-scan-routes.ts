@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 
 import {
@@ -6,11 +6,14 @@ import {
   sendInvalidRequest,
   sendMediaItemNotFound,
   sendMediaItemUnavailable,
+  sendMediaRootNotFound,
+  sendUnknownMediaItems,
 } from "../../http/api-error.js";
 import { toApiTimestampOrNull } from "../../http/api-timestamp.js";
-import { idParams } from "../../http/request-schemas.js";
+import { idParams, uniqueMediaItemIds } from "../../http/request-schemas.js";
+import { sendCollectionNotFound } from "../../media-collections/routes/collection-replies.js";
 import type { BreakScanService } from "../break-scan-service.js";
-import type { ItemBreaks } from "../contracts.js";
+import type { AskedFilesRefusal, ItemBreaks } from "../contracts.js";
 
 /** An instant inside a file, in whole milliseconds from its start. */
 const instantField = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -27,9 +30,34 @@ const editBody = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("undo_all") }),
 ]);
 
+/** Whether to check files whose own chapter marks are enough too. */
+const includesChapterMarks = z.boolean().default(false);
+
+// Both routes for many files take the same body; the preview answers for either
+// value of the flag. Files picked one by one are checked whatever their marks, so
+// they have none.
+const manyFilesBody = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("items"),
+    mediaItemIds: uniqueMediaItemIds.min(1, "mediaItemIds must not be empty"),
+  }),
+  z.strictObject({
+    kind: z.literal("media_root"),
+    mediaRootId: z.string(),
+    includesChapterMarks,
+  }),
+  z.strictObject({
+    kind: z.literal("collection"),
+    mediaCollectionId: z.string(),
+    includesChapterMarks,
+  }),
+  z.strictObject({ kind: z.literal("library"), includesChapterMarks }),
+]);
+
 /**
  * Registers the routes that read one item's breaks, edit them, and ask for a
- * check of it, whether its first, another, or one more after it failed for good.
+ * check of it, whether its first, another, or one more after it failed for good,
+ * or of many files at once.
  * A check runs in the background, so its caller reads the breaks again until
  * `request` is null. A pause holds up every check but those asked for one file
  * at a time.
@@ -38,7 +66,14 @@ export function registerBreakScanRoutes(
   server: FastifyInstance,
   breakScans: Pick<
     BreakScanService,
-    "read" | "request" | "checkNext" | "pause" | "resume" | "edit"
+    | "read"
+    | "request"
+    | "requestMany"
+    | "countAsked"
+    | "checkNext"
+    | "pause"
+    | "resume"
+    | "edit"
   >,
 ): void {
   server.get("/media-items/:id/breaks", async (request, reply) => {
@@ -81,6 +116,26 @@ export function registerBreakScanRoutes(
     }
   });
 
+  server.post("/break-scan/requests", async (request, reply) => {
+    const body = manyFilesBody.safeParse(request.body);
+    if (!body.success) return sendInvalidRequest(reply, body.error);
+    const files = body.data;
+    const asked = await breakScans.requestMany(
+      files,
+      files.kind !== "items" && files.includesChapterMarks,
+    );
+    return typeof asked === "number"
+      ? reply.status(202).send({ fileCount: asked })
+      : sendRefusal(reply, asked);
+  });
+
+  server.post("/break-scan/requests/preview", async (request, reply) => {
+    const body = manyFilesBody.safeParse(request.body);
+    if (!body.success) return sendInvalidRequest(reply, body.error);
+    const count = await breakScans.countAsked(body.data);
+    return "kind" in count ? sendRefusal(reply, count) : count;
+  });
+
   server.post("/break-scan/pause", async (_request, reply) => {
     await breakScans.pause();
     return reply.status(204).send();
@@ -118,6 +173,21 @@ export function registerBreakScanRoutes(
         );
     }
   });
+}
+
+/** Names what the owner asked to have checked that does not exist. */
+function sendRefusal(
+  reply: FastifyReply,
+  refusal: AskedFilesRefusal,
+): FastifyReply {
+  switch (refusal.kind) {
+    case "unknown_media_items":
+      return sendUnknownMediaItems(reply, refusal.mediaItemIds);
+    case "media_root_not_found":
+      return sendMediaRootNotFound(reply, refusal.mediaRootId);
+    case "collection_not_found":
+      return sendCollectionNotFound(reply, refusal.mediaCollectionId);
+  }
 }
 
 /** Gives instants of the day as the API does; those inside the file stay milliseconds. */

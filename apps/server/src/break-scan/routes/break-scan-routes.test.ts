@@ -349,6 +349,115 @@ describe("break scan routes", () => {
     expect(detector.started[0].stop.signal.aborted).toBe(true);
   });
 
+  it("counts files, then asks for them", async () => {
+    const { server, db, scan } = await setup();
+    scan.running = true;
+    await db
+      .insertInto("media_items")
+      .values(
+        titledItemFixture("marked", { chapters_version: CHAPTERS_VERSION }),
+      )
+      .execute();
+    await db
+      .insertInto("media_chapters")
+      .values(
+        [40, 80].map((minutes, position) => ({
+          media_item_id: "marked",
+          position,
+          start_ms: minutes * 60_000,
+          title: "Act",
+        })),
+      )
+      .execute();
+    const requested = () =>
+      db
+        .selectFrom("media_break_requests")
+        .select(["media_item_id", "includes_chapter_marks"])
+        .orderBy("media_item_id")
+        .execute();
+    const url = "/break-scan/requests";
+    const root = { kind: "media_root", mediaRootId: rootFixture.id };
+
+    for (const files of [root, { kind: "library" }]) {
+      await expect(
+        send(server, "POST", `${url}/preview`, files),
+      ).resolves.toEqual({
+        status: 200,
+        body: {
+          fileCount: 1,
+          chapterMarkFileCount: 1,
+          unreadChapterFileCount: 0,
+        },
+      });
+    }
+    expect(await requested()).toEqual([]);
+
+    // The flag is off unless given.
+    await expect(send(server, "POST", url, root)).resolves.toEqual({
+      status: 202,
+      body: { fileCount: 1 },
+    });
+    expect(await requested()).toEqual([
+      { media_item_id: itemFixture.id, includes_chapter_marks: 0 },
+    ]);
+    await expect(
+      send(server, "POST", url, { ...root, includesChapterMarks: true }),
+    ).resolves.toEqual({ status: 202, body: { fileCount: 2 } });
+    const picked = { kind: "items", mediaItemIds: ["marked"] };
+    await expect(send(server, "POST", url, picked)).resolves.toEqual({
+      status: 202,
+      body: { fileCount: 1 },
+    });
+    expect(
+      (await requested()).map((row) => row.includes_chapter_marks),
+    ).toEqual([1, 1]);
+  });
+
+  it("refuses many files that do not exist or are not named properly", async () => {
+    const { server } = await setup();
+    for (const url of [
+      "/break-scan/requests",
+      "/break-scan/requests/preview",
+    ]) {
+      const post = (body: object) => send(server, "POST", url, body);
+      const root = await post({ kind: "media_root", mediaRootId: "no-such" });
+      expect(root.status).toBe(404);
+      expectRefusal(root.body, "media_root_not_found", {
+        mediaRootId: "no-such",
+      });
+      const collection = await post({
+        kind: "collection",
+        mediaCollectionId: "no-such",
+      });
+      expect(collection.status).toBe(404);
+      expectRefusal(collection.body, "media_collection_not_found", {
+        mediaCollectionId: "no-such",
+      });
+      const items = await post({
+        kind: "items",
+        mediaItemIds: [itemFixture.id, "no-such"],
+      });
+      expect(items.status).toBe(400);
+      expectRefusal(items.body, "media_item_not_found", {
+        mediaItemIds: ["no-such"],
+      });
+      for (const body of [
+        { kind: "items", mediaItemIds: [] },
+        { kind: "items", mediaItemIds: ["no-such", "no-such"] },
+        // Picked files are checked whatever their marks.
+        {
+          kind: "items",
+          mediaItemIds: ["no-such"],
+          includesChapterMarks: true,
+        },
+        { kind: "library", includesChapterMarks: "yes" },
+        { kind: "everything" },
+      ]) {
+        expect((await post(body)).status).toBe(400);
+      }
+    }
+  });
+
   it("refuses an unknown file and one the last scan could not read", async () => {
     const { server, detector } = await setup();
 
