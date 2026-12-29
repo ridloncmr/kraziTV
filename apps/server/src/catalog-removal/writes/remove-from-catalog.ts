@@ -1,10 +1,18 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import { sql, type Kysely, type RawBuilder } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { replaceOwnClipTypes } from "../../clip-types/persistence/rewrite-clip-types.js";
-import { jsonIdList } from "../../database/writes/parameter-chunks.js";
+import {
+  jsonIdList,
+  parameterChunks,
+} from "../../database/writes/parameter-chunks.js";
 import type { CatalogRemovalTarget } from "../contracts.js";
 import { targetItemIds } from "../removal-target.js";
+
+/** How many items are written between two turns of the event loop. */
+const ITEMS_PER_TURN = 4_000;
 
 /**
  * Marks the target removed at `now`, a root together with its items, drops
@@ -15,8 +23,9 @@ import { targetItemIds } from "../removal-target.js";
  * their own are remembered as deleted files, since a purge deletes their rows
  * and their root stays to be looked at; a removed root's would go with it.
  * Opens no transaction: removal is a schedule input change, so this runs inside
- * the change's transaction. The statement count never grows with the number of
- * items, only with how many had a clip type of their own.
+ * the change's transaction. The event loop gets a turn after each
+ * `ITEMS_PER_TURN` items, so streams keep writing; beyond those turns the
+ * statement count grows only with how many items had a clip type of their own.
  */
 export async function removeFromCatalog(
   trx: Kysely<DatabaseSchema>,
@@ -54,6 +63,37 @@ export async function removeFromCatalog(
       .onConflict((conflict) => conflict.doNothing())
       .execute();
   }
+  const itemIds = (
+    await trx
+      .selectFrom("media_items")
+      .select("id")
+      .where("id", "in", items)
+      .execute()
+  ).map((row) => row.id);
+  for (const chunk of parameterChunks(itemIds, ITEMS_PER_TURN)) {
+    await yieldToEventLoop();
+    await clearRemovedItems(trx, jsonIdList(chunk), now);
+  }
+  await yieldToEventLoop();
+  await trx
+    .updateTable("media_collections")
+    .set({ updated_at: now })
+    .where("id", "in", collectionIds)
+    .execute();
+  await trx
+    .deleteFrom("media_collection_items")
+    .where("media_item_id", "in", items)
+    .execute();
+  await compactPositions(trx, collectionIds);
+  await yieldToEventLoop();
+}
+
+/** Marks the listed items removed at `now` and drops what a scan would restore. */
+async function clearRemovedItems(
+  trx: Kysely<DatabaseSchema>,
+  items: RawBuilder<string>,
+  now: number,
+): Promise<void> {
   await trx
     .updateTable("media_items")
     // Without its chapters an item is one whose chapters were never read.
@@ -85,16 +125,6 @@ export async function removeFromCatalog(
       null,
     );
   }
-  await trx
-    .updateTable("media_collections")
-    .set({ updated_at: now })
-    .where("id", "in", collectionIds)
-    .execute();
-  await trx
-    .deleteFrom("media_collection_items")
-    .where("media_item_id", "in", items)
-    .execute();
-  await compactPositions(trx, collectionIds);
 }
 
 /**

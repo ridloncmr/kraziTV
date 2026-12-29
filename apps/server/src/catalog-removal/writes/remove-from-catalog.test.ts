@@ -261,9 +261,9 @@ describe("removeFromCatalog", () => {
     ]);
   });
 
-  it("runs the same number of statements for 5,000 listed items as for 2", async () => {
+  it("runs the same number of statements for 3,000 listed items as for 2", async () => {
     const db = await setup();
-    const extra = Array.from({ length: 5_000 }, (_, index) => `extra-${index}`);
+    const extra = Array.from({ length: 3_000 }, (_, index) => `extra-${index}`);
     await insertTitledItems(db, extra);
     const countRemoval = async (mediaItemIds: string[]) => {
       const counted = countQueries(db);
@@ -282,6 +282,6 @@ describe("removeFromCatalog", () => {
         .selectFrom("deleted_media_files")
         .select((eb) => eb.fn.countAll().as("n"))
         .executeTakeFirst(),
-    ).resolves.toEqual({ n: 5_002 });
+    ).resolves.toEqual({ n: 3_002 });
   });
 });

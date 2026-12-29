@@ -139,6 +139,7 @@ export interface MediaCollectionMember {
 
 /** What decides whether one member of a collection can air. */
 export interface MemberAirability {
+  mediaItemId: string;
   status: MediaItemStatus;
   durationMs: number | null;
   /** A clip an automatic collection picked up by itself, which never airs as a program. */

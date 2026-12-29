@@ -28,15 +28,23 @@ import { selectWithMetadata } from "../../media-items/persistence/media-item-rep
 
 type Executor = Kysely<DatabaseSchema>;
 
+/** Reads the members a collection offers scheduling, in saved membership order. */
+export type MemberReader = (
+  trx: Executor,
+  mediaCollectionId: string,
+) => Promise<ScheduleMedia[]>;
+
 /**
  * Resolves the channel's assignments into what kraziPlan generates from, in
  * saved assignment order: each member in saved member order, a collection
  * with its members in saved membership order, each item with its effective
- * ordering facts.
+ * ordering facts. A caller that needs less of a collection than every member
+ * gives its own `readMembers`.
  */
 export async function loadProgrammingAssignments(
   trx: Executor,
   channelId: string,
+  readMembers: MemberReader = loadCollectionMembers,
 ): Promise<ProgrammingAssignment[]> {
   const rows = await trx
     .selectFrom("programming_source_assignments")
@@ -55,7 +63,7 @@ export async function loadProgrammingAssignments(
       .execute();
     const resolved: AssignmentMember[] = [];
     for (const member of members) {
-      resolved.push(await resolveMember(trx, member));
+      resolved.push(await resolveMember(trx, member, readMembers));
     }
     assignments.push({
       id: row.id,
@@ -129,10 +137,16 @@ export async function loadCollectionMembers(
   mediaCollectionId: string,
 ): Promise<ScheduleMedia[]> {
   const shared = sharedMembers.get(trx);
-  const members =
-    shared?.get(mediaCollectionId) ??
-    (await readCollectionMembers(trx, mediaCollectionId));
-  shared?.set(mediaCollectionId, members);
+  if (shared === undefined) {
+    return readCollectionMembers(trx, mediaCollectionId);
+  }
+  const known = shared.get(mediaCollectionId);
+  if (known !== undefined) return known;
+  // The first channel reads for them all, so many collections in one go would
+  // hold the event loop as one large collection does.
+  await yieldToEventLoop();
+  const members = await readCollectionMembers(trx, mediaCollectionId);
+  shared.set(mediaCollectionId, members);
   return members;
 }
 
@@ -203,12 +217,13 @@ async function resolveMember(
     ProgrammingAssignmentMemberTable,
     "media_collection_id" | "media_item_id"
   >,
+  readMembers: MemberReader,
 ): Promise<AssignmentMember> {
   if (member.media_collection_id !== null) {
     return {
       kind: "collection",
       mediaCollectionId: member.media_collection_id,
-      members: await loadCollectionMembers(trx, member.media_collection_id),
+      members: await readMembers(trx, member.media_collection_id),
     };
   }
   const item = await selectScheduleMedia(trx)

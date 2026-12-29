@@ -309,6 +309,7 @@ export class ScheduleService {
     // A failure here is logged, not thrown: the change already stands, and
     // the next ensure resumes from the committed chunk.
     for (const chunk of chunks) {
+      await yieldToEventLoop();
       try {
         await this.#finishChunk(chunk, reason, log);
       } catch (err) {

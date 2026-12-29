@@ -7,11 +7,15 @@ import {
   insertTitledItems,
   rootFixture,
 } from "../testing/catalog-fixtures.js";
+import { channelFixture } from "../testing/channel-fixtures.js";
 import { manualClock } from "../testing/manual-clock.js";
 import { countQueries } from "../testing/query-counter.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { recordingLog } from "../testing/recording-log.js";
-import { seedScheduleScenario } from "../testing/schedule-fixtures.js";
+import {
+  insertCollectionAssignment,
+  seedScheduleScenario,
+} from "../testing/schedule-fixtures.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
@@ -122,9 +126,56 @@ describe("CatalogRemovalService refusals", () => {
   });
 });
 
+describe("CatalogRemovalService preview", () => {
+  it("reads each collection once and a few of its rows, however many channels play it", async () => {
+    // Previews removing half of 400 files that `channels` channels play.
+    const countPreview = async (channels: number) => {
+      const { db } = await openTestDatabase();
+      await seedScheduleScenario(db, {
+        items: Array.from({ length: 400 }, () => ({ durationMs: 60_000 })),
+        source: "chronological",
+      });
+      for (let index = 1; index < channels; index += 1) {
+        const id = `channel-${index}`;
+        await db
+          .insertInto("channels")
+          .values({ ...channelFixture, id, number: String(500 + index) })
+          .execute();
+        await insertCollectionAssignment(db, { id, channelId: id });
+      }
+      const counted = countQueries(db);
+      const removals = new CatalogRemovalService(counted.db, {
+        schedules: new ScheduleService(counted.db, {
+          now: manualClock(FIXTURE_TIME).now,
+        }),
+        isScanning: () => false,
+        collections: new RecordingCollectionMaintenance(),
+        breakScans: { stopRemoved: () => {} },
+      });
+      const mediaItemIds = Array.from(
+        { length: 200 },
+        (_, index) => `item-${String(index + 1).padStart(3, "0")}`,
+      );
+
+      await expect(removals.preview({ mediaItemIds })).resolves.toMatchObject({
+        kind: "impact",
+        impact: { itemCount: 200, channelsLeftUnschedulable: [] },
+      });
+      return counted.rows();
+    };
+
+    const one = await countPreview(1);
+    const ten = await countPreview(10);
+
+    // Each more channel is its own row, its assignment, and that one's member.
+    expect(ten - one).toBeLessThan(10 * 10);
+  });
+});
+
 describe("CatalogRemovalService root removal", () => {
   // Seeds one root of `count` items, all members of one collection, and
-  // counts the statements removing the root runs.
+  // counts the statements removing the root runs, and the most of them that
+  // ran without the event loop getting a turn between.
   async function countRootRemoval(count: number) {
     const { db } = await openTestDatabase();
     await db.insertInto("media_roots").values(rootFixture).execute();
@@ -140,7 +191,13 @@ describe("CatalogRemovalService root removal", () => {
       .execute((trx) =>
         insertMembers(trx, collectionFixture.id, ids, FIXTURE_TIME),
       );
-    const counted = countQueries(db);
+    let inOneTurn = 0;
+    let mostInOneTurn = 0;
+    const counted = countQueries(db, () => {
+      if (inOneTurn === 0) setImmediate(() => (inOneTurn = 0));
+      inOneTurn += 1;
+      mostInOneTurn = Math.max(mostInOneTurn, inOneTurn);
+    });
     const removals = new CatalogRemovalService(counted.db, {
       schedules: new ScheduleService(counted.db, {
         now: manualClock(FIXTURE_TIME).now,
@@ -169,13 +226,22 @@ describe("CatalogRemovalService root removal", () => {
         .select((eb) => eb.fn.countAll().as("n"))
         .executeTakeFirst(),
     ).resolves.toEqual({ n: 0 });
-    return counted.count();
+    return { statements: counted.count(), mostInOneTurn };
   }
 
-  it("runs the same number of statements for 10,000 items as for 10", async () => {
+  it("runs the same number of statements for 3,000 items as for 10", async () => {
+    const small = await countRootRemoval(10);
+    const large = await countRootRemoval(3_000);
+
+    expect(large.statements).toBe(small.statements);
+  });
+
+  it("works through 10,000 items in more turns of the event loop, not in longer ones", async () => {
     const small = await countRootRemoval(10);
     const large = await countRootRemoval(10_000);
 
-    expect(large).toBe(small);
+    expect(large.statements).toBeGreaterThan(small.statements);
+    expect(large.statements).toBeLessThan(3 * small.statements);
+    expect(large.mostInOneTurn).toBe(small.mostInOneTurn);
   });
 });
