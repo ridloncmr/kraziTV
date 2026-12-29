@@ -26,6 +26,7 @@ type Executor = Kysely<DatabaseSchema>;
 export class BucketRepository {
   readonly #db: Kysely<DatabaseSchema>;
 
+  // Reads take this handle; a write is given the transaction it belongs to.
   constructor(db: Kysely<DatabaseSchema>) {
     this.#db = db;
   }
