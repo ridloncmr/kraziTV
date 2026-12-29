@@ -49,14 +49,13 @@ async function startShow() {
   ) => {
     const response = await send(server, method, url, body);
     expect(response.status, JSON.stringify(response.body)).toBeLessThan(300);
-    return response.body as Record<string, never>;
+    return response.body as Record<string, unknown>;
   };
-  const collection: string = (
-    await request("POST", "/media-collections", {
-      name: "The Office",
-      criterion: { kind: "series", tmdbId: 2316 },
-    })
-  ).id!;
+  const created = await request("POST", "/media-collections", {
+    name: "The Office",
+    criterion: { kind: "series", tmdbId: 2316 },
+  });
+  const collection = created.id as string;
   await insertCollectionOfItems(db, "other", Array(5).fill(HOUR));
   await insertCollectionAssignment(db, {
     id: "show",
@@ -82,7 +81,7 @@ async function startShow() {
     await regenerate();
   };
   await regenerate();
-  const sixth = (await readShow())[5]!;
+  const sixth = (await readShow())[5];
   clock.set(sixth.ends_at);
 
   return {
