@@ -43,6 +43,10 @@ added; see [New files](#new-files). The row menu holds the rest:
   its own, and Gregg's **Look them up** balloon offers it for files left
   over (see [The desktop](The-Desktop#the-tray-and-gregg)), so you mostly
   need it after TMDB was unreachable.
+- **What's in this folder…** says the root holds commercials, filler, or
+  something else that is not shows. See
+  [Saying what a folder holds](#saying-what-a-folder-holds). A root that holds
+  something else shows its type beside its path.
 - **Disable** stops scans and background refreshes for that root, and Gregg
   stops mentioning new files there. Its files stay in the catalog.
 - **Delete…** removes the root and all of its files from the catalog. The
@@ -315,11 +319,48 @@ you are; click any part of it to go back to that level.
 - **Find media** and **Filter…** look through the open folder and every folder
   below it. Clear both to get the folder back.
 - Files you tick stay ticked as you move between folders, so you can gather
-  files from several and delete them together.
+  files from several and delete them or set their type together.
+- The **…** menu on a folder sets
+  [what it holds](#saying-what-a-folder-holds).
 - Only folders holding cataloged files are listed. If one is missing, **Scan**
   its root.
 - An unplugged drive can still be browsed, because the folders come from the
   catalog and not from the drive.
+
+## Saying what a folder holds
+
+kraziTV takes every file for a show or movie until you say otherwise. If you
+keep commercials, bumpers, or other clips, tell it once per folder:
+
+1. Open the **…** menu of a media root, or set **View** to **Folders** and open
+   the menu of any folder.
+2. Click **What's in this folder…** and pick a type.
+
+| Type            | For                                                       |
+| --------------- | --------------------------------------------------------- |
+| **Show**        | TV episodes and movies. This is what every file starts as |
+| **Commercial**  | Ads for a product                                         |
+| **Filler**      | Shorts, gag reels, and anything else that fills time      |
+| **Promo**       | Ads for a channel's own programs                          |
+| **Bumper**      | Short clips that lead into or out of a program            |
+| **Station ID**  | Clips that name the channel                               |
+| **Infomercial** | Paid programs, long enough to be a program of their own   |
+
+The type reaches every file in the folder, at every level below it, and files
+you scan into it later get it too. The closest folder wins, so `TV Shows` can
+be shows while `TV Shows/Weeds/Specials` is filler. A line at the top then says
+how many files changed.
+
+For an exception, tick the files and click **Type…**, beside **Delete…**. A
+file's own type wins over its folder's, whatever you do to the folder later,
+until you pick **Same as folder**. Saving clears the selection, so you can tick
+the next batch right away.
+
+- Only shows and movies are looked up on TMDB. A movie you make filler keeps its
+  match, so making it a show again needs no new lookup.
+- Nothing leaves your collections. A clip that an automatic collection picked up
+  by itself is skipped on the air, though; [Collection
+  Properties](Collections#collection-properties) says how to air one.
 
 ## Deleting media
 

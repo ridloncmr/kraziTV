@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ClipTypeBadge } from "../../clip-types/clip-type-badge.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { Pager } from "../../controls/pager/pager.js";
 import type { CollectionMember } from "../../http/contracts/collections.js";
@@ -55,6 +56,7 @@ export function ReadOnlyMembers({
                 <td>{offset + index + 1}</td>
                 <td>
                   {member.title}
+                  <ClipTypeBadge clipType={member.clipType} />
                   {member.status === "missing" && <MissingLabel />}
                   <small className="secondary path-cell" title={member.path}>
                     {memberFileNote(member)}

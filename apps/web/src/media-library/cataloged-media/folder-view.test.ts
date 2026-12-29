@@ -139,8 +139,9 @@ it("names a folder's type in its row unless it is show", async () => {
   ]);
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   const typeOf = async (name: string) =>
-    (await screen.findByRole("button", { name })).closest("tr")!
-      .lastElementChild!.textContent;
+    (await screen.findByRole("button", { name }))
+      .closest("tr")!
+      .lastElementChild!.querySelector("span")!.textContent;
 
   chooseOption(view(), "Folders");
   expect(await typeOf("/shows")).toBe("");
@@ -157,6 +158,42 @@ it("names a folder's type in its row unless it is show", async () => {
   });
   await openFolder("TV Shows");
   expect(await typeOf("Idents")).toBe("Station ID");
+});
+
+it("sets the type of a folder below the root from its menu, then shows it on the row", async () => {
+  const api = await showLibrary();
+  api.reply("/media-items/folder/clip-type", { changedItemCount: 1 }, "PUT");
+  chooseOption(view(), "Folders");
+  await openFolder("/media");
+  await openFolder("TV Shows");
+  await screen.findByRole("button", { name: "Weeds" });
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Folder actions for Weeds" }),
+  );
+  fireEvent.click(
+    screen.getByRole("menuitem", { name: "What's in this folder…" }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "What's in this folder" }),
+  );
+  expect(dialog.getByText(WEEDS)).toBeTruthy();
+  chooseOption(dialog.getByLabelText("Type"), "Filler");
+  api.reply("/media-items/folder", {
+    folders: [{ name: "Weeds", path: WEEDS, itemCount: 1, clipType: "filler" }],
+    items: [],
+    total: 1,
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "OK" }));
+
+  await screen.findByText(`Set ${WEEDS} to Filler. 1 file changed type.`);
+  expect(api.requestsTo("/media-items/folder/clip-type")[0].body).toEqual({
+    mediaRootId: "root",
+    path: WEEDS,
+    clipType: "filler",
+  });
+  const row = screen.getByRole("button", { name: "Weeds" }).closest("tr")!;
+  await within(row).findByText("Filler");
 });
 
 it("starts at All files, listing every file without reading a folder", async () => {
@@ -194,7 +231,7 @@ it("goes down from the media roots one level at a time, and back by the path", a
 
   await openFolder("TV Shows");
   const weeds = await screen.findByRole("button", { name: "Weeds" });
-  expect(weeds.closest("tr")!.textContent).toMatch(/1 file$/);
+  expect(weeds.closest("tr")!.textContent).toMatch(/1 file(?!s)/);
   expect(pathNames()).toEqual(["Media roots", "/media", "TV Shows"]);
   // The row that had focus is gone, so the path keeps the keyboard in the list.
   expect(document.activeElement).toBe(path());
