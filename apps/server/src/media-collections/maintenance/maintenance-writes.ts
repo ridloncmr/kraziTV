@@ -1,3 +1,5 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import {
   METADATA_PLAYBACK_MODES,
   orderFingerprint,
@@ -61,10 +63,10 @@ export function orderingChange(): ScheduleInputChange<void> {
       recordedFingerprint,
       ...scope
     } of await listMetadataOrderedMembers(trx, now)) {
-      const fingerprint = orderFingerprint(
-        await loadCollectionMembers(trx, scope.mediaCollectionId),
-        scope.playbackMode,
-      );
+      const members = await loadCollectionMembers(trx, scope.mediaCollectionId);
+      // Ordering a large collection takes a turn of its own.
+      await yieldToEventLoop();
+      const fingerprint = orderFingerprint(members, scope.playbackMode);
       if (fingerprint === null || fingerprint === recordedFingerprint) {
         continue;
       }

@@ -1,3 +1,5 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import type { Kysely, Selectable } from "kysely";
 
 import {
@@ -149,7 +151,11 @@ export async function selectMemberIds(
   return rows.map((row) => row.media_item_id);
 }
 
-/** Writes contiguous zero-based positions in request order. */
+/**
+ * Writes contiguous zero-based positions in request order. The event loop gets
+ * a turn before each chunk, so streams keep writing while a large membership
+ * is stored; the caller's transaction keeps the chunks one write.
+ */
 export async function insertMembers(
   executor: Executor,
   mediaCollectionId: string,
@@ -163,6 +169,7 @@ export async function insertMembers(
     created_at: now,
   }));
   for (const chunk of parameterChunks(rows)) {
+    await yieldToEventLoop();
     await executor.insertInto("media_collection_items").values(chunk).execute();
   }
 }
