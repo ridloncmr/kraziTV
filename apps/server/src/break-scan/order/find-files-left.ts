@@ -79,21 +79,29 @@ async function findUnchecked(
   );
 }
 
-/**
- * Reads when each item next starts on any of the channels. What airs now does
- * not count, since new break points never change it.
- */
+/** Reads when each item next starts, as `selectNextAirtimes` says. */
 async function findNextAirtimes(
   db: Kysely<DatabaseSchema>,
   channelIds: readonly string[],
   now: number,
 ): Promise<Map<string, number>> {
-  const rows = await db
+  const rows = await selectNextAirtimes(db, channelIds, now).execute();
+  return new Map(rows.map((row) => [row.media_item_id, row.startsAt]));
+}
+
+/**
+ * Selects when each item next starts on any of the channels. What airs now does
+ * not count, since new break points never change it.
+ */
+export function selectNextAirtimes(
+  db: Kysely<DatabaseSchema>,
+  channelIds: readonly string[],
+  now: number,
+) {
+  return db
     .selectFrom("schedule_entries")
     .select((eb) => ["media_item_id", eb.fn.min("starts_at").as("startsAt")])
     .where("channel_id", "in", jsonIdList(channelIds))
     .where("starts_at", ">", now)
-    .groupBy("media_item_id")
-    .execute();
-  return new Map(rows.map((row) => [row.media_item_id, row.startsAt]));
+    .groupBy("media_item_id");
 }

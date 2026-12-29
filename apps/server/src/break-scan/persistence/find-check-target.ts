@@ -8,6 +8,7 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
 import type { BreakCheckTarget } from "../contracts.js";
+import { selectNextAirtimes } from "../order/find-files-left.js";
 import {
   CHECK_COLUMNS,
   MAX_TRIES,
@@ -25,12 +26,18 @@ const PASSED_OVER_AT_ONCE = 100;
 
 /**
  * The order requests take their turns in, for a query that names their table
- * `requests`. Files to check at once go before those only moved to the front.
- * The first keep the order they were asked for in; of the others the last one
- * moved is in front, as the owner just put it there.
+ * `requests` and joins `selectNextAirtimes` as `airtimes`. Files to check at
+ * once go before those only moved to the front, and those before the rest, asked
+ * for many at a time. The first keep the order they were asked for in; of the
+ * second the last one moved is in front, as the owner just put it there. The
+ * rest go as files left do, what airs soonest on the channels first and what
+ * never airs last, or asking for the whole library would put tonight's shows
+ * days away.
  */
 const REQUEST_TURN = sql`requests.goes_first desc,
   requests.runs_while_paused desc,
+  case when requests.goes_first = 0
+    then coalesce(airtimes.startsAt, ${sql.lit(Number.MAX_SAFE_INTEGER)}) end,
   case when requests.goes_first = 1 and requests.runs_while_paused = 0
     then -requests.requested_at else requests.requested_at end,
   requests.media_item_id`;
@@ -41,9 +48,17 @@ const REQUEST_TURN = sql`requests.goes_first desc,
  */
 export async function findRequestedIds(
   db: Kysely<DatabaseSchema>,
+  /** The channels whose shows are checked unasked. */
+  channelIds: readonly string[],
+  now: number,
 ): Promise<string[]> {
   const rows = await db
     .selectFrom("media_break_requests as requests")
+    .leftJoin(
+      selectNextAirtimes(db, channelIds, now).as("airtimes"),
+      "airtimes.media_item_id",
+      "requests.media_item_id",
+    )
     .select("requests.media_item_id")
     .orderBy(REQUEST_TURN)
     .execute();
@@ -71,11 +86,14 @@ export async function findRequestedIds(
 export async function findNextRequested(
   db: Kysely<DatabaseSchema>,
   {
+    channelIds,
     exceptIds,
     unreadableRootIds,
     isPaused,
     now,
   }: {
+    /** The channels whose shows are checked unasked. */
+    channelIds: readonly string[];
     exceptIds: readonly string[];
     unreadableRootIds: readonly string[];
     isPaused: boolean;
@@ -103,6 +121,11 @@ export async function findNextRequested(
       "items.id",
     )
     .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
+    .leftJoin(
+      selectNextAirtimes(db, channelIds, now).as("airtimes"),
+      "airtimes.media_item_id",
+      "items.id",
+    )
     .select([
       "requests.runs_while_paused",
       "requests.includes_chapter_marks",
@@ -145,7 +168,7 @@ export async function findNextRequested(
     // Without it every request's row is read out, and there may be thousands.
     .limit(PASSED_OVER_AT_ONCE)
     .execute();
-  if (await endNeedlessRequests(db, rows, now)) return "passed_over";
+  if (await endNeedlessRequests(db, rows)) return "passed_over";
   const [row] = rows;
   return (
     row &&

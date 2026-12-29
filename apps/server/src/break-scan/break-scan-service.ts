@@ -6,6 +6,9 @@ import type { FastifyBaseLogger } from "fastify";
 import type { CatalogRemovalTarget } from "../catalog-removal/contracts.js";
 import { LONGEST_TIMER_MS } from "../runtime/longest-timer.js";
 import type {
+  AskedFiles,
+  AskedFilesCount,
+  AskedFilesRefusal,
   BreakCheckRequest,
   BreakCheckTarget,
   BreakEdit,
@@ -157,8 +160,27 @@ export class BreakScanService {
     return breaks.request(mediaItemId, now(), () => {
       const check = this.#running.get(mediaItemId);
       if (check !== undefined) check.runsWhilePaused = true;
-      this.#heedRequest(mediaItemId);
+      this.#heedRequests([mediaItemId]);
     });
+  }
+
+  /**
+   * Asks for many items to be checked in their turn, and answers how many. Those
+   * whose own marks are enough are left out unless included or picked themselves.
+   */
+  requestMany(
+    files: AskedFiles,
+    includesChapterMarks: boolean,
+  ): Promise<number | AskedFilesRefusal> {
+    const { breaks, now } = this.#options;
+    return breaks.requestMany(files, includesChapterMarks, now(), (ids) =>
+      this.#heedRequests(ids),
+    );
+  }
+
+  /** Counts what `requestMany` would ask for, writing nothing. */
+  countAsked(files: AskedFiles): Promise<AskedFilesCount | AskedFilesRefusal> {
+    return this.#options.breaks.countAsked(files);
   }
 
   /** Moves one waiting item to the front, which starts nothing while paused. */
@@ -166,19 +188,21 @@ export class BreakScanService {
     const { breaks, channelsWithCommercials, now } = this.#options;
     const channelIds = await channelsWithCommercials();
     return breaks.checkNext(mediaItemId, channelIds, now(), () =>
-      this.#heedRequest(mediaItemId),
+      this.#heedRequests([mediaItemId]),
     );
   }
 
   /**
-   * Gives a request its turn, inside the transaction that stores it and not
+   * Gives requests their turn, inside the transaction that stores them and not
    * after its commit, or a choice could end between the two. Nothing waits for
    * the filling here, and its reads wait for the commit.
    */
-  #heedRequest(mediaItemId: string): void {
-    const check = this.#running.get(mediaItemId);
-    if (check !== undefined) check.isAskedAgain = true;
-    this.#missing.delete(mediaItemId);
+  #heedRequests(mediaItemIds: readonly string[]): void {
+    for (const id of mediaItemIds) {
+      const check = this.#running.get(id);
+      if (check !== undefined) check.isAskedAgain = true;
+      this.#missing.delete(id);
+    }
     // The owner may have just plugged the drive back in. Its other files have
     // to be listed again too, since the timer that would do so is gone.
     if (this.#roots.release()) this.#left.putOutOfDate();
@@ -330,7 +354,7 @@ export class BreakScanService {
    * up when no check may start any more, since looking can take a while.
    */
   async #findNext(): Promise<BreakCheckTarget | undefined> {
-    const { breaks, now } = this.#options;
+    const { breaks, channelsWithCommercials, now } = this.#options;
     /**
      * The fillings when requests were last searched for, the time, and when the
      * next retry is due, which may be a requested one.
@@ -344,6 +368,7 @@ export class BreakScanService {
       if (searched?.fillings !== fillings || now() >= searched.nextRetryAt) {
         const at = now();
         const requested = await breaks.findNextRequested({
+          channelIds: await channelsWithCommercials(),
           exceptIds: [...this.#running.keys(), ...this.#missing],
           unreadableRootIds: this.#roots.restingIds(),
           isPaused: this.#isPaused,

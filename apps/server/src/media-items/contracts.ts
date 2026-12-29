@@ -1,4 +1,4 @@
-import type { SourceFacts } from "@krazitv/media";
+import type { ClipType, SourceFacts } from "@krazitv/media";
 
 import type {
   MediaItemStatus,
@@ -26,6 +26,10 @@ export interface MediaItem {
   sourceFacts: SourceFacts | null;
   /** Null when the owner has hinted nothing about the file. */
   sourceHints: SourceHints | null;
+  /** What the file is for: its own type, else its closest typed folder's. */
+  clipType: ClipType;
+  /** The type the owner gave this file alone; null means the same as its folder. */
+  ownClipType: ClipType | null;
   metadata: ContentMetadata;
 }
 
@@ -219,6 +223,8 @@ export interface CatalogFolder {
   path: string;
   /** Cataloged files at every level below the folder. */
   itemCount: number;
+  /** What a file directly in the folder is for, unless it has its own type. */
+  clipType: ClipType;
 }
 
 /**

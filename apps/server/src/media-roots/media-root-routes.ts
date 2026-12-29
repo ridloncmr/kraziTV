@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import {
+  type ClipType,
   currentPathPlatform,
   listMediaFolders,
   MediaDiscoveryError,
@@ -49,6 +50,8 @@ const foldersQuery = z.strictObject({
  * so this domain carries scan status without knowing how scans run.
  * `matchCounts` answers every root's match counts in one read, so the list
  * shows them without this domain reading items.
+ * `clipTypes` answers what each root is for, which the root list shows and
+ * the owner can set before the root holds a file to list.
  * `waitingFiles` answers what waits for a scan on every root that a quick look
  * or a scan has answered for.
  * `reclaimRemovedPath` frees a path a removed root still holds, so this
@@ -59,15 +62,17 @@ export function registerMediaRootRoutes(
   mediaRoots: MediaRootRepository,
   scanStatus: (rootId: string) => ApiScanStatus | null,
   matchCounts: () => Promise<ReadonlyMap<string, RootMatchCounts>>,
+  clipTypes: () => Promise<ReadonlyMap<string, ClipType>>,
   waitingFiles: () => Promise<ReadonlyMap<string, WaitingFiles>>,
   reclaimRemovedPath: (pathKey: string) => Promise<RemovedPathReclaim>,
 ): void {
   const platform = currentPathPlatform();
 
   server.get("/media-roots", async () => {
-    const [roots, counts] = await Promise.all([
+    const [roots, counts, types] = await Promise.all([
       mediaRoots.list(),
       matchCounts(),
+      clipTypes(),
     ]);
     // Read before the waiting files, whose read waits: a scan that completes in
     // between still reads as running, so the caller asks again. The other way
@@ -78,6 +83,8 @@ export function registerMediaRootRoutes(
       ...toApiMediaRoot(root),
       scan: scans[index] ?? null,
       matchCounts: counts.get(root.id) ?? NO_ITEMS,
+      // Absent only for a root added since the types were read.
+      clipType: types.get(root.id) ?? "show",
       newFiles: toApiNewFiles(waiting.get(root.id)),
     }));
   });

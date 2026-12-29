@@ -31,6 +31,7 @@ import {
 } from "../database/database.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { ChannelRepository } from "../channels/repository/channel-repository.js";
+import { ClipTypeRepository } from "../clip-types/clip-type-repository.js";
 import { SourceHintRepository } from "../source-hints/source-hint-repository.js";
 import { BroadcastProfileRepository } from "../broadcast-profiles/broadcast-profile-repository.js";
 import { VideoEncoderService } from "../video-encoder/video-encoder-service.js";
@@ -272,6 +273,7 @@ export async function startTestServer(
     mediaRoots,
     scanner: defaultScanner(mediaRoots, schedules),
     mediaItems: new MediaItemRepository(database.db),
+    clipTypes: new ClipTypeRepository(database.db),
     sourceHints: new SourceHintRepository(database.db),
     mediaCollections: new MediaCollectionRepository(database.db),
     collectionMaintenance: defaultMaintenance(schedules),

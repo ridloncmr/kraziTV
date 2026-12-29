@@ -42,7 +42,7 @@ export async function surveyLibrary(
     }
   }
   await yieldToEventLoop();
-  const requestedIds = await findRequestedIds(db);
+  const requestedIds = await findRequestedIds(db, channelIds, now);
   const shows = await findChannelShows(db, channelIds, now);
   await yieldToEventLoop();
   const airings = await findNextAirings(db, channelIds, now);

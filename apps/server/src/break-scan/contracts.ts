@@ -133,6 +133,35 @@ export type BreakCheckRequest = "requested" | "not_found" | "unavailable";
  */
 export type CheckNextRequest = BreakCheckRequest | "not_waiting";
 
+/** The files the owner asks to have checked in one go. */
+export type AskedFiles =
+  /** Files picked one by one, checked even if they were before or use their marks. */
+  | { kind: "items"; mediaItemIds: readonly string[] }
+  | { kind: "media_root"; mediaRootId: string }
+  | { kind: "collection"; mediaCollectionId: string }
+  | { kind: "library" };
+
+export type AskedFilesRefusal =
+  | { kind: "unknown_media_items"; mediaItemIds: string[] }
+  | { kind: "media_root_not_found"; mediaRootId: string }
+  | { kind: "collection_not_found"; mediaCollectionId: string };
+
+/**
+ * How many files asking for some comes to. Whether a file is already waiting
+ * makes no difference; those the last scan could not read do not count.
+ */
+export interface AskedFilesCount {
+  /** Asked for even without those whose own chapter marks are enough. */
+  fileCount: number;
+  /** How many more are asked for with those included; none of picked files. */
+  chapterMarkFileCount: number;
+  /**
+   * How many of `fileCount` have chapters nobody has read yet. Any of them may
+   * turn out to use its marks, so `chapterMarkFileCount` is the least it can be.
+   */
+  unreadChapterFileCount: number;
+}
+
 /**
  * One change the owner makes to a file's breaks, in whole milliseconds from its
  * start. Accepting a possible break point is adding one at its instant.

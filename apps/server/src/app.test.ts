@@ -18,6 +18,7 @@ import type { MediaItemRepository } from "./media-items/persistence/media-item-r
 import type { MediaCollectionRepository } from "./media-collections/persistence/media-collection-repository.js";
 import type { CatalogRemovalService } from "./catalog-removal/catalog-removal-service.js";
 import type { ChannelRepository } from "./channels/repository/channel-repository.js";
+import type { ClipTypeRepository } from "./clip-types/clip-type-repository.js";
 import type { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import type { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
@@ -77,6 +78,7 @@ function createDependencies(
     mediaRoots: {} as MediaRootRepository,
     scanner: scanner as CatalogScanner,
     mediaItems: {} as MediaItemRepository,
+    clipTypes: {} as ClipTypeRepository,
     sourceHints: {} as SourceHintRepository,
     mediaCollections: {} as MediaCollectionRepository,
     catalogRemovals: {
@@ -258,6 +260,9 @@ describe("buildServer", () => {
     dependencies.mediaItems = {
       countMatchesByRoot: async () => new Map(),
     } as Partial<MediaItemRepository> as MediaItemRepository;
+    dependencies.clipTypes = {
+      listRootTypes: async () => new Map(),
+    } as Partial<ClipTypeRepository> as ClipTypeRepository;
     const server = buildServer(dependencies, {
       logger: false,
       plex: plexSettingsFixture,

@@ -6,17 +6,25 @@ import {
 } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
-import type { BreakCheckRequest, CheckNextRequest } from "../contracts.js";
-import { isRequestWaiting, needsCheck, type CheckRow } from "./needs-check.js";
-import { summarizeBreaks } from "./read-item-breaks.js";
+import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
+import type {
+  BreakCheckRequest,
+  BreakSummary,
+  CheckNextRequest,
+} from "../contracts.js";
+import {
+  CHECK_COLUMNS,
+  isRequestWaiting,
+  needsCheck,
+  type CheckRow,
+} from "./needs-check.js";
+import { summarizeBreaks, summarizeBreaksWithin } from "./read-item-breaks.js";
 
 /**
  * Stores that one item is to be checked ahead of the rest, even while paused,
  * even if its own marks are enough, with all its tries again, inside the
  * caller's transaction. An item already asked for this way keeps its place among
- * those; one only moved to the front before takes its place as of now. One that failed reads as unchecked from
- * here on, not only once its check starts: a failed one waits an hour whatever
- * its tries say.
+ * those; one asked for in another way before takes its place as of now.
  */
 export async function storeRequest(
   trx: Kysely<DatabaseSchema>,
@@ -46,18 +54,65 @@ export async function storeRequest(
       })),
     )
     .execute();
+  await giveTriesBack(trx, [mediaItemId]);
+  return "requested";
+}
+
+/**
+ * Stores that some cataloged items are to be checked, each with all its tries
+ * again, inside the caller's transaction. They wait their turn, and a pause holds
+ * them up. A request only ever adds to an earlier one: it keeps that one's place,
+ * and whichever of the two includes files whose own marks are enough counts. The
+ * caller sends no more items at once than fit in one statement.
+ */
+export async function storeRequests(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemIds: readonly string[],
+  includesChapterMarks: boolean,
+  now: number,
+): Promise<void> {
+  await trx
+    .insertInto("media_break_requests")
+    .values(
+      mediaItemIds.map((id) => ({
+        media_item_id: id,
+        goes_first: toSqliteBoolean(false),
+        runs_while_paused: toSqliteBoolean(false),
+        includes_chapter_marks: toSqliteBoolean(includesChapterMarks),
+        requested_at: now,
+      })),
+    )
+    .onConflict((conflict) =>
+      includesChapterMarks
+        ? conflict
+            .column("media_item_id")
+            .doUpdateSet({ includes_chapter_marks: toSqliteBoolean(true) })
+        : conflict.column("media_item_id").doNothing(),
+    )
+    .execute();
+  await giveTriesBack(trx, mediaItemIds);
+}
+
+/**
+ * Has items start over with every try. One that failed reads as unchecked from
+ * here on, not only once its check starts: a failed one waits an hour whatever
+ * its tries say.
+ */
+async function giveTriesBack(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemIds: readonly string[],
+): Promise<void> {
   await trx
     .updateTable("media_break_scans")
     .set({ tries: 0 })
-    .where("media_item_id", "=", mediaItemId)
+    .where("media_item_id", "in", jsonIdList(mediaItemIds))
     .execute();
   await trx
     .updateTable("media_break_scans")
     .set({ state: "unchecked", failure_reason: null })
-    .where("media_item_id", "=", mediaItemId)
+    .where("media_item_id", "in", jsonIdList(mediaItemIds))
     .where("state", "=", "failed")
     .execute();
-  return "requested";
 }
 
 /**
@@ -122,15 +177,15 @@ export async function storeCheckNext(
  * first whose file is still waiting, and answers whether there were any. Nothing
  * else changes for their files: their own marks are enough, or they are back at
  * a version that failed every try, and the owner did not ask for such a file
- * outright. One asked for outright since it was read stays.
+ * outright.
+ *
+ * Their files and requests may have changed since they were read, so each is
+ * judged again under the write authority that ends it. One whose file is waiting
+ * by then stays, and is found when the caller asks again.
  */
 export async function endNeedlessRequests(
   db: Kysely<DatabaseSchema>,
-  requests: readonly (CheckRow & {
-    id: string;
-    includes_chapter_marks: number;
-  })[],
-  now: number,
+  requests: readonly StoredRequest[],
 ): Promise<boolean> {
   const breaks = await summarizeBreaks(
     db,
@@ -138,18 +193,59 @@ export async function endNeedlessRequests(
       .filter((row) => row.includes_chapter_marks === 0)
       .map(({ id }) => id),
   );
-  const firstWaiting = requests.findIndex((row) =>
-    isRequestWaiting(row, breaks.get(row.id)?.usesChapterMarks ?? false, now),
-  );
+  const firstWaiting = requests.findIndex((row) => isWanted(row, breaks));
   const needless =
     firstWaiting < 0 ? requests : requests.slice(0, firstWaiting);
   if (needless.length === 0) return false;
-  await db
-    .deleteFrom("media_break_requests")
-    .where("media_item_id", "in", jsonIdList(needless.map(({ id }) => id)))
-    .where("includes_chapter_marks", "=", toSqliteBoolean(false))
-    .execute();
+  await runImmediateTransaction(db, async (trx) => {
+    const rows = await findStoredRequests(
+      trx,
+      needless.map(({ id }) => id),
+    );
+    const breaksNow = await summarizeBreaksWithin(
+      trx,
+      rows.map(({ id }) => id),
+    );
+    const ended = rows.filter((row) => !isWanted(row, breaksNow));
+    await trx
+      .deleteFrom("media_break_requests")
+      .where("media_item_id", "in", jsonIdList(ended.map(({ id }) => id)))
+      .execute();
+  });
   return true;
+}
+
+/** One request with what the last check of its file left. */
+type StoredRequest = CheckRow & { id: string; includes_chapter_marks: number };
+
+/** Whether a request still has a check coming, however long its retry is off. */
+function isWanted(
+  row: StoredRequest,
+  breaks: ReadonlyMap<string, BreakSummary>,
+): boolean {
+  const usesChapterMarks = breaks.get(row.id)?.usesChapterMarks ?? false;
+  return isRequestWaiting(row, usesChapterMarks, Infinity);
+}
+
+/** Reads the requests stored for some items that a file's own marks can end. */
+function findStoredRequests(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemIds: readonly string[],
+): Promise<StoredRequest[]> {
+  return trx
+    .selectFrom("media_break_requests as requests")
+    .innerJoin("media_items as items", "items.id", "requests.media_item_id")
+    .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
+    .select([
+      "items.id",
+      "items.probed_file_size",
+      "items.probed_file_modified_at",
+      "requests.includes_chapter_marks",
+      ...CHECK_COLUMNS,
+    ])
+    .where("items.id", "in", jsonIdList(mediaItemIds))
+    .where("requests.includes_chapter_marks", "=", toSqliteBoolean(false))
+    .execute();
 }
 
 /** Reads what decides whether a request for one cataloged item is accepted. */
@@ -167,11 +263,7 @@ function findItem(trx: Kysely<DatabaseSchema>, mediaItemId: string) {
       "items.status",
       "items.probed_file_size",
       "items.probed_file_modified_at",
-      "scans.state",
-      "scans.tries",
-      "scans.finished_at",
-      "scans.probed_file_size as checked_file_size",
-      "scans.probed_file_modified_at as checked_file_modified_at",
+      ...CHECK_COLUMNS,
       "requests.includes_chapter_marks",
       "roots.enabled",
     ])
