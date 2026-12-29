@@ -1,6 +1,6 @@
 # Clip Types
 
-Status: Draft
+Status: Implemented
 
 ## Problem
 
@@ -15,7 +15,8 @@ commercials, filler, and so on, and nothing in a file says so.
 - Let the owner say what a folder holds once, and have every file in it follow.
 - Let the owner browse Media Library by folder and act on a whole folder.
 - Handle a folder that mixes shows and clips without sorting it by hand.
-- Keep clips out of TMDB lookups, show suggestions, and tray counts.
+- Keep clips out of TMDB lookups, show suggestions, and the tray reminders about
+  lookups, collections, and breaks.
 
 ## Non-goals
 
@@ -116,7 +117,9 @@ list.
   `show`. One function in `packages/media` resolves it from a path, so the
   server and suggestions never disagree.
 - Clips and infomercials are never looked up on TMDB, never outstanding, and
-  never counted by a tray reminder or a collection recommendation.
+  never in a collection recommendation, so the tray reminders about lookups,
+  collections, and breaks leave them out. **New files found** counts every file
+  waiting for a scan, clips included, because a clip needs its scan too.
 - Clips and infomercials are never checked for breaks, by a folder's **Find breaks** or any other
   way, since nothing airs inside them.
 - Changing a type to or from `show` does not remove the item from collections
@@ -125,7 +128,9 @@ list.
   which picked it up by itself; one in a manual collection, or assigned as a
   single item, airs as a program.
 - The duration floor that makes an item schedulable does not apply to clips
-  in buckets. They need only be playable.
+  in buckets. They need only be playable and at least 3 seconds long, because
+  what follows a shorter one could not be ready in time
+  ([spec 0004](0004-breaks-and-the-clock.md)).
 - Folders are worked out from the paths of cataloged files, never by reading the
   disk, so an offline drive can still be browsed. The server returns one level
   at a time, in pages, with its counts.
