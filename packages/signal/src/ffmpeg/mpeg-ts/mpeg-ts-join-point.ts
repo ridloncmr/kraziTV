@@ -1,3 +1,4 @@
+import type { ReplayReach } from "../../channel-broadcast/channel-broadcaster.js";
 import { JOIN_BACKLOG_MS } from "../join-backlog.js";
 import {
   AUDIO_PID,
@@ -42,7 +43,9 @@ interface JoinPoint {
  * keyframe about the join backlog behind the newest output, or before the
  * oldest retained keyframe when less is retained. Starting at a PAT gives
  * the viewer program tables first; starting at a keyframe means nothing it
- * receives is undecodable, and the backlog fills Plex's buffer at once.
+ * receives is undecodable, and the backlog fills Plex's buffer at once. A
+ * viewer who waited for the broadcast to start reaches back to its start, so
+ * it gets the whole backlog its tune was held for, however much came after.
  *
  * A program can end a few frames after a keyframe, before its sound overlaps
  * its picture. When the next program has another picture size, a browser that
@@ -51,9 +54,15 @@ interface JoinPoint {
  * is the oldest retained. It never moves further, so a program whose sound
  * ends long before its picture cannot stretch the backlog.
  */
-export function findMpegTsJoinPoint(retained: Buffer): number | undefined {
+export function findMpegTsJoinPoint(
+  retained: Buffer,
+  reach: ReplayReach,
+): number | undefined {
   const joinPoints = keyframeJoinPoints(retained);
-  const index = Math.max(0, joinPoints.length - JOIN_BACKLOG_KEYFRAMES);
+  const index =
+    reach === "start"
+      ? 0
+      : Math.max(0, joinPoints.length - JOIN_BACKLOG_KEYFRAMES);
   const chosen = joinPoints[index];
   if (chosen === undefined || chosen.soundOverlapsPicture)
     return chosen?.offset;
