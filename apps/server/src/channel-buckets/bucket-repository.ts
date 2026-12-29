@@ -1,20 +1,17 @@
-import type { Kysely, Selectable } from "kysely";
+import type { Kysely } from "kysely";
 
-import type { ChannelBucketMemberTable } from "../database/schema/channel-bucket-member-table.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { parameterChunks } from "../database/writes/parameter-chunks.js";
-import {
-  findUnknownMember,
-  toMemberColumns,
-  toMemberSource,
-} from "../programming-assignments/persistence/assignment-members.js";
-import {
-  BUCKETS,
-  type Bucket,
-  type BucketContents,
-  type BucketMember,
-  type ReplaceBucketResult,
+import { findUnknownMember } from "../programming-assignments/persistence/assignment-members.js";
+import { findChannelEnabled } from "../schedules/persistence/schedule-repository.js";
+import { selectMembers, toColumns, toMember } from "./bucket-rows.js";
+import type {
+  Bucket,
+  BucketMember,
+  ReplaceBucketResult,
+  ResolvedBucket,
 } from "./contracts.js";
+import { resolveBuckets } from "./resolve-buckets.js";
 
 type Executor = Kysely<DatabaseSchema>;
 
@@ -31,13 +28,21 @@ export class BucketRepository {
     this.#db = db;
   }
 
-  /** Lists all six buckets in the owner's order; an unknown channel's are simply empty. */
-  async listForChannel(channelId: string): Promise<BucketContents[]> {
-    const rows = await selectMembers(this.#db, channelId).execute();
-    return BUCKETS.map((bucket) => ({
-      bucket,
-      members: rows.filter((row) => row.bucket === bucket).map(toMember),
-    }));
+  /**
+   * Reads all six buckets in the owner's order with what each can air, or
+   * undefined for an unknown channel. One transaction, so a bucket's counts and
+   * members always belong together.
+   */
+  async readForChannel(
+    channelId: string,
+  ): Promise<ResolvedBucket[] | undefined> {
+    return this.#db
+      .transaction()
+      .execute(async (trx) =>
+        (await findChannelEnabled(trx, channelId)) === undefined
+          ? undefined
+          : resolveBuckets(trx, channelId),
+      );
   }
 
   /**
@@ -53,12 +58,9 @@ export class BucketRepository {
     members: BucketMember[],
     now: number,
   ): Promise<ReplaceBucketResult> {
-    const channel = await trx
-      .selectFrom("channels")
-      .select("id")
-      .where("id", "=", channelId)
-      .executeTakeFirst();
-    if (channel === undefined) return { kind: "channel_not_found" };
+    if ((await findChannelEnabled(trx, channelId)) === undefined) {
+      return { kind: "channel_not_found" };
+    }
     const unknown = await findUnknownMember(
       trx,
       members.map(({ source }) => source),
@@ -88,36 +90,6 @@ export class BucketRepository {
     }
     return { kind: "replaced", contents };
   }
-}
-
-// Starts a read of a channel's members, in saved order within each bucket.
-function selectMembers(executor: Executor, channelId: string) {
-  return executor
-    .selectFrom("channel_bucket_members")
-    .selectAll()
-    .where("channel_id", "=", channelId)
-    .orderBy("position");
-}
-
-// Flattens what a member stores beside its place in the bucket.
-function toColumns({ source, hours }: BucketMember) {
-  return {
-    ...toMemberColumns(source),
-    start_minute: hours?.startMinute ?? null,
-    end_minute: hours?.endMinute ?? null,
-  };
-}
-
-// Decodes one row; the table's check stores both minutes or neither.
-function toMember(row: Selectable<ChannelBucketMemberTable>): BucketMember {
-  const { start_minute: startMinute, end_minute: endMinute } = row;
-  return {
-    source: toMemberSource(row),
-    hours:
-      startMinute === null || endMinute === null
-        ? null
-        : { startMinute, endMinute },
-  };
 }
 
 // Compares members by their stored form, so field order never matters.

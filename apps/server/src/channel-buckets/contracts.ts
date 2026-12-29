@@ -1,4 +1,4 @@
-import type { CalendarConditions } from "@krazitv/krazi-brain";
+import type { BucketClip, CalendarConditions } from "@krazitv/krazi-brain";
 import { CLIP_TYPES, type ClipType } from "@krazitv/media";
 
 import type {
@@ -22,9 +22,29 @@ export interface BucketMember {
 }
 
 /** One bucket with its members in saved order; one without any is off. */
-export interface BucketContents {
+interface BucketContents {
   bucket: Bucket;
   members: BucketMember[];
+}
+
+/** A member with its name and how much of what it holds can air. */
+export interface ResolvedMember extends BucketMember {
+  /** The collection's name, or the file's title. */
+  name: string;
+  /** Every item it holds, whether or not it can air. */
+  itemCount: number;
+  /** How many of them it gives the bucket as clips. */
+  clipCount: number;
+  /** How many could be played, and are left out only for being too short. */
+  tooShortCount: number;
+}
+
+/** One bucket with what each member gives it, and the clips that makes. */
+export interface ResolvedBucket {
+  bucket: Bucket;
+  members: ResolvedMember[];
+  /** Each clip once, in the order of the members and what they hold. */
+  clips: BucketClip[];
 }
 
 export type ReplaceBucketResult =

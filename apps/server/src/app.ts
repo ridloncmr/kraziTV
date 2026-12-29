@@ -330,12 +330,7 @@ function registerRoutes(
     dependencies.channels,
     dependencies.schedules,
   );
-  registerBucketRoutes(
-    server,
-    dependencies.buckets,
-    dependencies.channels,
-    dependencies.schedules,
-  );
+  registerBucketRoutes(server, dependencies.buckets, dependencies.schedules);
   registerReservationRoutes(
     server,
     dependencies.reservations,
