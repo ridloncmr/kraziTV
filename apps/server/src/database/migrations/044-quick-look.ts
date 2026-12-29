@@ -1,14 +1,16 @@
 import { type Kysely, sql } from "kysely";
 import type { Migration } from "kysely/migration";
 
+import { runImmediateTransaction } from "../writes/immediate-transaction.js";
+
 export const quickLookMigration: Migration = {
   // Remembers the files the owner deleted, since a purge removes their rows
   // and the quick look would call them new (spec 0013), and whether the daily
   // look runs, which it does on an upgraded server as on a new one. Entries go
   // with their root.
-  // One transaction, as 002 explains, so a stop partway leaves nothing behind.
+  // One transaction, as 038 explains, so a stop partway leaves nothing behind.
   async up(db: Kysely<unknown>): Promise<void> {
-    await db.transaction().execute(async (trx) => {
+    await runImmediateTransaction(db, async (trx) => {
       await sql`create table deleted_media_files (
       media_root_id text not null references media_roots(id) on delete cascade,
       path_key text not null,

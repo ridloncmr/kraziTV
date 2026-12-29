@@ -1,15 +1,17 @@
 import { type Kysely, sql } from "kysely";
 import type { Migration } from "kysely/migration";
 
+import { runImmediateTransaction } from "../writes/immediate-transaction.js";
+
 export const pauseBreakScanMigration: Migration = {
   // Remembers that the owner paused the checks for breaks (breaks and branding
   // spec 0001), so a pause lasts through a restart. An upgraded server starts
   // unpaused, as a new one does. It also remembers whether a request is for a
   // file whose own chapter marks are enough: every one stored before asked for
   // its file outright, so those are.
-  // One transaction, as 002 explains, so a stop partway leaves nothing behind.
+  // One transaction, as 038 explains, so a stop partway leaves nothing behind.
   async up(db: Kysely<unknown>): Promise<void> {
-    await db.transaction().execute(async (trx) => {
+    await runImmediateTransaction(db, async (trx) => {
       await sql`alter table server_settings
       add column break_scan_paused integer not null default 0
       constraint server_settings_break_scan_paused_boolean

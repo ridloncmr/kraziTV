@@ -1,15 +1,17 @@
 import { type Kysely, sql } from "kysely";
 import type { Migration } from "kysely/migration";
 
+import { runImmediateTransaction } from "../writes/immediate-transaction.js";
+
 export const breakScansMigration: Migration = {
   // Stores what looking for breaks found in each file, how the last check of it
   // went, and the checks the owner asked for (breaks and branding spec 0001).
   // All go with their item. The evidence has its own table, so a failed check
   // can change a scan row and leave the earlier evidence alone. Its key holds a
   // position, as media_chapters' does.
-  // One transaction, as 002 explains, so a stop partway leaves nothing behind.
+  // One transaction, as 038 explains, so a stop partway leaves nothing behind.
   async up(db: Kysely<unknown>): Promise<void> {
-    await db.transaction().execute(async (trx) => {
+    await runImmediateTransaction(db, async (trx) => {
       await sql`create table media_break_scans (
       media_item_id text primary key references media_items(id) on delete cascade,
       state text not null,

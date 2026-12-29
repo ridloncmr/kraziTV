@@ -1,15 +1,17 @@
 import { type Kysely, sql } from "kysely";
 import type { Migration } from "kysely/migration";
 
+import { runImmediateTransaction } from "../writes/immediate-transaction.js";
+
 export const mediaChaptersMigration: Migration = {
   // Stores each file's chapter marks (breaks and branding spec 0001). The
   // version stays null on every item already cataloged, so a file whose
   // chapters were never read is told apart from one that has none. The key
   // holds a position, not the instant, because a file may mark one instant
   // twice.
-  // One transaction, as 002 explains, so a stop partway leaves nothing behind.
+  // One transaction, as 038 explains, so a stop partway leaves nothing behind.
   async up(db: Kysely<unknown>): Promise<void> {
-    await db.transaction().execute(async (trx) => {
+    await runImmediateTransaction(db, async (trx) => {
       await sql`create table media_chapters (
       media_item_id text not null references media_items(id) on delete cascade,
       position integer not null,
