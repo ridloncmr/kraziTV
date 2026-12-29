@@ -980,7 +980,9 @@ describe("progress reset", () => {
       {
         ...collectionProgressFixture,
         media_collection_id: "other",
-        last_media_item_id: ITEM_ID,
+        // Nothing of it aired, so it starts from the beginning.
+        last_media_item_id: null,
+        last_position: null,
       },
     ] as const;
     await db

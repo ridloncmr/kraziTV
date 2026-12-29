@@ -151,6 +151,20 @@ export const effectiveReleaseDecade = sql<
   number | null
 >`(cast(substr(coalesce(metadata_corrections.release_date, content_facts.release_date), 1, 4) as integer) / 10 * 10)`;
 
+/** Decides an item's TMDB series, as `effectiveContentIdentity` explains. */
+export function effectiveSeriesTmdbId(
+  row: Pick<
+    MetadataColumns,
+    "corrected_series_name" | "series_name" | "series_tmdb_id"
+  >,
+): number | null {
+  return row.corrected_series_name === null ||
+    row.series_name === null ||
+    row.corrected_series_name === row.series_name
+    ? row.series_tmdb_id
+    : null;
+}
+
 /**
  * The TMDB identities an item's content belongs to, which collection
  * criteria match on. Lives beside `effectiveMetadata` so the corrections
@@ -165,12 +179,7 @@ export function effectiveContentIdentity(
   row: MetadataColumns,
 ): ContentIdentity {
   return {
-    seriesTmdbId:
-      row.corrected_series_name === null ||
-      row.series_name === null ||
-      row.corrected_series_name === row.series_name
-        ? row.series_tmdb_id
-        : null,
+    seriesTmdbId: effectiveSeriesTmdbId(row),
     franchiseTmdbId: row.franchise_tmdb_id,
     tagIds: row.tag_ids === null ? [] : (JSON.parse(row.tag_ids) as string[]),
   };

@@ -225,6 +225,13 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
   50: `
     insert into clip_type_suggestion_decisions (media_item_id, declined_at)
     values ('a', 211);`,
+
+  51: `
+    update programming_blocks set purged_programs = 203, purged_ms = 204
+    where id = 'block';
+    insert into purged_airings (channel_id, media_collection_id, playback_mode,
+      content_key, sequence_number, playback_index)
+    values ('channel', 'manual', 'episode', '["tmdb:52",53,55]', 205, 206);`,
 };
 
 /** One row of any table, by column name. */

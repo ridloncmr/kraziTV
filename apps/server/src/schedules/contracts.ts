@@ -256,3 +256,10 @@ export interface CollectionPreview {
   members: ScheduleMedia[];
   upcoming: ScheduleEntry[];
 }
+
+/** One collection a channel plays in one playback mode. */
+export interface ProgressScope {
+  channelId: string;
+  mediaCollectionId: string;
+  playbackMode: PlaybackMode;
+}
