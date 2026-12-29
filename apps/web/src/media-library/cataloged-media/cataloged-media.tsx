@@ -266,6 +266,17 @@ export function CatalogedMedia({
                     subject: { kind: "folder", ...folder },
                   })
                 }
+                onFindBreaks={({ mediaRootId, path }) =>
+                  onDialog({
+                    kind: "breaks",
+                    files: {
+                      kind: "folder",
+                      folderRootId: mediaRootId,
+                      folderPath: path,
+                    },
+                    path,
+                  })
+                }
               />
               {items.map((item) => (
                 <tr

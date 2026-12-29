@@ -185,6 +185,19 @@ it("stacks a dialog opened from another in the same layer, holding the outer one
   expect(document.activeElement).toBe(more);
 });
 
+it("closes one dialog for one held-down Escape, not the one it uncovers", () => {
+  render(frame(createElement(NestingDialog)));
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  const inner = screen.getByRole("dialog", { name: "Inner" });
+
+  // The key went down before this dialog opened, so the press was not for it.
+  fireEvent.keyDown(inner, { key: "Escape", repeat: true });
+  expect(screen.getByRole("dialog", { name: "Inner" })).toBe(inner);
+
+  fireEvent.keyDown(inner, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Inner" })).toBeNull();
+});
+
 // An area whose one opener is disabled once its dialog has been used.
 function OneUse() {
   const [state, setState] = useState<"new" | "open" | "used">("new");

@@ -1,9 +1,10 @@
+import type { FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
-import { send } from "../../testing/api-requests.js";
+import { send, typeFiles } from "../../testing/api-requests.js";
 import {
   FIXTURE_TIME,
   itemFixture,
@@ -11,8 +12,13 @@ import {
   titledItemFixture,
 } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
+import {
+  answerSuggestions,
+  namedGroup,
+} from "../../testing/clip-type-suggestions.js";
 import { ControlledBreakDetector } from "../../testing/controlled-break-detector.js";
 import { flushMicrotasks } from "../../testing/flush-microtasks.js";
+import { THREE_LEVEL_LIBRARY } from "../../testing/folder-fixtures.js";
 import { ManualTimers } from "../../testing/manual-timers.js";
 import { expectRefusal } from "../../testing/refusal-details.js";
 import { seedScheduleScenario } from "../../testing/schedule-fixtures.js";
@@ -416,6 +422,220 @@ describe("break scan routes", () => {
       (await requested()).map((row) => row.includes_chapter_marks),
     ).toEqual([1, 1]);
   });
+
+  describe("for a folder", () => {
+    const WEEDS = [
+      "TV Shows/Weeds/Season 1/s01e01.mkv",
+      "TV Shows/Weeds/Season 1/s01e02.mkv",
+      "TV Shows/Weeds/Specials/christmas.mkv",
+      "TV Shows/Weeds/trailer.mkv",
+    ];
+    /** Asks for the files below a folder of the fixture root, held by a scan. */
+    async function setupFolders() {
+      const context = await setup(async (db) => {
+        await db.insertInto("media_roots").values(rootFixture).execute();
+        await db
+          .insertInto("media_items")
+          .values(THREE_LEVEL_LIBRARY)
+          .execute();
+      });
+      context.scan.running = true;
+      const { server, db } = context;
+      const ask = (
+        folder: string,
+        {
+          path = "",
+          ...body
+        }: { path?: string; [field: string]: unknown } = {},
+      ) =>
+        send(server, "POST", `/break-scan/requests${path}`, {
+          kind: "folder",
+          folderRootId: rootFixture.id,
+          folderPath: `${rootFixture.path}/${folder}`,
+          ...body,
+        });
+      const requested = async () =>
+        (
+          await db
+            .selectFrom("media_break_requests")
+            .select("media_item_id")
+            .orderBy("media_item_id")
+            .execute()
+        ).map((row) => row.media_item_id);
+      return { ...context, ask, requested };
+    }
+
+    it("asks for the files at every level below it and no others", async () => {
+      const { ask, requested } = await setupFolders();
+      await expect(
+        ask("TV Shows/Weeds", { path: "/preview" }),
+      ).resolves.toEqual({
+        status: 200,
+        body: {
+          fileCount: 4,
+          chapterMarkFileCount: 0,
+          unreadChapterFileCount: 4,
+        },
+      });
+      expect(await requested()).toEqual([]);
+      await expect(ask("TV Shows/Weeds")).resolves.toEqual({
+        status: 202,
+        body: { fileCount: 4 },
+      });
+      expect(await requested()).toEqual(WEEDS);
+
+      // "TV Shows" and "TV.mkv" only begin with its name.
+      await expect(ask("TV")).resolves.toMatchObject({
+        body: { fileCount: 1 },
+      });
+      expect(await requested()).toEqual([...WEEDS, "TV/pilot.mkv"]);
+    });
+
+    it("leaves out files already checked, and those using their marks unless included", async () => {
+      const { db, ask, requested } = await setupFolders();
+      const [marked, checked, ...others] = WEEDS;
+      await db
+        .updateTable("media_items")
+        .set({ chapters_version: CHAPTERS_VERSION })
+        .where("id", "=", marked)
+        .execute();
+      await db
+        .insertInto("media_chapters")
+        .values(
+          [40, 80].map((minutes, position) => ({
+            media_item_id: marked,
+            position,
+            start_ms: minutes * 60_000,
+            title: "Act",
+          })),
+        )
+        .execute();
+      await db
+        .insertInto("media_break_scans")
+        .values({
+          media_item_id: checked,
+          state: "checked",
+          rules_version: 1,
+          finished_at: FIXTURE_TIME,
+          took_ms: 1,
+        })
+        .execute();
+
+      await ask("TV Shows/Weeds");
+      expect(await requested()).toEqual(others);
+      await ask("TV Shows/Weeds", { includesChapterMarks: true });
+      expect(await requested()).toEqual([marked, ...others]);
+    });
+
+    it("asks only for the shows of one that holds commercials too", async () => {
+      const { server, ask, requested } = await setupFolders();
+      const [show, ...commercials] = WEEDS;
+      await typeFiles(server, commercials, "commercial");
+      await expect(ask("TV Shows/Weeds")).resolves.toMatchObject({
+        body: { fileCount: 1 },
+      });
+      expect(await requested()).toEqual([show]);
+    });
+
+    it("refuses one that holds no cataloged file, or is on no media root", async () => {
+      const { db, ask } = await setupFolders();
+      for (const path of ["", "/preview"]) {
+        const empty = await ask("Movies", { path });
+        expect(empty.status).toBe(404);
+        expectRefusal(empty.body, "folder_not_found", {
+          mediaRootId: rootFixture.id,
+          path: `${rootFixture.path}/Movies`,
+        });
+        const outside = await ask("", { path, folderPath: "/elsewhere" });
+        expect(outside.status).toBe(404);
+        const rootless = await ask("TV", { path, folderRootId: "no-such" });
+        expect(rootless.status).toBe(404);
+        expectRefusal(rootless.body, "media_root_not_found", {
+          mediaRootId: "no-such",
+        });
+        const { status } = await ask("TV", { path, folderPath: undefined });
+        expect(status).toBe(400);
+      }
+      await db.updateTable("media_items").set({ removed_at: 1 }).execute();
+      expect((await ask("TV")).status).toBe(404);
+    });
+  });
+
+  it("refuses to check a file that is no show", async () => {
+    const { server, detector } = await setup();
+    await typeFiles(server, [itemFixture.id], "filler");
+    for (const action of ["check", "check-next"]) {
+      const { status, body } = await send(
+        server,
+        "POST",
+        `${BREAKS_URL}/${action}`,
+      );
+      expect(status).toBe(409);
+      expectRefusal(body, "media_item_not_show", {
+        mediaItemId: itemFixture.id,
+      });
+    }
+    expect(detector.started).toEqual([]);
+  });
+
+  it.each([
+    [
+      "the folder's type",
+      (server: FastifyInstance) =>
+        send(server, "PUT", "/media-items/folder/clip-type", {
+          mediaRootId: rootFixture.id,
+          path: `${rootFixture.path}/Commercials`,
+          clipType: "commercial",
+        }),
+    ],
+    [
+      "the file's own type",
+      (server: FastifyInstance) =>
+        typeFiles(server, ["item-001"], "commercial"),
+    ],
+    [
+      "an accepted suggestion",
+      (server: FastifyInstance) =>
+        answerSuggestions(
+          server,
+          "accept",
+          namedGroup(`${rootFixture.path}/Commercials`),
+        ),
+    ],
+  ])(
+    "stops a check once %s makes its file a clip, and checks it once it is a show again",
+    async (_, makeClip) => {
+      const { server, detector } = await setup(
+        async (db) => {
+          await seedScheduleScenario(db, {
+            items: [
+              {
+                durationMs: 7_200_000,
+                path: `${rootFixture.path}/Commercials/cola.mkv`,
+              },
+            ],
+            source: "chronological",
+          });
+        },
+        [channelFixture.id],
+      );
+      await server.ready();
+      await vi.waitFor(() => expect(detector.started).toHaveLength(1));
+
+      await makeClip(server);
+      // No timer here ever goes off, so only the change itself can do this.
+      await vi.waitFor(() =>
+        expect(detector.started[0].stop.signal.aborted).toBe(true),
+      );
+      await expect(send(server, "GET", "/break-scan")).resolves.toMatchObject({
+        body: { totalCount: 0 },
+      });
+      expect(detector.started).toHaveLength(1);
+
+      await typeFiles(server, ["item-001"], "show");
+      await vi.waitFor(() => expect(detector.started).toHaveLength(2));
+    },
+  );
 
   it("refuses many files that do not exist or are not named properly", async () => {
     const { server } = await setup();

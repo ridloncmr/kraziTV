@@ -460,6 +460,7 @@ describe("endNeedlessRequests, as something changes meanwhile", () => {
         "items.id",
         "items.probed_file_size",
         "items.probed_file_modified_at",
+        "items.effective_clip_type",
         ...CHECK_COLUMNS,
       ])
       .where("items.id", "=", "d")

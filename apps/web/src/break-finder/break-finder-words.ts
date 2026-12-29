@@ -282,6 +282,8 @@ export function staleRowWords(
       return `“${title}” is no longer in line. It may be being checked already, or done.`;
     case "media_item_not_found":
       return `“${title}” is no longer in Media Library.`;
+    case "media_item_not_show":
+      return `“${title}” is no longer a show or movie, so it isn't checked for breaks.`;
     case "media_item_unavailable":
       return `“${title}” couldn't be found or read by the last media scan, so it can't be checked.`;
     default:
