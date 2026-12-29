@@ -102,7 +102,36 @@ it("labels availability with the library's words and filters by the status they 
   );
 });
 
+it("offers what an item is under Content and what it is for under Type", async () => {
+  await showFilterableLibrary();
+  const dialog = openFilter();
+
+  const options = (legend: string) =>
+    within(dialog.getByRole("group", { name: legend }))
+      .getAllByRole("checkbox")
+      .map((box) => box.closest("label")?.textContent);
+  expect(options("Content")).toEqual([
+    "Movie",
+    "TV episode",
+    "Extra",
+    "Unidentified",
+  ]);
+  expect(options("Type")).toEqual([
+    "Show",
+    "Commercial",
+    "Filler",
+    "Promo",
+    "Bumper",
+    "Station ID",
+    "Infomercial",
+  ]);
+});
+
 it.each([
+  ["Content", "TV episode", { contentType: ["episode"] }],
+  ["Type", "Show", { clipType: ["show"] }],
+  ["Type", "Commercial", { clipType: ["commercial"] }],
+  ["Type", "Station ID", { clipType: ["station_id"] }],
   ["Picture size", "4K", { pictureSize: ["4k"] }],
   ["Picture size", "1080p", { pictureSize: ["1080p"] }],
   ["Picture size", "720p", { pictureSize: ["720p"] }],
@@ -171,7 +200,7 @@ it("narrows a long section by typing without unchecking what it hides", async ()
 
   expect(
     dialog
-      .getAllByRole("checkbox", { name: /Show|Firefly/ })
+      .getAllByRole("checkbox", { name: /Show \d|Firefly/ })
       .map((box) => box.closest("label")?.textContent),
   ).toEqual(["Show 3 (14)"]);
   fireEvent.change(dialog.getByLabelText("Find tv series"), {

@@ -289,6 +289,65 @@ test("breaks an unbroken folder name inside the Delete media root sentence", asy
   ).toBe(true);
 });
 
+// Each width gives the panels a different size: three across in a wide window,
+// three across at their narrowest, and one across in a narrow window.
+test("breaks an unbroken media root and tag inside their filter panels", async ({
+  page,
+}) => {
+  const path =
+    "/storage/Television_Commercials_1970_1989_Complete_Digitized_Collection";
+  const tag = "SaturdayMorningCartoonCommercialsFromTheNineteenEighties";
+  const { server } = await startTestServer({
+    seed: async (db) => {
+      await db
+        .insertInto("media_roots")
+        .values({ ...rootFixture, path, path_key: path })
+        .execute();
+      await db
+        .insertInto("media_items")
+        .values(titledItemFixture("Northwoods"))
+        .execute();
+      await db
+        .insertInto("tags")
+        .values({ id: "tag", name: tag, name_key: tag.toLowerCase() })
+        .execute();
+      await db
+        .insertInto("media_item_tags")
+        .values({ media_item_id: "Northwoods", tag_id: "tag", position: 0 })
+        .execute();
+    },
+  });
+  await injectBrowserApi(page, server);
+  await page.goto("/");
+  await page
+    .getByLabel("Desktop programs")
+    .getByRole("button", { name: "Media Library", exact: true })
+    .click();
+  const media = page.getByRole("region", {
+    name: "Media Library",
+    exact: true,
+  });
+  await media.getByRole("button", { name: "Filter…" }).click();
+  const dialog = media.getByRole("dialog", { name: "Filter media" });
+
+  for (const width of [1280, 560, 380]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const [legend, name] of [
+      ["Media root", path],
+      ["Tag", tag],
+    ]) {
+      const section = dialog.getByRole("group", { name: legend, exact: true });
+      await expect(section.getByText(name)).toBeVisible();
+      expect(
+        await section
+          .locator(".filter-options")
+          .evaluate((list) => list.scrollWidth <= list.clientWidth),
+        `${legend} at ${width}px`,
+      ).toBe(true);
+    }
+  }
+});
+
 // A narrow desktop window, not a phone: phone width is not a supported
 // layout, but an owner may drag the browser window small on a desktop.
 test("picks a media root by browsing real server folders in a narrow desktop window", async ({
