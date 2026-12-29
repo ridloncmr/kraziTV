@@ -25,9 +25,11 @@ const nodeTimers: ProcessTimerScheduler = {
 
 /**
  * Requests SIGTERM, escalates once to SIGKILL after the grace period, and
- * reports whether the child closed within a second grace period; `force`
- * starts at SIGKILL. Never rejects: a failed signal delivery is covered by escalation or reported as
- * the cause, so callers decide what an unverified termination means.
+ * reports whether the child closed within a second grace period. `force` starts
+ * at SIGKILL, so it has nothing left to escalate to and reports after one grace
+ * period. Never rejects: a failed signal delivery is covered by escalation, if
+ * any is left, or reported as the cause, so callers decide what an unverified
+ * termination means.
  */
 export async function terminateProcess(
   child: SpawnedProcess,
