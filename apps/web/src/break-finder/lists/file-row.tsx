@@ -23,18 +23,21 @@ export function FileRow({
   list,
   file,
   isPaused,
+  isAsked,
   onAsk,
 }: {
   ref: Ref<HTMLTableRowElement>;
   list: BreakFileList;
   file: ListedBreakFile;
   isPaused: boolean;
+  /** Whether its button was the last one pressed, so it may be about to move. */
+  isAsked: boolean;
   onAsk: (how: FileAction) => void;
 }) {
   const { mediaItem } = file;
   const actions = actionsFor(list, file, isPaused);
   return (
-    <tr ref={ref}>
+    <tr ref={ref} className={isAsked ? "break-file-asked" : undefined}>
       <td className="break-file-name">
         {mediaItem.title}
         <small className="secondary" title={mediaItem.path}>

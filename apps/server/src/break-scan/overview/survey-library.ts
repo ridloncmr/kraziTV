@@ -12,6 +12,7 @@ import { findChannelShows } from "../order/find-channel-shows.js";
 import { findRequestedIds } from "../persistence/find-check-target.js";
 import {
   CHECK_COLUMNS,
+  currentFailure,
   hasRetryComing,
   isGivenUp,
   needsCheck,
@@ -153,6 +154,7 @@ async function reportFiles(
         durationMs: row.duration_ms ?? 0,
         isMovie: row.content_type === "movie",
         trustedCount: countTrusted(breakPoints),
+        failureReason: currentFailure(row),
         isDue: isEnabled && needsCheck(row, now),
         isGivenUp: isGivenUp(row),
         // One nobody asked for gets none while its media root is disabled, and

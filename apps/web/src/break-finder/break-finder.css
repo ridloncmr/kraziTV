@@ -28,6 +28,27 @@
 .program-page .break-filter select {
   width: auto;
 }
+/* The answer to a row's button stays in view over the rows, however far down the button was. */
+.break-answer {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+/* A screen reader only reads out what arrives in a region it already knew, so an empty one stays. */
+.break-answer .request-feedback:empty {
+  display: block;
+}
+.break-answer .request-feedback p {
+  border-bottom: 1px solid var(--xp-border);
+}
+/* A button tabbed back to scrolls clear of that answer. */
+.break-files .row-actions button {
+  scroll-margin-top: 48px;
+}
+/* A browser keeps a row it can see in its place, and would follow this one to the front of the line. */
+.break-file-asked {
+  overflow-anchor: none;
+}
 /* A file name often has no space to wrap at, and would push the buttons out of the window. */
 .break-file-name {
   min-width: 110px;

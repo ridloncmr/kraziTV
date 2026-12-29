@@ -164,6 +164,30 @@ it("still offers Check now on a file in line while paused, which a move does not
   );
 });
 
+it("reads a button's answer out from a region that was there before it", async () => {
+  const { api, view } = await openList(/Up next/, [
+    listedBreakFile("Pilot"),
+    listedBreakFile("Finale"),
+  ]);
+  const region = view.container.querySelector(".break-answer [aria-live]")!;
+  expect(region.textContent).toBe("");
+  accept(api, "/media-items/Finale/breaks/check-next", [
+    listedBreakFile("Finale"),
+    listedBreakFile("Pilot"),
+  ]);
+  await press("Check next: Finale");
+  expect(region.textContent).toBe("“Finale” moved up in line.");
+  api.reply(
+    "/media-items/Pilot/breaks/check-next",
+    { error: { code: "break_check_not_waiting", message: "refused" } },
+    "POST",
+    409,
+  );
+  await press("Check next: Pilot");
+  expect(region.textContent).toContain("“Pilot” is no longer in line.");
+  expect(region.isConnected).toBe(true);
+});
+
 it("says calmly that a file moved on when the list was out of date", async () => {
   const { api, text } = await openList(/Up next/, [listedBreakFile("Pilot")]);
   api.handle(

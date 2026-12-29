@@ -170,12 +170,20 @@ it("keeps the caller's own abort as thrown, so an abandoned request shows no err
   expect(failure).toBe(controller.signal.reason);
 });
 
-it("gives nothing for an accepted request answered with no body", async () => {
+it.each([202, 204])("gives nothing for a %i with no body", async (status) => {
   const api = new BrowserApi();
-  api.reply("/media-items/a/breaks/check", undefined, "POST", 202);
+  api.reply("/media-items/a/breaks/check", undefined, "POST", status);
   vi.stubGlobal("fetch", api.fetch);
 
   await expect(
     apiRequest("/media-items/a/breaks/check", { method: "POST" }),
   ).resolves.toBeUndefined();
+});
+
+it("fails on a 200 with no body, so a window never waits on it in silence", async () => {
+  const api = new BrowserApi();
+  api.reply("/channels", undefined);
+  vi.stubGlobal("fetch", api.fetch);
+
+  await expect(apiRequest("/channels")).rejects.toThrow(SyntaxError);
 });

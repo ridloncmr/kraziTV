@@ -156,3 +156,61 @@ test("keeps a long name inside the window and the page where it was scrolled", a
   // A row is some 40 pixels high.
   expect(Math.abs(after - before)).toBeLessThan(5);
 });
+
+// Nor does jsdom scroll, so it cannot show an answer above the view or a page
+// that follows the row it moved.
+test("answers a button far down a list in view, without moving the page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { server, finder } = await openBreakFinder(page, 60);
+  // The detector's one check never ends, so everything else stays in line.
+  for (let index = 1; index < 60; index++)
+    await send(server, "POST", `/media-items/Episode%20${index}/breaks/check`);
+  await finder.getByRole("tab", { name: "Up next (58)" }).click();
+  const content = finder.locator(".window-content");
+  // Hidden while empty, it would be new to a screen reader once it has words.
+  await expect(finder.locator(".break-answer [aria-live]")).toHaveCSS(
+    "display",
+    "block",
+  );
+  const checkNext = (title: string) =>
+    finder.getByRole("button", { name: `Check next: ${title}`, exact: true });
+  const expectInView = async (words: string) => {
+    const answer = finder.getByText(words);
+    await expect(answer).toBeVisible();
+    const box = (await answer.boundingBox())!;
+    const view = (await content.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(view.y - 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height + 1);
+  };
+  const rows = finder.locator("tbody tr");
+  const pressed = rows.nth(31);
+  const title = (await pressed.locator("td").first().innerText()).split(
+    "\n",
+  )[0];
+  const neighbor = rows.nth(32);
+  const neighborName = await neighbor.innerText();
+  await checkNext(title).scrollIntoViewIfNeeded();
+  const before = (await neighbor.boundingBox())!.y;
+
+  await checkNext(title).click();
+  await expectInView(`“${title}” moved up in line.`);
+  await expect(rows.first()).toContainText(title);
+  // The rows below the one that left stay where they were.
+  await expect(neighbor).toHaveText(neighborName, { useInnerText: true });
+  expect(Math.abs((await neighbor.boundingBox())!.y - before)).toBeLessThan(5);
+
+  // Refused because the file left the line between two reads of the list.
+  await page.route("**/check-next", (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: { code: "break_check_not_waiting", message: "refused" } },
+    }),
+  );
+  const refused = (await neighbor.locator("td").first().innerText()).split(
+    "\n",
+  )[0];
+  await checkNext(refused).click();
+  await expectInView(`“${refused}” is no longer in line.`);
+});

@@ -63,7 +63,11 @@ export function FileList({
   // The server's work goes on without this window, so closing it right after
   // a press must not take the press back.
   const change = useMutation({ outlivesClose: true });
-  const [asked, setAsked] = useState<{ title: string; message?: string }>();
+  const [asked, setAsked] = useState<{
+    id: string;
+    title: string;
+    message?: string;
+  }>();
   const table = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   // A file asked for leaves the page it was on. React runs this before it
@@ -91,13 +95,13 @@ export function FileList({
   /** Asks for one file's check, or moves it up, and reads everything again. */
   function ask({ mediaItem: { id, title } }: ListedBreakFile, how: FileAction) {
     if (change.pending) return;
-    setAsked({ title });
+    setAsked({ id, title });
     void change.run(
       `${resourcePath("media-items", id)}/breaks/${how === "next" ? "check-next" : "check"}`,
       "POST",
       undefined,
       () => {
-        setAsked({ title, message: askedWords(title, how, isPaused) });
+        setAsked({ id, title, message: askedWords(title, how, isPaused) });
         refresh();
         onChanged();
       },
@@ -144,15 +148,18 @@ export function FileList({
           {line}
         </p>
       ))}
-      <RequestFeedback
-        loading={change.pending}
-        error={
-          stale
-            ? undefined
-            : (change.error ?? (isStatusFailing ? undefined : error))
-        }
-        message={change.pending ? undefined : (stale ?? asked?.message)}
-      />
+      {/* In view from every row, since its button may be a whole page down. */}
+      <div className="break-answer">
+        <RequestFeedback
+          loading={change.pending}
+          error={
+            stale
+              ? undefined
+              : (change.error ?? (isStatusFailing ? undefined : error))
+          }
+          message={change.pending ? undefined : (stale ?? asked?.message)}
+        />
+      </div>
       {page && page.total > 0 && (
         <>
           {/* The tab counts the whole list; this, what the search and filter keep. */}
@@ -191,6 +198,7 @@ export function FileList({
                   list={list}
                   file={file}
                   isPaused={isPaused}
+                  isAsked={file.mediaItem.id === asked?.id}
                   onAsk={(how) => ask(file, how)}
                 />
               ))}

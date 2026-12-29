@@ -47,8 +47,8 @@ While finding breaks is paused, both also wait until you press **Resume**.
 
 ## The four lists
 
-Every file is in one list at a time, by what is happening to it. Each tab says
-how many files its list holds. **Find a file** searches the open list by title
+No file is in two lists at once: each is listed by what is happening to it. Each
+tab says how many files its list holds. **Find a file** searches the open list by title
 or path.
 
 | Tab                     | What it lists                                                                                         |

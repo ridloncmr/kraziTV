@@ -106,6 +106,17 @@ export function hasRetryComing(
   return row.state === "failed" && !isGivenUp(row) && isLastCheckCurrent(row);
 }
 
+/**
+ * Why the last check of an item failed, or null when it did not. A failure says
+ * nothing of a version cataloged since, and one replaced on the disk is
+ * replaced no longer once a media scan has read the new file.
+ */
+export function currentFailure(
+  row: CheckRow & { failure_reason: string | null },
+): string | null {
+  return isLastCheckCurrent(row) ? row.failure_reason : null;
+}
+
 /** Whether the last check of an item was of the file the catalog holds. */
 function isLastCheckCurrent(row: CheckRow): boolean {
   return isCheckCurrent(
