@@ -1,11 +1,3 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from "react";
 import type { BreakPoint } from "../../../http/contracts/break-scan.js";
 import { breakTime } from "../break-time.js";
 import {
@@ -13,9 +5,8 @@ import {
   POSITION_LABEL,
   TIMELINE_LABEL,
 } from "../breaks-dialog-words.js";
+import { useBreakMove } from "./use-break-move.js";
 
-/** A press that moves less than this is a click, not a drag. */
-const DRAG_THRESHOLD_PX = 3;
 /** How far each key moves a break. */
 const KEY_STEPS_MS: Partial<Record<string, number>> = {
   ArrowLeft: -1_000,
@@ -25,14 +16,6 @@ const KEY_STEPS_MS: Partial<Record<string, number>> = {
   PageDown: -10_000,
   PageUp: 10_000,
 };
-/** Keys pressed closer together than this make one move. */
-const KEY_REST_MS = 600;
-
-/** A break on its way to another place. */
-interface Move {
-  fromMs: number;
-  toMs: number;
-}
 
 /**
  * The whole file as a line with its breaks on it. A break is dragged, or moved
@@ -51,90 +34,37 @@ export function BreakTimeline({
   durationMs: number;
   points: readonly BreakPoint[];
   positionMs: number;
-  /** While an edit is being stored no break moves, since it may be the one edited. */
+  /** While an edit is being stored no move begins, since it may be of that break. */
   busy: boolean;
   /** Shows the picture at an instant. */
   onSeek: (ms: number) => void;
   /** Stores a move; settles once it was, or could not be. */
   onMove: (fromMs: number, toMs: number) => Promise<void>;
 }) {
-  const track = useRef<HTMLDivElement>(null);
-  const [move, setMove] = useState<Move>();
-  const press = useRef<{ x: number; fromMs: number }>(undefined);
-  const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // A moved break is another element, so the focus is handed on to it.
-  const focusNext = useRef<number>(undefined);
-  const takeFocus = useCallback((element: HTMLDivElement | null) => {
-    if (!element || Number(element.dataset.instant) !== focusNext.current)
-      return;
-    focusNext.current = undefined;
-    element.focus();
-  }, []);
-  useEffect(() => () => clearTimeout(rest.current), []);
+  const move = useBreakMove({
+    durationMs,
+    points,
+    busy,
+    onShow: onSeek,
+    onMove,
+  });
 
   /** Where an instant is along the line; a point of a longer, replaced file stays on it. */
   const at = (ms: number) => ({
     left: `${Math.min(100, (ms / durationMs) * 100)}%`,
   });
-  /** Shows a break somewhere else, without storing it yet. */
-  function show(fromMs: number, toMs: number): Move {
-    const next = {
-      fromMs,
-      toMs: Math.min(durationMs - 1, Math.max(0, Math.round(toMs))),
-    };
-    setMove(next);
-    onSeek(next.toMs);
-    return next;
-  }
-  /** Stores where a break came to rest. */
-  async function store({ fromMs, toMs }: Move) {
-    clearTimeout(rest.current);
-    if (toMs !== fromMs) {
-      const hasFocus = track.current?.contains(document.activeElement);
-      focusNext.current = hasFocus ? toMs : undefined;
-      await onMove(fromMs, toMs);
-    }
-    setMove(undefined);
-  }
-  /** Moves the focused break by a key, and stores it once the keys rest. */
-  function moveByKey(
-    event: KeyboardEvent<HTMLDivElement>,
-    { instantMs }: BreakPoint,
-  ) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      if (!busy && move) void store(move);
-      else onSeek(instantMs);
-      return;
-    }
-    const step = KEY_STEPS_MS[event.key];
-    if (step === undefined) return;
-    event.preventDefault();
-    if (busy) return;
-    const next = show(instantMs, (move?.toMs ?? instantMs) + step);
-    clearTimeout(rest.current);
-    rest.current = setTimeout(() => void store(next), KEY_REST_MS);
-  }
-  /** Follows the pointer once it has gone far enough to mean a drag. */
-  function drag({ clientX }: PointerEvent<HTMLDivElement>) {
-    const width = track.current?.getBoundingClientRect().width;
-    if (!press.current || !width) return;
-    const { x, fromMs } = press.current;
-    if (!move && Math.abs(clientX - x) < DRAG_THRESHOLD_PX) return;
-    show(fromMs, fromMs + ((clientX - x) / width) * durationMs);
-  }
 
   return (
     <div className="break-timeline" role="group" aria-label={TIMELINE_LABEL}>
-      <div ref={track} className="break-track">
+      <div ref={move.track} className="break-track">
         <span className="break-playhead" style={at(positionMs)} />
         {points.map((point) => {
           const { instantMs, trust } = point;
-          const shownMs = move?.fromMs === instantMs ? move.toMs : instantMs;
+          const shownMs = move.shownAt(instantMs);
           return (
             <div
               key={instantMs}
-              ref={takeFocus}
+              ref={move.marker}
               data-instant={instantMs}
               className={`break-marker ${trust}`}
               style={at(shownMs)}
@@ -146,27 +76,23 @@ export function BreakTimeline({
               aria-valuenow={shownMs}
               aria-valuetext={breakTime(shownMs)}
               title={breakName({ ...point, instantMs: shownMs })}
-              onKeyDown={(event) => moveByKey(event, point)}
-              onBlur={() => {
-                // Keys that have not rested yet; a drag ends by its pointer.
-                if (move && !press.current && !busy) void store(move);
+              onKeyDown={(event) => {
+                const isPress = event.key === "Enter" || event.key === " ";
+                const step = KEY_STEPS_MS[event.key];
+                if (!isPress && step === undefined) return;
+                event.preventDefault();
+                if (step !== undefined) move.step(instantMs, step);
+                else if (!move.finishKeys(instantMs)) onSeek(instantMs);
               }}
+              onBlur={() => move.finishKeys(instantMs)}
               onPointerDown={(event) => {
-                if (busy || event.button !== 0) return;
-                event.currentTarget.setPointerCapture(event.pointerId);
-                press.current = { x: event.clientX, fromMs: instantMs };
+                if (event.button !== 0) return;
+                if (move.grab(instantMs, event.clientX))
+                  event.currentTarget.setPointerCapture(event.pointerId);
               }}
-              onPointerMove={drag}
-              onPointerUp={() => {
-                if (!press.current) return;
-                press.current = undefined;
-                if (move) void store(move);
-                else onSeek(instantMs);
-              }}
-              onPointerCancel={() => {
-                press.current = undefined;
-                setMove(undefined);
-              }}
+              onPointerMove={({ clientX }) => move.drag(instantMs, clientX)}
+              onPointerUp={() => move.letGo(instantMs)}
+              onPointerCancel={() => move.cutOff(instantMs)}
             />
           );
         })}

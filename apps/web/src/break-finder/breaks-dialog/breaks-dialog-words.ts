@@ -91,7 +91,8 @@ export function resultWords(breaks: ItemBreaks): string {
     return [
       `${checkedWords(breaks)}.`,
       failureWords(breaks),
-      ...(breakPoints.length > 0
+      // Possible ones are not listed until asked for.
+      ...(breakPoints.some(({ trust }) => trust === "trusted")
         ? ["The breaks below are the ones it had before."]
         : []),
     ].join(" ");
@@ -131,6 +132,24 @@ export function editedWords(edit: BreakEdit): string {
         : "This file can have breaks again.";
     case "undo_all":
       return "Your changes are undone.";
+  }
+}
+
+/** Says which edit was not stored; why follows it. */
+export function notEditedWords(edit: BreakEdit): string {
+  switch (edit.kind) {
+    case "add":
+      return `The break at ${breakTime(edit.instantMs)} wasn't added.`;
+    case "move":
+      return `The break at ${breakTime(edit.fromMs)} wasn't moved to ${breakTime(edit.toMs)}.`;
+    case "remove":
+      return `The break at ${breakTime(edit.instantMs)} wasn't removed.`;
+    case "keep_whole":
+      return edit.keepWhole
+        ? "This file wasn't set to play whole."
+        : "This file wasn't set to have breaks again.";
+    case "undo_all":
+      return "Your changes weren't undone.";
   }
 }
 

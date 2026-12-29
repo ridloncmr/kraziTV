@@ -6,6 +6,7 @@ import type {
   ItemBreaks,
 } from "../../http/contracts/break-scan.js";
 import type { MediaItem } from "../../http/contracts/media.js";
+import { refusalWords } from "../../http/refusal-words.js";
 import {
   actionLabel,
   FILE_CHANGED_NOTE,
@@ -23,6 +24,7 @@ import {
   LOOKING,
   NO_LENGTH,
   noBreaksWords,
+  notEditedWords,
   possibleLabel,
   requestWords,
   resultWords,
@@ -32,7 +34,8 @@ import { BreakPreview } from "./preview/break-preview.js";
 import { useBreakPreview } from "./preview/use-break-preview.js";
 import { BreakTimeline } from "./timeline/break-timeline.js";
 import { UndoChangesDialog } from "./questions/undo-changes-dialog.js";
-import { useItemBreaks } from "./use-item-breaks.js";
+import { useFocusKept } from "./use-focus-kept.js";
+import { useItemBreaks, type FailedRequest } from "./use-item-breaks.js";
 
 /**
  * Everything the Breaks… dialog shows of one file. It is made anew for the next
@@ -46,10 +49,11 @@ export function FileBreaks({
   visible: boolean;
 }) {
   const file = useItemBreaks(item, visible);
-  const { breaks, edit } = file;
-  // A server without the file any more, or that could not read it, is no fault
-  // of the request.
-  const stale = staleRowWords(file.error, item.title);
+  const { breaks, edit, failures } = file;
+  useFocusKept();
+  // What was asked for matters more than a read, which is tried again anyway.
+  const readError = failures.length > 0 ? undefined : file.readError;
+  const stale = staleRowWords(readError, item.title);
   return (
     <div className="breaks-dialog">
       <p>
@@ -65,9 +69,12 @@ export function FileBreaks({
       )}
       <RequestFeedback
         loading={file.isLoading || file.isEditing}
-        error={stale ? undefined : file.error}
+        error={stale ? undefined : readError}
         message={stale ?? file.message}
       />
+      {failures.map((failure, index) => (
+        <Failure key={index} failure={failure} title={item.title} />
+      ))}
       {breaks &&
         (item.durationMs ? (
           <BreakEditor
@@ -81,6 +88,29 @@ export function FileBreaks({
           <p>{NO_LENGTH}</p>
         ))}
     </div>
+  );
+}
+
+/**
+ * Says what was not done and why. An edit is named, since others may have been
+ * stored after it. A server without the file any more, or that could not read
+ * it, is no fault of the request.
+ */
+function Failure({
+  failure: { edit, error },
+  title,
+}: {
+  failure: FailedRequest;
+  title: string;
+}) {
+  const stale = staleRowWords(error, title);
+  if (edit === undefined)
+    return (
+      <RequestFeedback error={stale ? undefined : error} message={stale} />
+    );
+  const why = stale ?? refusalWords(error) ?? error.message;
+  return (
+    <RequestFeedback error={new Error(`${notEditedWords(edit)} ${why}`)} />
   );
 }
 

@@ -18,6 +18,12 @@ export interface FileListView {
   offset: number;
 }
 
+/** A page of a list, with what it was asked for by. */
+export interface ReadPage {
+  page: BreakFilePage;
+  view: FileListView;
+}
+
 /** The path of up to `limit` files of a list, from the view's offset on. */
 export function filesPath(
   list: BreakFileList,
@@ -48,21 +54,23 @@ export function useBreakFilePage(
 ) {
   const { offset } = view;
   const search = useSettledSearch(view.search);
+  const wanted = { ...view, search };
   const read = useResource<BreakFilePage>(
-    filesPath(list, { ...view, search }, PAGE_SIZE),
+    filesPath(list, wanted, PAGE_SIZE),
     visible,
     1_000,
   );
-  const [shown, setShown] = useState<BreakFilePage>();
-  if (read.data && read.data !== shown) setShown(read.data);
+  const [last, setLast] = useState<ReadPage>();
+  if (read.data && read.data !== last?.page)
+    setLast({ page: read.data, view: wanted });
   const total = read.data?.total;
   useEffect(() => {
     if (total !== undefined && offset > 0 && offset >= total)
       onOffset(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE);
   }, [total, offset, onOffset]);
   return {
-    page: read.data ?? shown,
-    /** Whether `page` is the one asked for, not the one it replaces. */
+    shown: read.data ? { page: read.data, view: wanted } : last,
+    /** Whether `shown` is the one asked for, not the one it replaces. */
     isCurrent: read.data !== undefined,
     error: read.error,
     refresh: read.refresh,

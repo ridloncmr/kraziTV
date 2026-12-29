@@ -3,6 +3,7 @@ import { WindowDialog } from "../../controls/dialogs/window-dialog.js";
 import type { MediaItem } from "../../http/contracts/media.js";
 import { DIALOG_TITLE } from "./breaks-dialog-words.js";
 import { FileBreaks } from "./file-breaks.js";
+import { useFocusKept } from "./use-focus-kept.js";
 
 /**
  * Shows where a file's breaks are and lets the owner correct them, whether or
@@ -27,6 +28,7 @@ export function BreaksDialog({
   };
   onClose: () => void;
 }) {
+  useFocusKept();
   return (
     <WindowDialog title={DIALOG_TITLE} onClose={onClose}>
       <FileBreaks key={item.id} item={item} visible={visible} />

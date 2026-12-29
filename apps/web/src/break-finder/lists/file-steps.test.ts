@@ -46,7 +46,7 @@ async function openChecked(library: string[]) {
   render(createElement(BreakFinderApp, { visible: true }));
   await elapse(0);
   await press("tab", /^Checked/);
-  return server;
+  return { server, api };
 }
 
 /** Presses a control and lets the server answer. */
@@ -86,7 +86,7 @@ it("opens a row by a click anywhere but on its button", async () => {
 
 it("keeps the owner's place when a file moves to the top or leaves the list", async () => {
   const library = numbered(100, 60);
-  const server = await openChecked(library);
+  const { server } = await openChecked(library);
   await press("button", "E149");
   // Checked again, so it is the newest, after another that finished.
   server.files = ["E149", "New", ...library.filter((name) => name !== "E149")];
@@ -98,7 +98,7 @@ it("keeps the owner's place when a file moves to the top or leaves the list", as
 
 it("goes on to the next file when edits took the ones before it out of the list", async () => {
   const library = numbered(100, 60);
-  const server = await openChecked(library);
+  const { server } = await openChecked(library);
   await press("button", "E149");
   server.files = library.slice(50);
   await press("button", "Next file");
@@ -107,7 +107,7 @@ it("goes on to the next file when edits took the ones before it out of the list"
 
 it("steps back over the start of a later page", async () => {
   const library = numbered(100, 60);
-  const server = await openChecked(library);
+  const { server } = await openChecked(library);
   await press("button", "Next");
   await press("button", "E150");
   // Checked again, so it is now the newest.
@@ -123,4 +123,39 @@ it("starts and ends with nothing further to step to", async () => {
   await press("button", "E1");
   expect(isDisabled("Previous file")).toBe(true);
   expect(isDisabled("Next file")).toBe(true);
+});
+
+it.each([
+  ["Next file", "E150"],
+  ["Previous file", "E148"],
+])(
+  "keeps the focus in the dialog when %s is switched off at the end of the list",
+  async (name, last) => {
+    const library = [last, "E149"].sort();
+    await openChecked(library);
+    await press("button", "E149");
+    screen.getByRole("button", { name }).focus();
+    await press("button", name);
+    expect(shown()).toBe(last);
+    expect(isDisabled(name)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
+  },
+);
+
+it("steps on from the page a row was opened on while another was being read", async () => {
+  const { api } = await openChecked(numbered(100, 160));
+  const answer = (from: number) => ({
+    items: numbered(from, 100).map((title) => listedBreakFile(title)),
+    total: 160,
+  });
+  api.hold("/break-scan/files");
+  await press("button", "Next");
+  await press("button", "E149");
+  await press("button", "Next file");
+  expect(api.requestsTo("/break-scan/files").at(-1)!.query.get("offset")).toBe(
+    "0",
+  );
+  api.release("/break-scan/files", answer(100));
+  await elapse(0);
+  expect(shown()).toBe("E150");
 });

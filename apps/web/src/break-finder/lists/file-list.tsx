@@ -57,12 +57,13 @@ export function FileList({
   onChanged: () => void;
 }) {
   const turnTo = useCallback((offset: number) => onView({ offset }), [onView]);
-  const { page, isCurrent, error, refresh } = useBreakFilePage(
+  const { shown, isCurrent, error, refresh } = useBreakFilePage(
     list,
     view,
     visible,
     turnTo,
   );
+  const page = shown?.page;
   // The server's work goes on without this window, so closing it right after
   // a press must not take the press back.
   const change = useMutation({ outlivesClose: true });
@@ -74,7 +75,7 @@ export function FileList({
   const table = useRef<HTMLDivElement>(null);
   // A file asked for leaves the page it was on.
   const focus = useRowFocus();
-  const steps = useFileSteps(list, view);
+  const steps = useFileSteps(list);
   const isPaused = status.state === "paused";
   const isNarrowed = view.filter !== null || view.search.trim() !== "";
   // A list can be a poll old, so a file that moved on meanwhile is no error.
@@ -175,7 +176,7 @@ export function FileList({
           {emptyWords(list, view.filter, view.search.trim() !== "")}
         </p>
       )}
-      {page && page.items.length > 0 && (
+      {shown && shown.page.items.length > 0 && (
         <div ref={table} className="table-scroll" aria-busy={!isCurrent}>
           <table>
             <thead>
@@ -186,7 +187,7 @@ export function FileList({
               </tr>
             </thead>
             <tbody>
-              {page.items.map((file, index) => (
+              {shown.page.items.map((file, index) => (
                 <FileRow
                   key={file.mediaItem.id}
                   ref={focus.row}
@@ -195,7 +196,7 @@ export function FileList({
                   isPaused={isPaused}
                   isAsked={file.mediaItem.id === asked?.id}
                   onAsk={(how) => ask(file, how)}
-                  onOpen={() => steps.open(page, index)}
+                  onOpen={() => steps.open(shown, index)}
                 />
               ))}
             </tbody>

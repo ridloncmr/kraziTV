@@ -378,6 +378,208 @@ it("puts a break back and says why when its move is refused", async () => {
   expect(point.getAttribute("aria-valuetext")).toBe("10:00");
 });
 
+const BUSY = { error: { code: "schedule_busy", message: "busy" } };
+const alerts = () =>
+  screen.queryAllByRole("alert").map(({ textContent }) => textContent);
+/** What the server keeps of the three breaks once one of them is gone. */
+const without = (instantMs: number) =>
+  itemBreaks({
+    breakPoints: THREE.breakPoints.filter(
+      (point) => point.instantMs !== instantMs,
+    ),
+  });
+
+it.each([
+  [
+    "a click",
+    (point: HTMLElement) => {
+      fireEvent.pointerDown(point, { clientX: 200, button: 0 });
+      fireEvent.pointerUp(point);
+    },
+    [],
+  ],
+  [
+    "an arrow key",
+    (point: HTMLElement) => fireEvent.keyDown(point, { key: "ArrowRight" }),
+    [{ kind: "move", fromMs: 20 * MINUTE + 500, toMs: 20 * MINUTE + 1_500 }],
+  ],
+])(
+  "ends a drag whose break a check took away, so %s on another stores nothing of it",
+  async (_name, next, expected) => {
+    const { api, accept, edits } = await openDialog(THREE);
+    accept(without(10 * MINUTE));
+    const dragged = marker("Break at 10:00, Found");
+    fireEvent.pointerDown(dragged, { clientX: 100, button: 0 });
+    fireEvent.pointerMove(dragged, { clientX: 150 });
+    api.reply(BREAKS, without(10 * MINUTE));
+    await elapse(1_000);
+    expect(screen.queryByRole("slider", { name: /10:00/ })).toBeNull();
+    const other = marker("Break at 20:00.5, Chapter");
+    // The button is up by now, so this is no drag either.
+    fireEvent.pointerMove(other, { clientX: 250 });
+    next(other);
+    await elapse(1_000);
+    expect(edits()).toEqual(expected);
+  },
+);
+
+it.each([200, 900])(
+  "stores a move by keys and a drag of another break begun before they rest, let go after %i ms",
+  async (heldForMs) => {
+    const { accept, edits } = await openDialog(THREE);
+    accept(THREE);
+    const first = marker("Break at 10:00, Found");
+    const second = marker("Break at 30:00, Yours");
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    // As a browser does: the press comes before the focus moves.
+    fireEvent.pointerDown(second, { clientX: 300, button: 0 });
+    act(() => second.focus());
+    fireEvent.pointerMove(second, { clientX: 320 });
+    await elapse(heldForMs);
+    fireEvent.pointerUp(second);
+    await elapse(1_000);
+    expect(edits()).toEqual([
+      { kind: "move", fromMs: 10 * MINUTE, toMs: 10 * MINUTE + 1_000 },
+      { kind: "move", fromMs: 30 * MINUTE, toMs: 32 * MINUTE },
+    ]);
+  },
+);
+
+it("leaves the focus on a break being dragged when another's move is stored", async () => {
+  const { accept } = await openDialog(THREE);
+  accept(
+    itemBreaks({
+      breakPoints: [
+        breakPoint(10 * MINUTE + 1_000, { origin: "owner" }),
+        ...THREE.breakPoints.slice(1),
+      ],
+    }),
+  );
+  const first = marker("Break at 10:00, Found");
+  const second = marker("Break at 30:00, Yours");
+  first.focus();
+  fireEvent.keyDown(first, { key: "ArrowRight" });
+  fireEvent.pointerDown(second, { clientX: 300, button: 0 });
+  act(() => second.focus());
+  await elapse(0);
+  expect(marker("Break at 10:01, Yours")).toBeTruthy();
+  expect(document.activeElement).toBe(second);
+});
+
+it("drags a break on from where the keys left it, as one move", async () => {
+  const { accept, edits } = await openDialog(THREE);
+  accept(THREE);
+  const point = marker("Break at 10:00, Found");
+  fireEvent.keyDown(point, { key: "PageUp" });
+  fireEvent.pointerDown(point, { clientX: 100, button: 0 });
+  fireEvent.pointerMove(point, { clientX: 110 });
+  await elapse(1_000);
+  expect(edits()).toEqual([]);
+  fireEvent.pointerUp(point);
+  await elapse(1_000);
+  expect(edits()).toEqual([
+    { kind: "move", fromMs: 10 * MINUTE, toMs: 11 * MINUTE + 10_000 },
+  ]);
+});
+
+it("stores a move by keys when Escape closes the dialog before they rest, but not a drag", async () => {
+  const { accept, edits, onClose, view } = await openDialog(THREE);
+  accept(THREE);
+  onClose.mockImplementation(() => view.unmount());
+  const point = marker("Break at 10:00, Found");
+  fireEvent.keyDown(point, { key: "ArrowRight" });
+  fireEvent.keyDown(point, { key: "Escape" });
+  await elapse(1_000);
+  const move = { kind: "move", fromMs: 600_000, toMs: 601_000 };
+  expect(edits()).toEqual([move]);
+
+  const again = await openDialog(THREE);
+  const dragged = marker("Break at 10:00, Found");
+  fireEvent.pointerDown(dragged, { clientX: 100, button: 0 });
+  fireEvent.pointerMove(dragged, { clientX: 150 });
+  again.view.unmount();
+  await elapse(1_000);
+  expect(again.edits()).toEqual([]);
+});
+
+it("keeps a failed edit on screen, by name, through those queued behind it", async () => {
+  const { api, accept, edits, text } = await openDialog(THREE);
+  api.hold(EDITS, "POST");
+  await press("Remove: 10:00");
+  await press("Remove: 30:00");
+  const held = edits().length;
+  api.release(EDITS, BUSY, "POST", 503);
+  accept(without(30 * MINUTE));
+  await elapse(0);
+  expect([held, edits().length]).toEqual([1, 2]);
+  expect(text()).toContain("Removed the break at 30:00.");
+  const failed =
+    "The break at 10:00 wasn't removed. kraziTV is busy saving another change. Try again in a moment.";
+  expect(alerts()).toEqual([failed]);
+
+  // Asked for once all of that was over, so it starts afresh.
+  await press("Remove: 10:00");
+  expect(alerts()).toEqual([]);
+});
+
+it("drops an old check error once an edit is stored, and an old edit error once a check is asked for", async () => {
+  const { api, accept, text } = await openDialog(THREE);
+  api.reply(CHECK, BUSY, "POST", 503);
+  await press("Check again");
+  expect(alerts()).toEqual([
+    "kraziTV is busy saving another change. Try again in a moment.",
+  ]);
+  accept(without(10 * MINUTE));
+  await press("Remove: 10:00");
+  expect(text()).toContain("Removed the break at 10:00.");
+  expect(alerts()).toEqual([]);
+
+  api.reply(EDITS, BUSY, "POST", 503);
+  await press("Remove: 30:00");
+  expect(alerts()).toHaveLength(1);
+  acceptCheck(api, { ...THREE, request: "checking" });
+  await press("Check again");
+  expect(alerts()).toEqual([]);
+});
+
+it("does not give the focus to a break found later where a refused move would have gone", async () => {
+  const { api } = await openDialog(THREE);
+  api.reply(EDITS, BUSY, "POST", 503);
+  const point = marker("Break at 10:00, Found");
+  point.focus();
+  fireEvent.keyDown(point, { key: "ArrowRight" });
+  fireEvent.keyDown(point, { key: "Enter" });
+  await elapse(0);
+  act(() => point.blur());
+  api.reply(
+    BREAKS,
+    itemBreaks({ breakPoints: [breakPoint(10 * MINUTE + 1_000)] }),
+  );
+  await elapse(1_000);
+  expect(marker("Break at 10:01, Found")).toBeTruthy();
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("stops loading the pictures of a file that is left", async () => {
+  const { view, onClose } = await openDialog(THREE);
+  FakeIntersectionObserver.scrollTo(screen.getAllByRole("row")[1]);
+  const pictures = [...view.container.querySelectorAll("img")];
+  expect(pictures).toHaveLength(3);
+  expect(pictures.every((picture) => picture.hasAttribute("src"))).toBe(true);
+  const item = { ...itemWith("Next", {}), durationMs: 40 * MINUTE };
+  view.rerender(createElement(BreaksDialog, { item, visible: true, onClose }));
+  expect(pictures.some((picture) => picture.hasAttribute("src"))).toBe(false);
+});
+
+it("keeps the focus in the dialog when the pressed button is switched off", async () => {
+  const { api } = await openDialog(THREE);
+  acceptCheck(api, { ...THREE, request: "checking" });
+  screen.getByRole("button", { name: "Check again" }).focus();
+  await press("Check again");
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
+});
+
 it("hides possible breaks until asked, and uses one with a click", async () => {
   const possible = breakPoint(15 * MINUTE, { trust: "possible" });
   const { accept, edits, text } = await openDialog(
@@ -479,6 +681,19 @@ it("keeps the breaks while checking again, and says so when that fails", async (
   expect(text()).toContain(
     "Last try failed 12/29/2026, 3:12 PM. Checking this file took too long. The breaks below are the ones it had before.",
   );
+});
+
+it("points to no breaks below a failed check when only possible ones are kept", async () => {
+  const { text } = await openDialog(
+    itemBreaks({
+      breakPoints: [breakPoint(10 * MINUTE, { trust: "possible" })],
+      failureKind: "took_too_long",
+      failureReason: "Looking for breaks took too long",
+    }),
+  );
+  expect(text()).toContain("Last try failed");
+  expect(text()).toContain("No breaks are in use.");
+  expect(text()).not.toContain("The breaks below");
 });
 
 it("still offers a check of a file only moved up in line, which a pause holds up", async () => {
