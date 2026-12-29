@@ -194,7 +194,7 @@ function describeThrownValue(value: unknown): string {
 }
 
 /** Recognizes SQLite's busy family, which better-sqlite3 reports as `code`. */
-function isBusy(error: unknown): boolean {
+export function isBusy(error: unknown): boolean {
   return (
     error instanceof Error &&
     "code" in error &&
