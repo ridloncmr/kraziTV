@@ -10,6 +10,7 @@ import {
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
+import { replaceBucket } from "../../testing/bucket-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
 import { insertCollectionOfItems } from "../../testing/schedule-fixtures.js";
@@ -17,7 +18,6 @@ import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
-import { BucketRepository } from "./bucket-repository.js";
 import type { Bucket, BucketMember } from "../contracts.js";
 import { resolveBuckets } from "./resolve-buckets.js";
 
@@ -46,11 +46,10 @@ async function setup() {
   const { db } = await openTestDatabase();
   await db.insertInto("channels").values(channelFixture).execute();
   await db.insertInto("media_roots").values(rootFixture).execute();
-  const buckets = new BucketRepository(db);
   const change = (id: string, values: Partial<Insertable<MediaItemTable>>) =>
     db.updateTable("media_items").set(values).where("id", "=", id).execute();
   const fill = (bucket: Bucket, members: BucketMember[]) =>
-    buckets.replace(db, CHANNEL_ID, bucket, members, FIXTURE_TIME);
+    replaceBucket(db, CHANNEL_ID, bucket, members);
   return {
     db,
     change,
