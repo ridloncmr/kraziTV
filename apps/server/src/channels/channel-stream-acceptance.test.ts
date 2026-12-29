@@ -2,6 +2,7 @@ import {
   DEFAULT_BROADCAST_PROFILE,
   SystemRuntime,
   type ChannelStreamManagerContract,
+  type TimerScheduler,
 } from "@krazitv/signal";
 import type { Kysely } from "kysely";
 import { pino } from "pino";
@@ -14,7 +15,9 @@ import { savedProfileFixture } from "../testing/broadcast-profile-fixtures.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { writeFailingHardwareFfmpeg } from "../testing/failing-hardware-ffmpeg.js";
+import { holdWriteAuthority } from "../testing/hold-write-authority.js";
 import { manualClock } from "../testing/manual-clock.js";
+import { ManualTimers } from "../testing/manual-timers.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { RecordingSignalPackager } from "../testing/recording-signal-packager.js";
 import { saveReservation } from "../testing/reservation-fixtures.js";
@@ -48,6 +51,7 @@ import { composeChannelStreamManager } from "./runtime/channel-stream-compositio
 const MINUTE = 60_000;
 // Eight minutes into the second of three chronological episodes.
 const MID_SECOND = FIXTURE_TIME + 30 * MINUTE;
+const SECOND_ENDS_AT = FIXTURE_TIME + 45 * MINUTE;
 const CHANNEL_ID = channelFixture.id;
 const CHANNEL_URL = `/channels/${CHANNEL_ID}`;
 const STREAM_URL = `${CHANNEL_URL}/stream`;
@@ -72,9 +76,12 @@ async function startStreamingServer(
   scenario: Partial<ScheduleScenarioOptions> = {},
   {
     composeEncoding,
+    timers = new SystemRuntime(),
     ...options
   }: {
     startupTimeoutMs?: number;
+    /** Runs the workers' sleeps and deadlines; real timers unless given. */
+    timers?: TimerScheduler;
     /** Encodes with the real packager and its encoder setting instead. */
     composeEncoding?: (
       db: Kysely<DatabaseSchema>,
@@ -84,8 +91,7 @@ async function startStreamingServer(
   const clock = manualClock(FIXTURE_TIME);
   const packager = new ScriptedSignalPackager();
   let recording = new RecordingSignalPackager(packager);
-  const timers = new SystemRuntime();
-  const { server } = await startTestServer({
+  const { server, db } = await startTestServer({
     seed: async (db) => {
       await seedScheduleScenario(db, { ...EPISODES, ...scenario });
     },
@@ -126,7 +132,7 @@ async function startStreamingServer(
   });
   await server.ready();
   clock.set(MID_SECOND);
-  return { server, packager, recording, clock };
+  return { server, db, packager, recording, clock };
 }
 
 describe("channel stream acceptance", () => {
@@ -554,6 +560,63 @@ describe("server shutdown", () => {
     const { response } = await tune;
     expect(response.statusCode).toBe(503);
     expect(packager.sessions[0]?.stopped).toBe(true);
+  });
+});
+
+describe("a database busy across a program's end", () => {
+  // A scan's commit holds the server's one connection throughout. This takes
+  // it once the next program is prepared and gives it back `lateMs` after the
+  // boundary, which is when the transition can commit.
+  async function crossBoundaryLate(lateMs: number) {
+    const timers = new ManualTimers();
+    const { server, db, recording, clock } = await startStreamingServer(
+      {},
+      { timers },
+    );
+    const baseUrl = await listenOnLoopback(server);
+    const viewer = await openStreamRequest(`${baseUrl}${STREAM_URL}`);
+    await readChunk(viewer.response);
+    const toBoundaryMs = SECOND_ENDS_AT - MID_SECOND;
+    const leadMs = 3_000;
+    await vi.waitFor(() =>
+      expect(timers.delays).toContain(toBoundaryMs - leadMs),
+    );
+    clock.set(SECOND_ENDS_AT - leadMs);
+    timers.fire(toBoundaryMs - leadMs);
+    await vi.waitFor(() => expect(timers.delays).toEqual([leadMs]));
+
+    const held = await holdWriteAuthority(db);
+    try {
+      clock.set(SECOND_ENDS_AT);
+      timers.fire(leadMs);
+      await vi.waitFor(() => expect(timers.delays).not.toContain(leadMs));
+      clock.advance(lateMs);
+    } finally {
+      await held.release();
+    }
+    return { recording, viewer };
+  }
+
+  it("airs the next program to the same viewer when it is free 7 seconds late", async () => {
+    const { recording, viewer } = await crossBoundaryLate(7_000);
+
+    await vi.waitFor(() =>
+      expect(recording.sessions[0]?.commits).toHaveLength(1),
+    );
+    expect(recording.sessions[0]?.commits[0]?.item).toMatchObject({
+      mediaItemId: "item-003",
+      mediaOffsetMs: 0,
+    });
+    expect(recording.sessions).toHaveLength(1);
+    expect(viewer.response.closed).toBe(false);
+  });
+
+  it("ends the broadcast when it is not free within 8 seconds", async () => {
+    const { recording, viewer } = await crossBoundaryLate(8_000);
+
+    await settleWithin(responseFinished(viewer.response), 1_000, "viewer end");
+    expect(recording.sessions[0]?.commits).toHaveLength(0);
+    expect(recording.sessions[0]?.stopped).toBe(true);
   });
 });
 

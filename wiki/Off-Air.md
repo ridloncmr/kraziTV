@@ -33,6 +33,10 @@ lists it as available, the program keeps failing until the file is fixed or
 the root is scanned again. Once a scan marks it **Missing** or **Could not
 be read**, the channel skips it in future turns.
 
+The card can also show for a few seconds between two programs while kraziTV
+saves a scan of many thousands of files. Nothing is wrong with either program,
+and the next one starts from its beginning.
+
 ## Nothing scheduled
 
 If a channel has nothing it can play at all, there is no broadcast: My
