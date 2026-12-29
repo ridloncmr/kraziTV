@@ -8,6 +8,11 @@ const MINUTE = 60_000;
 const FACTS = { durationMs: 120 * MINUTE, isMovie: false };
 const PLACE = 20 * MINUTE;
 const FAR = 60 * MINUTE;
+/** Marks a tool wrote every 5 minutes, one of them near `PLACE`. */
+const EVEN_MARKS = Array.from(
+  { length: 23 },
+  (_, index) => index * 5 * MINUTE + 1_000,
+);
 
 /** A silent fade to black, which a break may use. */
 const fade = (instantMs: number): BreakCandidate => ({
@@ -30,7 +35,7 @@ function file(
   return {
     edit(...wanted: BreakPointEdit[]) {
       for (const one of wanted) {
-        edits = editBreakPoints({ candidates, chapters, edits }, one);
+        edits = editBreakPoints({ candidates, chapters, edits }, FACTS, one);
         // Storage has room for one of the two at an instant.
         const both = [...edits.addedMs, ...edits.removedMs];
         expect(new Set(both).size).toBe(both.length);
@@ -134,20 +139,77 @@ describe("editBreakPoints", () => {
     expect(points()).toEqual([[FAR, "owner"]]);
   });
 
-  it("takes no moment that is only silent for a break to give back", () => {
-    const { edit, check, points } = file();
-    check([{ ...fade(NEIGHBOR), blackMs: 0 }]);
-    edit({ kind: "add", instantMs: PLACE });
-    check([fade(PLACE + 200)]);
+  it.each<{ name: string; edit: BreakPointEdit }>([
+    {
+      name: "moved",
+      edit: { kind: "move", fromMs: PLACE, toMs: PLACE + 4_000 },
+    },
+    { name: "removed", edit: { kind: "remove", instantMs: PLACE } },
+  ])(
+    "gives back nothing beside a chapter's break already $name",
+    ({ edit: first }) => {
+      const { edit, check, points } = file([], [PLACE]);
+      edit(first, { kind: "add", instantMs: PLACE + 4_000 });
+      check([fade(PLACE + 4_200)]);
 
-    edit({ kind: "move", fromMs: PLACE, toMs: FAR });
+      edit({ kind: "move", fromMs: PLACE + 4_000, toMs: FAR });
 
-    expect(points()).toEqual([[FAR, "owner"]]);
-  });
+      expect(points()).toEqual([[FAR, "owner"]]);
+    },
+  );
 
-  it("agrees with what the owner meant over random edits and checks", () => {
-    for (let seed = 1; seed <= 500; seed += 1) actAtRandom(seed);
-  });
+  const EDGE = 3 * MINUTE;
+  it.each<{
+    name: string;
+    placeMs: number;
+    found?: BreakCandidate;
+    marksMs?: number[];
+  }>([
+    {
+      name: "a moment that is only silent",
+      placeMs: PLACE,
+      found: { ...fade(NEIGHBOR), blackMs: 0 },
+    },
+    {
+      name: "black in the ignored start",
+      placeMs: EDGE + 2_000,
+      found: fade(EDGE - 1_000),
+    },
+    {
+      name: "an evenly spaced chapter mark",
+      placeMs: PLACE,
+      marksMs: EVEN_MARKS,
+    },
+  ])(
+    "does not take $name for a break to give back",
+    ({ placeMs, found, marksMs }) => {
+      const { edit, check, points } = file([], marksMs);
+      const ignored = found === undefined ? [] : [found];
+      check(ignored);
+      edit({ kind: "add", instantMs: placeMs });
+      check([...ignored, fade(placeMs + 200)]);
+
+      edit({ kind: "move", fromMs: placeMs, toMs: FAR });
+
+      expect(points()).toEqual([[FAR, "owner"]]);
+    },
+  );
+
+  it.each<{ name: string } & Layout>([
+    { name: "far apart", pauses: farApart, evenMarksMs: [] },
+    { name: "seconds apart", pauses: secondsApart, evenMarksMs: [] },
+    {
+      name: "seconds apart among even chapter marks",
+      pauses: (below) =>
+        secondsApart(below).filter(({ origin }) => origin === "found"),
+      evenMarksMs: EVEN_MARKS,
+    },
+  ])(
+    "agrees with what the owner meant over random edits and checks, with pauses $name",
+    (layout) => {
+      for (let seed = 1; seed <= 100; seed += 1) actAtRandom(seed, layout);
+    },
+  );
 });
 
 /** A pause of the show, wherever the last check put it. */
@@ -161,12 +223,57 @@ interface Pause {
   isSettled: boolean;
 }
 
+/** Draws a whole number under a limit. */
+type Below = (limit: number) => number;
+
+/** Where one kind of file has its pauses, and marks that count for nothing. */
+interface Layout {
+  pauses: (below: Below) => Pause[];
+  evenMarksMs: readonly number[];
+}
+
+/** Describes a pause no edit has touched. */
+const pauseAt = (
+  usualMs: number,
+  kind: Pick<Pause, "origin" | "isTrusted" | "isKnown">,
+): Pause => ({ ...kind, usualMs, atMs: usualMs, isSettled: false });
+
+/** Pauses no break of the owner's can be near two of. */
+function farApart(): Pause[] {
+  return Array.from({ length: 8 }, (_, index) => {
+    const origin = index % 4 === 3 ? "chapter" : "found";
+    return pauseAt((10 + index * 5) * MINUTE, {
+      origin,
+      isTrusted: index % 4 !== 2,
+      isKnown: origin === "chapter" || index % 4 === 0,
+    });
+  });
+}
+
+/**
+ * Pauses 4 to 10 seconds apart around `PLACE`, the first a chapter mark. The
+ * others are only possible breaks, since of trusted ones this close all but one
+ * are dropped.
+ */
+function secondsApart(below: Below): Pause[] {
+  let usualMs = PLACE - 35_000;
+  return Array.from({ length: 8 }, (_, index) => {
+    usualMs += 4_000 + below(6_001);
+    const isChapter = index === 0;
+    return pauseAt(usualMs, {
+      origin: isChapter ? "chapter" : "found",
+      isTrusted: isChapter,
+      isKnown: isChapter || below(2) === 0,
+    });
+  });
+}
+
 /**
  * Edits and checks one file at random, and after each step compares its breaks
- * with a model that remembers what the owner did to each pause. The pauses are
- * far enough apart that none hides another, so only the owner's breaks do.
+ * with a model that remembers what the owner did to each pause and never looks
+ * at what is stored. No pause hides another, so only the owner's breaks do.
  */
-function actAtRandom(seed: number) {
+function actAtRandom(seed: number, layout: Layout) {
   // A Lehmer generator, the same on every run.
   let state = seed * 7_919;
   const below = (limit: number) => {
@@ -176,24 +283,16 @@ function actAtRandom(seed: number) {
   const pick = <T>(from: readonly T[]) => from[below(from.length)];
   const jitter = () => below(401) - 200;
 
-  const pauses = Array.from({ length: 8 }, (_, index): Pause => {
-    const usualMs = (10 + index * 5) * MINUTE;
-    const origin = index % 4 === 3 ? "chapter" : "found";
-    return {
-      usualMs,
-      atMs: usualMs,
-      origin,
-      isTrusted: index % 4 !== 2,
-      isKnown: origin === "chapter" || index % 4 === 0,
-      isSettled: false,
-    };
-  });
+  const pauses = layout.pauses(below);
   const owners = new Set<number>();
   const { edit, check, undoAll, points } = file(
     [],
-    pauses
-      .filter(({ origin }) => origin === "chapter")
-      .map(({ usualMs }) => usualMs),
+    [
+      ...layout.evenMarksMs,
+      ...pauses
+        .filter(({ origin }) => origin === "chapter")
+        .map(({ usualMs }) => usualMs),
+    ],
   );
   const isNear = (distanceMs: number, atMs: number) => (pause: Pause) =>
     Math.abs(pause.atMs - atMs) <= distanceMs;
@@ -223,6 +322,28 @@ function actAtRandom(seed: number) {
     // Out of reach now, but the next check may bring it closer.
     if (pause.isKnown) distances.push(3_100, -3_100);
     return pause.atMs + pick(distances);
+  };
+  /** Whether a pause is near one place now, but may not be after a check. */
+  const isOnEdge = (atMs: number) => (pause: Pause) =>
+    isNear(3_500, atMs)(pause) && !isNear(2_600, atMs)(pause);
+  /**
+   * Whether what the owner meant by a break here is settled. It is not for a
+   * pause no check has found yet when drift decides if it is near, or when
+   * another, found one is within 6 seconds: the limit `editBreakPoints` states.
+   */
+  const isClear = (atMs: number, movedAway: readonly Pause[]) => {
+    const unknown = pauses.filter((one) => !one.isKnown && !one.isSettled);
+    const isBesideFound = pauses.some(
+      (one) =>
+        one.isKnown &&
+        !one.isSettled &&
+        !movedAway.includes(one) &&
+        isNear(6_000, atMs)(one),
+    );
+    return !unknown.some(
+      (one) =>
+        isOnEdge(atMs)(one) || (isBesideFound && isNear(3_000, atMs)(one)),
+    );
   };
   const shown = () => [
     ...[...owners].map((atMs) => [atMs, "owner"] as const),
@@ -267,6 +388,7 @@ function actAtRandom(seed: number) {
       for (const pause of pauses) pause.isSettled = false;
     } else if (kind === "add") {
       const instantMs = somewhere();
+      if (!isClear(instantMs, [])) continue;
       steps.push(`add ${instantMs}`);
       edit({ kind, instantMs });
       own(instantMs);
@@ -275,15 +397,14 @@ function actAtRandom(seed: number) {
       const affected = pauses.filter(isNear(3_000, fromMs));
       if (kind === "remove") {
         // Whether a removal reaches this one depends on the next check.
-        const isOnEdge = pauses.some(isNear(3_500, fromMs)) && !affected[0];
-        if (isOnEdge || (affected[0] && !isNear(2_600, fromMs)(affected[0])))
-          continue;
+        if (pauses.some(isOnEdge(fromMs))) continue;
         steps.push(`remove ${fromMs}`);
         edit({ kind, instantMs: fromMs });
         settle(affected);
         owners.delete(fromMs);
       } else {
         const toMs = somewhere();
+        if (!isClear(toMs, origin === "owner" ? [] : affected)) continue;
         steps.push(`move ${fromMs} to ${toMs}`);
         edit({ kind: "move", fromMs, toMs });
         if (origin !== "owner") settle(affected);

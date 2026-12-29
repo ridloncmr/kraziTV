@@ -24,11 +24,14 @@ afterEach(cleanUpTestEnvironment);
 
 const OWN = 60 * MINUTE;
 
-/** Starts a service whose item "a" has one chapter mark, with short edit and check calls. */
-async function setup() {
+/**
+ * Starts a service whose item "a" has one chapter mark unless given others,
+ * with short edit and check calls.
+ */
+async function setup(marks = [MARK]) {
   const context = await setUpBreakScans();
   const { service, detector } = context;
-  await context.readChapters("a", [MARK]);
+  await context.readChapters("a", marks);
   /** Checks "a", finding these candidates. */
   const check = async (candidates = FOUND.candidates) => {
     const count = detector.started.length + 1;
@@ -176,6 +179,37 @@ describe("the owner's break edits", () => {
       [MARK.startMs, "chapter"],
       [OWN, "owner"],
     ]);
+  });
+
+  it("give back a chapter's break that another was moved past", async () => {
+    const { edit, points } = await setup();
+    const near = MARK.startMs + 1_000;
+
+    await edit(
+      { kind: "add", instantMs: near },
+      { kind: "move", fromMs: near, toMs: OWN },
+    );
+
+    await expect(points()).resolves.toEqual([
+      [MARK.startMs, "chapter"],
+      [OWN, "owner"],
+    ]);
+  });
+
+  it("leave nothing behind beside an evenly spaced mark, which is no break", async () => {
+    const { edit, points, check } = await setup(
+      Array.from({ length: 20 }, (_, index) => ({
+        startMs: index * 5 * MINUTE,
+        title: null,
+      })),
+    );
+    const near = FADE.instantMs + 2_000;
+    await edit({ kind: "add", instantMs: near });
+    await check([shifted(near)]);
+
+    await edit({ kind: "move", fromMs: near, toMs: OWN });
+
+    await expect(points()).resolves.toEqual([[OWN, "owner"]]);
   });
 
   it("let the owner accept a possible break, take it back, and change their mind", async () => {
@@ -358,6 +392,23 @@ describe("a file with enough chapter marks", () => {
     // The failure is of the new file, so the old result still does not count.
     await expect(failCheck()).resolves.toMatchObject(MARKS_ONLY);
     await expect(check()).resolves.toMatchObject(WITH_FOUND);
+  });
+
+  it("leaves nothing behind an edit beside a break only its earlier version had", async () => {
+    const { service, check, replaceFile } = await setUpMarked();
+    await check();
+    await replaceFile();
+    const near = FADE.instantMs - 1_000;
+    await service.edit("a", { kind: "add", instantMs: near });
+    await service.edit("a", { kind: "move", fromMs: near, toMs: OWN });
+
+    await expect(check()).resolves.toMatchObject({
+      breakPoints: [
+        { instantMs: MARK.startMs, origin: "chapter" },
+        { instantMs: OWN, origin: "owner" },
+        { instantMs: SECOND_MARK.startMs, origin: "chapter" },
+      ],
+    });
   });
 });
 

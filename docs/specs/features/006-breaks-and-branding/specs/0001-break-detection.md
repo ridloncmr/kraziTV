@@ -242,8 +242,11 @@ until it finishes, then the new results. The old breaks stay in use until then,
 and stay if the check fails.
 
 The owner's edits always win. A later scan never changes a point the owner set
-or brings back one they moved or removed. A found break hidden only because the
-owner's stands near it is there again once that one moves on. If the file itself
+or brings back one they moved or removed. A break already found when the owner
+puts theirs near it is there again once theirs moves on; one first found there
+later counts as the owner's. The exception is one first found at the owner's
+place while another found one stands 3 to 6 seconds away: that one does come
+back. If the file itself
 changed after the owner edited it, the edits stay, and Break Finder marks the row
 **File changed; check your breaks**, since a different cut may have moved them.
 

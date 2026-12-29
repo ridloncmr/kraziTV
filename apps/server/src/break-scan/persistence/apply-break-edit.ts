@@ -58,8 +58,8 @@ export async function applyBreakEdit(
   }
   // The old place is not bounded: a file replaced by a shorter one may have
   // points past its end.
-  const evidence = await findPointEvidence(trx, mediaItemId);
-  await replaceEdits(trx, mediaItemId, editBreakPoints(evidence, edit));
+  const { evidence, facts } = await findPointEvidence(trx, mediaItemId);
+  await replaceEdits(trx, mediaItemId, editBreakPoints(evidence, facts, edit));
   await updateScan(trx, mediaItemId, editedFile);
   return { kind: "edited" };
 }

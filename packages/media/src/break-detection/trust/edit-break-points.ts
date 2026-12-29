@@ -1,6 +1,12 @@
-import type { BreakEvidence, BreakPointEdit } from "../contracts.js";
+import type {
+  BreakDetectionFacts,
+  BreakEvidence,
+  BreakPointEdit,
+} from "../contracts.js";
 import { NEAR_MS } from "../detection-thresholds.js";
+import { isPastIgnoredEdges } from "../ignored-edges.js";
 import { isWithin } from "../time-spans.js";
+import { usableChapterMarks } from "./usable-chapter-marks.js";
 
 /** The parts of the evidence an edit reads; keeping a file whole is apart. */
 type PointEvidence = Pick<BreakEvidence, "candidates" | "chapters"> & {
@@ -18,6 +24,7 @@ type PointEvidence = Pick<BreakEvidence, "candidates" | "chapters"> & {
  */
 export function editBreakPoints(
   { candidates, chapters, edits }: PointEvidence,
+  facts: Pick<BreakDetectionFacts, "durationMs" | "isMovie">,
   edit: BreakPointEdit,
 ): { addedMs: number[]; removedMs: number[] } {
   const added = new Set(edits.addedMs);
@@ -32,16 +39,28 @@ export function editBreakPoints(
   }
   if (edit.kind !== "remove") {
     const toMs = edit.kind === "move" ? edit.toMs : edit.instantMs;
-    // Silence alone is never a break, so there is nothing of it to give back.
+    // Only what could be a break can be given back: silence alone, or a mark or
+    // black the trust rules ignore, never is.
     const breaksMs = [
       ...candidates
-        .filter(({ blackMs }) => blackMs > 0)
+        .filter(
+          ({ blackMs, instantMs }) =>
+            blackMs > 0 && isPastIgnoredEdges(instantMs, facts),
+        )
         .map(({ instantMs }) => instantMs),
-      ...chapters.map(({ startMs }) => startMs),
+      ...usableChapterMarks(chapters, facts).map(({ startMs }) => startMs),
     ];
+    // Nor can one the owner already moved or removed.
+    const openMs = breaksMs.filter(
+      (instantMs) =>
+        ![...removed].some((other) => isWithin(NEAR_MS, instantMs, other)),
+    );
     const isAccepted = edit.kind === "add" && breaksMs.includes(toMs);
-    // Twice as near as counts, because a later check may find one closer by.
-    const isNearOne = breaksMs.some((instantMs) =>
+    // Twice as near as counts, because a later check may find one closer by. The
+    // price: with one 3 to 6 seconds away, a different break first found at the
+    // owner's place comes back when theirs moves on. How far a check really
+    // moves one is not measured, so the margin stays wide.
+    const isNearOne = openMs.some((instantMs) =>
       isWithin(2 * NEAR_MS, instantMs, toMs),
     );
     const standsForPlace = removed.delete(toMs) || isAccepted || !isNearOne;

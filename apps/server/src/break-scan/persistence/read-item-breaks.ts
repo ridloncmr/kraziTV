@@ -4,7 +4,6 @@ import {
   hasEnoughChapterMarks,
   type BreakCandidate,
   type BreakPoint,
-  type editBreakPoints,
 } from "@krazitv/media";
 import { sql, type Kysely } from "kysely";
 
@@ -12,10 +11,7 @@ import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaBreakEditTable } from "../../database/schema/media-break-edit-table.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
-import {
-  findChapters,
-  findChaptersByItem,
-} from "../../media-items/persistence/media-chapters.js";
+import { findChaptersByItem } from "../../media-items/persistence/media-chapters.js";
 import type { BreakSummary, StoredItemBreaks } from "../contracts.js";
 import {
   CHECK_COLUMNS,
@@ -45,6 +41,10 @@ export async function readItemBreaks(
   return describeItems(rows, now);
 }
 
+/** All that is stored about some items' breaks, and one item's own row of it. */
+type ItemRows = Awaited<ReturnType<typeof findRows>>;
+type ItemRow = ItemRows["items"][number];
+
 /** Reads all that is stored about the items' breaks. */
 async function findRows(
   trx: Kysely<DatabaseSchema>,
@@ -58,62 +58,92 @@ async function findRows(
   };
 }
 
-/** Reads one item's evidence and the owner's break points, for an edit of them. */
+/** Reads the evidence that counts for one cataloged item, for an edit of it. */
 export async function findPointEvidence(
   trx: Kysely<DatabaseSchema>,
   mediaItemId: string,
-): Promise<Parameters<typeof editBreakPoints>[0]> {
-  const ids = [mediaItemId];
-  const candidates = await findCandidates(trx, ids);
-  const edits = (await findEdits(trx, ids)).get(mediaItemId) ?? [];
-  return {
-    candidates: candidates.get(mediaItemId) ?? [],
-    chapters: await findChapters(trx, mediaItemId),
+) {
+  const rows = await findRows(trx, [mediaItemId]);
+  const [item] = rows.items;
+  if (item === undefined) throw new Error("The edited item is not cataloged.");
+  return weighEvidence(item, rows);
+}
+
+/**
+ * Picks the evidence that counts for one item now. Shared by the list and the
+ * edits, so an edit never weighs a break the owner is not shown.
+ */
+function weighEvidence(
+  item: ItemRow,
+  { candidates, chapters, edits }: Omit<ItemRows, "items">,
+) {
+  const marks = chapters.get(item.id) ?? [];
+  const own = edits.get(item.id) ?? [];
+  const facts = {
+    // One never probed has no known length, so none of its marks count.
+    durationMs: item.duration_ms ?? 0,
+    isMovie: item.content_type === "movie",
+  };
+  const isChecked =
+    item.rules_version !== null &&
+    isCheckCurrent(
+      {
+        fileSize: item.checked_file_size,
+        fileModifiedAt: item.checked_file_modified_at,
+      },
+      {
+        fileSize: item.probed_file_size,
+        fileModifiedAt: item.probed_file_modified_at,
+      },
+    );
+  const usesChapterMarks = !isChecked && hasEnoughChapterMarks(marks, facts);
+  const evidence = {
+    // Its marks replace what was found in an earlier version of the file,
+    // which no unasked check would ever clear.
+    candidates: usesChapterMarks ? [] : (candidates.get(item.id) ?? []),
+    chapters: marks,
     edits: {
-      addedMs: instantsOf(edits, "added"),
-      removedMs: instantsOf(edits, "removed"),
+      addedMs: instantsOf(own, "added"),
+      removedMs: instantsOf(own, "removed"),
+      noBreaks: fromNullableSqliteBoolean(item.no_breaks) ?? false,
     },
   };
+  return { facts, isChecked, usesChapterMarks, evidence };
 }
 
 /** Works out each item's breaks from what is stored, as `readItemBreaks` says. */
 function describeItems(
-  { items, candidates, chapters, edits }: Awaited<ReturnType<typeof findRows>>,
+  { items, ...rows }: ItemRows,
   now: number,
 ): Map<string, StoredItemBreaks> {
   return new Map(
     items.map((item) => {
-      const marks = chapters.get(item.id) ?? [];
-      const own = edits.get(item.id) ?? [];
-      const noBreaks = fromNullableSqliteBoolean(item.no_breaks) ?? false;
-      const catalogStamp = {
-        fileSize: item.probed_file_size,
-        fileModifiedAt: item.probed_file_modified_at,
-      };
-      const isCurrent = isCheckCurrent(
-        {
-          fileSize: item.checked_file_size,
-          fileModifiedAt: item.checked_file_modified_at,
-        },
-        catalogStamp,
+      const { facts, isChecked, usesChapterMarks, evidence } = weighEvidence(
+        item,
+        rows,
       );
+      const { noBreaks } = evidence.edits;
+      const hasEdits = rows.edits.has(item.id);
       const stored = {
         state: item.state ?? "unchecked",
         finishedAt: item.finished_at,
         failureReason: currentFailure(item),
         noBreaks,
         durationMs: item.duration_ms,
-        isEdited: noBreaks || own.length > 0,
+        isEdited: noBreaks || hasEdits,
         // A file kept whole has no break point that could have moved.
         isFileChanged:
           !noBreaks &&
-          own.length > 0 &&
+          hasEdits &&
           hasChanged(
             {
               fileSize: item.edited_file_size,
               fileModifiedAt: item.edited_file_modified_at,
             },
-            catalogStamp,
+            {
+              fileSize: item.probed_file_size,
+              fileModifiedAt: item.probed_file_modified_at,
+            },
           ),
       };
       const { includes_chapter_marks } = item;
@@ -137,24 +167,6 @@ function describeItems(
           },
         ];
       }
-      const facts = {
-        durationMs: item.duration_ms,
-        isMovie: item.content_type === "movie",
-      };
-      const isChecked = item.rules_version !== null && isCurrent;
-      const usesChapterMarks =
-        !isChecked && hasEnoughChapterMarks(marks, facts);
-      const evidence = {
-        // Its marks replace what was found in an earlier version of the file,
-        // which no unasked check would ever clear.
-        candidates: usesChapterMarks ? [] : (candidates.get(item.id) ?? []),
-        chapters: marks,
-        edits: {
-          addedMs: instantsOf(own, "added"),
-          removedMs: instantsOf(own, "removed"),
-          noBreaks,
-        },
-      };
       return [
         item.id,
         {
