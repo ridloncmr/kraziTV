@@ -24,6 +24,7 @@ import {
 } from "../testing/catalog-fixtures.js";
 import { ControlledProber } from "../testing/controlled-prober.js";
 import { PROBE_RESULT } from "../testing/discovery-fixtures.js";
+import { idleBreakScans } from "../testing/idle-break-scans.js";
 import { IdleMetadataRefresh } from "../testing/idle-metadata-refresh.js";
 import { manualClock } from "../testing/manual-clock.js";
 import { ManualTimers } from "../testing/manual-timers.js";
@@ -133,7 +134,7 @@ async function startServer(
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,
-        breakScans: { lookAgain: () => {} },
+        breakScans: idleBreakScans,
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: new RecordingCollectionMaintenance(),

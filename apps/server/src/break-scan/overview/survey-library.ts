@@ -47,13 +47,18 @@ export async function surveyLibrary(
   const requestedIds = await findRequestedIds(db, channelIds, now);
   const shows = await findChannelShows(db, channelIds, now);
   await yieldToEventLoop();
+  const channels = await db
+    .selectFrom("channels")
+    .select(["id", "number"])
+    .where("id", "in", jsonIdList(channelIds))
+    .execute();
   const airings = await findNextAirings(db, channelIds, now);
   return {
     files,
     requestedIds,
     showIds: new Set(shows),
     airings,
-    decidingChannelIds: new Set(channelIds),
+    decidingChannels: new Map(channels.map(({ id, number }) => [id, number])),
     changesAt: requestedIds.reduce(
       (soonest, id) => Math.min(soonest, airings.get(id)?.startsAt ?? Infinity),
       Infinity,

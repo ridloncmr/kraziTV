@@ -623,6 +623,8 @@ describe("BreakScanService, with a file that was replaced", () => {
       if (how === "was checked") {
         old.resolve({ ...FOUND, candidates: [FADE] });
         await context.ended({ state: "checked" });
+        // Its place is free, so left as it is it could take the new version's try.
+        await context.service.shutdown();
       }
       await context.catalogNewVersion();
       const stamp = { fileSize: 900, fileModifiedAt: 2_600 };

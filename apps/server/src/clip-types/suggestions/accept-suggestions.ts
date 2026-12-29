@@ -1,5 +1,6 @@
 import {
   normalizeMediaPath,
+  pathsOf,
   type ClipType,
   type PathPlatform,
 } from "@krazitv/media";
@@ -20,7 +21,6 @@ import {
 import { saveFolderTypes } from "../persistence/typed-folders.js";
 import {
   groupSuggestions,
-  pathsOf,
   readCatalogedFiles,
   suggestionGroupKeys,
   type CatalogedFile,
