@@ -29,6 +29,7 @@ import { countQueries } from "../testing/query-counter.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { recordingLog } from "../testing/recording-log.js";
 import {
+  insertCollectionAssignment,
   seedScheduleScenario,
   readScheduleEntries,
   type ScheduleScenarioOptions,
@@ -41,6 +42,7 @@ import {
 } from "../testing/test-environment.js";
 import { channelInputChange } from "./channel-input-change.js";
 import { SCHEDULE_REQUEST_LIMIT_MS } from "./schedule-coverage.js";
+import { loadCollectionMembers } from "./persistence/assignment-sources.js";
 import { ScheduleService } from "./schedule-service.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -939,6 +941,43 @@ describe("ScheduleService.applyInputChange", () => {
         message: expect.any(String),
       },
     ]);
+  });
+
+  it("loads a collection once however many channels play it, after the change that wrote its members", async () => {
+    const { db, channelId, collectionId, clock, log } = await setup();
+    await db
+      .insertInto("channels")
+      .values({ ...channelFixture, id: "second", number: "2", name: "Second" })
+      .execute();
+    await insertCollectionAssignment(db, {
+      id: "second-assignment",
+      channelId: "second",
+    });
+    let memberReads = 0;
+    const counter = countQueries(db, (node) => {
+      if (JSON.stringify(node).includes("is_passed_over")) memberReads += 1;
+    });
+    const service = new ScheduleService(counter.db, { now: clock.now });
+
+    await service.applyInputChange(log, "membership_changed", async (trx) => {
+      await loadCollectionMembers(trx, collectionId);
+      await trx
+        .deleteFrom("media_collection_items")
+        .where("media_item_id", "=", "item-001")
+        .execute();
+      memberReads = 0;
+      return { value: undefined, affectedChannelIds: [channelId, "second"] };
+    });
+
+    expect(memberReads).toBe(1);
+    for (const id of [channelId, "second"]) {
+      const entries = await readScheduleEntries(db, id);
+      expect(entries.map((entry) => entry.media_item_id).slice(0, 3)).toEqual([
+        "item-002",
+        "item-003",
+        "item-002",
+      ]);
+    }
   });
 
   it("rolls back the change when its first chunk fails", async () => {

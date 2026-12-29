@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 import type { CollectionStatus } from "../http/contracts/collections.js";
-import { canAirWords, itemCountWords } from "./collection-words.js";
+import {
+  canAirWords,
+  clipsWillAirWords,
+  itemCountWords,
+} from "./collection-words.js";
 
 const counts = (
   memberCount: number,
@@ -54,4 +58,13 @@ it("names only the causes present after the airable count", () => {
 it("counts members with thousands separators, singular for one", () => {
   expect(itemCountWords(1)).toBe("1 item");
   expect(itemCountWords(1284)).toBe("1,284 items");
+});
+
+it("warns how many files for breaks a conversion puts on the air, singular for one", () => {
+  expect(clipsWillAirWords(1)).toBe(
+    "1 file here is for breaks only. After converting, it airs as a program like the rest.",
+  );
+  expect(clipsWillAirWords(1200)).toBe(
+    "1,200 files here are for breaks only. After converting, they air as programs like the rest.",
+  );
 });

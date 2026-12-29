@@ -48,6 +48,7 @@ import {
   deleteEmptyBlocks,
   insertBlocks,
 } from "./persistence/generated-blocks.js";
+import { withSharedMembers } from "./persistence/assignment-sources.js";
 import { loadProgrammingInputs } from "./persistence/programming-inputs.js";
 import {
   createScheduleState,
@@ -272,20 +273,27 @@ export class ScheduleService {
       const changed = await change(trx, effectiveNow);
       const interrupted = new Set(changed.interruptedChannelIds);
       const chunks: ChannelChunk[] = [];
-      for (const channelId of new Set(changed.affectedChannelIds)) {
-        // Generating many channels in one turn would hold up every stream.
-        if (chunks.length > 0) await yieldToEventLoop();
-        chunks.push(
-          interrupted.has(channelId)
-            ? await this.#interruptAfterInput(trx, channelId, log, effectiveNow)
-            : await this.#firstChunkAfterInput(
-                trx,
-                channelId,
-                log,
-                effectiveNow,
-              ),
-        );
-      }
+      await withSharedMembers(trx, async () => {
+        for (const channelId of new Set(changed.affectedChannelIds)) {
+          // Generating many channels in one turn would hold up every stream.
+          if (chunks.length > 0) await yieldToEventLoop();
+          chunks.push(
+            interrupted.has(channelId)
+              ? await this.#interruptAfterInput(
+                  trx,
+                  channelId,
+                  log,
+                  effectiveNow,
+                )
+              : await this.#firstChunkAfterInput(
+                  trx,
+                  channelId,
+                  log,
+                  effectiveNow,
+                ),
+          );
+        }
+      });
       await changed.afterRegeneration?.(
         trx,
         new Set(
