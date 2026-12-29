@@ -1,3 +1,5 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import { hasChanged, type ChapterMark } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
@@ -7,8 +9,12 @@ import {
 } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
+import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import { saveUnreadChapters } from "../../media-items/persistence/media-chapters.js";
 import type {
+  AskedFiles,
+  AskedFilesCount,
+  AskedFilesRefusal,
   BreakCheckOutcome,
   BreakCheckRequest,
   BreakCheckTarget,
@@ -17,6 +23,7 @@ import type {
   CheckNextRequest,
   StoredItemBreaks,
 } from "../contracts.js";
+import { findAskedFiles, sortAskedFiles } from "../order/find-asked-files.js";
 import { findChannelShows } from "../order/find-channel-shows.js";
 import { findFilesLeft } from "../order/find-files-left.js";
 import { applyBreakEdit } from "./apply-break-edit.js";
@@ -33,7 +40,11 @@ import {
 } from "./needs-check.js";
 import { readItemBreaks } from "./read-item-breaks.js";
 import { findLastCheck, saveCheck } from "./save-check.js";
-import { storeCheckNext, storeRequest } from "./store-request.js";
+import {
+  storeCheckNext,
+  storeRequest,
+  storeRequests,
+} from "./store-request.js";
 
 /** Shown to the owner, who can ask again. */
 const NEVER_ENDED_REASON = "kraziTV stopped during the last check of this file";
@@ -110,6 +121,64 @@ export class BreakScanRepository {
       if (answer === "requested") onAccepted();
       return answer;
     });
+  }
+
+  /**
+   * Asks for every file named that `sortAskedFiles` chooses, and answers how many
+   * that is, or what does not exist. `onAccepted` runs inside each transaction
+   * that stores some, as it does for one request.
+   *
+   * It goes a few hundred files at a time and lets the server do other work
+   * between, as every channel on the air shares this thread. One that fails half
+   * way leaves the first files asked for, and asking again does no harm.
+   */
+  async requestMany(
+    files: AskedFiles,
+    includesChapterMarks: boolean,
+    now: number,
+    onAccepted: (mediaItemIds: readonly string[]) => void,
+  ): Promise<number | AskedFilesRefusal> {
+    const named = await findAskedFiles(this.#db, files);
+    if ("kind" in named) return named;
+    const includesAll = includesChapterMarks || files.kind === "items";
+    let fileCount = 0;
+    for (const chunk of parameterChunks(named)) {
+      await yieldToEventLoop();
+      fileCount += await runImmediateTransaction(this.#db, async (trx) => {
+        const sorted = await sortAskedFiles(trx, files.kind, chunk);
+        const asked = includesAll
+          ? [...sorted.needed, ...sorted.usingMarks]
+          : sorted.needed;
+        if (asked.length === 0) return 0;
+        await storeRequests(trx, asked, includesAll, now);
+        onAccepted(asked);
+        return asked.length;
+      });
+    }
+    return fileCount;
+  }
+
+  /** Counts what `requestMany` would ask for, writing nothing. */
+  async countAsked(
+    files: AskedFiles,
+  ): Promise<AskedFilesCount | AskedFilesRefusal> {
+    const named = await findAskedFiles(this.#db, files);
+    if ("kind" in named) return named;
+    const count = {
+      fileCount: 0,
+      chapterMarkFileCount: 0,
+      unreadChapterFileCount: 0,
+    };
+    for (const chunk of parameterChunks(named)) {
+      await yieldToEventLoop();
+      const sorted = await this.#db
+        .transaction()
+        .execute((trx) => sortAskedFiles(trx, files.kind, chunk));
+      count.fileCount += sorted.needed.length;
+      count.chapterMarkFileCount += sorted.usingMarks.length;
+      count.unreadChapterFileCount += sorted.unreadCount;
+    }
+    return count;
   }
 
   /** Reads the requested item to check next, as `findNextRequested` says. */

@@ -76,6 +76,7 @@ export async function setUpBreakScanChannel(maxRunning = 1) {
         expect(left).toEqual([]);
         await expect(
           breaks.findNextRequested({
+            channelIds,
             exceptIds: [],
             unreadableRootIds: [],
             isPaused: false,

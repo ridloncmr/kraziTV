@@ -8,7 +8,13 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
 import type { BreakCheckTarget } from "../contracts.js";
-import { MAX_TRIES, needsCheck, RETRY_DELAY_MS } from "./needs-check.js";
+import { selectNextAirtimes } from "../order/find-files-left.js";
+import {
+  CHECK_COLUMNS,
+  MAX_TRIES,
+  needsCheck,
+  RETRY_DELAY_MS,
+} from "./needs-check.js";
 import { summarizeBreaks } from "./read-item-breaks.js";
 import { endNeedlessRequests } from "./store-request.js";
 
@@ -17,14 +23,8 @@ import { endNeedlessRequests } from "./store-request.js";
  * each would take minutes for thousands, and more at once would hold the server.
  */
 const PASSED_OVER_AT_ONCE = 100;
-/** What the last check of an item left, as `CheckRow` names it. */
-const CHECK_COLUMNS = [
-  "scans.state",
-  "scans.tries",
-  "scans.finished_at",
-  "scans.probed_file_size as checked_file_size",
-  "scans.probed_file_modified_at as checked_file_modified_at",
-] as const;
+/** Later than any program starts. */
+const NEVER_AIRS = Number.MAX_SAFE_INTEGER;
 
 /**
  * Reads the requested item to check next, passing over the ones given, those
@@ -35,9 +35,11 @@ const CHECK_COLUMNS = [
  * asked for keeps waiting too, and is found once a scan sees the file. While
  * paused, only those the owner wants checked even then are read.
  *
- * Files to check at once go before those only moved to the front. The first
- * keep the order they were asked for in; of the others the last one moved is
- * in front, as the owner just put it there.
+ * Files to check at once go before those only moved to the front, and those
+ * before the rest, asked for many at a time. The first keep the order they were
+ * asked for in; of the second the last one moved is in front, as the owner just
+ * put it there. The rest go as files left do, what airs soonest on the channels
+ * first, or asking for the whole library would put tonight's shows days away.
  *
  * Requests at the front that `endNeedlessRequests` ends make the answer
  * `passed_over`: the caller lets the server do other work and asks again, since
@@ -49,11 +51,14 @@ const CHECK_COLUMNS = [
 export async function findNextRequested(
   db: Kysely<DatabaseSchema>,
   {
+    channelIds,
     exceptIds,
     unreadableRootIds,
     isPaused,
     now,
   }: {
+    /** The channels whose shows are checked unasked. */
+    channelIds: readonly string[];
     exceptIds: readonly string[];
     unreadableRootIds: readonly string[];
     isPaused: boolean;
@@ -81,6 +86,11 @@ export async function findNextRequested(
       "items.id",
     )
     .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
+    .leftJoin(
+      selectNextAirtimes(db, channelIds, now).as("airtimes"),
+      "airtimes.media_item_id",
+      "items.id",
+    )
     .select([
       "requests.runs_while_paused",
       "requests.includes_chapter_marks",
@@ -124,6 +134,14 @@ export async function findNextRequested(
     .orderBy((eb) =>
       eb
         .case()
+        .when("requests.goes_first", "=", toSqliteBoolean(false))
+        // Those that never air come last.
+        .then(eb.fn.coalesce("airtimes.startsAt", eb.lit(NEVER_AIRS)))
+        .end(),
+    )
+    .orderBy((eb) =>
+      eb
+        .case()
         .when(
           eb.and([
             eb("requests.goes_first", "=", toSqliteBoolean(true)),
@@ -138,7 +156,7 @@ export async function findNextRequested(
     // Without it every request's row is read out, and there may be thousands.
     .limit(PASSED_OVER_AT_ONCE)
     .execute();
-  if (await endNeedlessRequests(db, rows, now)) return "passed_over";
+  if (await endNeedlessRequests(db, rows)) return "passed_over";
   const [row] = rows;
   return (
     row &&
