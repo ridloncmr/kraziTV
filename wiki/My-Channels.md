@@ -178,8 +178,8 @@ each turn. A show that cannot air, because its collection is empty or its
 files are missing, is listed as skipped with the reason. When nothing at
 all would air, Preview says why instead of showing an empty list. A channel
 with no shows yet is told to add shows on the Lineup tab. A channel whose
-shows have no media that can air (missing or too short), or whose only
-shows wait for a rule, is pointed at its shows' media and its Lineup and
+shows have no media that can air (missing, too short, or for breaks only), or
+whose only shows wait for a rule, is pointed at its shows' media and its Lineup and
 Rules tabs.
 
 ![The Preview tab](images/channel-preview.png)

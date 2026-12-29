@@ -39,6 +39,7 @@ it("reports schedulability with the missing, could-not-read, and too-short count
       {
         schedulable: false,
         schedulableCount: 0,
+        passedOverCount: 0,
         missingCount: 0,
         couldNotReadCount: 0,
         tooShortCount: 0,
@@ -49,6 +50,7 @@ it("reports schedulability with the missing, could-not-read, and too-short count
       {
         schedulable: false,
         schedulableCount: 0,
+        passedOverCount: 0,
         missingCount: 1,
         couldNotReadCount: 0,
         tooShortCount: 1,
@@ -59,6 +61,7 @@ it("reports schedulability with the missing, could-not-read, and too-short count
       {
         schedulable: false,
         schedulableCount: 0,
+        passedOverCount: 0,
         missingCount: 0,
         couldNotReadCount: 1,
         tooShortCount: 0,
@@ -69,6 +72,7 @@ it("reports schedulability with the missing, could-not-read, and too-short count
       {
         schedulable: true,
         schedulableCount: 1,
+        passedOverCount: 0,
         missingCount: 0,
         couldNotReadCount: 0,
         tooShortCount: 1,

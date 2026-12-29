@@ -121,6 +121,9 @@ list.
   way, since nothing airs inside them.
 - Changing a type to or from `show` does not remove the item from collections
   or assignments that already hold it. The owner put it there.
+- Programming passes over a clip it reaches only through an automatic collection,
+  which picked it up by itself; one in a manual collection, or assigned as a
+  single item, airs as a program.
 - The duration floor that makes an item schedulable does not apply to clips
   in buckets. They need only be playable.
 - Folders are worked out from the paths of cataloged files, never by reading the

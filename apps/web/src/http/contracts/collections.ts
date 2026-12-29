@@ -75,6 +75,8 @@ export interface CollectionStatus {
   schedulable: boolean;
   schedulableCount: number;
   memberCount: number;
+  /** Clips an automatic collection picked up by itself, which air only in breaks. */
+  passedOverCount: number;
   /** Members whose file is missing. */
   missingCount: number;
   /** Members whose file the last scan could not read. */

@@ -8,10 +8,12 @@ const counts = (
   missingCount = 0,
   tooShortCount = 0,
   couldNotReadCount = 0,
+  passedOverCount = 0,
 ): CollectionStatus => ({
   schedulable: schedulableCount > 0,
   memberCount,
   schedulableCount,
+  passedOverCount,
   missingCount,
   couldNotReadCount,
   tooShortCount,
@@ -39,6 +41,9 @@ it("names only the causes present after the airable count", () => {
   );
   expect(canAirWords(counts(4, 1, 1, 1, 1), "automatic")).toBe(
     "1 of 4 can air (1 missing, 1 could not be read, 1 too short)",
+  );
+  expect(canAirWords(counts(9, 6, 1, 0, 0, 2), "automatic")).toBe(
+    "6 of 9 can air (1 missing, 2 for breaks only)",
   );
   expect(canAirWords(counts(1, 1), "manual")).toBe("1 of 1 can air");
   expect(canAirWords(counts(1200, 1200), "manual")).toBe(

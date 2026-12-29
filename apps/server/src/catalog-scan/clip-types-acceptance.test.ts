@@ -4,9 +4,9 @@ import type { ClipType } from "@krazitv/media";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { removeFromCatalog } from "../catalog-removal/writes/remove-from-catalog.js";
-import { ClipTypeRepository } from "../clip-types/clip-type-repository.js";
 import { MediaItemRepository } from "../media-items/persistence/media-item-repository.js";
 import { rootFixture } from "../testing/catalog-fixtures.js";
+import { clipTypeWriter } from "../testing/clip-type-writer.js";
 import {
   ALIEN_PATH as ALIEN,
   itemId,
@@ -32,7 +32,7 @@ const COLA_EXTRA = "Commercials/Featurettes/making-of.mkv";
 /** Types a folder by its path below the root; an empty path is the root. */
 async function typeFolder({ db }: Scan, folder: string, clipType: ClipType) {
   await expect(
-    new ClipTypeRepository(db).setFolderType(
+    clipTypeWriter(db).setFolderType(
       { mediaRootId: rootFixture.id, path: join(ROOT, folder) },
       clipType,
     ),
@@ -41,7 +41,7 @@ async function typeFolder({ db }: Scan, folder: string, clipType: ClipType) {
 
 /** Gives one file its own type, or its folder's again for null. */
 async function typeFile(context: Scan, file: string, type: ClipType | null) {
-  await new ClipTypeRepository(context.db).setOwnTypes(
+  await clipTypeWriter(context.db).setOwnTypes(
     [await itemId(context, file)],
     type,
   );

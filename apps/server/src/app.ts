@@ -237,7 +237,11 @@ function registerRoutes(
     dependencies.mediaRoots,
   );
   registerMediaItemRoutes(server, dependencies.mediaItems);
-  registerClipTypeRoutes(server, dependencies.clipTypes);
+  registerClipTypeRoutes(
+    server,
+    dependencies.clipTypes,
+    dependencies.schedules,
+  );
   registerBreakScanRoutes(server, dependencies.breakScans);
   registerBreakPreviewRoutes(
     server,
