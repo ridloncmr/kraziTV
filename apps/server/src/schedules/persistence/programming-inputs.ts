@@ -23,13 +23,16 @@ import { listRestorableEntriesFrom } from "./schedule-repository.js";
  * boundary would keep: the latest turn and aired totals before it, and where
  * every collection would resume. Only reservations ending
  * after the latest turn began can still matter to generation. The schedule
- * writer and previews share it, so a preview reads what a write would.
+ * writer and previews share it, so a preview reads what a write would; one of
+ * a reservation not yet saved passes it as `previewed`, since a save would read
+ * its collection's progress too.
  */
 export async function loadProgrammingInputs(
   trx: Kysely<DatabaseSchema>,
   channelId: string,
   startsAt: number,
   keptBefore?: number,
+  previewed?: Reservation,
 ) {
   const assignments = await loadProgrammingAssignments(trx, channelId);
   const latestTurn = await loadLatestTurn(trx, channelId, keptBefore);
@@ -42,7 +45,10 @@ export async function loadProgrammingInputs(
     ...assignedCollections(assignments),
     ...reservedCollections(reservations),
   ];
-  const stored = await loadProgress(trx, channelId, collections);
+  const stored = await loadProgress(trx, channelId, [
+    ...collections,
+    ...reservedCollections(previewed === undefined ? [] : [previewed]),
+  ]);
   const restored =
     keptBefore === undefined
       ? []
