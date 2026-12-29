@@ -109,11 +109,21 @@ export async function findMemberAssigned(
   return undefined;
 }
 
-// Reports the first member the catalog does not hold; the foreign keys remain the final guard.
+// Reports the first member the catalog does not hold; the foreign keys remain
+// the final guard. Files are asked about together, because each question reads
+// the whole catalog inside the caller's write, and a bucket can hold thousands.
 export async function findUnknownMember(
   executor: Executor,
   members: readonly MemberSource[],
 ): Promise<UnknownMemberResult | undefined> {
+  const mediaItemIds = members.flatMap((member) =>
+    member.kind === "media_item" ? [member.mediaItemId] : [],
+  );
+  const unknownItemIds = new Set(
+    mediaItemIds.length === 0
+      ? []
+      : await findUnknownMediaItemIds(executor, mediaItemIds),
+  );
   for (const member of members) {
     if (member.kind === "collection") {
       if (!(await collectionExists(executor, member.mediaCollectionId))) {
@@ -122,9 +132,7 @@ export async function findUnknownMember(
           mediaCollectionId: member.mediaCollectionId,
         };
       }
-    } else if (
-      (await findUnknownMediaItemIds(executor, [member.mediaItemId])).length > 0
-    ) {
+    } else if (unknownItemIds.has(member.mediaItemId)) {
       return { kind: "unknown_media_item", mediaItemId: member.mediaItemId };
     }
   }

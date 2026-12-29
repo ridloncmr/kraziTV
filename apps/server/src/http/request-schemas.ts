@@ -103,6 +103,23 @@ export const memberSourceField = z.discriminatedUnion("kind", [
 ]);
 
 /**
+ * Refuses a list that names one collection or item twice. Comparing the text
+ * is enough because parsing writes each source's fields in one order.
+ */
+export function refuseRepeatedSources(
+  sources: readonly z.infer<typeof memberSourceField>[],
+  context: z.RefinementCtx,
+): void {
+  const distinct = new Set(sources.map((source) => JSON.stringify(source)));
+  if (distinct.size !== sources.length) {
+    context.addIssue({
+      code: "custom",
+      message: "members must not repeat a collection or item",
+    });
+  }
+}
+
+/**
  * The shape of a local time-of-day window; kraziBrain's calendar rule
  * decides which minutes are valid.
  */

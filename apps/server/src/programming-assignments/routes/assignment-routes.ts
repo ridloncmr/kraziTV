@@ -18,6 +18,7 @@ import { toApiTimestamp } from "../../http/api-timestamp.js";
 import {
   idParams,
   memberSourceField,
+  refuseRepeatedSources,
   shortNameField,
   stretchField,
 } from "../../http/request-schemas.js";
@@ -60,12 +61,7 @@ const settingsBody = z
     members: z
       .array(memberSourceField)
       .min(1)
-      .refine(
-        (members) =>
-          new Set(members.map((entry) => JSON.stringify(entry))).size ===
-          members.length,
-        { message: "members must not repeat a collection or item" },
-      ),
+      .superRefine(refuseRepeatedSources),
   })
   .superRefine((body, context) => {
     const problem = findStretchProblem(

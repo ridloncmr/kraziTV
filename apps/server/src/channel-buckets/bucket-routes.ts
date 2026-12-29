@@ -11,6 +11,7 @@ import {
 import {
   idParams,
   memberSourceField,
+  refuseRepeatedSources,
   timeWindowField,
 } from "../http/request-schemas.js";
 import { sendMemberRefused } from "../programming-assignments/routes/assignment-refusals.js";
@@ -44,11 +45,11 @@ const hoursField = timeWindowField
 const bucketBody = z.strictObject({
   members: z
     .array(z.strictObject({ source: memberSourceField, hours: hoursField }))
-    .refine(
-      (members) =>
-        new Set(members.map(({ source }) => JSON.stringify(source))).size ===
-        members.length,
-      { message: "members must not repeat a collection or item" },
+    .superRefine((members, context) =>
+      refuseRepeatedSources(
+        members.map(({ source }) => source),
+        context,
+      ),
     ),
 });
 
