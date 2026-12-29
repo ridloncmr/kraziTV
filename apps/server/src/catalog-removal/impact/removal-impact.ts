@@ -339,19 +339,30 @@ async function findAffectedChannels(
       ),
     )
     .execute();
-  // Buckets can name the same thousands of files on many channels.
+  return sortedUnique([
+    ...(await findChannelsUsingCollections(trx, collectionIds, now)),
+    ...(await findChannelsWithItemInBucket(trx, target)),
+    ...scheduled.map(({ id }) => id),
+  ]);
+}
+
+/**
+ * Lists the channels with a bucket naming a removed item itself. Buckets can
+ * name the same thousands of files on many channels, so the event loop gets a
+ * turn first.
+ */
+async function findChannelsWithItemInBucket(
+  trx: Executor,
+  target: CatalogRemovalTarget,
+): Promise<string[]> {
   await yieldToEventLoop();
-  const holding = await trx
+  const rows = await trx
     .selectFrom("channel_bucket_members")
     .select("channel_id")
     .distinct()
-    .where("media_item_id", "in", items)
+    .where("media_item_id", "in", targetItemIds(target))
     .execute();
-  return sortedUnique([
-    ...(await findChannelsUsingCollections(trx, collectionIds, now)),
-    ...holding.map((row) => row.channel_id),
-    ...scheduled.map(({ id }) => id),
-  ]);
+  return rows.map((row) => row.channel_id);
 }
 
 // One stable order for every ID list the API reports.
