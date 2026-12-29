@@ -53,6 +53,28 @@ each show aired of them by content. Files whose facts do not say what they hold
 are only themselves. A file of several episodes counts as its last one, since a
 program that ended earlier has not aired all of it.
 
+A manual collection played in its saved order is arranged by hand, so a copy can
+stand anywhere in it, and one added at the end would take the show back to the
+start of the list. There the show starts from its latest program whose own file is
+still in the list, or from the top without one since the last progress reset, and
+steps forward only over other files of what it aired after that program, each a
+later airing than the one before. The steps wrap at the end of the list and pass
+over files that cannot air. The show resumes after the last file they reach, or
+after the program it started from when they reach none.
+
+Every other order goes straight to the file of the latest program, because it is
+sorted, and a copy sorts where the old file did. Stepping would be wrong there:
+a swap that also brings an earlier episode the show never had would stop the
+steps at that episode and replay everything after it. The limits of the two are:
+
+- In a list arranged by hand, a copy that is not next in line airs again when
+  the show gets to it. A program the show has not aired since the one it started
+  from stops the steps, so it airs next, and copies that follow it air again.
+  With no aired file left in the list, that can be near the top. A collection
+  converted to manual follows this from its next regeneration.
+- An automatic folder collection is in path order. Swapped copies keep the show's
+  place there only when their paths sort where the old files' did.
+
 This replaces the recorded position as the fallback for an item that left: once
 items leave a list, their old position numbers skip programs or repeat them. It
 is worked out for every collection, not only those that lose scheduled programs,
@@ -127,9 +149,8 @@ Catalog -> Media collections -> Programming blocks -> Schedule entries -> Playou
   episode order, and release order each record the last media item they
   selected and the ordered position it held. When membership or the effective
   order changes, selection resumes after that item in the new order, wrapping
-  at the end. If the item has left the collection, another file of the same
-  content or else the latest earlier program still in it takes its place, as the
-  2026-12-29 amendment says. Position alone is not enough once orders can change
+  at the end. If the item has left the collection, the 2026-12-29 amendment says
+  which program or other file takes its place. Position alone is not enough once orders can change
   under a running channel: it would silently skip or replay content the identity
   still locates. Content may still replay or skip after a large reorder; kraziTV
   shows the upcoming selections rather than tracking a watched set.

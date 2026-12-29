@@ -1,7 +1,9 @@
 // Where a show resumes is worked out from its aired programs whenever a
 // channel regenerates, whatever happened to its collection in between: after
-// the latest one still in it, itself or as another file. Every story here airs
-// episodes 1 to 6 of twelve, changes the collection, and expects episode 7 next.
+// the latest one still in it, itself or as another file, which a list arranged
+// by hand steps to only where it is next in line. Unless a story says otherwise
+// it airs episodes 1 to 6 of twelve, changes the collection, and expects
+// episode 7 next.
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
@@ -102,6 +104,11 @@ async function startShow() {
         .map((entry) => Number(entry.media_item_id.slice(8, 10))),
     // Moves the clock back into the sixth episode, before anything changed.
     airSixth: () => clock.set(sixth.starts_at + HOUR / 2),
+    // Moves the clock to the end of the show's nth program.
+    airThrough: async (programs: number) => {
+      clock.set((await readShow())[programs - 1].ends_at);
+      await dependencies.schedules.ensureAllEnabled(recordingLog());
+    },
     advance: async (ms: number) => {
       clock.advance(ms);
       await dependencies.schedules.ensureAllEnabled(recordingLog());
@@ -165,6 +172,12 @@ async function startShow() {
           episodes.map((episode) => episodeId(episode)),
         )
         .execute(),
+    loseCopy: (episode: number, copy: string) =>
+      db
+        .updateTable("media_items")
+        .set({ status: "missing" })
+        .where("id", "=", episodeId(episode, copy))
+        .execute(),
     restart: () =>
       request(
         "POST",
@@ -176,6 +189,19 @@ async function startShow() {
     setMembers: (episodes: readonly number[], copy = "") =>
       request("PUT", `/media-collections/${collection}/items`, {
         mediaItemIds: episodes.map((episode) => episodeId(episode, copy)),
+      }),
+    readMembers: async () =>
+      (
+        await db
+          .selectFrom("media_collection_items")
+          .select("media_item_id")
+          .where("media_collection_id", "=", collection)
+          .orderBy("position")
+          .execute()
+      ).map((member) => member.media_item_id),
+    arrange: (mediaItemIds: readonly string[]) =>
+      request("PUT", `/media-collections/${collection}/items`, {
+        mediaItemIds,
       }),
     // Commits a full scan that finds every file, deleted ones included.
     scanEverything: async () => {
@@ -208,6 +234,30 @@ async function startShow() {
 }
 
 type Show = Awaited<ReturnType<typeof startShow>>;
+
+type Place = "at the end" | "in front" | "in place";
+
+// Swaps episodes of a manual list for copies the owner puts at `place`, before
+// the old files are deleted or after.
+async function swapByHand(
+  show: Show,
+  episodes: readonly number[],
+  place: Place,
+  copiesFirst = true,
+) {
+  if (!copiesFirst) await show.remove(episodes);
+  await show.addCopies(episodes, "-hd");
+  const copies = episodes.map((episode) => episodeId(episode, "-hd"));
+  const members = await show.readMembers();
+  await show.arrange(
+    place === "at the end"
+      ? [...members, ...copies]
+      : place === "in front"
+        ? [...copies, ...members]
+        : [...members, ...copies].sort(),
+  );
+  if (copiesFirst) await show.remove(episodes);
+}
 
 describe("where a show resumes", () => {
   it.each<{ name: string; change: (show: Show) => Promise<unknown> }>([
@@ -394,6 +444,15 @@ describe("where a show resumes", () => {
     await expect(show.ahead()).resolves.toEqual([1, 2, 3]);
   });
 
+  it("goes on after a swap that also brings an earlier episode it never had", async () => {
+    const show = await startShow();
+
+    await show.addCopies([0, ...EPISODES], "-hd");
+    await show.remove(EPISODES);
+
+    await expect(show.ahead()).resolves.toEqual(NEXT);
+  });
+
   it.each<{
     name: string;
     copy: string;
@@ -405,6 +464,14 @@ describe("where a show resumes", () => {
       change: async (show) => {
         await show.exclude([6]);
         await show.remove([1, 2, 3]);
+      },
+    },
+    {
+      name: "had its last aired file swapped at the end of its own list",
+      copy: "",
+      change: async (show) => {
+        await show.convert();
+        await swapByHand(show, [6], "at the end");
       },
     },
     {
@@ -456,4 +523,126 @@ describe("where a show resumes", () => {
       await expect(show.ahead()).resolves.toEqual(NEXT);
     },
   );
+});
+
+describe("where a show resumes in a list arranged by hand", () => {
+  const swaps: [readonly number[], Place, readonly number[]][] = [
+    [[6], "at the end", NEXT],
+    [[6], "in front", NEXT],
+    [[6], "in place", NEXT],
+    [[4, 5, 6], "in place", NEXT],
+    [[4, 5, 6, 7, 8], "in place", NEXT],
+    // Episodes 7 and 8 now stand at the end, after 12.
+    [[4, 5, 6, 7, 8], "at the end", [9, 10, 11]],
+    [[1, 2, 3, 4, 5, 6], "at the end", NEXT],
+    [[1, 2, 3, 4, 5, 6], "in front", NEXT],
+    [EPISODES, "in place", NEXT],
+  ];
+  it.each(
+    swaps.flatMap(([episodes, place, next]) =>
+      [true, false].map((copiesFirst) => ({
+        episodes,
+        place,
+        next,
+        copiesFirst,
+        when: copiesFirst ? "before" : "after",
+      })),
+    ),
+  )(
+    "airs $next next with $episodes swapped $place, the copies added $when the deletion",
+    async ({ episodes, place, next, copiesFirst }) => {
+      const show = await startShow();
+      await show.convert();
+
+      await swapByHand(show, episodes, place, copiesFirst);
+
+      await expect(show.ahead()).resolves.toEqual(next);
+      await show.regenerate();
+      await expect(show.ahead()).resolves.toEqual(next);
+    },
+  );
+
+  it.each([[[6]], [EPISODES]])(
+    "keeps its place when the copies of %j are moved to where they belong",
+    async (episodes) => {
+      const show = await startShow();
+      await show.convert();
+      await swapByHand(show, episodes, "at the end");
+
+      await show.arrange((await show.readMembers()).sort());
+
+      await expect(show.ahead()).resolves.toEqual(NEXT);
+    },
+  );
+
+  it.each([[[6]], [[4, 5, 6]], [EPISODES]])(
+    "keeps its place when an automatic collection had %j swapped and is then converted",
+    async (episodes) => {
+      const show = await startShow();
+      await show.addCopies(episodes, "-hd");
+      await show.remove(episodes);
+
+      await show.convert();
+      await show.regenerate();
+
+      await expect(show.ahead()).resolves.toEqual(NEXT);
+    },
+  );
+
+  it.each<{ episodes: readonly number[]; place: Place }>([
+    { episodes: [1, 2, 3], place: "in place" },
+    { episodes: [1, 2, 3], place: "at the end" },
+    { episodes: [3], place: "at the end" },
+    { episodes: EPISODES, place: "in place" },
+  ])(
+    "airs episode 4 next in its second pass with $episodes swapped $place",
+    async ({ episodes, place }) => {
+      const show = await startShow();
+      await show.convert();
+      await show.airThrough(15);
+
+      await swapByHand(show, episodes, place);
+
+      await expect(show.ahead()).resolves.toEqual([4, 5, 6]);
+    },
+  );
+
+  it("steps over copies past a file it could not air", async () => {
+    const show = await startShow();
+    await show.convert();
+    await show.addCopies([0], "-lost");
+    await show.arrange([
+      episodeId(1),
+      episodeId(0, "-lost"),
+      ...EPISODES.slice(1).map((episode) => episodeId(episode)),
+    ]);
+    await show.loseCopy(0, "-lost");
+
+    await swapByHand(show, [2, 3, 4, 5, 6], "in place");
+
+    await expect(show.ahead()).resolves.toEqual(NEXT);
+  });
+
+  it("counts only what aired since a restart", async () => {
+    const show = await startShow();
+    await show.convert();
+    await show.restart();
+    await show.airThrough(9);
+
+    // 1 to 3 aired again since; 4 to 6 aired only before.
+    await swapByHand(show, [1, 2, 3], "in place");
+
+    await expect(show.ahead()).resolves.toEqual([4, 5, 6]);
+  });
+
+  it("airs a program it never had before the copies that follow it", async () => {
+    const show = await startShow();
+    await show.convert();
+    await swapByHand(show, EPISODES, "in place");
+    await show.addCopies([0], "-new");
+
+    await show.arrange([episodeId(0, "-new"), ...(await show.readMembers())]);
+
+    await expect(show.ahead()).resolves.toEqual([0, 1, 2]);
+  });
 });

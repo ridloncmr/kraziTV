@@ -164,8 +164,12 @@ async function readProgressSources(
       mediaCollectionId: row.media_collection_id,
       playbackMode: row.playback_mode,
     };
+    const resetSequence = row.reset_sequence_number ?? 0;
+    // One from before the reset no longer places the show.
     const latest =
-      row.sequence_number === null || row.media_item_id === null
+      row.sequence_number === null ||
+      row.media_item_id === null ||
+      row.sequence_number < resetSequence
         ? undefined
         : {
             sequenceNumber: row.sequence_number,
@@ -178,10 +182,8 @@ async function readProgressSources(
         : await findLatestSwappedProgram(
             trx,
             { channelId, ...scope },
-            Math.max(
-              (latest?.sequenceNumber ?? -1) + 1,
-              row.reset_sequence_number ?? 0,
-            ),
+            latest,
+            resetSequence,
             keptBefore,
           );
     const found = swapped ?? latest;
