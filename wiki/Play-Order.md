@@ -43,8 +43,10 @@ Two kinds of collection need a little more care:
   stands in front of the new copies, the show plays that one first, and then
   the copies after it again. This also goes for an automatic collection you
   converted to manual.
-- **A folder collection in collection order.** It is sorted by path, so give
-  the new files names that sort where the old ones did.
+- **A folder collection in collection order.** It is sorted by path, and the
+  show goes on after the new copy, wherever that sorts. A copy whose name sorts
+  last starts the show over, so give the new files names that sort where the old
+  ones did.
 
 **Random** is not truly random: kraziTV draws each pick from a fixed
 sequence for that channel and collection, so the Up Next tab can show you
