@@ -288,6 +288,19 @@ describe("buildFfmpegArguments", () => {
     expect(atStart).toContain("zerolatency");
   });
 
+  it("lets any program make up lost time at once where FFmpeg limits it", () => {
+    for (const options of [{ startsSession: true, leadMs: 0 }, {}]) {
+      const args = defaultArguments(item(), {
+        ...options,
+        hasCatchUpRate: true,
+      });
+
+      expect(args.slice(4, 7)).toEqual(["-re", "-readrate_catchup", "1000"]);
+      // An FFmpeg that does not know the option would refuse the command.
+      expect(defaultArguments(item(), options)).toEqual(args.toSpliced(5, 2));
+    }
+  });
+
   it("never reads a program with a black tail ahead, which its real-time filter would undo", () => {
     expect(
       defaultArguments(item({ blackTailMs: 6_500 }), { leadMs: 0 }),

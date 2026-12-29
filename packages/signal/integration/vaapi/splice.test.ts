@@ -33,6 +33,7 @@ import {
   silentLogger,
   TONE_IN_EVERY_SPEAKER,
   videoFacts,
+  hasCatchUpRate,
 } from "../real-ffmpeg.js";
 
 const FILM_CLIP = {
@@ -128,6 +129,7 @@ const packagerOn = (
   const runtime = new SystemRuntime();
   return createFfmpegSignalPackager({
     ffmpegPath,
+    hasCatchUpRate,
     logger,
     timers: runtime,
     clock: runtime,

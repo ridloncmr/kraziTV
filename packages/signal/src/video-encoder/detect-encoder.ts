@@ -1,15 +1,13 @@
+import type { FfmpegCheckDependencies } from "../ffmpeg/process/run-ffmpeg-check.js";
 import type {
   CheckedHeight,
   EncoderCandidate,
   EncoderCheckResult,
   HardwareEncoder,
 } from "./contracts.js";
-import {
-  runTestEncode,
-  type TestEncodeDependencies,
-} from "./run-test-encode.js";
+import { runTestEncode } from "./run-test-encode.js";
 
-type DetectEncoderDependencies = TestEncodeDependencies & {
+type DetectEncoderDependencies = FfmpegCheckDependencies & {
   /** Finds VAAPI devices anew on each check, since one may be passed in later. */
   listRenderNodes: () => Promise<readonly string[]>;
 };

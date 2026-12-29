@@ -24,6 +24,11 @@ own startup would lose. See
 Amended on 2026-12-29: the transition recovery window and write-authority wait
 are 8 s, not 2 s. See
 [the amendment](#amendment-2026-12-29-eight-seconds-to-cross-a-boundary).
+A second amendment that day starts the viewers who waited for a broadcast to
+start at its beginning, not at the tenth-newest keyframe. See
+[that amendment](#amendment-2026-12-29-a-first-viewer-starts-at-the-beginning).
+A third sets how fast FFmpeg 8 makes up lost time. See
+[that amendment](#amendment-2026-12-29-letting-ffmpeg-8-catch-up).
 
 [ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
 limit on holding a first tune when the graphics chip encodes the item.
@@ -299,8 +304,8 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
   **Catching up does not make a process safe for good.** The same film tuned at
   its start, with a boundary 40 s later beside 24 loops, was traced five times.
   Each caught up within 8 s, about level with the schedule. Four stayed within
-  half a second of it and lost nothing. The fifth fell behind again, 1.4 s
-  behind 30 s after the tune, and lost 0.7 s.
+  half a second of it and lost nothing. The fifth fell behind again, at
+  worst 1.9 s behind, 27 s after the tune, and lost 0.7 s.
 
 - **It must stay under the 5 s that marks an airing process as stalled**
   ([ADR 0020](0020-failed-item-stand-in.md)). At 8 s, a program finished so
@@ -372,3 +377,66 @@ FFmpeg at 320x240, the connection held across a boundary until 3.0, 5.0 or
   process held, and only then can the special be saved.
 - **A transition that is truly stuck ends the broadcast after 8 s**, with the
   card on screen, instead of after 2 s.
+
+## Amendment 2026-12-29: A First Viewer Starts At The Beginning
+
+**Every viewer who waited for a broadcast to start gets all of it so far.** The
+tenth-newest keyframe decides only where viewers who tune in later start. Two
+things can still move the start: what the 16 MiB no longer holds is gone, and a
+first keyframe whose sound and picture do not overlap is passed over for the
+next one.
+
+A tune waits for eleven keyframes, but its viewer then started at the
+tenth-newest. The eleventh is usually still held back as an unfinished frame, so
+the tenth-newest was the first. When FFmpeg's output arrived in larger pieces,
+the eleventh was let through too, and the viewer lost the oldest second of the
+backlog it had waited for. That happened in 8 of 20 tunes with the event loop
+held 10 ms in every 20, and in none of 116 without. Whatever arrives while the
+tune is authorized for the second time costs a viewer the same way.
+
+- **Only the waiting viewers are affected, however many they are.** Once
+  output arrives after the first of them joins, the rule is the tenth-newest
+  keyframe again, even if every one of them has left by then.
+- **Nobody watches further behind than this ADR already accepts.** A first
+  viewer is ten seconds behind, and the length of its tune. A later one still
+  starts nine to ten seconds back.
+- **Memory does not change.** The server keeps the same 16 MiB either way, and a
+  replay is never more than that.
+- **Counting eleven keyframes for everyone was the smaller change, and was not
+  taken.** It would put every later viewer a second further behind to mend a
+  fault they do not have, and would still lose a second or more when the last
+  piece holds further keyframes, as a still picture's can.
+
+## Amendment 2026-12-29: Letting FFmpeg 8 Catch Up
+
+**Where FFmpeg has `-readrate_catchup`, every program passes it, at 1000 times
+real time.** FFmpeg 6 and 7 read as fast as they can until they are level with
+the clock again. FFmpeg 8.0 reads at 1.05 times real time instead once it is more
+than 0.3 s behind, so it needs 20 s to make up each second. The option restores
+the old behavior.
+
+Measured through a signal session on the reference machine with FFmpeg 8.0 and
+7.1 in Docker, 1080p at 23.976 fps tuned 15 s in, as how much of the first
+program was lost. The last three rows ran twice on 8.0 without the option, and
+the pause stands in for a read that stalls:
+
+| Machine                                 | Boundary after the tune | 8.0 without it | 8.0 with it | 7.1   |
+| --------------------------------------- | ----------------------- | -------------- | ----------- | ----- |
+| All 12 processors, nothing else         | 4 and 8 s               | None           | None        | None  |
+| Two processors                          | 8 s                     | 2.7 and 2.8 s  | 1.3 s       | 1.1 s |
+| Two processors                          | 20 s                    | 3.6 and 3.7 s  | None        | None  |
+| All 12, FFmpeg paused for 3 s after 6 s | 20 s                    | 3.0 and 3.0 s  | None        | None  |
+
+- **A quiet, fast machine showed no loss on 8.0 without it**: the 3.5 s read
+  ahead covers its burst. A slower machine lost the program's end, and so did a
+  stall in the middle of a program, long after its tune.
+- **The two processors at 8 s lose the end on every version.** The encoder is
+  already working flat out there, as
+  [measured before](#amendment-2026-12-27-reading-ahead-by-the-startup).
+- **The server tries the option once as it starts**, before it answers tunes,
+  and gives up after 5 s. FFmpeg 6 and 7 refuse the option and fail the whole
+  command, so any failure leaves it out. A check that timed out or could not
+  start FFmpeg is logged as a warning and not tried again until a restart, so
+  an FFmpeg 8 that was slow to answer goes without the option until then. An
+  FFmpeg replaced while the server runs is noticed at its next start; until
+  then, going back from 8 to 7 would stop every program from starting.

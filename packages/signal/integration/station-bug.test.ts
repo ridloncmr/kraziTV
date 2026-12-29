@@ -18,6 +18,7 @@ import {
   DECODE_CLOCK,
   ffmpegPath,
   fontFile,
+  hasCatchUpRate,
   makeTonedClip,
   runFfmpeg,
   videoFacts,
@@ -118,6 +119,7 @@ it("keeps the bug the same relative size at 480p and 1080p, through a black tail
   const logger = new RecordingLogger();
   const packager = new FfmpegSignalPackager({
     ffmpegPath,
+    hasCatchUpRate,
     logger,
     spawner: bugDrawingSpawner(),
     isMediaPresent: presentMedia,
