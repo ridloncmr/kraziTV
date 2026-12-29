@@ -14,8 +14,8 @@ const CLIP_MS = 30_000;
  * one still being made. Starts in the middle, since a file's first picture is
  * often black.
  */
-export function useBreakPreview({ id, durationMs }: MediaItem) {
-  const lastMs = Math.max(0, (durationMs ?? 0) - 1);
+export function useBreakPreview({ id }: MediaItem, durationMs: number) {
+  const lastMs = Math.max(0, durationMs - 1);
   const [positionMs, setPositionMs] = useState(Math.floor(lastMs / 2));
   const [clip, setClip] = useState<{ url: string; startMs: number }>();
   const [loading, setLoading] = useState(false);

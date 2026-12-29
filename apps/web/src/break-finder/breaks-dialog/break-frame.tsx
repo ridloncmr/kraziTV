@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { apiUrl, resourcePath } from "../../http/api-client.js";
 import { NO_PICTURE } from "./breaks-dialog-words.js";
 
@@ -22,12 +22,12 @@ export function BreakFrame({
     `${resourcePath("media-items", itemId)}/break-previews/frame?atMs=${atMs}`,
   );
   const [failedSrc, setFailedSrc] = useState<string>();
-  const image = useRef<HTMLImageElement>(null);
-  // A layout effect, whose cleanup runs while the image is still on the page.
-  useLayoutEffect(() => {
-    const shown = image.current;
-    return () => shown?.removeAttribute("src");
-  }, []);
+  // Follows each image, since one shown after a failure is another element. The
+  // cleanup runs while the image is still on the page.
+  const image = useCallback(
+    (shown: HTMLImageElement) => () => shown.removeAttribute("src"),
+    [],
+  );
   return failedSrc === src ? (
     <span className="break-frame">{NO_PICTURE}</span>
   ) : (

@@ -59,7 +59,7 @@ export function breakPoint(
   };
 }
 
-/** The breaks of a file checked once, unedited, with what a test changes. */
+/** The breaks of a 40-minute file checked once, unedited, with what a test changes. */
 export function itemBreaks(overrides: Partial<ItemBreaks> = {}): ItemBreaks {
   return {
     usesChapterMarks: false,
@@ -71,6 +71,7 @@ export function itemBreaks(overrides: Partial<ItemBreaks> = {}): ItemBreaks {
     failureKind: null,
     failureReason: null,
     request: null,
+    durationMs: 40 * 60_000,
     breakPoints: [],
     ...overrides,
   };

@@ -123,7 +123,7 @@ export function useBreakMove({
     if (focusNext.current && !moves.current.sent.includes(focusNext.current))
       focusNext.current = undefined;
   }, [shown]);
-  // Escape closes the dialog before the keys rest, without a blur.
+  // Closing the whole window takes the timeline away without a blur.
   const leave = useRef(putDown);
   leave.current = putDown;
   useEffect(() => () => leave.current(true), []);

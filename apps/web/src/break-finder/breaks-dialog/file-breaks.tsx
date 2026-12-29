@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useImperativeHandle, useState, type Ref } from "react";
 import { CheckboxOption } from "../../controls/checkbox-option/checkbox-option.js";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import type {
@@ -37,19 +37,25 @@ import { UndoChangesDialog } from "./questions/undo-changes-dialog.js";
 import { useFocusKept } from "./use-focus-kept.js";
 import { useItemBreaks, type FailedRequest } from "./use-item-breaks.js";
 
+/** What the dialog around a file asks of it. */
+export type OpenFile = Pick<ReturnType<typeof useItemBreaks>, "finish">;
+
 /**
  * Everything the Breaks… dialog shows of one file. It is made anew for the next
  * one, so no place, message, or open question carries over.
  */
 export function FileBreaks({
+  ref,
   item,
   visible,
 }: {
+  ref: Ref<OpenFile>;
   item: MediaItem;
   visible: boolean;
 }) {
   const file = useItemBreaks(item, visible);
-  const { breaks, edit, failures } = file;
+  const { breaks, edit, failures, finish } = file;
+  useImperativeHandle(ref, () => ({ finish }));
   useFocusKept();
   // What was asked for matters more than a read, which is tried again anyway.
   const readError = failures.length > 0 ? undefined : file.readError;
@@ -76,13 +82,15 @@ export function FileBreaks({
         <Failure key={index} failure={failure} title={item.title} />
       ))}
       {breaks &&
-        (item.durationMs ? (
+        // The listed item's own length may be of a file replaced since.
+        (breaks.durationMs ? (
           <BreakEditor
             item={item}
-            durationMs={item.durationMs}
+            durationMs={breaks.durationMs}
             breaks={breaks}
             busy={file.isEditing}
             onEdit={edit}
+            onFollow={file.follow}
           />
         ) : (
           <p>{NO_LENGTH}</p>
@@ -156,17 +164,21 @@ function BreakEditor({
   breaks,
   busy,
   onEdit,
+  onFollow,
 }: {
   item: MediaItem;
   durationMs: number;
   breaks: ItemBreaks;
   busy: boolean;
   onEdit: ReturnType<typeof useItemBreaks>["edit"];
+  onFollow: ReturnType<typeof useItemBreaks>["follow"];
 }) {
-  const preview = useBreakPreview(item);
+  const preview = useBreakPreview(item, durationMs);
   const [showsPossible, setShowsPossible] = useState(false);
   const [asking, setAsking] = useState<
-    { kind: "undo" } | { kind: "add" | "retime"; atMs: number }
+    | { kind: "undo" }
+    | { kind: "add"; atMs: number }
+    | { kind: "retime"; where: () => number }
   >();
   const possibleCount = breaks.breakPoints.filter(
     ({ trust }) => trust === "possible",
@@ -176,21 +188,26 @@ function BreakEditor({
     : breaks.breakPoints.filter(({ trust }) => trust === "trusted");
   const closeQuestion = () => setAsking(undefined);
 
-  /** Moves a break; one left where it was is no edit. */
-  async function move(fromMs: number, toMs: number) {
-    if (toMs !== fromMs) await onEdit({ kind: "move", fromMs, toMs });
+  /** Adds a break at an instant. */
+  const add = (instantMs: number) =>
+    void onEdit(() => ({ kind: "add", instantMs }));
+  /** Moves a break from where it is by then; one left where it was is no edit. */
+  async function move(where: () => number, toMs: number) {
+    if (toMs !== where())
+      await onEdit(() => ({ kind: "move", fromMs: where(), toMs }));
   }
-  /** Does what a row's button says. */
+  /** Does what a row's button says, to its break wherever that is on its way to. */
   function act(action: BreakAction, { instantMs }: BreakPoint) {
+    const where = onFollow(instantMs);
     switch (action) {
       case "play":
         return preview.playAcross(instantMs);
       case "retime":
-        return setAsking({ kind: "retime", atMs: instantMs });
+        return setAsking({ kind: "retime", where });
       case "remove":
-        return void onEdit({ kind: "remove", instantMs });
+        return void onEdit(() => ({ kind: "remove", instantMs: where() }));
       case "accept":
-        return void onEdit({ kind: "add", instantMs });
+        return void onEdit(() => ({ kind: "add", instantMs: where() }));
     }
   }
 
@@ -202,9 +219,7 @@ function BreakEditor({
           <div className="row-actions">
             <button
               disabled={breaks.noBreaks}
-              onClick={() =>
-                void onEdit({ kind: "add", instantMs: preview.now() })
-              }
+              onClick={() => add(preview.now())}
             >
               {ADD_HERE}
             </button>
@@ -227,7 +242,7 @@ function BreakEditor({
             description={KEEP_WHOLE_HINT}
             checked={breaks.noBreaks}
             onChange={(keepWhole) =>
-              void onEdit({ kind: "keep_whole", keepWhole })
+              void onEdit(() => ({ kind: "keep_whole", keepWhole }))
             }
           />
         </div>
@@ -238,7 +253,7 @@ function BreakEditor({
         positionMs={preview.positionMs}
         busy={busy}
         onSeek={preview.seek}
-        onMove={move}
+        onMove={(fromMs, toMs) => move(onFollow(fromMs), toMs)}
       />
       {possibleCount > 0 && (
         <label className="choice">
@@ -260,7 +275,7 @@ function BreakEditor({
       />
       {asking?.kind === "undo" && (
         <UndoChangesDialog
-          onUndo={() => void onEdit({ kind: "undo_all" })}
+          onUndo={() => void onEdit(() => ({ kind: "undo_all" }))}
           onClose={closeQuestion}
         />
       )}
@@ -269,16 +284,16 @@ function BreakEditor({
           title="Add a break"
           initialMs={asking.atMs}
           durationMs={durationMs}
-          onTime={(instantMs) => void onEdit({ kind: "add", instantMs })}
+          onTime={add}
           onClose={closeQuestion}
         />
       )}
       {asking?.kind === "retime" && (
         <BreakTimeDialog
           title={BREAK_ACTIONS.retime.replace("…", "")}
-          initialMs={asking.atMs}
+          initialMs={asking.where()}
           durationMs={durationMs}
-          onTime={(toMs) => void move(asking.atMs, toMs)}
+          onTime={(toMs) => void move(asking.where, toMs)}
           onClose={closeQuestion}
         />
       )}

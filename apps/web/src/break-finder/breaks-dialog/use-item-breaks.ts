@@ -3,7 +3,7 @@ import { resourcePath } from "../../http/api-client.js";
 import type { BreakEdit, ItemBreaks } from "../../http/contracts/break-scan.js";
 import type { MediaItem } from "../../http/contracts/media.js";
 import { useMutation, useResource } from "../../http/resources/use-resource.js";
-import { editedWords } from "./breaks-dialog-words.js";
+import { BREAK_GONE, editedWords } from "./breaks-dialog-words.js";
 
 /** Something the owner asked for that was not done: an edit, or else a check. */
 export interface FailedRequest {
@@ -34,59 +34,117 @@ export function useItemBreaks({ id }: MediaItem, visible: boolean) {
   const latest = useRef(read.data);
   latest.current = read.data;
   const queue = useRef(Promise.resolve());
+  const allAsked = useRef<Promise<unknown>>(Promise.resolve());
+  const hasFailed = useRef(false);
+  // Set by an edit's answer too, since the next edit may go before a render.
+  const shown = useRef<ItemBreaks>(undefined);
+  /** The breaks something is still to be done to, and where each is by now. */
+  const followed = useRef<{ atMs: number }[]>([]);
 
   /**
    * Has the server do one thing. What earlier requests came to goes off the
    * screen only once none is under way, so an edit queued behind a failed one
    * does not hide the failure, and a later success does not stand beside it.
    */
-  async function ask(
-    send: () => Promise<Error | undefined>,
-    edit?: BreakEdit,
-  ): Promise<void> {
+  function ask(send: () => Promise<FailedRequest | undefined>): Promise<void> {
     if (underWay.current === 0) {
       setMessage(undefined);
       setFailures([]);
+      hasFailed.current = false;
     }
     underWay.current += 1;
-    const error = await send();
-    underWay.current -= 1;
-    if (error) setFailures((earlier) => [...earlier, { edit, error }]);
+    const done = send().then((failure) => {
+      underWay.current -= 1;
+      if (!failure) return;
+      hasFailed.current = true;
+      setFailures((earlier) => [...earlier, failure]);
+    });
+    allAsked.current = Promise.all([allAsked.current, done]);
+    return done;
+  }
+
+  /**
+   * Waits for all that was asked for, and tells whether it was done. What had
+   * failed before is on screen already, so it holds nobody up.
+   */
+  async function finish(): Promise<boolean> {
+    if (underWay.current === 0) return true;
+    while (underWay.current > 0) await allAsked.current;
+    return !hasFailed.current;
+  }
+
+  /**
+   * Keeps track of one break through the moves stored from here on, so that what
+   * the owner does to a break under way reaches it where it went.
+   */
+  function follow(instantMs: number): () => number {
+    const one = { atMs: instantMs };
+    followed.current.push(one);
+    return () => one.atMs;
   }
 
   /**
    * Stores one edit after those before it, so a button pressed while a dragged
-   * break is still being stored is not lost. Settles once it is done.
+   * break is still being stored is not lost. It is made only when its turn comes,
+   * since those before it may move its break. A break gone by then is not moved,
+   * because the server would store that as a new one. Settles once it is done.
    */
-  function edit(body: BreakEdit): Promise<void> {
+  function edit(make: () => BreakEdit): Promise<void> {
     const before = queue.current;
     // Counted from the press on, not from when its turn comes.
     setEditCount((count) => count + 1);
     queue.current = ask(async () => {
       await before;
-      return change.run<ItemBreaks>(`${path}/edits`, "POST", body, (breaks) => {
-        setAnswer({ over: latest.current, breaks });
-        setMessage(editedWords(body));
-        // Also ends a read begun before the edit, which would undo it on screen.
-        read.refresh();
-      });
-    }, body).then(() => setEditCount((count) => count - 1));
+      const body = make();
+      if (
+        body.kind === "move" &&
+        !shown.current?.breakPoints.some(
+          ({ instantMs }) => instantMs === body.fromMs,
+        )
+      )
+        return { edit: body, error: new Error(BREAK_GONE) };
+      const error = await change.run<ItemBreaks>(
+        `${path}/edits`,
+        "POST",
+        body,
+        (breaks) => {
+          if (body.kind === "move")
+            for (const one of followed.current)
+              if (one.atMs === body.fromMs) one.atMs = body.toMs;
+          shown.current = breaks;
+          setAnswer({ over: latest.current, breaks });
+          setMessage(editedWords(body));
+          // Also ends a read begun before the edit, which would undo it on screen.
+          read.refresh();
+        },
+      );
+      return error && { edit: body, error };
+    }).then(() => setEditCount((count) => count - 1));
     return queue.current;
   }
 
   const breaks =
     answer && answer.over === read.data ? answer.breaks : read.data;
+  shown.current = breaks;
   return {
     breaks,
     edit,
+    follow,
+    finish,
     /** Has the server look through this one file, even while the rest are paused. */
     check: () =>
-      void ask(() =>
-        check.run(`${path}/check`, "POST", undefined, () => {
-          setAsked({ over: latest.current });
-          read.refresh();
-        }),
-      ),
+      void ask(async () => {
+        const error = await check.run(
+          `${path}/check`,
+          "POST",
+          undefined,
+          () => {
+            setAsked({ over: latest.current });
+            read.refresh();
+          },
+        );
+        return error && { error };
+      }),
     /**
      * Whether a check asked for here, or any under way, is not over yet. Until
      * the first read after asking, the old one cannot say so.

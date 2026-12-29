@@ -153,6 +153,9 @@ export function notEditedWords(edit: BreakEdit): string {
   }
 }
 
+/** Why a break is not moved that a check or another browser took away meanwhile. */
+export const BREAK_GONE = "It is no longer in this file.";
+
 /** Says why a typed time cannot be used, or nothing when it can. */
 export function timeProblem(
   ms: number | undefined,

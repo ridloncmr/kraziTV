@@ -77,6 +77,8 @@ export function BreakTimeline({
               aria-valuetext={breakTime(shownMs)}
               title={breakName({ ...point, instantMs: shownMs })}
               onKeyDown={(event) => {
+                // The dialog closes on Escape, once what the keys did is stored.
+                if (event.key === "Escape") move.finishKeys(instantMs);
                 const isPress = event.key === "Enter" || event.key === " ";
                 const step = KEY_STEPS_MS[event.key];
                 if (!isPress && step === undefined) return;

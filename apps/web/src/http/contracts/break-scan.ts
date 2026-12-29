@@ -113,6 +113,8 @@ export interface ItemBreaks extends Pick<
    * a file that was only moved up in line.
    */
   request: "waiting" | "checking" | null;
+  /** How long the file is now, or null when no scan could tell. */
+  durationMs: number | null;
   /** In file order. */
   breakPoints: BreakPoint[];
 }

@@ -3,7 +3,10 @@ import { WindowDialog } from "../../../controls/dialogs/window-dialog.js";
 import { breakTime, parseBreakTime } from "../break-time.js";
 import { TIME_HINT, TIME_LABEL, timeProblem } from "../breaks-dialog-words.js";
 
-/** Asks for an exact time in a file, for a new break or one that moves. */
+/**
+ * Asks for an exact time in a file, for a new break or one that moves. Until the
+ * owner types, it shows where the break is, also when that changes meanwhile.
+ */
 export function BreakTimeDialog({
   title,
   initialMs,
@@ -19,7 +22,8 @@ export function BreakTimeDialog({
   onClose: () => void;
 }) {
   const initial = breakTime(initialMs);
-  const [text, setText] = useState(initial);
+  const [typed, setTyped] = useState<string>();
+  const text = typed ?? initial;
   const [problem, setProblem] = useState<string>();
   /** Uses the time, or says what is wrong with it. */
   function submit() {
@@ -45,7 +49,7 @@ export function BreakTimeDialog({
             value={text}
             autoComplete="off"
             onFocus={(event) => event.target.select()}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => setTyped(event.target.value)}
           />
         </label>
         <small className="secondary">{TIME_HINT}</small>
