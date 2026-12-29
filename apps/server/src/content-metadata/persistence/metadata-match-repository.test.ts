@@ -36,7 +36,7 @@ const DECISIONS: [string, Partial<Insertable<MetadataMatchTable>>][] = [
   ["failed", { state: "unmatched", lookup_error: "TMDB answered HTTP 503" }],
 ];
 
-describe("MetadataMatchRepository.findSettledPathKeys", () => {
+describe("MetadataMatchRepository.findSkippedPathKeys", () => {
   it("returns the root's items a scan must not look up again: matched, ambiguous, rejected, and extras", async () => {
     const { db } = await openTestDatabase();
     await db
@@ -74,11 +74,12 @@ describe("MetadataMatchRepository.findSettledPathKeys", () => {
       )
       .execute();
 
-    const settled = await new MetadataMatchRepository(db).findSettledPathKeys(
+    const skipped = await new MetadataMatchRepository(db).findSkippedPathKeys(
       rootFixture.id,
+      [],
     );
 
-    expect([...settled].sort()).toEqual([
+    expect([...skipped].sort()).toEqual([
       "/media/movies/ambiguous.mkv",
       "/media/movies/extra.mkv",
       "/media/movies/matched.mkv",
@@ -111,7 +112,7 @@ describe("MetadataMatchRepository.findSettledPathKeys", () => {
       .execute();
 
     await expect(
-      new MetadataMatchRepository(db).findSettledPathKeys(rootFixture.id),
+      new MetadataMatchRepository(db).findSkippedPathKeys(rootFixture.id, []),
     ).resolves.toEqual(new Set());
   });
 
@@ -132,7 +133,7 @@ describe("MetadataMatchRepository.findSettledPathKeys", () => {
     await tagItem(db, "item-tagged", ["space"]);
 
     await expect(
-      new MetadataMatchRepository(db).findSettledPathKeys(rootFixture.id),
+      new MetadataMatchRepository(db).findSkippedPathKeys(rootFixture.id, []),
     ).resolves.toEqual(new Set(["/media/movies/corrected.mkv"]));
   });
 });

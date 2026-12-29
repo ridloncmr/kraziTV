@@ -172,6 +172,7 @@ describe("GET /media-roots", () => {
       {
         matchCounts: {
           items: 0,
+          shows: 0,
           matched: 0,
           needsChoice: 0,
           notLookedUp: 0,

@@ -31,7 +31,7 @@ import { matchCandidateOf } from "./match-candidate.js";
 import {
   chosenRecord,
   readDecision,
-  selectDecisions,
+  selectWaiting,
   type Waiting,
 } from "./match-decision.js";
 import { readMatchEvidence } from "./match-evidence.js";
@@ -82,10 +82,9 @@ export class MatchChoiceService {
    * before it shows, which its candidate read then reports.
    */
   async reviewSteps(): Promise<ReviewStep[]> {
-    const rows = await selectDecisions(this.#db)
+    const rows = await selectWaiting(this.#db)
       .innerJoin("media_roots", "media_roots.id", "media_items.media_root_id")
       .select("media_items.title")
-      .where("metadata_matches.state", "=", "ambiguous")
       .orderBy("media_roots.path_key")
       .orderBy("media_items.path_key")
       .execute();
@@ -208,9 +207,8 @@ export class MatchChoiceService {
       record: chosenRecord(item, lookup, lookedUpAt),
     }));
     return this.#decide("chosen", async (pinned) => {
-      const rows = await selectDecisions(pinned)
+      const rows = await selectWaiting(pinned)
         .where("media_items.id", "in", jsonIdList(records.map(({ id }) => id)))
-        .where("metadata_matches.state", "=", "ambiguous")
         .execute();
       // A decision looked up again meanwhile may offer other candidates, so
       // only one unchanged since the read takes the choice.
@@ -334,9 +332,8 @@ export class MatchChoiceService {
       );
       return [{ item: chosen, lookup }];
     }
-    const rows = await selectDecisions(this.#db)
+    const rows = await selectWaiting(this.#db)
       .where("media_items.media_root_id", "=", chosen.rootId)
-      .where("metadata_matches.state", "=", "ambiguous")
       .execute();
     const siblings = rows.flatMap((row) => {
       const item = { ...row, extra: false, ...readMatchEvidence(row.evidence) };
@@ -374,7 +371,9 @@ export class MatchChoiceService {
   async #readWaiting(mediaItemId: string): Promise<Waiting | MetadataRefusal> {
     const decision = await readDecision(this.#db, mediaItemId);
     if (decision === undefined) return { kind: "item_not_found" };
-    if (decision.state !== "ambiguous") return { kind: "not_ambiguous" };
+    if (decision.state !== "ambiguous" || decision.clipType !== "show") {
+      return { kind: "not_ambiguous" };
+    }
     return { ...decision, ...readMatchEvidence(decision.evidence) };
   }
 }

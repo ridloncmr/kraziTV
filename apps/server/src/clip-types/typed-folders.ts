@@ -1,4 +1,12 @@
-import type { TypedFolder } from "@krazitv/media";
+import { posix, win32 } from "node:path";
+
+import {
+  currentPathPlatform,
+  resolveFolderClipType,
+  type ClipType,
+  type PathPlatform,
+  type TypedFolder,
+} from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
@@ -20,4 +28,65 @@ export async function readTypedFolders(
       folders.map(({ path, clip_type }) => ({ path, clipType: clip_type })),
     ]),
   );
+}
+
+/**
+ * Answers a file's effective type: its own, else what its folders give it,
+ * resolving each parent folder once. Every file in a folder shares that answer,
+ * and resolving it reads every typed folder of the root, which is slow to
+ * repeat for thousands of files. Kept per root, because roots can nest and each
+ * has its own typed folders.
+ */
+export function clipTypeResolver(
+  typedFolders: ReadonlyMap<string, readonly TypedFolder[]>,
+  platform: PathPlatform,
+): (
+  mediaRootId: string,
+  filePath: string,
+  ownType: ClipType | null,
+) => ClipType {
+  const paths = platform === "win32" ? win32 : posix;
+  const known = new Map<string, Map<string, ClipType>>();
+  return (mediaRootId, filePath, ownType) => {
+    if (ownType !== null) return ownType;
+    const ofRoot = known.get(mediaRootId) ?? new Map<string, ClipType>();
+    known.set(mediaRootId, ofRoot);
+    const folder = paths.dirname(filePath);
+    const clipType =
+      ofRoot.get(folder) ??
+      resolveFolderClipType(
+        folder,
+        typedFolders.get(mediaRootId) ?? [],
+        platform,
+      );
+    ofRoot.set(folder, clipType);
+    return clipType;
+  };
+}
+
+/**
+ * Reads what types a root's files as things stand, and answers for any file
+ * below it, cataloged or not, so a scan knows a new file's type before it
+ * writes the row. With many typed folders an answer can be slow, so ask for
+ * thousands in chunks that let the event loop run.
+ */
+export async function readScannedClipTypes(
+  executor: Kysely<DatabaseSchema>,
+  mediaRootId: string,
+): Promise<(file: { path: string; pathKey: string }) => ClipType> {
+  const clipTypeOf = clipTypeResolver(
+    await readTypedFolders(executor),
+    currentPathPlatform(),
+  );
+  const ownTyped = await executor
+    .selectFrom("media_items")
+    .select(["path_key", "clip_type"])
+    .where("media_root_id", "=", mediaRootId)
+    .where("clip_type", "is not", null)
+    .execute();
+  const ownTypes = new Map(
+    ownTyped.map((file) => [file.path_key, file.clip_type]),
+  );
+  return ({ path, pathKey }) =>
+    clipTypeOf(mediaRootId, path, ownTypes.get(pathKey) ?? null);
 }

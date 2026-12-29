@@ -98,12 +98,12 @@ interface CatalogScannerOptions {
    * reached its commit turns terminal only once that pass has ended.
    */
   collections: Pick<CollectionMaintenance, "request">;
-  /** Where enrichment reads the owner's key, settled items, and a retry's items. */
+  /** Where enrichment reads the owner's key, what to skip, and a retry's items. */
   metadata: {
     tmdbKeys: Pick<TmdbKeyService, "readKey">;
     metadataMatches: Pick<
       MetadataMatchRepository,
-      "findSettledPathKeys" | "findRetryItems"
+      "findSkippedPathKeys" | "findRetryItems"
     >;
     /** Must be the process's one TMDB client, whose queue every lookup shares. */
     tmdb: TmdbClient;
@@ -496,8 +496,9 @@ export class CatalogScanner {
       })),
       // Read after probing, so a key saved during a long probe is used.
       apiKey: await this.#metadata.tmdbKeys.readKey(),
-      settled: await this.#metadata.metadataMatches.findSettledPathKeys(
+      skipped: await this.#metadata.metadataMatches.findSkippedPathKeys(
         root.id,
+        files,
       ),
       tmdb: this.#metadata.tmdb,
       signal,
@@ -571,7 +572,7 @@ export class CatalogScanner {
         ];
       }),
       apiKey,
-      settled: new Set(),
+      skipped: new Set(),
       tmdb: this.#metadata.tmdb,
       signal,
       now: this.#now,

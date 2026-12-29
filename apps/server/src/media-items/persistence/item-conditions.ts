@@ -21,6 +21,15 @@ import {
 } from "./effective-metadata.js";
 
 /**
+ * True for a show: an item that is neither a clip nor an infomercial, which are
+ * never looked up on TMDB, counted as waiting for it, or offered for review.
+ * Every read that leaves them out shares this rule.
+ */
+export function isShow(eb: ExpressionBuilder<DatabaseSchema, "media_items">) {
+  return eb("media_items.effective_clip_type", "=", "show");
+}
+
+/**
  * True for an item never looked up: it has no decision row. Reads
  * `metadata_matches` left-joined to the item, so the match-state filter,
  * the outstanding lookup retry, and each root's count share one rule.
@@ -47,7 +56,7 @@ export function isFailedLookup(
 }
 
 /**
- * True for an item a lookup retry may look up: available with a probed
+ * True for an item a lookup retry may look up: an available show with a probed
  * duration, and never an extra. Reads `metadata_matches` left-joined, so an
  * item never looked up qualifies.
  */
@@ -55,6 +64,7 @@ export function isRetryable(
   eb: ExpressionBuilder<DatabaseSchema, "media_items" | "metadata_matches">,
 ) {
   return eb.and([
+    isShow(eb),
     eb("media_items.status", "=", "available"),
     eb("media_items.duration_ms", "is not", null),
     isNotExtra(eb),
@@ -70,13 +80,26 @@ function isNotExtra(eb: ExpressionBuilder<DatabaseSchema, "metadata_matches">) {
 }
 
 /**
- * Whether an item's effective match state is `state`, decided as
- * effectiveMetadata and the Media Library label decide it: no decision row
- * means never looked up, an extra has no match state, a lookup error tells a
- * failed lookup from one TMDB answered without a match, and a matched file
- * whose duration moved past the tolerance has changed.
+ * Whether an item's effective match state is `state`. Only a show has one: a
+ * clip may keep the match it had as a show, but it waits for nothing and asks
+ * the owner nothing.
  */
 export function hasMatchState(
+  eb: ExpressionBuilder<
+    DatabaseSchema,
+    "media_items" | "metadata_matches" | "content_facts"
+  >,
+  state: MatchStateFilter,
+): Expression<SqlBool> {
+  return eb.and([isShow(eb), hasDecision(eb, state)]);
+}
+
+// Whether an item's match decision reads as `state`, decided as
+// effectiveMetadata and the Media Library label decide it: no decision row
+// means never looked up, an extra has no match state, a lookup error tells a
+// failed lookup from one TMDB answered without a match, and a matched file
+// whose duration moved past the tolerance has changed.
+function hasDecision(
   eb: ExpressionBuilder<
     DatabaseSchema,
     "media_items" | "metadata_matches" | "content_facts"
@@ -256,6 +279,7 @@ export function filterConditions(
     shapes = [],
     fieldOrders = [],
     decades = [],
+    clipTypes = [],
   } = filter;
   if (matchStates.length > 0) {
     conditions.push(
@@ -340,6 +364,9 @@ export function filterConditions(
   }
   if (decades.length > 0) {
     conditions.push(eb(effectiveReleaseDecade, "in", decades));
+  }
+  if (clipTypes.length > 0) {
+    conditions.push(eb("media_items.effective_clip_type", "in", clipTypes));
   }
   return conditions;
 }
