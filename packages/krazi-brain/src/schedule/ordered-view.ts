@@ -150,9 +150,12 @@ function episodeKey(media: ScheduleMedia): SortKey | null {
  * Builds the normalized series identity episode order groups by: the TMDB
  * series ID when there is one, else the series name compared without case
  * or surrounding and repeated whitespace. A name never joins a TMDB series,
- * since the owner may have renamed it away from that series on purpose.
+ * since the owner may have renamed it away from that series on purpose. The
+ * server tells two files of one episode by it, so both agree on what a series is.
  */
-function buildSeriesKey(media: ScheduleMedia): string | null {
+export function buildSeriesKey(
+  media: Pick<ScheduleMedia, "seriesTmdbId" | "seriesName">,
+): string | null {
   const key = seriesKey(media);
   if (key !== null) return key;
   const name = media.seriesName?.trim().replace(/\s+/g, " ").toLowerCase();

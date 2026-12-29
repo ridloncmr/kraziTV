@@ -20,8 +20,8 @@ import { listRestorableEntriesFrom } from "./schedule-repository.js";
  * Loads everything kraziPlan reads from storage for a channel generating
  * from `startsAt`. Without `keptBefore` it reads the state as stored, as
  * generation continues it; with it, it reads what a regeneration from that
- * boundary would keep: the latest turn and aired totals before it, and the
- * progress the entries from it would restore to. Only reservations ending
+ * boundary would keep: the latest turn and aired totals before it, and where
+ * every collection would resume. Only reservations ending
  * after the latest turn began can still matter to generation. The schedule
  * writer and previews share it, so a preview reads what a write would.
  */

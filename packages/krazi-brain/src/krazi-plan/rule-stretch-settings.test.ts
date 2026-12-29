@@ -257,6 +257,7 @@ describe("generateProgramming: rule-specific stretch settings", () => {
         },
       },
       airedMediaItemIds: ["aired-1", "aired-2"],
+      airedPrograms: 2,
       airedMs: 60 * MINUTE_MS,
     };
 

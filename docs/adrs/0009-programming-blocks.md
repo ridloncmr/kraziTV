@@ -41,6 +41,25 @@ progress resets for it, so each **Reshuffle…** starts a new order that still
 repeats for the same inputs; a count of 0 keeps the earlier seed. See
 [release-polish decision 19](../specs/features/004-release-polish/README.md).
 
+Amended on 2026-12-29: whenever a channel regenerates, each ordered mode of
+each collection it has played resumes after the channel's latest program in
+that collection and mode that is still in the collection, or from the beginning
+when there is none since its last progress reset. A program is still there when
+its own item is, or else another file of the same content: the same accepted
+series, season, and episode, or the same movie. An owner who swaps files for
+better copies therefore keeps the show's place, whichever copy is cataloged or
+deleted first. A purge deletes the old item and its entries, so it records what
+each show aired of them by content. Files whose facts do not say what they hold
+are only themselves. A file of several episodes counts as its last one, since a
+program that ended earlier has not aired all of it.
+
+This replaces the recorded position as the fallback for an item that left: once
+items leave a list, their old position numbers skip programs or repeat them. It
+is worked out for every collection, not only those that lose scheduled programs,
+because an item can leave or return while nothing of the show is ahead. A list
+replaced with other content therefore starts from the beginning. See
+[programming spec 0003](../specs/features/002-programming/specs/0003-playback-ordering.md).
+
 ## Context
 
 kraziTV's end state is a TV programming scheduler. A user assigns collections to
@@ -108,12 +127,12 @@ Catalog -> Media collections -> Programming blocks -> Schedule entries -> Playou
   episode order, and release order each record the last media item they
   selected and the ordered position it held. When membership or the effective
   order changes, selection resumes after that item in the new order, wrapping
-  at the end. If the item has left the collection, the recorded position
-  modulo the new member count is the fallback. Position alone is not enough
-  once orders can change under a running channel: it would silently skip or
-  replay content the identity still locates. Content may still replay or skip
-  after a large reorder; kraziTV shows the upcoming selections rather than
-  tracking a watched set.
+  at the end. If the item has left the collection, another file of the same
+  content or else the latest earlier program still in it takes its place, as the
+  2026-12-29 amendment says. Position alone is not enough once orders can change
+  under a running channel: it would silently skip or replay content the identity
+  still locates. Content may still replay or skip after a large reorder; kraziTV
+  shows the upcoming selections rather than tracking a watched set.
 - Random selection stays deterministic: it derives from a seed scoped to the
   channel and collection plus that collection's selection index.
 - How a collection was built (manually today; automatically or by rule later)

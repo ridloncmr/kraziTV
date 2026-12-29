@@ -273,10 +273,13 @@ export interface InfomercialInputs {
 export interface LatestTurn {
   block: GeneratedBlock;
   /**
-   * The media each of the block's kept entries airs, in airing order: a
-   * turn counts them, and a reserved list resumes after them by identity.
+   * The media each of the block's kept entries airs, in airing order, which
+   * a reserved list resumes after by identity.
    */
   airedMediaItemIds: readonly string[];
+  /** Programs aired, counting those whose media has since left the catalog. */
+  airedPrograms: number;
+  /** Airtime of the same programs. */
   airedMs: number;
 }
 
