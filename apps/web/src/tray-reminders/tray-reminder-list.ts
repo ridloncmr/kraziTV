@@ -1,3 +1,4 @@
+import type { BreakScanStatus } from "../http/contracts/break-scan.js";
 import type { Recommendation } from "../http/contracts/collections.js";
 import type { MediaRoot } from "../http/contracts/media.js";
 import type { TmdbKeyStatus } from "../http/contracts/metadata.js";
@@ -5,8 +6,10 @@ import { waitingCount } from "../quick-look/waiting-files.js";
 import { anyRootJobRunning, isScanRunning } from "../scan-jobs/scan-running.js";
 import type { TrayReminder, TrayStatusWords } from "./contracts.js";
 import {
+  breaksPausedWords,
   collectionsReadyWords,
   filesNotLookedUpWords,
+  LOOKING_FOR_BREAKS_WORDS,
   lookupsRunningWords,
   newFilesFoundWords,
   TMDB_REMINDER_WORDS,
@@ -69,16 +72,25 @@ function waitingByRoot(
  * recommendations still to decide, not ones already saved as manual
  * collections. Both count, New files found by root, so each is due again only
  * when it finds more than the fewest seen since the owner last answered it.
+ *
+ * The two about finding breaks come last, so their balloons also wait until no
+ * scan or lookup runs, after which an earlier one may have something to say.
+ * Once open, neither is closed by a scan. The first is told once, and is left
+ * out while the work is paused: its open balloon would say work goes on that
+ * the owner has stopped, and hold back the second.
  */
 export function trayReminders({
   tmdbKey,
   mediaRoots,
   recommendations,
+  breakScan,
   earlierSettled,
   setUpTmdb,
   lookUpFiles,
   makeCollections,
   scanNewFiles,
+  openBreakFinder,
+  resumeBreaks,
 }: {
   tmdbKey: TmdbKeyStatus | undefined;
   mediaRoots: readonly MediaRoot[] | undefined;
@@ -89,8 +101,10 @@ export function trayReminders({
    * are left to look up.
    */
   recommendations: readonly Recommendation[] | undefined;
+  /** How finding breaks goes, or undefined until that has been read. */
+  breakScan: BreakScanStatus | undefined;
   /**
-   * Whether every read the first three reminders wait for has answered or
+   * Whether every read the first four reminders wait for has answered or
    * failed, and no lookup asked for from the tray is still starting.
    */
   earlierSettled: boolean;
@@ -102,6 +116,10 @@ export function trayReminders({
   makeCollections: () => void;
   /** Starts a new-files scan on each root with files waiting. */
   scanNewFiles: (roots: readonly MediaRoot[]) => void;
+  /** Opens Break Finder. */
+  openBreakFinder: () => void;
+  /** Ends the pause of finding breaks. */
+  resumeBreaks: () => void;
 }): TrayReminder[] {
   const noKey = tmdbKey?.configured === false;
   const left = filesLeftToLookUp(tmdbKey, mediaRoots);
@@ -117,8 +135,18 @@ export function trayReminders({
   const notLookedUp = left !== undefined && left > 0;
   const collectionsReady = undecided.length > 0;
   const waiting = rootsWaiting(mediaRoots ?? []);
-  const newFilesFound =
-    waiting.length > 0 && !anyRootJobRunning(mediaRoots ?? []);
+  const jobRunning = anyRootJobRunning(mediaRoots ?? []);
+  const newFilesFound = waiting.length > 0 && !jobRunning;
+  const lookingForBreaks =
+    breakScan?.hasStartedUnasked === true &&
+    (breakScan.state === "running" ||
+      breakScan.state === "waiting_for_media_scan");
+  const uncheckedShows = breakScan?.uncheckedShows ?? {
+    count: 0,
+    channelNumber: null,
+  };
+  const breaksPaused =
+    breakScan?.state === "paused" && uncheckedShows.count > 0;
   return [
     {
       storageKey: "krazitv.tmdbReminder",
@@ -155,6 +183,25 @@ export function trayReminders({
       holds: newFilesFound && earlierSettled,
       count: waitingByRoot(mediaRoots ?? []),
       act: () => scanNewFiles(waiting),
+    },
+    ...(breakScan?.state === "paused"
+      ? []
+      : [
+          {
+            storageKey: "krazitv.lookingForBreaksReminder",
+            words: LOOKING_FOR_BREAKS_WORDS,
+            shows: lookingForBreaks,
+            holds: lookingForBreaks && earlierSettled && !jobRunning,
+            once: true as const,
+            act: openBreakFinder,
+          },
+        ]),
+    {
+      storageKey: "krazitv.breaksPausedReminder",
+      words: breaksPausedWords(uncheckedShows),
+      shows: breaksPaused,
+      holds: breaksPaused && earlierSettled && !jobRunning,
+      act: resumeBreaks,
     },
   ];
 }

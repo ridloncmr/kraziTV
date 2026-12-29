@@ -124,6 +124,8 @@ describe("BreakScanOverview.status", () => {
 
     await expect(overview.status()).resolves.toEqual({
       state: "nothing_to_check",
+      hasStartedUnasked: false,
+      uncheckedShows: { count: 0, channelNumber: null },
       counts: { checking: 0, up_next: 0, checked: 0, failed: 0 },
       waiting: { forRetry: 0, forFile: 0 },
       totalCount: 0,
@@ -240,6 +242,85 @@ describe("BreakScanOverview.status", () => {
   });
 });
 
+describe("BreakScanOverview.status, for the tray", () => {
+  it("says that work started by itself only once it did, not for what was asked", async () => {
+    const context = await setUp();
+    const { overview, service } = context;
+    await service.pause();
+    await service.request("d");
+    (await context.started(1)).resolve(FOUND);
+    await context.listed({ up_next: ["a", "b"], checked: ["d"] });
+    await expect(overview.status()).resolves.toMatchObject({
+      hasStartedUnasked: false,
+    });
+
+    await service.resume();
+    await context.checkAll();
+
+    await expect(overview.status()).resolves.toMatchObject({
+      state: "caught_up",
+      hasStartedUnasked: true,
+    });
+  });
+
+  it("counts the shows of channels with commercials that Resume would have checked", async () => {
+    const context = await setUp();
+    const { overview, service, db } = context;
+    const { number: channelNumber } = channelFixture;
+    /** What the paused reminder reads. */
+    const unchecked = async () => (await overview.status()).uncheckedShows;
+    for (const id of ["c", "marked", "retried", "given-up"]) {
+      if (id !== "c") await insertTitledItems(db, [id]);
+      await context.addToChannel(id);
+    }
+    await context.readChapters("marked", TWO_MARKS);
+    await db
+      .insertInto("media_break_scans")
+      .values(
+        [
+          { media_item_id: "c", state: "checked" as const, tries: 0 },
+          { media_item_id: "retried", state: "failed" as const, tries: 1 },
+          { media_item_id: "given-up", state: "failed" as const, tries: 2 },
+        ].map((row) => ({
+          ...row,
+          rules_version: row.state === "checked" ? 1 : null,
+          took_ms: row.state === "checked" ? MINUTE : null,
+          failure_reason: row.state === "failed" ? "It broke" : null,
+          probed_file_size: 700,
+          probed_file_modified_at: 1_600,
+          finished_at: FIXTURE_TIME,
+        })),
+      )
+      .execute();
+    await service.pause();
+    // "a", "b", and the one whose retry is still to come.
+    expect(await unchecked()).toEqual({ count: 3, channelNumber });
+
+    await db
+      .insertInto("channels")
+      .values({ ...channelFixture, id: "other", number: "7", name: "Other" })
+      .execute();
+    context.channelIds.push("other");
+    overview.allChanged();
+    expect(await unchecked()).toEqual({ count: 3, channelNumber: null });
+  });
+
+  it("leaves out shows that are not on the disk, which Resume cannot check", async () => {
+    const context = await setUp();
+    const { overview, service, detector } = context;
+    detector.stamps.set("/media/movies/a.mkv", GONE);
+    service.lookAgain();
+    (await context.started(1)).resolve(FOUND);
+    await context.listed({ checked: ["b"] });
+    await service.pause();
+
+    await expect(overview.status()).resolves.toMatchObject({
+      waiting: { forFile: 1 },
+      uncheckedShows: { count: 0 },
+    });
+  });
+});
+
 describe("BreakScanOverview.status, estimating", () => {
   it("leaves airings on a channel without commercials out of the next day", async () => {
     const context = await setUp();
@@ -330,8 +411,10 @@ describe("BreakScanOverview.list", () => {
     to: number,
   ) => {
     for (let count = from; count < to; count++) {
+      // Listed first itself until it has started.
+      const check = await started(count);
       const [next] = await ids("up_next");
-      (await started(count)).resolve(FOUND);
+      check.resolve(FOUND);
       await started(count + 1);
       expect(checked()[count]).toBe(next);
     }
@@ -1008,6 +1091,7 @@ describe("BreakScanOverview, read every second", () => {
         watch: () => {},
         progress: () => ({
           isPaused: false,
+          hasStartedUnasked: false,
           isScanning: false,
           maxRunning: 1,
           running: new Map(),

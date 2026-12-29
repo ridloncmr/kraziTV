@@ -1,5 +1,6 @@
 import { displayCount } from "../controls/formatting/display-count.js";
 import { fileName } from "../controls/formatting/file-name.js";
+import type { BreakScanStatus } from "../http/contracts/break-scan.js";
 import type { MediaRoot } from "../http/contracts/media.js";
 import {
   waitingCount,
@@ -92,6 +93,40 @@ export function newFilesFoundWords(
     }.`,
     quip: "More paperwork. It was only a matter of time.",
     action: "Scan new files",
+  };
+}
+
+/**
+ * Reminder 5, Looking for breaks (breaks and branding spec 0001): answers an
+ * owner who has just scanned and sees kraziTV busy with their files again.
+ */
+export const LOOKING_FOR_BREAKS_WORDS: TrayReminderWords = {
+  title: "Looking for breaks in your shows",
+  sentence:
+    "Your media is already scanned. Now kraziTV is finding places for commercials inside each show. It runs in the background, can take days for a large library, and keeps your processor busy.",
+  quip: "Yes, you already scanned. That was the filing. This is the reading.",
+  action: "Open Break Finder",
+};
+
+/**
+ * Reminder 6, Shows not checked for breaks (breaks and branding spec 0001):
+ * what a pause leaves undone. The channel is named only when it is the one
+ * channel with commercials.
+ */
+export function breaksPausedWords({
+  count,
+  channelNumber,
+}: BreakScanStatus["uncheckedShows"]): TrayReminderWords {
+  const channels =
+    channelNumber === null ? "some channels" : `channel ${channelNumber}`;
+  return {
+    title:
+      count === 1
+        ? "1 show hasn't been checked for breaks"
+        : `${displayCount(count)} shows haven't been checked for breaks`,
+    sentence: `You paused this, not your media scan. Until it finishes, ${channels} may play commercials only between shows.`,
+    quip: "I stopped when you said stop. The pile did not.",
+    action: "Resume",
   };
 }
 

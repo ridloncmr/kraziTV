@@ -21,7 +21,7 @@ import { TvApp, type WatchRequest } from "../tv/tv-app.js";
  * Memoized because the shell re-renders on every window move, focus and health poll; a program
  * re-renders only when its own state or these props change. The account changes identity only
  * when it is edited, and the app root keeps `onAccountChanged` stable; the shell keeps
- * `onTmdbKeyChanged`, `onQuickLookSaved`, `onMediaRootsChanged`, `onRecommendationDecided`, `openProgram`, `watchChannel`, and `markUnsaved` stable, changes
+ * `onTmdbKeyChanged`, `onQuickLookSaved`, `onMediaRootsChanged`, `onRecommendationDecided`, `onBreakPauseChanged`, `openProgram`, `watchChannel`, and `markUnsaved` stable, changes
  * `tmdbTaskRequest` only when the tray or Media Library asks, `discoverRequest` only when the tray asks,
  * `watchRequest` only when a channel is watched,
  * and each kind's properties windows only when that kind saves a change.
@@ -38,6 +38,7 @@ export const ProgramContents = memo(function ProgramContents({
   onQuickLookSaved,
   onMediaRootsChanged,
   onRecommendationDecided,
+  onBreakPauseChanged,
   openProgram,
   watchRequest,
   watchChannel,
@@ -74,6 +75,11 @@ export const ProgramContents = memo(function ProgramContents({
    * recommendation, so its tray's Collections ready count follows.
    */
   onRecommendationDecided: () => void;
+  /**
+   * Tells the shell Break Finder paused or resumed the work, so its tray's
+   * reminder of the pause comes or goes at once.
+   */
+  onBreakPauseChanged: () => void;
   /**
    * Opens another program, as a refusal's link to where it is resolved does;
    * with a task, opens it on that task, as Media Library's Set up TMDB does.
@@ -170,7 +176,12 @@ export const ProgramContents = memo(function ProgramContents({
         />
       );
     case "break-finder":
-      return <BreakFinderApp visible={visible} />;
+      return (
+        <BreakFinderApp
+          visible={visible}
+          onPauseChanged={onBreakPauseChanged}
+        />
+      );
     case "account":
       return (
         <AccountSettingsApp

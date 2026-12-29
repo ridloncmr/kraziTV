@@ -45,8 +45,8 @@ export interface LibrarySurvey {
   showIds: ReadonlySet<string>;
   /** By media item. */
   airings: Map<string, NextAiring>;
-  /** The channels whose airtimes decide what is checked first. */
-  decidingChannelIds: ReadonlySet<string>;
+  /** The numbers of the channels whose airtimes decide what is checked first, by ID. */
+  decidingChannels: ReadonlyMap<string, string>;
   /** When a program that someone asked about starts, and airs later next. */
   changesAt: number;
 }
@@ -80,9 +80,19 @@ export interface WaitingCounts {
   forFile: number;
 }
 
-/** What Break Finder shows above its lists. */
+/** The shows of channels with commercials that a check would still help. */
+interface UncheckedShows {
+  count: number;
+  /** The channel's number when only one channel has commercials, else null. */
+  channelNumber: string | null;
+}
+
+/** What Break Finder shows above its lists, and what the tray reminds of. */
 export interface BreakScanStatus {
   state: OverviewState;
+  /** Whether kraziTV has started a check nobody asked for since the server started. */
+  hasStartedUnasked: boolean;
+  uncheckedShows: UncheckedShows;
   /** How many files each list holds, before any search or filter. */
   counts: Record<FileList, number>;
   /**

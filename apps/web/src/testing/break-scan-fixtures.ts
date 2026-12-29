@@ -10,6 +10,8 @@ export function breakScanStatus(
 ): BreakScanStatus {
   return {
     state: "running",
+    hasStartedUnasked: false,
+    uncheckedShows: { count: 0, channelNumber: null },
     counts: { checking: 6, upNext: 11_245, checked: 1_204, failed: 3 },
     waiting: { forRetry: 0, forFile: 0 },
     totalCount: 12_455,
