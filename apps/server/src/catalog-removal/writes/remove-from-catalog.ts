@@ -2,8 +2,10 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import { sql, type Kysely, type RawBuilder } from "kysely";
 
+import { removeFromBuckets } from "../../channel-buckets/remove-from-buckets.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { replaceOwnClipTypes } from "../../clip-types/persistence/rewrite-clip-types.js";
+import { compactPositions } from "../../database/writes/compact-positions.js";
 import {
   jsonIdList,
   parameterChunks,
@@ -18,14 +20,15 @@ const ITEMS_PER_TURN = 4_000;
  * Marks the target removed at `now`, a root together with its items, drops
  * the items' source hints, own clip types, declined suggestions, chapters, and
  * breaks, so a scan that brings a file back starts without them, and takes the items out of
- * every collection, leaving each affected collection's remaining members at
+ * every collection and every bucket, leaving the remaining members of each at
  * contiguous zero-based positions in their previous order. Items removed on
  * their own are remembered as deleted files, since a purge deletes their rows
  * and their root stays to be looked at; a removed root's would go with it.
  * Opens no transaction: removal is a schedule input change, so this runs inside
  * the change's transaction. The event loop gets a turn after each
  * `ITEMS_PER_TURN` items, so streams keep writing; beyond those turns the
- * statement count grows only with how many items had a clip type of their own.
+ * statement count grows only with how many items had a clip type of their own
+ * and how many buckets named an item.
  */
 export async function removeFromCatalog(
   trx: Kysely<DatabaseSchema>,
@@ -75,6 +78,8 @@ export async function removeFromCatalog(
     await clearRemovedItems(trx, jsonIdList(chunk), now);
   }
   await yieldToEventLoop();
+  await removeFromBuckets(trx, { mediaItemIds: items }, now);
+  await yieldToEventLoop();
   await trx
     .updateTable("media_collections")
     .set({ updated_at: now })
@@ -84,7 +89,12 @@ export async function removeFromCatalog(
     .deleteFrom("media_collection_items")
     .where("media_item_id", "in", items)
     .execute();
-  await compactPositions(trx, collectionIds);
+  await compactPositions(
+    trx,
+    "media_collection_items",
+    ["media_collection_id"],
+    sql<boolean>`media_collection_id in ${collectionIds}`,
+  );
   await yieldToEventLoop();
 }
 
@@ -125,38 +135,4 @@ async function clearRemovedItems(
       null,
     );
   }
-}
-
-/**
- * Renumbers each listed collection's members 0..n-1 in position order.
- * SQLite checks the (collection, position) key row by row, so renumbering in
- * place could collide with a member not yet moved. Members first move past
- * every position in the table, where nothing can collide, then take their
- * ranks, all below where they now sit.
- */
-async function compactPositions(
-  trx: Kysely<DatabaseSchema>,
-  collectionIds: RawBuilder<string>,
-): Promise<void> {
-  await sql`
-    update media_collection_items
-    set position = position + (select max(position) + 1 from media_collection_items)
-    where media_collection_id in ${collectionIds}
-  `.execute(trx);
-  await sql`
-    update media_collection_items
-    set position = ranked.new_position
-    from (
-      select
-        media_collection_id,
-        media_item_id,
-        row_number() over (
-          partition by media_collection_id order by position
-        ) - 1 as new_position
-      from media_collection_items
-      where media_collection_id in ${collectionIds}
-    ) as ranked
-    where media_collection_items.media_collection_id = ranked.media_collection_id
-      and media_collection_items.media_item_id = ranked.media_item_id
-  `.execute(trx);
 }

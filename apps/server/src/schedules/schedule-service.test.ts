@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { ScheduleEntryTable } from "../database/schema/schedule-entry-table.js";
 import { WriteAuthorityBusyError } from "../database/writes/immediate-transaction.js";
-import { MediaCollectionRepository } from "../media-collections/persistence/media-collection-repository.js";
+import { deletionChange } from "../media-collections/persistence/delete-collection.js";
 import { membershipChange } from "../media-collections/persistence/replace-collection-members.js";
 import type {
   AssignmentSettings,
@@ -1581,7 +1581,11 @@ describe("ScheduleService regeneration", () => {
     );
 
     await expect(
-      new MediaCollectionRepository(db).delete(collectionId),
+      service.applyInputChange(
+        log,
+        "collection_deleted",
+        deletionChange(collectionId),
+      ),
     ).resolves.toEqual({ kind: "deleted" });
 
     const after = await readScheduleEntries(db, channelId);

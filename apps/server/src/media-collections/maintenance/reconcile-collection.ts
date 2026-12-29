@@ -8,7 +8,7 @@ import { readStoredCriterion } from "../criteria/collection-criterion.js";
 import { matchMembership } from "../criteria/match-criterion.js";
 import type { AutomaticEditResult, MatchableItem } from "../contracts.js";
 import { readExcludedIds } from "../exclusions/excluded-items.js";
-import { findChannelsUsingCollection } from "../persistence/channels-using-collection.js";
+import { findChannelsUsingCollections } from "../persistence/channels-using-collection.js";
 import { selectMemberIds } from "../persistence/collection-rows.js";
 import { writeMembership } from "../persistence/replace-collection-members.js";
 
@@ -65,7 +65,7 @@ export async function reconcileCollection(
     })
     .where("id", "=", collection.id)
     .execute();
-  return changed ? findChannelsUsingCollection(trx, collection.id, now) : [];
+  return changed ? findChannelsUsingCollections(trx, [collection.id], now) : [];
 }
 
 /**

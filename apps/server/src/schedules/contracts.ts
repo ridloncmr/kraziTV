@@ -39,6 +39,7 @@ export type ScheduleChangeReason =
   | "programming_rebuilt"
   | "membership_changed"
   | "collection_converted"
+  | "collection_deleted"
   | "clip_types_changed"
   | "media_removed"
   | "collection_maintained"

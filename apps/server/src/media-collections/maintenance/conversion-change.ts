@@ -1,6 +1,6 @@
 import type { ScheduleInputChange } from "../../schedules/contracts.js";
 import type { MediaCollection } from "../contracts.js";
-import { findChannelsUsingCollection } from "../persistence/channels-using-collection.js";
+import { findChannelsPlayingCollections } from "../persistence/channels-using-collection.js";
 import { toMediaCollections } from "../persistence/collection-rows.js";
 import { holdsPassedOverMember } from "../persistence/passed-over-members.js";
 
@@ -40,7 +40,7 @@ export function conversionChange(
     return {
       value: collection,
       affectedChannelIds: gainsPrograms
-        ? await findChannelsUsingCollection(trx, id, now)
+        ? await findChannelsPlayingCollections(trx, [id], now)
         : [],
     };
   };

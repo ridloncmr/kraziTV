@@ -28,6 +28,7 @@ import {
   openTestDatabase,
 } from "../../testing/test-environment.js";
 import { exclusionChange } from "../exclusions/exclusion-change.js";
+import { deletionChange } from "../persistence/delete-collection.js";
 import { MediaCollectionRepository } from "../persistence/media-collection-repository.js";
 import { CollectionMaintenance } from "./collection-maintenance.js";
 import { conversionChange } from "./conversion-change.js";
@@ -201,7 +202,11 @@ describe("CollectionMaintenance", () => {
 
     const pass = context.maintenance.request();
     await barrier.reached;
-    await context.collections.delete(context.office);
+    await context.schedules.applyInputChange(
+      context.log,
+      "collection_deleted",
+      deletionChange(context.office),
+    );
     barrier.release();
     await pass;
 

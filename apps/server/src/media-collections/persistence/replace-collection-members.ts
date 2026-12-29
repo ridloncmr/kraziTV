@@ -3,7 +3,7 @@ import type { Kysely } from "kysely";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
 import type { ScheduleInputChange } from "../../schedules/contracts.js";
-import { findChannelsUsingCollection } from "./channels-using-collection.js";
+import { findChannelsUsingCollections } from "./channels-using-collection.js";
 import type { ReplaceMediaCollectionMembersResult } from "../contracts.js";
 import {
   collectionExists,
@@ -81,7 +81,7 @@ export function membershipChange(
       value,
       affectedChannelIds:
         value.kind === "replaced"
-          ? await findChannelsUsingCollection(trx, id, now)
+          ? await findChannelsUsingCollections(trx, [id], now)
           : [],
     };
   };
