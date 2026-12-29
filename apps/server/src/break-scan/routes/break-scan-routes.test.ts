@@ -471,6 +471,11 @@ describe("break scan routes", () => {
       },
       [channelFixture.id],
     );
+    // The first look, as the server starts, finds nothing it may check.
+    await server.ready();
+    await expect(send(server, "GET", "/break-scan")).resolves.toMatchObject({
+      body: { state: "caught_up", totalCount: 0 },
+    });
     await flushMicrotasks(50);
     expect(detector.started).toEqual([]);
 

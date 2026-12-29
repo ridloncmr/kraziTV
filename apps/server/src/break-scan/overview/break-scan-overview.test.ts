@@ -422,17 +422,19 @@ describe("BreakScanOverview.list", () => {
 
   it("moves a file asked for among many back as soon as its program starts", async () => {
     const context = await setUp();
-    const { service, clock, scan, rows, db } = context;
+    const { service, clock, scan, ids, rows, db } = context;
     await insertTitledItems(db, ["e", "f"]);
     await context.airs("d", 1);
     await context.airs("d", 9);
     await context.airs("e", 5);
     // Held, so that nothing but time changes.
     scan.running = true;
+    await expect(ids("up_next")).resolves.toEqual(["a", "b"]);
     await service.requestMany(
       { kind: "items", mediaItemIds: ["f", "e", "d"] },
       false,
     );
+    await expect(ids("up_next")).resolves.toEqual(["d", "e", "f", "a", "b"]);
     const upNext = async () =>
       (await rows("up_next")).map(({ item, nextAiring }) => [
         item.id,
