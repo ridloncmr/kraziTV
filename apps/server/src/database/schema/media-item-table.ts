@@ -1,3 +1,6 @@
+import type { ClipType } from "@krazitv/media";
+import type { Generated } from "kysely";
+
 import type { SqliteBoolean } from "../columns/sqlite-boolean.js";
 
 export type MediaItemStatus = "available" | "missing" | "probe_failed";
@@ -46,4 +49,8 @@ export interface MediaItemTable {
   source_facts_version: number | null;
   /** Null until a scan has read the file's chapters; see `CHAPTERS_VERSION`. */
   chapters_version: number | null;
+  /** The owner's type for this file alone; null means the same as its folder. */
+  clip_type: ClipType | null;
+  /** What `resolveClipType` makes of the file's own type and its folders'. */
+  effective_clip_type: Generated<ClipType>;
 }

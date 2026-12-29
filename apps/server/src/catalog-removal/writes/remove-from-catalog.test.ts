@@ -1,6 +1,7 @@
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { ClipTypeRepository } from "../../clip-types/clip-type-repository.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
 import {
@@ -97,6 +98,33 @@ describe("removeFromCatalog", () => {
       { id: "mixed", updated_at: LATER },
       { id: "only", updated_at: LATER },
       { id: "other", updated_at: FIXTURE_TIME },
+    ]);
+  });
+
+  it("gives a removed item its folder's type back, and keeps the rest", async () => {
+    const db = await setup();
+    const clipTypes = new ClipTypeRepository(db);
+    await clipTypes.setFolderType(
+      { mediaRootId: rootFixture.id, path: rootFixture.path },
+      "commercial",
+    );
+    await clipTypes.setOwnTypes(["a", "c"], "promo");
+
+    await runImmediateTransaction(db, (trx) =>
+      removeFromCatalog(trx, { mediaItemIds: ["a", "b"] }, LATER),
+    );
+
+    await expect(
+      db
+        .selectFrom("media_items")
+        .select(["id", "clip_type", "effective_clip_type"])
+        .where("id", "in", ["a", "b", "c"])
+        .orderBy("id")
+        .execute(),
+    ).resolves.toEqual([
+      { id: "a", clip_type: null, effective_clip_type: "commercial" },
+      { id: "b", clip_type: null, effective_clip_type: "commercial" },
+      { id: "c", clip_type: "promo", effective_clip_type: "promo" },
     ]);
   });
 

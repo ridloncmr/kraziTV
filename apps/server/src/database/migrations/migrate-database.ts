@@ -53,6 +53,7 @@ import { mediaChaptersMigration } from "./045-media-chapters.js";
 import { breakScansMigration } from "./046-break-scans.js";
 import { breakEditsMigration } from "./047-break-edits.js";
 import { pauseBreakScanMigration } from "./048-pause-break-scan.js";
+import { clipTypesMigration } from "./049-clip-types.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 
 const migrations: Readonly<Record<string, Migration>> = Object.freeze({
@@ -104,6 +105,7 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "046_break_scans": breakScansMigration,
   "047_break_edits": breakEditsMigration,
   "048_pause_break_scan": pauseBreakScanMigration,
+  "049_clip_types": clipTypesMigration,
 });
 
 class CommittedMigrationProvider implements MigrationProvider {
