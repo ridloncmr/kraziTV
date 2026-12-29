@@ -588,6 +588,21 @@ describe("FfmpegSignalPackager", () => {
     await stopped;
   });
 
+  it("gives every program the catch-up speed its FFmpeg was found to take", async () => {
+    const next = new FakeProcess();
+    const { packager, child, spawner } = createPackagerHarness([next], {
+      hasCatchUpRate: true,
+    });
+    const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
+    await session.prepare(initialItem({ scheduleEntryId: "entry-2" }));
+
+    for (const { args } of spawner.spawnCalls) {
+      expect(args).toContain("-readrate_catchup");
+    }
+    expect(spawner.spawnCalls).toHaveLength(2);
+    await stopSession(session, child, next);
+  });
+
   it("holds a first viewer's readiness until the burst backlog is written", async () => {
     const child = new FakeProcess();
     const spawner = new FakeProcessSpawner();

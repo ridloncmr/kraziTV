@@ -64,6 +64,7 @@ describe("composeVideoEncoding", () => {
             log: pino({ level: "silent" }),
             runtime: new SystemRuntime(),
             ffmpegPath,
+            hasCatchUpRate: false,
             offAirFontFile: undefined,
           });
           packager = encoding.packager;

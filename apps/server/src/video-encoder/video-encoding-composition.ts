@@ -17,6 +17,8 @@ interface VideoEncodingCompositionOptions {
   log: FastifyBaseLogger;
   runtime: Clock & TimerScheduler;
   ffmpegPath: string;
+  /** What the check of that FFmpeg found, which decides how it catches up. */
+  hasCatchUpRate: boolean;
   offAirFontFile: string | undefined;
 }
 
@@ -29,6 +31,7 @@ export function composeVideoEncoding({
   log,
   runtime,
   ffmpegPath,
+  hasCatchUpRate,
   offAirFontFile,
 }: VideoEncodingCompositionOptions): {
   videoEncoder: VideoEncoderService;
@@ -46,6 +49,7 @@ export function composeVideoEncoding({
     timers: runtime,
     clock: runtime,
     ffmpegPath,
+    hasCatchUpRate,
     offAirFontFile,
     currentEncoder: () => videoEncoder.currentEncoder(),
     encoderEvidence: encoderState,

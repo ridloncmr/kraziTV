@@ -27,6 +27,8 @@ are 8 s, not 2 s. See
 A second amendment that day starts the viewers who waited for a broadcast to
 start at its beginning, not at the tenth-newest keyframe. See
 [that amendment](#amendment-2026-12-29-a-first-viewer-starts-at-the-beginning).
+A third sets how fast FFmpeg 8 makes up lost time. See
+[that amendment](#amendment-2026-12-29-letting-ffmpeg-8-catch-up).
 
 [ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
 limit on holding a first tune when the graphics chip encodes the item.
@@ -400,3 +402,35 @@ tune is authorized for the second time costs a viewer the same way.
   taken.** It would put every later viewer a second further behind to mend a
   fault they do not have, and would still lose a second or more when the last
   piece holds further keyframes, as a still picture's can.
+
+## Amendment 2026-12-29: Letting FFmpeg 8 Catch Up
+
+**Where FFmpeg has `-readrate_catchup`, every program passes it, at 1000 times
+real time.** FFmpeg 6 and 7 read as fast as they can until they are level with
+the clock again. FFmpeg 8.0 reads at 1.05 times real time instead once it is more
+than 0.3 s behind, so it needs 20 s to make up each second. The option restores
+the old behavior.
+
+Measured through a signal session on the reference machine with FFmpeg 8.0 and
+7.1 in Docker, 1080p at 23.976 fps tuned 15 s in, as how much of the first
+program was lost. The last three rows ran twice on 8.0 without the option, and
+the pause stands in for a read that stalls:
+
+| Machine                                 | Boundary after the tune | 8.0 without it | 8.0 with it | 7.1   |
+| --------------------------------------- | ----------------------- | -------------- | ----------- | ----- |
+| All 12 processors, nothing else         | 4 and 8 s               | None           | None        | None  |
+| Two processors                          | 8 s                     | 2.7 and 2.8 s  | 1.3 s       | 1.1 s |
+| Two processors                          | 20 s                    | 3.6 and 3.7 s  | None        | None  |
+| All 12, FFmpeg paused for 3 s after 6 s | 20 s                    | 3.0 and 3.0 s  | None        | None  |
+
+- **A quiet, fast machine showed no loss on 8.0 without it**: the 3.5 s read
+  ahead covers its burst. A slower machine lost the program's end, and so did a
+  stall in the middle of a program, long after its tune.
+- **The two processors at 8 s lose the end on every version.** The encoder is
+  already working flat out there, as
+  [measured before](#amendment-2026-12-27-reading-ahead-by-the-startup).
+- **The server tries the option once as it starts**, before it answers tunes,
+  and gives up after 5 s. FFmpeg 6 and 7 refuse the option and fail the whole
+  command, so any failure leaves it out. An FFmpeg replaced while the server
+  runs is noticed at its next start; until then, going back from 8 to 7 would
+  stop every program from starting.

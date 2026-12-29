@@ -51,6 +51,8 @@ type FfmpegSignalPackagerDependencies = {
   logger: SignalLogger;
   /** Executable to spawn; the server resolves `FFMPEG_PATH` before this point. */
   ffmpegPath: string;
+  /** Whether that FFmpeg lets its catch-up speed be set; unset is not. */
+  hasCatchUpRate?: boolean | undefined;
   terminationGraceMs?: number;
   /** How long a prepared item's FFmpeg process may stay silent before its preparation fails. */
   itemReadinessTimeoutMs?: number;
@@ -270,6 +272,7 @@ export class FfmpegSignalPackager implements SignalPackager {
   ): readonly string[] {
     return buildFfmpegArguments(item, plan, {
       fontFile: this.dependencies.offAirFontFile,
+      hasCatchUpRate: this.dependencies.hasCatchUpRate,
       startsSession,
       // Read here, at the spawn, so a software retry makes up for the time its
       // failed attempt took. Off-air time has no media to read ahead.
