@@ -10,10 +10,12 @@ import {
   rootFixture,
   titledItemFixture,
 } from "../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
 import { ControlledBreakDetector } from "../../testing/controlled-break-detector.js";
 import { flushMicrotasks } from "../../testing/flush-microtasks.js";
 import { ManualTimers } from "../../testing/manual-timers.js";
 import { expectRefusal } from "../../testing/refusal-details.js";
+import { seedScheduleScenario } from "../../testing/schedule-fixtures.js";
 import {
   cleanUpTestEnvironment,
   startTestServer,
@@ -68,7 +70,7 @@ async function seedRequest(db: Kysely<DatabaseSchema>): Promise<void> {
 }
 
 /** Starts a server whose checks the test settles, and whose scan it holds. */
-async function setup(seedDatabase = seed) {
+async function setup(seedDatabase = seed, channelIds: string[] = []) {
   const detector = new ControlledBreakDetector();
   const scan = { running: false };
   const { server, db } = await startTestServer({
@@ -80,7 +82,7 @@ async function setup(seedDatabase = seed) {
         readChapters: detector.readChapters,
         readState: detector.readState,
         assertListed: detector.assertListed,
-        channelsWithCommercials: async () => [],
+        channelsWithCommercials: async () => channelIds,
         maxRunning: 1,
         isScanning: () => scan.running,
         now: () => FIXTURE_TIME,
@@ -456,6 +458,32 @@ describe("break scan routes", () => {
         expect((await post(body)).status).toBe(400);
       }
     }
+  });
+
+  it("checks a channel's file at once when its media root is turned on", async () => {
+    const { server, detector } = await setup(
+      async (db) => {
+        await seedScheduleScenario(db, {
+          items: [{ durationMs: 7_200_000 }],
+          source: "chronological",
+        });
+        await db.updateTable("media_roots").set({ enabled: 0 }).execute();
+      },
+      [channelFixture.id],
+    );
+    await flushMicrotasks(50);
+    expect(detector.started).toEqual([]);
+
+    const { status } = await send(
+      server,
+      "PATCH",
+      `/media-roots/${rootFixture.id}`,
+      { enabled: true },
+    );
+
+    expect(status).toBe(200);
+    // No timer here ever goes off, so only the change itself can start it.
+    await vi.waitFor(() => expect(detector.started).toHaveLength(1));
   });
 
   it("refuses an unknown file and one the last scan could not read", async () => {

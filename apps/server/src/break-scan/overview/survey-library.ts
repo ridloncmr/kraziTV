@@ -130,6 +130,7 @@ async function reportFiles(
     const row = byId.get(id);
     const own = breaks.get(id);
     if (row === undefined || own === undefined) return [];
+    const isEnabled = fromSqliteBoolean(row.enabled);
     // Without the break points, which a whole library's would fill memory with.
     const { breakPoints, state: _, ...stored } = own;
     return [
@@ -140,11 +141,13 @@ async function reportFiles(
         durationMs: row.duration_ms,
         isMovie: row.content_type === "movie",
         trustedCount: countTrusted(breakPoints),
-        isDue: fromSqliteBoolean(row.enabled) && needsCheck(row, now),
+        isDue: isEnabled && needsCheck(row, now),
         isGivenUp: isGivenUp(row),
-        // Otherwise it is over: its marks have become breaks enough since.
+        // One nobody asked for gets none while its media root is disabled, and
+        // it is over once its marks have become breaks enough.
         hasRetryComing:
           hasRetryComing(row) &&
+          (isEnabled || row.includes_chapter_marks !== null) &&
           (!own.usesChapterMarks || row.includes_chapter_marks === 1),
         tookMs: row.took_ms,
       },

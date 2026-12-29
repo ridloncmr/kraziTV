@@ -1121,6 +1121,9 @@ pause it.
   a retry or for the file itself (BRK-014's `waiting`), the progress bar, both
   estimates or **Working out how long this will take…**, **Pause** and
   **Resume**, and the standing sentence.
+- When the state is caught up but `waiting` is not zero, the spec's **Nothing can
+  be checked right now** in place of **All caught up**, above how many files wait
+  to be tried again and how many wait for their file or drive.
 - Until BRK-023, the nothing-to-check state reads **Nothing to check yet.** Pick
   **Check the whole library** to look for breaks in your shows. No channel can
   hold commercials before then. The sentence ships with BRK-021's button. It is
@@ -1145,8 +1148,9 @@ pause it.
   waiting state and any sentence that tells the two apart. BRK-025 extends it
   to the other words files.
 
-**Verification**: A test per state; pause and resume call their routes and
-update at once; no polling while the window is minimized or closed.
+**Verification**: A test per state, and one each for caught up with files waiting
+for a retry and with files waiting for their drive; pause and resume call their
+routes and update at once; no polling while the window is minimized or closed.
 
 **Docs impact**: New `wiki/Break-Finder.md` with what it is, how it differs
 from scanning media, and the time and processor use to expect; `_Sidebar.md`;

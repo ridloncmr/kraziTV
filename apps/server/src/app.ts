@@ -234,6 +234,7 @@ function registerRoutes(
     () => dependencies.clipTypes.listRootTypes(),
     () => dependencies.quickLook.waitingFiles(),
     (pathKey) => dependencies.catalogRemovals.reclaimRemovedPath(pathKey),
+    dependencies.breakScans,
   );
   registerCatalogScanRoutes(
     server,

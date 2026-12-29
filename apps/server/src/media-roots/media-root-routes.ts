@@ -15,6 +15,7 @@ import {
 } from "../http/api-error.js";
 import { toApiTimestamp, toApiTimestampOrNull } from "../http/api-timestamp.js";
 import { idParams } from "../http/request-schemas.js";
+import type { BreakScanService } from "../break-scan/break-scan-service.js";
 import type { ApiScanStatus } from "../catalog-scan/contracts.js";
 import type { RemovedPathReclaim } from "../catalog-removal/contracts.js";
 import type { RootMatchCounts } from "../media-items/contracts.js";
@@ -56,6 +57,8 @@ const foldersQuery = z.strictObject({
  * or a scan has answered for.
  * `reclaimRemovedPath` frees a path a removed root still holds, so this
  * domain can re-add one without knowing how removal and purge work.
+ * `breakScans` is told when a root is turned on or off, which decides whether
+ * its files are checked for breaks unasked.
  */
 export function registerMediaRootRoutes(
   server: FastifyInstance,
@@ -65,6 +68,7 @@ export function registerMediaRootRoutes(
   clipTypes: () => Promise<ReadonlyMap<string, ClipType>>,
   waitingFiles: () => Promise<ReadonlyMap<string, WaitingFiles>>,
   reclaimRemovedPath: (pathKey: string) => Promise<RemovedPathReclaim>,
+  breakScans: Pick<BreakScanService, "lookAgain">,
 ): void {
   const platform = currentPathPlatform();
 
@@ -195,6 +199,8 @@ export function registerMediaRootRoutes(
     if (root === undefined) {
       return sendMediaRootNotFound(reply, id);
     }
+    // Nothing else may happen for hours that would have its files noticed.
+    breakScans.lookAgain();
 
     return toApiMediaRoot(root);
   });

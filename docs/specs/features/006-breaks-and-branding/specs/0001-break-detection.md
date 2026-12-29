@@ -179,7 +179,9 @@ Below, four tabs, each with a count and a search field:
 - A file that waits for something other than its turn is not in Up next: one
   that failed once, until its retry is due, and one that is not on the disk or
   whose media root cannot be read. The top says how many there are of each. With
-  only such files left, nothing is being checked, and the state says so.
+  only such files left, nothing is being checked, and the top reads **Nothing can
+  be checked right now**: 12 files checked, in place of **All caught up**, which
+  would sound finished while thousands wait on an unplugged drive.
 - **Check next** on an Up next row moves it to the front.
 - **Check again** on a Checked row checks that one file again, as below.
 - Skipped files are listed under **Uses chapter marks**, where the button reads

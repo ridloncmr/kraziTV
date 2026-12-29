@@ -257,9 +257,10 @@ export class BreakScanService {
   /**
    * Works out what is left again and checks it. Call it whenever that may have
    * changed or a check may have become possible: at boot, when a catalog scan
-   * ends, and when a channel's shows change or it is deleted. Nothing from the
-   * old list starts after this returns, and media roots that could not be read
-   * and files that were missing are tried again.
+   * ends, when a media root is turned on or off, and when a channel's shows
+   * change or it is deleted. Nothing from the old list starts after this returns,
+   * and media roots that could not be read and files that were missing are tried
+   * again.
    */
   lookAgain(): void {
     this.#missing.clear();

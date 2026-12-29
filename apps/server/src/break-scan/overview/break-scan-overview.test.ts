@@ -396,6 +396,75 @@ describe("BreakScanOverview.list", () => {
     await expectListedOrder(context, 1, 4);
   });
 
+  it("works the order out once a minute at most as retries come due", async () => {
+    const context = await setUp();
+    const { service, clock, ids } = context;
+    await context.addToChannel("c");
+    service.lookAgain();
+    const first = await context.started(1);
+    first.reject(failure());
+    const second = await context.started(2);
+    clock.advance(MINUTE / 2);
+    second.reject(failure());
+    await context.started(3);
+    clock.advance(HOUR - MINUTE / 2);
+    await expect(ids("up_next")).resolves.toEqual(["a"]);
+
+    // The retry of "b" is due, but the order is half a minute old.
+    clock.advance(MINUTE / 2);
+    await expect(ids("up_next")).resolves.toEqual(["a"]);
+    clock.advance(MINUTE / 2 - 1);
+    await expect(ids("up_next")).resolves.toEqual(["a"]);
+    clock.advance(1);
+    await expect(ids("up_next")).resolves.toEqual(["a", "b"]);
+    await expectListedOrder(context, 3, 5);
+  });
+
+  it("moves a file asked for among many back as soon as its program starts", async () => {
+    const context = await setUp();
+    const { service, clock, scan, rows, db } = context;
+    await insertTitledItems(db, ["e", "f"]);
+    await context.airs("d", 1);
+    await context.airs("d", 9);
+    await context.airs("e", 5);
+    // Held, so that nothing but time changes.
+    scan.running = true;
+    await service.requestMany(
+      { kind: "items", mediaItemIds: ["f", "e", "d"] },
+      false,
+    );
+    const upNext = async () =>
+      (await rows("up_next")).map(({ item, nextAiring }) => [
+        item.id,
+        nextAiring && (nextAiring.startsAt - FIXTURE_TIME) / HOUR,
+      ]);
+    // Read half a minute before, so that reading is not due again for its age.
+    clock.advance(HOUR - MINUTE / 2);
+    const left = [
+      ["a", null],
+      ["b", null],
+    ];
+    await expect(upNext()).resolves.toEqual([
+      ["d", 1],
+      ["e", 5],
+      ["f", null],
+      ...left,
+    ]);
+
+    clock.advance(MINUTE / 2);
+
+    await expect(upNext()).resolves.toEqual([
+      ["e", 5],
+      ["d", 9],
+      ["f", null],
+      ...left,
+    ]);
+    scan.running = false;
+    // Starts a check without having anything read again.
+    await service.checkNext("f");
+    await expectListedOrder(context, 1, 5);
+  });
+
   it("lists what a pause stopped in its turn again", async () => {
     const context = await setUp();
     const { service } = context;
@@ -533,6 +602,34 @@ describe("BreakScanOverview.list", () => {
     await expect(overview.status()).resolves.toMatchObject({
       waiting: { forRetry: 0, forFile: 0 },
       totalCount: 0,
+    });
+  });
+
+  it("counts no retry on a disabled media root, unless the owner asked", async () => {
+    const context = await setUp();
+    const { service, overview, db } = context;
+    service.lookAgain();
+    (await context.started(1)).reject(failure());
+    (await context.started(2)).reject(failure());
+    await context.listed({});
+    await expect(overview.status()).resolves.toMatchObject({
+      waiting: { forRetry: 2, forFile: 0 },
+    });
+
+    await db.updateTable("media_roots").set({ enabled: 0 }).execute();
+    await context.requestInBulk("a", 0);
+    service.lookAgain();
+
+    await expect(overview.status()).resolves.toMatchObject({
+      waiting: { forRetry: 1, forFile: 0 },
+    });
+    // The one counted does come, and the other one does not.
+    await context.passAnHour();
+    (await context.started(3)).resolve(FOUND);
+    await context.listed({ checked: ["a"] });
+    expect(context.checked()).toEqual(["a", "b", "a"]);
+    await expect(overview.status()).resolves.toMatchObject({
+      waiting: { forRetry: 0, forFile: 0 },
     });
   });
 
