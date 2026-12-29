@@ -86,8 +86,13 @@ the stream. Try it in Plex, or in a desktop browser.
 
 The program's file is missing or could not be played. Find it in Media
 Library; **Missing** or **Could not be read** says what is wrong. The
-channel moves on at the next program. See [Off air and other
-screens](Off-Air).
+channel moves on at the next program.
+
+If the card shows for only a few seconds between two programs while kraziTV is
+saving a very large scan, nothing is wrong with either file. The next program
+starts from its beginning once the scan is saved.
+
+See [Off air and other screens](Off-Air).
 
 ## The guide shows "Off air"
 

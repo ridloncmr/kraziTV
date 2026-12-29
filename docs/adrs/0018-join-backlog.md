@@ -334,8 +334,15 @@ FFmpeg at 320x240, the connection held across a boundary until 3.0, 5.0 or
   further behind the schedule.
 - **A viewer with little backlog freezes**, such as the first one on a channel
   that started near a program's beginning, until the card arrives.
-- **Above about 19 Mbps a viewer can still be cut off by a wait near 8 s.** The
-  held program arrives at once, about 14 s of it, and passes that viewer's
-  32 MiB queue. This is worked out, not measured.
+- **Above about 19 Mbps a wait near 8 s still disconnects every viewer.** The
+  held program arrives at once, about 14 s of it, and passes each viewer's
+  32 MiB queue however fast they read. For a client that reads only as fast as
+  it plays, each wait leaves more of the card queued, so the limit is about
+  17 Mbps for one wait, 14 for a second in a row, and 12 for a third. Above
+  about 37 Mbps the same 14 s passes the 64 MiB limit on prepared output, and
+  the whole session fails. These are worked out, not measured.
+- **A special started now during a wait airs after up to 8 s of the program it
+  replaced.** The waiting transition commits first and releases what its
+  process held, and only then can the special be saved.
 - **A transition that is truly stuck ends the broadcast after 8 s**, with the
   card on screen, instead of after 2 s.

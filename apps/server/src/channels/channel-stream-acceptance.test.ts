@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import {
   DEFAULT_BROADCAST_PROFILE,
   SystemRuntime,
@@ -40,6 +42,7 @@ import {
 import {
   cleanUpTestEnvironment,
   createTemporaryDirectory,
+  openTestDatabase,
   startTestServer,
 } from "../testing/test-environment.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
@@ -77,11 +80,14 @@ async function startStreamingServer(
   {
     composeEncoding,
     timers = new SystemRuntime(),
+    dataDirectory,
     ...options
   }: {
     startupTimeoutMs?: number;
     /** Runs the workers' sleeps and deadlines; real timers unless given. */
     timers?: TimerScheduler;
+    /** Where the database lives, for a test that opens it a second time. */
+    dataDirectory?: string;
     /** Encodes with the real packager and its encoder setting instead. */
     composeEncoding?: (
       db: Kysely<DatabaseSchema>,
@@ -92,6 +98,7 @@ async function startStreamingServer(
   const packager = new ScriptedSignalPackager();
   let recording = new RecordingSignalPackager(packager);
   const { server, db } = await startTestServer({
+    dataDirectory,
     seed: async (db) => {
       await seedScheduleScenario(db, { ...EPISODES, ...scenario });
     },
@@ -564,14 +571,20 @@ describe("server shutdown", () => {
 });
 
 describe("a database busy across a program's end", () => {
-  // A scan's commit holds the server's one connection throughout. This takes
-  // it once the next program is prepared and gives it back `lateMs` after the
-  // boundary, which is when the transition can commit.
-  async function crossBoundaryLate(lateMs: number) {
+  // Takes write authority once the next program is prepared and gives it back
+  // `lateMs` after the boundary, which is when the transition can commit. A
+  // scan's commit holds the server's one connection, so the transition queues
+  // for it. Another process holds only the lock, so the coordinator retries in
+  // real time, for `retryingMs` of it.
+  async function crossBoundaryLate(
+    lateMs: number,
+    anotherProcess?: { retryingMs: number },
+  ) {
     const timers = new ManualTimers();
+    const dataDirectory = await createTemporaryDirectory();
     const { server, db, recording, clock } = await startStreamingServer(
       {},
-      { timers },
+      { timers, dataDirectory },
     );
     const baseUrl = await listenOnLoopback(server);
     const viewer = await openStreamRequest(`${baseUrl}${STREAM_URL}`);
@@ -585,11 +598,17 @@ describe("a database busy across a program's end", () => {
     timers.fire(toBoundaryMs - leadMs);
     await vi.waitFor(() => expect(timers.delays).toEqual([leadMs]));
 
-    const held = await holdWriteAuthority(db);
+    const holder =
+      anotherProcess === undefined
+        ? db
+        : (await openTestDatabase(dataDirectory)).db;
+    const held = await holdWriteAuthority(holder);
     try {
       clock.set(SECOND_ENDS_AT);
       timers.fire(leadMs);
-      await vi.waitFor(() => expect(timers.delays).not.toContain(leadMs));
+      // The commit's own deadline: only now is the transition waiting.
+      await vi.waitFor(() => expect(timers.delays).toEqual([8_000]));
+      if (anotherProcess !== undefined) await delay(anotherProcess.retryingMs);
       clock.advance(lateMs);
     } finally {
       await held.release();
@@ -608,6 +627,17 @@ describe("a database busy across a program's end", () => {
       mediaOffsetMs: 0,
     });
     expect(recording.sessions).toHaveLength(1);
+    expect(viewer.response.closed).toBe(false);
+  });
+
+  it("keeps retrying past 2 seconds while another process holds the lock", async () => {
+    const { recording, viewer } = await crossBoundaryLate(7_000, {
+      retryingMs: 3_000,
+    });
+
+    await vi.waitFor(() =>
+      expect(recording.sessions[0]?.commits).toHaveLength(1),
+    );
     expect(viewer.response.closed).toBe(false);
   });
 
