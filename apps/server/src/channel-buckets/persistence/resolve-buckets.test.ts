@@ -1,24 +1,24 @@
 import type { Insertable } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { MediaItemTable } from "../database/schema/media-item-table.js";
-import { insertMembers } from "../media-collections/persistence/collection-rows.js";
-import { loadCollectionMembers } from "../schedules/persistence/assignment-sources.js";
+import type { MediaItemTable } from "../../database/schema/media-item-table.js";
+import { insertMembers } from "../../media-collections/persistence/collection-rows.js";
+import { loadCollectionMembers } from "../../schedules/persistence/assignment-sources.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
   insertTitledItems,
   rootFixture,
-} from "../testing/catalog-fixtures.js";
-import { channelFixture } from "../testing/channel-fixtures.js";
-import { countQueries } from "../testing/query-counter.js";
-import { insertCollectionOfItems } from "../testing/schedule-fixtures.js";
+} from "../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
+import { countQueries } from "../../testing/query-counter.js";
+import { insertCollectionOfItems } from "../../testing/schedule-fixtures.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
-} from "../testing/test-environment.js";
+} from "../../testing/test-environment.js";
 import { BucketRepository } from "./bucket-repository.js";
-import type { Bucket, BucketMember } from "./contracts.js";
+import type { Bucket, BucketMember } from "../contracts.js";
 import { resolveBuckets } from "./resolve-buckets.js";
 
 afterEach(cleanUpTestEnvironment);

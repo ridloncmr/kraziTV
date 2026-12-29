@@ -49,8 +49,8 @@ import {
 import { registerChannelStreamRoutes } from "./channels/routes/channel-stream-routes.js";
 import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { registerBroadcastProfileRoutes } from "./broadcast-profiles/broadcast-profile-routes.js";
-import type { BucketRepository } from "./channel-buckets/bucket-repository.js";
-import { registerBucketRoutes } from "./channel-buckets/bucket-routes.js";
+import type { BucketRepository } from "./channel-buckets/persistence/bucket-repository.js";
+import { registerBucketRoutes } from "./channel-buckets/routes/bucket-routes.js";
 import type { ClipTypeRepository } from "./clip-types/persistence/clip-type-repository.js";
 import { registerClipTypeRoutes } from "./clip-types/routes/clip-type-routes.js";
 import { registerClipTypeSuggestionRoutes } from "./clip-types/routes/clip-type-suggestion-routes.js";
