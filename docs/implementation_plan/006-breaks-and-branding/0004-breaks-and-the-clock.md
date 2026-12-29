@@ -731,6 +731,10 @@ entry, and goes when the entry goes, except shuffle progress.
   what the last break aired. A clip row keeps the media item, kind, and length
   it was chosen with. Its source check allows a generated clip, which no ticket
   here writes.
+- A clip in `FilledBreak` whose `mediaItemId` is null is a held spot, which
+  PROMO-007 stores. Until then, writing one throws: nothing can hold one before
+  PROMO-013, and leaving it out would end the entry 15 seconds past its stored
+  breaks.
 - Migration `055`: shuffle progress, one row per channel, cycle key and entry
   sequence number, only for the keys that entry's breaks moved. Comparing its
   `clipProgress` with the entry before it finds them. `ClipProgress` in
@@ -779,7 +783,9 @@ entry, and goes when the entry goes, except shuffle progress.
   put together from the newest row of each key and its own list, absent until a
   clip has aired and then starting from `CLIPS_START`, and when its program
   ended, which `programEndsAt` in kraziBrain's `breaks/entry-breaks.ts` gives. An
-  entry inside a reservation carries progress too.
+  entry inside a reservation carries progress too. Whether a clip has aired goes
+  by the keys, never the list: a break with only a held spot leaves the list
+  empty and the keys as they were.
 - Generation still receives no clips, so tests pass generated breaks in
   through fixtures.
 - A removed clip in the airing entry keeps its row; see the choices table.
@@ -790,7 +796,10 @@ are untouched, and bucket progress returns to exactly where it stood, so
 regenerating twice gives the same clips. Purge tests that a removed clip in an
 unended entry is kept and goes once the entry ends. Tests that an entry writes
 progress rows only for the keys it moved, and that a series whose last entry was
-purged still continues its cycle after a regeneration. A migration test that
+purged still continues its cycle after a regeneration. A test that writing a
+held spot is refused and leaves nothing of its chunk. A test that an entry whose
+own list is empty, with shuffle rows from earlier entries, reads back with those
+shuffles and the empty list, not as if no clip had aired. A migration test that
 existing rows, indexes, and block references survive the rebuild, that an entry
 ending after its media now inserts, and that one ending at or before its start,
 at 2500.5, at the text `later`, or at 2^60 is refused. A test that a cut in the

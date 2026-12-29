@@ -5,7 +5,13 @@ import {
   bumperClips as bumpers,
   EMPTY_BUCKETS as EMPTY,
 } from "../../testing/channel-buckets.js";
-import type { BreakClip, BucketClip, ChannelBuckets } from "../contracts.js";
+import { HELD_PROMO } from "../../testing/playout-entries.js";
+import type {
+  BucketClip,
+  ChannelBuckets,
+  FilledBreak,
+  GeneratedPromos,
+} from "../contracts.js";
 import { CLIPS_START, fillBreak, type FillBreakRequest } from "./fill-break.js";
 
 const SECOND = 1000;
@@ -38,7 +44,9 @@ function fill(
     timeZone: CHICAGO,
     channelSeed: 42,
     programSeriesKey: null,
+    programShowKey: null,
     buckets: { ...EMPTY, ...buckets },
+    generatedPromos: null,
     progress: CLIPS_START,
     longestBreakMinutes: 3,
     hardLimitMs: null,
@@ -53,7 +61,7 @@ function fill(
 function fillEach(
   buckets: Partial<ChannelBuckets>,
   requests: readonly Partial<FillBreakRequest>[],
-): (readonly BreakClip[])[] {
+): FilledBreak["clips"][] {
   let progress = CLIPS_START;
   return requests.map((request) => {
     const result = fill(buckets, { ...request, progress });
@@ -64,12 +72,13 @@ function fillEach(
 
 const repeat = (count: number, request: Partial<FillBreakRequest> = {}) =>
   Array.from({ length: count }, () => request);
-const idsOf = (chosen: readonly BreakClip[]) =>
-  chosen.map((clip) => clip.mediaItemId);
-const lengthOf = (chosen: readonly BreakClip[]) =>
+/** The media chosen, which a held spot has none of. */
+const idsOf = (chosen: FilledBreak["clips"]) =>
+  chosen.flatMap((clip) => clip.mediaItemId ?? []);
+const lengthOf = (chosen: FilledBreak["clips"]) =>
   chosen.reduce((total, clip) => total + clip.durationMs, 0);
 /** The kinds in order, with a run of one kind named once. */
-const kindsOf = (chosen: readonly BreakClip[]) =>
+const kindsOf = (chosen: FilledBreak["clips"]) =>
   chosen
     .map((clip) => clip.kind)
     .filter((kind, index, kinds) => kind !== kinds[index - 1]);
@@ -961,6 +970,211 @@ describe("a channel with only short clips", () => {
     expect(
       fill({ bumpers: bumpers("in", 3, "in") }, { planned }).filled.clips,
     ).toEqual([]);
+  });
+});
+
+describe("a held spot", () => {
+  const twoShows: GeneratedPromos = {
+    hours: null,
+    promotableShowKeys: new Set(["office", "cheers"]),
+  };
+  const making: Partial<FillBreakRequest> = {
+    programShowKey: "office",
+    generatedPromos: twoShows,
+  };
+  const noPromos = { ...FULL, promos: [] };
+  /** Breaks an hour apart, because a break's seed comes from its start. */
+  const hourly = (count: number, request: Partial<FillBreakRequest> = {}) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...making,
+      startsAt: NOON + index * HOUR,
+      ...request,
+    }));
+  const spotsIn = (chosen: FilledBreak["clips"]) =>
+    chosen.filter(({ mediaItemId }) => mediaItemId === null);
+
+  it.each([
+    ["inside a show", MID_SHOW, ["bumper", "commercial", "promo", "bumper"]],
+    ["between shows", BETWEEN, ["commercial", "promo", "station_id"]],
+  ])("takes the promo's place %s, for 15 seconds", (_, planned, kinds) => {
+    const { clips: chosen } = fill(noPromos, { ...making, planned }).filled;
+
+    expect(kindsOf(chosen)).toEqual(kinds);
+    expect(spotsIn(chosen)).toEqual([HELD_PROMO]);
+    expect(HELD_PROMO.durationMs).toBe(15 * SECOND);
+    // It counts toward the target, and is not added on top.
+    expect(Math.abs(lengthOf(chosen) - planned.targetMs)).toBeLessThanOrEqual(
+      15 * SECOND,
+    );
+  });
+
+  it.each([
+    ["the lineup's one show", "office", ["office"], 0],
+    ["one of two shows", "office", ["office", "cheers"], 1],
+    ["a show that is not promoted", "news", ["office"], 1],
+    ["a lineup with none to promote", "office", [], 0],
+    ["a show that is not known", null, ["office", "cheers"], 0],
+  ])("in a break of %s", (_, programShowKey, shows, spots) => {
+    const { clips: chosen } = fill(noPromos, {
+      programShowKey,
+      generatedPromos: { hours: null, promotableShowKeys: new Set(shows) },
+    }).filled;
+
+    expect(spotsIn(chosen)).toHaveLength(spots);
+  });
+
+  it("obeys its hours, by when the break starts", () => {
+    const at = (startsAt: number) =>
+      spotsIn(
+        fill(noPromos, {
+          ...making,
+          generatedPromos: { ...twoShows, hours: [NIGHT] },
+          startsAt,
+        }).filled.clips,
+      ).length;
+
+    expect(at(NOON)).toBe(0);
+    expect(at(NOON + 10 * HOUR - 1)).toBe(0);
+    expect(at(NOON + 10 * HOUR)).toBe(1);
+    expect(at(NOON + 16 * HOUR)).toBe(0);
+  });
+
+  it("obeys a hard limit, counting the bumpers before it", () => {
+    for (let limit = 0; limit <= 60; limit += 1) {
+      const { clips: chosen } = fill(noPromos, {
+        ...making,
+        hardLimitMs: limit * SECOND,
+      }).filled;
+      expect(lengthOf(chosen)).toBeLessThanOrEqual(limit * SECOND);
+      expect(spotsIn(chosen)).toHaveLength(limit >= 25 ? 1 : 0);
+    }
+  });
+
+  it("shares breaks with the owner's five, which each air before any repeats", () => {
+    const breaks = fillEach(FULL, hourly(400));
+    const spots = breaks.filter((chosen) => spotsIn(chosen).length > 0);
+    const owners = breaks.flatMap((chosen) =>
+      idsOf(chosen.filter(({ kind }) => kind === "promo")),
+    );
+
+    expect(spots.length).toBeGreaterThan(160);
+    expect(spots.length).toBeLessThan(240);
+    expect(spots.length + owners.length).toBe(400);
+    for (let start = 0; start + 5 <= owners.length; start += 5) {
+      expect(new Set(owners.slice(start, start + 5)).size).toBe(5);
+    }
+    // Spots take no turns: the owner's air as they would with none held.
+    const alone = fillEach(FULL, repeat(owners.length));
+    expect(owners).toEqual(
+      alone.flatMap((chosen) =>
+        idsOf(chosen.filter(({ kind }) => kind === "promo")),
+      ),
+    );
+  });
+
+  it("gives way to the owner's promo, and it to the spot, when one cannot air", () => {
+    const promosAired = (
+      buckets: Partial<ChannelBuckets>,
+      request: Partial<FillBreakRequest> = {},
+    ) =>
+      fillEach(buckets, hourly(20, request)).map(
+        (chosen) => chosen.filter(({ kind }) => kind === "promo").length,
+      );
+    const neverOpen: BucketClip["hours"] = [];
+    const once = repeat(20).map(() => 1);
+
+    expect(promosAired(FULL, { programShowKey: null })).toEqual(once);
+    expect(
+      promosAired({ ...FULL, promos: clips("promo", 5, 15, neverOpen) }),
+    ).toEqual(once);
+  });
+
+  it("changes no other clip beyond the time it takes", () => {
+    // A promo of the owner's, as long as a spot, in every break instead.
+    const others = (buckets: Partial<ChannelBuckets>, isMaking: boolean) =>
+      fillEach(
+        buckets,
+        hourly(60, isMaking ? {} : { generatedPromos: null }),
+      ).map((chosen) => idsOf(chosen.filter(({ kind }) => kind !== "promo")));
+
+    expect(others(noPromos, true)).toEqual(others(FULL, false));
+  });
+
+  it("moves no shuffle in a break with nothing else, which still was the last", () => {
+    const before = fill(FULL).progress;
+    const { filled, progress } = fill({}, { ...making, progress: before });
+
+    expect(filled.clips).toEqual([HELD_PROMO]);
+    expect(progress).toEqual({ ...before, lastBreakMediaItemIds: [] });
+  });
+
+  it.each([
+    ["with commercials", { commercials: clips("ad", 40) }],
+    ["alone", {}],
+  ])(
+    "airs instead of the owner's only promo in two breaks running, %s",
+    (_, others) => {
+      for (const channelSeed of [42, 43, 44]) {
+        const breaks = fillEach(
+          { ...others, promos: clips("promo", 1, 15) },
+          hourly(400, { channelSeed, planned: BETWEEN }),
+        );
+        const isOwners = breaks.map((chosen) =>
+          idsOf(chosen).includes("promo-0"),
+        );
+
+        expect(isOwners.filter((is, i) => is && isOwners[i - 1])).toEqual([]);
+        // A half chance after every spot and none after itself is a third.
+        const owners = isOwners.filter(Boolean).length;
+        expect(owners).toBeGreaterThan(100);
+        expect(owners).toBeLessThan(170);
+        expect(breaks.flatMap(spotsIn)).toHaveLength(400 - owners);
+      }
+    },
+  );
+
+  it("lets the owner's only promo repeat where no spot could air", () => {
+    const breaks = fillEach(
+      { promos: clips("promo", 1, 15) },
+      hourly(20, { programShowKey: null }),
+    );
+
+    expect(breaks.flatMap(idsOf)).toEqual(repeat(20).map(() => "promo-0"));
+  });
+
+  it("shares breaks about evenly with two of the owner's promos", () => {
+    const breaks = fillEach(
+      { ...FULL, promos: clips("promo", 2, 15) },
+      hourly(400),
+    );
+    const spots = breaks.flatMap(spotsIn).length;
+
+    expect(spots).toBeGreaterThan(160);
+    expect(spots).toBeLessThan(240);
+  });
+
+  it("is held in the same breaks for the same inputs, and others for another seed", () => {
+    const spots = (channelSeed: number) =>
+      fillEach(FULL, hourly(50, { channelSeed })).map(
+        (chosen) => spotsIn(chosen).length,
+      );
+
+    expect(spots(42)).toEqual(spots(42));
+    expect(spots(43)).not.toEqual(spots(42));
+  });
+
+  it("is one at most in a break that repeats clips to its end", () => {
+    const { clips: chosen } = fill(
+      { commercials: clips("ad", 2) },
+      {
+        ...making,
+        planned: { offsetMs: null, targetMs: 10 * MINUTE },
+        mayRepeatClips: true,
+      },
+    ).filled;
+
+    expect(spotsIn(chosen)).toHaveLength(1);
+    expect(lengthOf(chosen)).toBeGreaterThanOrEqual(10 * MINUTE - 15 * SECOND);
   });
 });
 

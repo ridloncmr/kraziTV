@@ -18,6 +18,7 @@ import {
   CLIPS_START,
   fillBreak,
   type FillBreakRequest,
+  hasClipProgress,
   hasCommercialsOrFiller,
 } from "./clips/fill-break.js";
 import type {
@@ -128,7 +129,9 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       timeZone: request.timeZone,
       channelSeed: request.channelSeed,
       programSeriesKey: inputs.seriesKeys?.get(entry.mediaItemId) ?? null,
+      programShowKey: inputs.showKeys?.get(entry.mediaItemId) ?? null,
       buckets,
+      generatedPromos: inputs.generatedPromos ?? null,
       progress,
       longestBreakMinutes: settings.longestBreakMinutes,
       hardLimitMs: leftMs,
@@ -154,10 +157,7 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
     ...entry,
     endsAt: entry.startsAt + entry.durationMs + breaksMs,
     ...(breaks.length > 0 ? { breaks } : {}),
-    // A break that airs anything names its clips, so none named means none yet.
-    ...(progress.lastBreakMediaItemIds.length > 0
-      ? { clipProgress: progress }
-      : {}),
+    ...(hasClipProgress(progress) ? { clipProgress: progress } : {}),
   };
 }
 
@@ -245,10 +245,13 @@ function withMissed(
   };
 }
 
-/** Whether any bucket holds a clip, without which no entry has breaks. */
-export function hasClips(buckets: ChannelBuckets): boolean {
-  return Object.values(buckets).some(
-    (clips: ChannelBuckets[keyof ChannelBuckets]) => clips.length > 0,
+/** Whether a break could air anything, without which no entry has breaks. */
+export function hasClips({ buckets, generatedPromos }: BreakInputs): boolean {
+  return (
+    generatedPromos !== undefined ||
+    Object.values(buckets).some(
+      (clips: ChannelBuckets[keyof ChannelBuckets]) => clips.length > 0,
+    )
   );
 }
 
