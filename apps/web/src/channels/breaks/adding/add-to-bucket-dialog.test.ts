@@ -293,3 +293,49 @@ it("opens Media Library from the picker when there is nothing to pick", async ()
   fireEvent.click(dialog.getByRole("button", { name: "Open Media Library" }));
   expect(openProgram).toHaveBeenCalledExactlyOnceWith("media");
 });
+
+it("still says that a save failed when the owner was on another tab, and keeps the picks", async () => {
+  const { api, dialog } = await openAdd();
+  await pick(dialog, /90s ads/);
+  api.hold(COMMERCIALS, "PUT");
+  fireEvent.click(dialog.getByRole("button", { name: "Add (1)" }));
+  await waitFor(() => expect(api.requestsTo(COMMERCIALS)).toHaveLength(1));
+
+  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
+  api.release(
+    COMMERCIALS,
+    { error: { code: "schedule_busy", message: "busy" } },
+    "PUT",
+    503,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
+
+  expect((await dialog.findByRole("alert")).textContent).toMatch(
+    /busy saving another change/,
+  );
+  expect(dialog.getByRole("button", { name: "Add (1)" })).toBeTruthy();
+});
+
+it("offers no second save between a refusal and the read after it", async () => {
+  const { api, held, dialog } = await openAdd();
+  await pick(dialog, /90s ads/);
+  const add = dialog.getByRole<HTMLButtonElement>("button", {
+    name: "Add (1)",
+  });
+  held.set("commercial", [bucketFile("soap", "Soap spot")]);
+  fireEvent.click(add);
+  expect(add.disabled).toBe(true);
+  const observer = new MutationObserver(() => {
+    if (!add.disabled) setImmediate(() => fireEvent.click(add));
+  });
+  observer.observe(document.body, {
+    subtree: true,
+    attributes: true,
+    childList: true,
+  });
+
+  // The first is refused, and the next is from the list as it is now.
+  await waitFor(() => expect(names(held)).toEqual(["Soap spot", "90s ads"]));
+  observer.disconnect();
+  expect(api.requestsTo(COMMERCIALS)).toHaveLength(2);
+});

@@ -6,7 +6,6 @@ import type {
   ChannelBucket,
   ListedBucketMember,
 } from "../../../http/contracts/channel-buckets.js";
-import { useMutation } from "../../../http/resources/use-resource.js";
 import { memberKey } from "../../../media-search/collection-or-item-search.js";
 import { AddToBucketDialog } from "../adding/add-to-bucket-dialog.js";
 import {
@@ -16,7 +15,7 @@ import {
   EMPTY_BUCKET,
 } from "../breaks-words.js";
 import { BucketRow } from "./bucket-row.js";
-import { toBucketWrite } from "./bucket-write.js";
+import { useBucketWrite } from "./use-bucket-write.js";
 
 /**
  * One bucket: what it holds, how much of it can air, **Remove** on each
@@ -44,16 +43,13 @@ export function BucketGroup({
 }) {
   const { bucket, members } = contents;
   const name = bucketName(bucket);
-  const removal = useMutation();
+  const removal = useBucketWrite(path, contents, changed);
   const [adding, setAdding] = useState(false);
   const focus = useRowFocus();
   const locked = removal.pending || stale;
   // Saves the bucket without one of its members; the rest keep their order.
-  const remove = async (gone: ListedBucketMember) => {
-    const kept = members.filter((member) => member !== gone);
-    await removal.run(path, "PUT", toBucketWrite(contents, kept));
-    changed();
-  };
+  const remove = (gone: ListedBucketMember) =>
+    removal.write(members.filter((member) => member !== gone));
   return (
     <fieldset>
       <legend>{name}</legend>

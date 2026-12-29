@@ -282,3 +282,67 @@ it("offers no removal from a list that is out of date, which would bring back wh
   ).toBe(true);
   expect(writes(api)).toHaveLength(1);
 });
+
+it("still says that a removal failed when the owner was on another tab", async () => {
+  const { api } = await openBreaks({
+    commercial: ["A", "B"].map((name) => bucketFile(name, name)),
+  });
+  api.hold(COMMERCIALS, "PUT");
+  fireEvent.click(await removeItem("A"));
+  await waitFor(() => expect(writes(api)).toHaveLength(1));
+
+  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
+  expect(screen.queryByRole("group", { name: "Commercials" })).toBeNull();
+  api.release(
+    COMMERCIALS,
+    { error: { code: "schedule_busy", message: "busy" } },
+    "PUT",
+    503,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
+
+  const commercials = await bucket("Commercials");
+  expect((await within(commercials).findByRole("alert")).textContent).toMatch(
+    /busy saving another change/,
+  );
+  expect(within(commercials).getByText("A")).toBeTruthy();
+});
+
+it("offers no second removal between a write and the read after it", async () => {
+  const { api, held } = await openBreaks({
+    commercial: ["A", "B", "C"].map((name) => bucketFile(name, name)),
+  });
+  // Keeps the first answer back until the second menu is open.
+  let answer = () => {};
+  const opened = new Promise<void>((resolve) => (answer = resolve));
+  vi.stubGlobal("fetch", async (...sent: Parameters<BrowserApi["fetch"]>) => {
+    const response = await api.fetch(...sent);
+    if (sent[1]?.method === "PUT") await opened;
+    return response;
+  });
+  fireEvent.click(await removeItem("A"));
+  const second = await removeItem("B");
+  expect(second.disabled).toBe(true);
+  // Sees every render, so an offer of a few milliseconds counts too.
+  const offeredOver: boolean[] = [];
+  const observer = new MutationObserver(() => {
+    if (!second.disabled) offeredOver.push(screen.queryByText("A") !== null);
+  });
+  observer.observe(document.body, {
+    subtree: true,
+    attributes: true,
+    childList: true,
+  });
+
+  answer();
+  await waitFor(() => expect(screen.queryByText("A")).toBeNull());
+  await waitFor(() => expect(second.disabled).toBe(false));
+  observer.disconnect();
+  // It was offered only once A had left the list.
+  expect(offeredOver).not.toHaveLength(0);
+  expect(offeredOver).not.toContain(true);
+
+  fireEvent.click(second);
+  await waitFor(() => expect(names(held)).toEqual(["C"]));
+  expect(screen.queryByRole("alert")).toBeNull();
+});

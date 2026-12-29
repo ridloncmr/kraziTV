@@ -27,10 +27,13 @@ export function useResource<T>(
   const [failure, setFailure] = useState<{ key: string; error: Error }>();
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState({ count: 0, quiet: false });
-  const refresh = useCallback(
-    () => setRevision((value) => ({ count: value.count + 1, quiet: false })),
-    [],
-  );
+  // Reports loading in the render that asks for the read, not the one after,
+  // so data known to be old is never shown as current in between. The effect
+  // takes it back for a read that does not start, as while inactive.
+  const refresh = useCallback(() => {
+    setLoading(true);
+    setRevision((value) => ({ count: value.count + 1, quiet: false }));
+  }, []);
   const shownKey = useRef<string>(undefined);
   shownKey.current = result?.key;
   const inFlight = useRef(false);

@@ -4,10 +4,7 @@ import { WindowDialog } from "../../../controls/dialogs/window-dialog.js";
 import type { ProgramId } from "../../../desktop/contracts.js";
 import type { ChannelBucket } from "../../../http/contracts/channel-buckets.js";
 import type { MediaCollectionSummary } from "../../../http/contracts/collections.js";
-import {
-  useMutation,
-  useResource,
-} from "../../../http/resources/use-resource.js";
+import { useResource } from "../../../http/resources/use-resource.js";
 import {
   CollectionOrItemSearch,
   type FoundMember,
@@ -19,7 +16,7 @@ import {
   bucketName,
   CHECK_WHAT_WAS_ADDED,
 } from "../breaks-words.js";
-import { toBucketWrite } from "../bucket/bucket-write.js";
+import { useBucketWrite } from "../bucket/use-bucket-write.js";
 
 /**
  * Adds collections and single files to the end of one bucket, in the order
@@ -51,7 +48,7 @@ export function AddToBucketDialog({
 }) {
   const { bucket, members } = contents;
   const name = bucketName(bucket);
-  const saving = useMutation();
+  const saving = useBucketWrite(path, contents, changed);
   // Read on opening, so a type just set in Media Library already counts.
   const collections = useResource<MediaCollectionSummary[]>(
     "/media-collections",
@@ -71,15 +68,9 @@ export function AddToBucketDialog({
     );
   const canAdd = adding.length > 0 && !locked && !saving.pending;
   // Saves what the bucket holds followed by the picks, which may air any time.
-  const add = async () => {
+  const add = () => {
     const added = adding.map(({ member }) => ({ source: member, hours: null }));
-    await saving.run(
-      path,
-      "PUT",
-      toBucketWrite(contents, [...members, ...added]),
-      onClose,
-    );
-    changed();
+    void saving.write([...members, ...added], onClose);
   };
   return (
     <WindowDialog
@@ -90,7 +81,7 @@ export function AddToBucketDialog({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (canAdd) void add();
+          if (canAdd) add();
         }}
       >
         <fieldset disabled={saving.pending}>

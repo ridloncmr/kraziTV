@@ -141,13 +141,15 @@ export function ChannelPropertySheet({
             onDirtyChange={onDirtyChange}
           />
         )}
-        {shown === "breaks" && (
+        {/* Kept mounted behind the other tabs, since a bucket saves at once:
+            leaving would abort a save and lose the reason one failed. */}
+        <div hidden={shown !== "breaks"}>
           <BreaksTab
             channelId={channel.id}
-            visible={visible}
+            visible={visible && shown === "breaks"}
             openProgram={openProgram}
           />
-        )}
+        </div>
         {shown === "preview" && (
           <PreviewTab
             channelId={channel.id}
