@@ -1,4 +1,5 @@
 // HTTP request helpers for route and acceptance tests only; production code must never import this module.
+import type { ClipType } from "@krazitv/media";
 import type { FastifyInstance, InjectOptions } from "fastify";
 
 /**
@@ -17,6 +18,21 @@ export async function send(
     status: response.statusCode,
     body: response.body === "" ? undefined : response.json(),
   };
+}
+
+/** Gives cataloged files their own clip type through the route. */
+export async function typeFiles(
+  server: FastifyInstance,
+  mediaItemIds: string[],
+  clipType: ClipType,
+): Promise<void> {
+  const { status } = await send(
+    server,
+    "POST",
+    "/media-items/clip-types/batch",
+    { mediaItemIds, clipType },
+  );
+  if (status !== 200) throw new Error(`Typing files answered ${status}`);
 }
 
 /**

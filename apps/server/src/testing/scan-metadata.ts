@@ -28,7 +28,7 @@ export function withoutTmdbKey(): ScannerMetadata {
   return {
     tmdbKeys: { readKey: async () => undefined },
     metadataMatches: {
-      findSettledPathKeys: async () => new Set<string>(),
+      findSkippedPathKeys: async () => new Set<string>(),
       findRetryItems: async (scope) =>
         scope.scope === "outstanding"
           ? { rootId: scope.mediaRootId, items: [] }

@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { send, waitForScan } from "../../testing/api-requests.js";
+import { send, typeFiles, waitForScan } from "../../testing/api-requests.js";
 import { rootFixture } from "../../testing/catalog-fixtures.js";
 import {
   ROOT,
@@ -264,6 +264,35 @@ describe("track mapping routes", () => {
       ).resolves.toMatchObject({ episodeNumber: 2 });
     },
   );
+
+  it("maps no track that is a clip, or becomes one while Apply waits on TMDB", async () => {
+    const { server, tmdb } = await scanned();
+    await typeFiles(server, [await idOf(server, TRACKS.short)], "filler");
+
+    await expect(
+      send(server, "GET", await mappingOf(server, TRACKS.short)),
+    ).resolves.toMatchObject({
+      status: 409,
+      body: { error: { code: "not_disc_track" } },
+    });
+    const { body } = await send(
+      server,
+      "GET",
+      await mappingOf(server, TRACKS.first),
+    );
+    expect((body as { tracks: unknown[] }).tracks).toHaveLength(4);
+
+    const held = createBarrier();
+    tmdb.holds.set(`/3/tv/${SOME_SHOW.id}/season/1`, held);
+    const applied = apply(server, [[TRACKS.first, 1]]);
+    await held.reached;
+    await typeFiles(server, [await idOf(server, TRACKS.first)], "filler");
+    held.release();
+    await expect(applied).resolves.toMatchObject({
+      status: 409,
+      body: { error: { code: "mapping_changed" } },
+    });
+  });
 
   it("refuses a row outside the folder, a file that is no disc track, and a season TMDB lacks", async () => {
     const { server } = await scanned();

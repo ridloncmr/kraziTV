@@ -11,15 +11,16 @@ import { criterionKey } from "../criteria/collection-criterion.js";
 import { matchMembership } from "../criteria/match-criterion.js";
 import { readMatchableItems } from "../criteria/matchable-items.js";
 import { insertCollection } from "../persistence/collection-rows.js";
-import { isRecommended } from "./recommendations.js";
+import { isRecommended, recommendable } from "./recommendations.js";
 
 /**
  * Accepts a recommendation: checks no decision and no collection with its
  * criterion exists, revalidates it against the current catalog, creates
  * the collection, and records the acceptance with that collection, all in
  * one immediate transaction. A second acceptance, even a concurrent one,
- * then creates nothing. A manual snapshot saves today's members and is
- * never maintained.
+ * then creates nothing. A manual snapshot saves the members the
+ * recommendation lists and is never maintained; an automatic collection holds
+ * everything its criterion matches, clips included, as maintenance keeps it.
  */
 export async function acceptRecommendation(
   db: Kysely<DatabaseSchema>,
@@ -43,9 +44,15 @@ export async function acceptRecommendation(
       return { kind: "decided" };
     }
     const items = await readMatchableItems(pinned);
-    const recommended = isRecommended(criterion, items);
+    const shows = recommendable(items);
+    const recommended = isRecommended(criterion, shows);
     if (!recommended.recommended) return { kind: "unavailable" };
-    const { members, incomplete } = matchMembership(criterion, items, [], []);
+    const { members, incomplete } = matchMembership(
+      criterion,
+      mode === "manual" ? shows : items,
+      [],
+      [],
+    );
     const collection = await insertCollection(pinned, {
       id: sources.id,
       name: recommended.name,
