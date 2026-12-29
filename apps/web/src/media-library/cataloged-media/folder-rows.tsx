@@ -1,11 +1,13 @@
+import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
 import { displayCount } from "../../controls/formatting/display-count.js";
 import type { CatalogFolder } from "../../http/contracts/media.js";
 import type { FolderStep } from "./use-catalog-browsing.js";
 
 /**
  * One row for each folder, or media root, of a level, with how many files the
- * server counts at every level below it. Its cells span the file rows'
- * columns, so both kinds share a table.
+ * server counts at every level below it and its type when that is not show.
+ * Its cells span the file rows' columns, so both kinds share a table and a
+ * type reads in one column, where a file's stands in for its match.
  */
 export function FolderRows({
   folders,
@@ -34,10 +36,11 @@ export function FolderRows({
           </button>
         </div>
       </td>
-      <td colSpan={3}>
+      <td colSpan={2}>
         {displayCount(folder.itemCount)}{" "}
         {folder.itemCount === 1 ? "file" : "files"}
       </td>
+      <td>{folder.clipType !== "show" && CLIP_TYPE_LABELS[folder.clipType]}</td>
     </tr>
   ));
 }

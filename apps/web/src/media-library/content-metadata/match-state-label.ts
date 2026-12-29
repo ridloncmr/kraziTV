@@ -1,4 +1,5 @@
-import type { ContentMetadata } from "../../http/contracts/media.js";
+import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
+import type { ContentMetadata, MediaItem } from "../../http/contracts/media.js";
 
 /**
  * The owner's word for each match state. Every Media Library screen that
@@ -43,13 +44,19 @@ export function tmdbFailureWords(
 }
 
 /**
- * Names an item's match state for the owner. A failed lookup stays
+ * Names an item's match state for the owner. A clip or infomercial has none,
+ * since it is never looked up, so its type stands there instead, even over a
+ * match it keeps from when it was a show. A failed lookup stays
  * `unmatched` on the server, but reads as a failure, not as TMDB having no
  * answer, so the owner knows a retry may help. A match whose file changed
  * reads as such, so the owner can find files waiting for review, and an
  * episode TMDB does not list says so, since its numbers are the file's.
  */
-export function matchStateLabel(metadata: ContentMetadata): string {
+export function matchStateLabel({
+  clipType,
+  metadata,
+}: Pick<MediaItem, "clipType" | "metadata">): string {
+  if (clipType !== "show") return CLIP_TYPE_LABELS[clipType];
   if (metadata.lookupError !== null) return LOOKUP_FAILED_LABEL;
   if (metadata.fileChanged) return "File changed";
   if (metadata.episodeUnlisted)
