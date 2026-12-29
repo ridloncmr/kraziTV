@@ -64,7 +64,11 @@ Progress remains scoped to channel and collection, with independent continuation
 for each ordering mode. Separate blocks using the same collection and mode share
 continuation. Switching modes does not advance inactive modes.
 
-For every ordered mode (`chronological`, `episode`, and `release`), store the last retained selected media identity and the consumed ordered position. On changed membership or effective ordering, continue after that identity in the new ordering, wrapping at the end. If it is absent, use the recorded position modulo the new member count as a deterministic fallback when the collection is nonempty. This rule may replay or skip content after a substantial reorder; show the resulting upcoming selections rather than claiming to track an entire watched set.
+For every ordered mode (`chronological`, `episode`, and `release`), store the last retained selected media identity and the consumed ordered position. On changed membership or effective ordering, continue after that identity in the new ordering, wrapping at the end. Whenever the channel regenerates, work that identity out again as the channel's latest program in that collection and mode that is still in the collection, or start from the beginning when there is none since the last progress reset. A program is still there when its own item is, or else another file of the same content: the same accepted series, season, and episode, or the same movie. With several such files, the first in saved order counts. Files whose facts do not say what they hold are only themselves, and a multi-episode file counts as its last episode (ADR 0009, amended 2026-12-29).
+
+A manual collection in `chronological` mode is arranged by hand, so there another file counts only where it is next in line. Start from the latest program whose own file is still in the list, or from the top without one, and step forward, wrapping at the end and passing over files that cannot air, only over files of what aired after it, each a later airing than the one before. Resume after the last file reached. A copy anywhere else in the list airs again when the show gets to it, and a program not aired since stops the steps, so it airs next and copies that follow it air again.
+
+This rule may replay or skip content after a substantial reorder; show the resulting upcoming selections rather than claiming to track an entire watched set.
 
 Schedule entries retain enough selection information to restore progress after
 deleting future entries. Persisted progress can be ahead of actual airing because
@@ -117,7 +121,7 @@ editor renders backend previews. Reuse existing selection and restoration seams.
 
 ## Open Questions
 
-None. [ADR 0009](../../../../adrs/0009-programming-blocks.md) was amended on 2026-10-13 to cover identity-based continuation and per-mode progress.
+None. [ADR 0009](../../../../adrs/0009-programming-blocks.md) was amended on 2026-10-13 to cover identity-based continuation and per-mode progress, and on 2026-12-29 for items that leave a collection or the catalog and files swapped for others of the same content.
 
 ## Acceptance Criteria
 
@@ -130,7 +134,10 @@ None. [ADR 0009](../../../../adrs/0009-programming-blocks.md) was amended on 202
 - Duplicate episode files remain selectable and are flagged in the preview without blocking playback.
 - A collection resumes after other collections air, without consuming their progress.
 - Mode changes preserve each inactive mode's continuation.
-- Membership or effective ordering changes in every ordered mode resume after the retained selected identity, or use the recorded position modulo the new nonempty member count if that identity is absent.
+- Membership or effective ordering changes in every ordered mode resume after the channel's latest program still in the collection, or from the beginning without one. Excluding, restoring, deleting, or scanning back files, with or without the show having programs scheduled ahead, neither skips nor repeats a program that stays while the order of what stays is kept. Regenerating again changes nothing.
+- Swapping files for other files of the same episodes or movies keeps the show's place, whether the new files are cataloged before or after the old ones are deleted and purged. An automatic folder collection, which is in path order, needs the new paths to sort where the old ones did.
+- In a manual collection in saved order, swapped files keep the show's place in the old files' places, at the end of the list, or in front, and when moved to the old places later. Copies put behind a program the show has not aired since are the exception: that program airs next, and they air again.
+- Converting an automatic collection whose files were swapped keeps the show's place, unless the swap also brought a program the show never had before the one it aired last.
 - Chunked generation, restart, and regeneration restore equivalent selections.
 - Confirmed progress reset affects only the selected channel, collection, and mode, preserves current airing, and regenerates future entries from reset progress for every block sharing that progress.
 - Reset confirmation warns about future regeneration and shared blocks; the preview shows the resulting upcoming selections.

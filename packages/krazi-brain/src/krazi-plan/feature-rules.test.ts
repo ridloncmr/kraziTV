@@ -451,6 +451,7 @@ describe("generateProgramming: cooldown across rotation contexts", () => {
         checkpoint,
       },
       airedMediaItemIds: ["aired-1"],
+      airedPrograms: 1,
       airedMs: 100 * MINUTE_MS,
     };
   }
@@ -522,6 +523,7 @@ describe("generateProgramming: cooldown across rotation contexts", () => {
         },
       },
       airedMediaItemIds: ["aired-1", "aired-2"],
+      airedPrograms: 2,
       airedMs: 60 * MINUTE_MS,
     };
   }

@@ -296,7 +296,7 @@ start; and that a held spot keeps its place and length.
 
 **Scope**:
 
-- Migration `060`: a promotable column on `programming_source_assignments`,
+- Migration `061`: a promotable column on `programming_source_assignments`,
   true for every existing and new row.
 - The assignment read returns it. Create and update accept it, and leave it
   true when it is not sent.
@@ -329,7 +329,7 @@ box.
 
 **Scope**:
 
-- Migration `061`: the promo sound on `channel_break_settings`: its kind, the
+- Migration `062`: the promo sound on `channel_break_settings`: its kind, the
   built-in bed or the owner's file, and that music's loudness.
 - The break settings read returns it, **Scene sound** when nothing is saved.
   A write of its own sets it.
@@ -403,7 +403,7 @@ without moving anything.
 
 **Scope**:
 
-- Migration `062`: nullable promo columns on `schedule_break_clips`: the
+- Migration `063`: nullable promo columns on `schedule_break_clips`: the
   advertised file, its start, its show's name and key, the assignment it came
   from, and the excerpt's start.
 - Writing a chunk writes a held spot as a generated promo clip with every one

@@ -8,6 +8,7 @@ import {
   channelFixture,
   scheduleStateFixture,
 } from "../../testing/channel-fixtures.js";
+import { EPISODE_REF } from "../../testing/metadata-match-fixtures.js";
 import {
   insertScheduleEntries,
   seedScheduleScenario,
@@ -131,6 +132,42 @@ describe("purgeRemovedMedia", () => {
         schedule_revision: 7,
         updated_at: scheduleStateFixture.updated_at,
       },
+    ]);
+  });
+
+  it("remembers the latest airing of a movie each show lost, whichever file goes last", async () => {
+    const { db, channelId } = await setup();
+    await db
+      .insertInto("metadata_provider_refs")
+      .values(
+        ["item-001", "item-002"].map((id) => ({
+          ...EPISODE_REF,
+          media_item_id: id,
+        })),
+      )
+      .execute();
+    const airings = () =>
+      db
+        .selectFrom("purged_airings")
+        .select(["channel_id", "content_key", "sequence_number"])
+        .orderBy("channel_id")
+        .execute();
+    const latest = {
+      channel_id: channelId,
+      content_key: JSON.stringify(["movie", EPISODE_REF.external_id]),
+      sequence_number: 2,
+    };
+
+    // item-001 aired first and third on the channel, item-002 between.
+    await runImmediateTransaction(db, (trx) => purgeRemovedMedia(trx, NOW));
+    await expect(airings()).resolves.toEqual([latest]);
+
+    await runImmediateTransaction(db, (trx) =>
+      purgeRemovedMedia(trx, NOW + MINUTE),
+    );
+    await expect(airings()).resolves.toEqual([
+      latest,
+      { ...latest, channel_id: OTHER_CHANNEL, sequence_number: 1 },
     ]);
   });
 

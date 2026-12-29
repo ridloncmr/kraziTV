@@ -160,14 +160,23 @@ export type RestorableEntry = Pick<
   | "playbackIndex"
 >;
 
-/** Where a channel last reset its progress through one collection and mode. */
-export interface ProgressReset {
+/**
+ * What one channel's progress through one collection and mode is worked out
+ * from: its last progress reset and the programs regeneration keeps.
+ */
+export interface ProgressSource {
   mediaCollectionId: string;
   playbackMode: PlaybackMode;
-  /** The first entry generated after the reset; earlier entries hold pre-reset progress. */
-  resetSequenceNumber: number;
+  /** The first entry generated after the last reset; earlier entries hold pre-reset progress. Null without one. */
+  resetSequenceNumber: number | null;
   /** How many resets there have been, which restored progress carries. */
   resetCount: number;
+  /**
+   * The latest program the channel keeps or has aired of it that is still in
+   * the collection, naming the item that holds its place there now: the one
+   * that aired, or another file of the same content once that one left.
+   */
+  latestKept: RestorableEntry | undefined;
 }
 
 /** One collection's progress in one playback mode, as generation and regeneration write it. */
