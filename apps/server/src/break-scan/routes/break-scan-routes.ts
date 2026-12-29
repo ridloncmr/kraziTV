@@ -14,7 +14,11 @@ import { toApiTimestampOrNull } from "../../http/api-timestamp.js";
 import { idParams, uniqueMediaItemIds } from "../../http/request-schemas.js";
 import { sendCollectionNotFound } from "../../media-collections/routes/collection-replies.js";
 import type { BreakScanService } from "../break-scan-service.js";
-import type { AskedFilesRefusal, ItemBreaks } from "../contracts.js";
+import type {
+  AskedFilesRefusal,
+  CheckNextRequest,
+  ItemBreaks,
+} from "../contracts.js";
 import { failureKindOf } from "../file-check/failure-reasons.js";
 
 /** An instant inside a file, in whole milliseconds from its start. */
@@ -94,38 +98,12 @@ export function registerBreakScanRoutes(
 
   server.post("/media-items/:id/breaks/check", async (request, reply) => {
     const { id } = idParams.parse(request.params);
-    switch (await breakScans.request(id)) {
-      case "requested":
-        return reply.status(202).send();
-      case "not_found":
-        return sendMediaItemNotFound(reply, id);
-      case "unavailable":
-        return sendMediaItemUnavailable(reply, id);
-      case "not_a_show":
-        return sendNotAShow(reply, id);
-    }
+    return sendCheckAnswer(reply, id, await breakScans.request(id));
   });
 
   server.post("/media-items/:id/breaks/check-next", async (request, reply) => {
     const { id } = idParams.parse(request.params);
-    switch (await breakScans.checkNext(id)) {
-      case "requested":
-        return reply.status(202).send();
-      case "not_found":
-        return sendMediaItemNotFound(reply, id);
-      case "unavailable":
-        return sendMediaItemUnavailable(reply, id);
-      case "not_a_show":
-        return sendNotAShow(reply, id);
-      case "not_waiting":
-        return sendApiError(
-          reply,
-          409,
-          "break_check_not_waiting",
-          "This file is not waiting to be checked for breaks",
-          { mediaItemId: id },
-        );
-    }
+    return sendCheckAnswer(reply, id, await breakScans.checkNext(id));
   });
 
   server.post("/break-scan/requests", async (request, reply) => {
@@ -187,15 +165,36 @@ export function registerBreakScanRoutes(
   });
 }
 
-/** Refuses a check of a clip or an infomercial, which nothing airs inside of. */
-function sendNotAShow(reply: FastifyReply, mediaItemId: string): FastifyReply {
-  return sendApiError(
-    reply,
-    409,
-    "media_item_not_show",
-    "Only shows and movies are checked for breaks",
-    { mediaItemId },
-  );
+/** Answers a request to check one file, or to move it up, by what came of it. */
+function sendCheckAnswer(
+  reply: FastifyReply,
+  mediaItemId: string,
+  answer: CheckNextRequest,
+): FastifyReply {
+  switch (answer) {
+    case "requested":
+      return reply.status(202).send();
+    case "not_found":
+      return sendMediaItemNotFound(reply, mediaItemId);
+    case "unavailable":
+      return sendMediaItemUnavailable(reply, mediaItemId);
+    case "not_a_show":
+      return sendApiError(
+        reply,
+        409,
+        "media_item_not_show",
+        "Only shows and movies are checked for breaks",
+        { mediaItemId },
+      );
+    case "not_waiting":
+      return sendApiError(
+        reply,
+        409,
+        "break_check_not_waiting",
+        "This file is not waiting to be checked for breaks",
+        { mediaItemId },
+      );
+  }
 }
 
 /** Names what the owner asked to have checked that does not exist. */

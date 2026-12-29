@@ -37,7 +37,7 @@ export const CHECK_COLUMNS = [
 ] as const;
 
 /** The columns that tell whether a check of an item is due. */
-export interface CheckRow {
+interface CheckRow {
   /** Null, like the rest of the scan row, for an item with none. */
   state: "unchecked" | "checked" | "failed" | null;
   tries: number | null;
