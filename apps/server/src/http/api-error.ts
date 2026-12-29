@@ -37,6 +37,7 @@ type ApiErrorCode =
   | "media_collection_not_found"
   | "media_item_in_use"
   | "media_item_not_found"
+  | "media_item_not_show"
   | "media_item_unavailable"
   | "media_root_disabled"
   | "media_root_duplicate"

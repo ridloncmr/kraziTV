@@ -1,4 +1,4 @@
-import { isUnchanged, type FileState } from "@krazitv/media";
+import { isUnchanged, type ClipType, type FileState } from "@krazitv/media";
 
 import { FILE_CHANGED_REASON } from "../file-check/failure-reasons.js";
 
@@ -48,19 +48,26 @@ export interface CheckRow {
   probed_file_modified_at: number | null;
 }
 
+/** What decides, beside `CheckRow`, whether a request's file is waiting. */
+export interface RequestRow extends CheckRow {
+  includes_chapter_marks: number;
+  effective_clip_type: ClipType;
+}
+
 /**
- * Whether a stored request has its file waiting for a check by `now`. One that
- * does not include files whose own marks are enough is over once they are, and
- * any is once its file has failed every try, though it stays stored until its
- * turn. A file that failed once waits only from when its retry is due, even if
+ * Whether a stored request has its file waiting for a check by `now`. One is
+ * over while its file is no show, and once the file has failed every try. One
+ * that does not include files whose own marks are enough is over once they are.
+ * Each stays stored until its turn all the same. A file that failed once waits only from when its retry is due, even if
  * a pause then holds it up. Either one waits at once if it has changed since it
  * failed. Everything that says what is waiting uses this.
  */
 export function isRequestWaiting(
-  row: CheckRow & { includes_chapter_marks: number },
+  row: RequestRow,
   usesChapterMarks: boolean,
   now: number,
 ): boolean {
+  if (row.effective_clip_type !== "show") return false;
   if (usesChapterMarks && row.includes_chapter_marks === 0) return false;
   return row.state !== "failed" || needsCheck(row, now);
 }

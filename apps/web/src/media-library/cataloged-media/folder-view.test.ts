@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RefreshScope } from "../../http/resources/refresh-scope.js";
 import { adminFixtures } from "../../testing/admin-fixtures.js";
 import { BrowserApi } from "../../testing/browser-api.js";
@@ -311,6 +311,92 @@ it("pages a level from its folders into its files", async () => {
   fireEvent.click(within(path()).getByRole("button", { name: "Media roots" }));
   await openFolder("/media");
   await screen.findByText("1–50 of 51");
+});
+
+describe("Find breaks… in a folder's menu", () => {
+  const REQUESTS = "/break-scan/requests";
+  const PREVIEW = `${REQUESTS}/preview`;
+
+  /** Shows the media roots as folders, on a server that counts 12 files in any. */
+  async function showCounted() {
+    const api = await showLibrary();
+    api.reply(
+      PREVIEW,
+      { fileCount: 12, chapterMarkFileCount: 3, unreadChapterFileCount: 0 },
+      "POST",
+    );
+    chooseOption(view(), "Folders");
+    return api;
+  }
+
+  /** Opens a folder's menu in the level on screen, and gives its command. */
+  async function findCommand(name: string) {
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Folder actions for ${name}` }),
+    );
+    return screen.getByRole<HTMLButtonElement>("menuitem", {
+      name: "Find breaks…",
+    });
+  }
+
+  /** Opens the question for a folder, and waits until its files are counted. */
+  async function openQuestion(name: string) {
+    fireEvent.click(await findCommand(name));
+    const element = await screen.findByRole("dialog", { name: "Find breaks" });
+    const dialog = within(element);
+    const confirm = dialog.getByRole<HTMLButtonElement>("button", {
+      name: "Find breaks",
+    });
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    return { element, dialog, confirm };
+  }
+
+  it("asks first, then asks for the folder by its path, with the box as ticked", async () => {
+    const api = await showCounted();
+    api.reply(REQUESTS, { fileCount: 15 }, "POST", 202);
+    await openFolder("/media");
+    await openFolder("TV Shows");
+    const { element, dialog, confirm } = await openQuestion("Weeds");
+    expect(element.textContent).toContain(WEEDS);
+    expect(element.textContent).toContain("12 files are left to check.");
+    fireEvent.click(dialog.getByRole("checkbox"));
+    fireEvent.click(confirm);
+
+    await screen.findByText(
+      "Asked kraziTV to look for breaks in 15 files. Break Finder shows how far it is, and whether it is paused.",
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const files = { kind: "folder", folderRootId: "root", folderPath: WEEDS };
+    expect(api.requestsTo(PREVIEW)[0].body).toEqual(files);
+    expect(api.requestsTo(REQUESTS).map(({ body }) => body)).toEqual([
+      { ...files, includesChapterMarks: true },
+    ]);
+  });
+
+  it("stays open and says why when the folder's files are gone", async () => {
+    const api = await showCounted();
+    api.handle(
+      REQUESTS,
+      () => refusal(api, "folder_not_found", "raw words"),
+      "POST",
+    );
+    await openFolder("/media");
+    const { dialog, confirm } = await openQuestion("TV Shows");
+    fireEvent.click(confirm);
+    expect((await dialog.findByRole("alert")).textContent).toBe(
+      "This folder has no cataloged files any more.",
+    );
+  });
+
+  it("is off for a media root with no cataloged files", async () => {
+    const api = await showCounted();
+    api.reply("/media-roots", [
+      mediaRoot({ matchCounts: { ...mediaRoot().matchCounts, items: 0 } }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("0 files");
+    expect((await findCommand("/media")).disabled).toBe(true);
+  });
 });
 
 it("keeps the selection and the open folder through All files", async () => {

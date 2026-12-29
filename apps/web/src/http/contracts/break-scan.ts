@@ -140,12 +140,17 @@ export type BreakEdit =
   | { kind: "keep_whole"; keepWhole: boolean }
   | { kind: "undo_all" };
 
-/** The files `POST /break-scan/requests` asks to have checked in one go. */
+/**
+ * The files `POST /break-scan/requests` asks to have checked in one go. Of
+ * whatever is named, only shows are.
+ */
 export type AskedFiles =
   /** Checked even if they were before, or use their chapter marks. */
   | { kind: "items"; mediaItemIds: readonly string[] }
   /** Any other kind leaves out files already checked. */
   | { kind: "media_root"; mediaRootId: string }
+  /** Every level below the folder. */
+  | { kind: "folder"; folderRootId: string; folderPath: string }
   | { kind: "collection"; mediaCollectionId: string }
   | { kind: "library" };
 

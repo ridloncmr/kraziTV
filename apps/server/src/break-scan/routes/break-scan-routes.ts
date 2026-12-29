@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   sendApiError,
+  sendFolderNotFound,
   sendInvalidRequest,
   sendMediaItemNotFound,
   sendMediaItemUnavailable,
@@ -45,6 +46,12 @@ const manyFilesBody = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("media_root"),
     mediaRootId: z.string(),
+    includesChapterMarks,
+  }),
+  z.strictObject({
+    kind: z.literal("folder"),
+    folderRootId: z.string(),
+    folderPath: z.string(),
     includesChapterMarks,
   }),
   z.strictObject({
@@ -94,6 +101,8 @@ export function registerBreakScanRoutes(
         return sendMediaItemNotFound(reply, id);
       case "unavailable":
         return sendMediaItemUnavailable(reply, id);
+      case "not_a_show":
+        return sendNotAShow(reply, id);
     }
   });
 
@@ -106,6 +115,8 @@ export function registerBreakScanRoutes(
         return sendMediaItemNotFound(reply, id);
       case "unavailable":
         return sendMediaItemUnavailable(reply, id);
+      case "not_a_show":
+        return sendNotAShow(reply, id);
       case "not_waiting":
         return sendApiError(
           reply,
@@ -176,6 +187,17 @@ export function registerBreakScanRoutes(
   });
 }
 
+/** Refuses a check of a clip or an infomercial, which nothing airs inside of. */
+function sendNotAShow(reply: FastifyReply, mediaItemId: string): FastifyReply {
+  return sendApiError(
+    reply,
+    409,
+    "media_item_not_show",
+    "Only shows and movies are checked for breaks",
+    { mediaItemId },
+  );
+}
+
 /** Names what the owner asked to have checked that does not exist. */
 function sendRefusal(
   reply: FastifyReply,
@@ -186,6 +208,8 @@ function sendRefusal(
       return sendUnknownMediaItems(reply, refusal.mediaItemIds);
     case "media_root_not_found":
       return sendMediaRootNotFound(reply, refusal.mediaRootId);
+    case "folder_not_found":
+      return sendFolderNotFound(reply, refusal);
     case "collection_not_found":
       return sendCollectionNotFound(reply, refusal.mediaCollectionId);
   }

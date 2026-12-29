@@ -213,6 +213,21 @@ it("says calmly that a file moved on when the list was out of date", async () =>
   expect(text()).toContain("No files are in line to be checked.");
 });
 
+it("says calmly that a file was given another type since it was listed", async () => {
+  const { api, text } = await openList(/^Checked/, [listedBreakFile("Pilot")]);
+  api.reply(
+    "/media-items/Pilot/breaks/check",
+    { error: { code: "media_item_not_show", message: "refused" } },
+    "POST",
+    409,
+  );
+  await press("Check again: Pilot");
+  expect(text()).toContain(
+    "“Pilot” is no longer a show or movie, so it isn't checked for breaks.",
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("shows any other failure of a button as an error", async () => {
   const { api } = await openList(/Up next/, [listedBreakFile("Pilot")]);
   api.reply(
