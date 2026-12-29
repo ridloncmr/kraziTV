@@ -849,7 +849,9 @@ BRK-013 builds this for one file, and BRK-026 for many.
 - **Waiting or not**: a requested file whose own marks are enough is waiting only
   if its flag is 1. Everything that says what is waiting goes by this rule, since
   a request with 0 can stay stored for days, or for as long as a pause, before
-  its turn comes and it is deleted. BRK-013 uses it for
+  its turn comes and it is deleted. A requested file that failed once is waiting
+  only from when its retry is due, also while a pause holds it up, and one that
+  failed every try is not. The rule is `isRequestWaiting`. BRK-013 uses it for
   `GET /media-items/:id/breaks`, and BRK-014 for its lists, counts, and
   estimates.
 - **Gives tries back**: as `storeRequest` does, a failed file reads as unchecked
@@ -875,7 +877,8 @@ BRK-013 builds this for one file, and BRK-026 for many.
   that only it and removal end one. A check that read the chapters and ended as `not_needed` leaves
   its row, and the next choice deletes it. So it cannot loop, since the row is
   gone before a second check, nor stay, since a restart or a catalog scan that
-  read the chapters meanwhile leads to the same choice.
+  read the chapters meanwhile leads to the same choice. A request with 0 also ends
+  this way when its file is back at a version that failed every try.
 - That delete names the flag (`includes_chapter_marks = 0`), so a **Check now**
   stored since the row was read is not lost. Yield between requests passed over,
   as the runner does for the files left: there may be thousands.

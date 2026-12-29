@@ -1,14 +1,13 @@
 import type { Kysely } from "kysely";
 
 import {
-  fromNullableSqliteBoolean,
   fromSqliteBoolean,
   toSqliteBoolean,
 } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import type { BreakCheckRequest, CheckNextRequest } from "../contracts.js";
-import { isRequestWaiting, needsCheck } from "./needs-check.js";
+import { isRequestWaiting, needsCheck, type CheckRow } from "./needs-check.js";
 import { summarizeBreaks } from "./read-item-breaks.js";
 
 /**
@@ -84,17 +83,19 @@ export async function storeCheckNext(
   const item = await findItem(trx, mediaItemId);
   if (item === undefined) return "not_found";
   if (item.status !== "available") return "unavailable";
-  const includesChapterMarks = fromNullableSqliteBoolean(
-    item.includes_chapter_marks,
-  );
+  const { includes_chapter_marks } = item;
   const isWaiting =
-    includesChapterMarks === null
+    includes_chapter_marks === null
       ? isChannelShow &&
         fromSqliteBoolean(item.enabled) &&
         !usesChapterMarks &&
         // A failed file still has its retry coming, however long that is off.
         needsCheck(item, Infinity)
-      : isRequestWaiting(includesChapterMarks, usesChapterMarks);
+      : isRequestWaiting(
+          { ...item, includes_chapter_marks },
+          usesChapterMarks,
+          Infinity,
+        );
   if (!isWaiting) return "not_waiting";
   const moved = { goes_first: toSqliteBoolean(true), requested_at: now };
   await trx
@@ -119,37 +120,33 @@ export async function storeCheckNext(
 /**
  * Ends the requests given, which come in the order of their turns, up to the
  * first whose file is still waiting, and answers whether there were any. Nothing
- * else changes for their files: their own marks are enough, and the owner did
- * not ask for such a file outright. One asked for outright since it was read
- * stays.
+ * else changes for their files: their own marks are enough, or they are back at
+ * a version that failed every try, and the owner did not ask for such a file
+ * outright. One asked for outright since it was read stays.
  */
 export async function endNeedlessRequests(
   db: Kysely<DatabaseSchema>,
-  requests: readonly { mediaItemId: string; includesChapterMarks: boolean }[],
+  requests: readonly (CheckRow & {
+    id: string;
+    includes_chapter_marks: number;
+  })[],
+  now: number,
 ): Promise<boolean> {
   const breaks = await summarizeBreaks(
     db,
     requests
-      .filter(({ includesChapterMarks }) => !includesChapterMarks)
-      .map(({ mediaItemId }) => mediaItemId),
+      .filter((row) => row.includes_chapter_marks === 0)
+      .map(({ id }) => id),
   );
-  const firstWaiting = requests.findIndex(
-    ({ mediaItemId, includesChapterMarks }) =>
-      isRequestWaiting(
-        includesChapterMarks,
-        breaks.get(mediaItemId)?.usesChapterMarks ?? false,
-      ),
+  const firstWaiting = requests.findIndex((row) =>
+    isRequestWaiting(row, breaks.get(row.id)?.usesChapterMarks ?? false, now),
   );
   const needless =
     firstWaiting < 0 ? requests : requests.slice(0, firstWaiting);
   if (needless.length === 0) return false;
   await db
     .deleteFrom("media_break_requests")
-    .where(
-      "media_item_id",
-      "in",
-      jsonIdList(needless.map(({ mediaItemId }) => mediaItemId)),
-    )
+    .where("media_item_id", "in", jsonIdList(needless.map(({ id }) => id)))
     .where("includes_chapter_marks", "=", toSqliteBoolean(false))
     .execute();
   return true;

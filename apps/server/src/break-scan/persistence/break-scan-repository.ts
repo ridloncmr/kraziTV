@@ -302,8 +302,11 @@ export class BreakScanRepository {
   }
 
   /** Reads one item's breaks, or undefined when it is not cataloged. */
-  async read(mediaItemId: string): Promise<StoredItemBreaks | undefined> {
-    const items = await readItemBreaks(this.#db, [mediaItemId]);
+  async read(
+    mediaItemId: string,
+    now: number,
+  ): Promise<StoredItemBreaks | undefined> {
+    const items = await readItemBreaks(this.#db, [mediaItemId], now);
     return items.get(mediaItemId);
   }
 }

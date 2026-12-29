@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { setUpBreakScanChannel } from "../testing/break-scan-channel-setup.js";
+import {
+  setUpBreakScanChannel,
+  STAMP,
+} from "../testing/break-scan-channel-setup.js";
 import {
   failure,
   FADE,
@@ -591,6 +594,67 @@ describe("BreakScanService, moving a waiting file to the front", () => {
     expect(await context.requested()).toEqual([]);
   });
 
+  it.each([
+    ["moved to the front", "checkNext"],
+    ["checked at once", "request"],
+  ] as const)(
+    "says a failed file to be %s waits only once its retry is due, paused or not",
+    async (_, ask) => {
+      const context = await setUp();
+      const { service, clock, scan } = context;
+      await context.setItem("b", { status: "missing" });
+      const request = async () => (await service.read("a"))?.request;
+      if (ask === "request") await service.request("a");
+      else service.lookAgain();
+      (await context.started(1)).reject(failure());
+      await context.left("a", { state: "failed", tries: 1 });
+      if (ask === "checkNext") await service.checkNext("a");
+      // Nothing starts, so only the time and the pause change what is said.
+      scan.running = true;
+
+      clock.advance(HOUR - 1);
+      expect(await request()).toBeNull();
+      await service.pause();
+      expect(await request()).toBeNull();
+      clock.advance(1);
+      expect(await request()).toBe("waiting");
+      await service.resume();
+      expect(await request()).toBe("waiting");
+
+      scan.running = false;
+      service.lookAgain();
+      await context.started(2);
+      expect(await request()).toBe("checking");
+    },
+  );
+
+  it("forgets the move of a file that is back at the version that failed twice", async () => {
+    const context = await setUp();
+    const { service, setItem } = context;
+    await setItem("b", { status: "missing" });
+    service.lookAgain();
+    (await context.started(1)).reject(failure());
+    await context.left("a", { state: "failed", tries: 1 });
+    await context.passAnHour();
+    (await context.started(2)).reject(failure());
+    await context.left("a", { state: "failed", tries: 2 });
+    await service.pause();
+    await setItem("a", { probed_file_size: 900 });
+    await expect(service.checkNext("a")).resolves.toBe("requested");
+
+    await setItem("a", { probed_file_size: STAMP.probed_file_size });
+    await expect(service.read("a")).resolves.toMatchObject({ request: null });
+    await expect(service.checkNext("a")).resolves.toBe("not_waiting");
+    expect(await context.requested()).toEqual(["a"]);
+
+    await service.resume();
+    await vi.waitFor(async () => expect(await context.requested()).toEqual([]));
+    await context.startsNothing();
+    expect(await context.scanRows()).toMatchObject([
+      { state: "failed", tries: 2 },
+    ]);
+  });
+
   it("refuses a file no check is due of, storing nothing", async () => {
     const context = await setUp();
     const { service, setItem } = context;
@@ -810,9 +874,20 @@ describe("BreakScanService, asked for a file whose own marks are enough", () => 
     await service.request("b");
 
     // What was read of the request before that says it was only moved.
-    await endNeedlessRequests(db, [
-      { mediaItemId: "b", includesChapterMarks: false },
-    ]);
+    const unchecked = {
+      state: null,
+      tries: null,
+      finished_at: null,
+      checked_file_size: null,
+      checked_file_modified_at: null,
+      probed_file_size: null,
+      probed_file_modified_at: null,
+    };
+    await endNeedlessRequests(
+      db,
+      [{ id: "b", includes_chapter_marks: 0, ...unchecked }],
+      context.clock.now(),
+    );
     expect(await context.requested()).toEqual(["b"]);
   });
 

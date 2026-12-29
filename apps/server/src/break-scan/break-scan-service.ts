@@ -193,7 +193,8 @@ export class BreakScanService {
 
   /** Describes one item's breaks, or returns undefined when it is not cataloged. */
   async read(mediaItemId: string): Promise<ItemBreaks | undefined> {
-    const stored = await this.#options.breaks.read(mediaItemId);
+    const { breaks: scans, now } = this.#options;
+    const stored = await scans.read(mediaItemId, now());
     if (stored === undefined) return undefined;
     const { isRequested, ...breaks } = stored;
     const isChecking = this.#running.has(mediaItemId);

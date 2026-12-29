@@ -25,16 +25,32 @@ export function isKnownStamp(stamp: FileStamp): boolean {
   return stamp.fileSize !== null && stamp.fileModifiedAt !== null;
 }
 
+/** The columns that tell whether a check of an item is due. */
+export interface CheckRow {
+  /** Null, like the rest of the scan row, for an item with none. */
+  state: "unchecked" | "checked" | "failed" | null;
+  tries: number | null;
+  finished_at: number | null;
+  checked_file_size: number | null;
+  checked_file_modified_at: number | null;
+  probed_file_size: number | null;
+  probed_file_modified_at: number | null;
+}
+
 /**
- * Whether a stored request still has its file waiting for a check. One that does
- * not include files whose own marks are enough is over once they are, though it
- * stays stored until its turn. Everything that says what is waiting uses this.
+ * Whether a stored request has its file waiting for a check by `now`. One that
+ * does not include files whose own marks are enough is over once they are, and
+ * any is once its file has failed every try, though it stays stored until its
+ * turn. A file that failed once waits only from when its retry is due, even if
+ * a pause then holds it up. Everything that says what is waiting uses this.
  */
 export function isRequestWaiting(
-  includesChapterMarks: boolean,
+  row: CheckRow & { includes_chapter_marks: number },
   usesChapterMarks: boolean,
+  now: number,
 ): boolean {
-  return includesChapterMarks || !usesChapterMarks;
+  if (usesChapterMarks && row.includes_chapter_marks === 0) return false;
+  return row.state !== "failed" || needsCheck(row, now);
 }
 
 /**
@@ -42,19 +58,7 @@ export function isRequestWaiting(
  * check failed gets its one retry a while later, and is then left alone until
  * it changes.
  */
-export function needsCheck(
-  row: {
-    /** Null, like the rest of the scan row, for an item with none. */
-    state: "unchecked" | "checked" | "failed" | null;
-    tries: number | null;
-    finished_at: number | null;
-    checked_file_size: number | null;
-    checked_file_modified_at: number | null;
-    probed_file_size: number | null;
-    probed_file_modified_at: number | null;
-  },
-  now: number,
-): boolean {
+export function needsCheck(row: CheckRow, now: number): boolean {
   if (row.state === null || row.state === "unchecked") return true;
   const isRetryDue =
     row.state === "failed" &&

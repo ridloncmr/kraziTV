@@ -17,11 +17,21 @@ import { endNeedlessRequests } from "./store-request.js";
  * each would take minutes for thousands, and more at once would hold the server.
  */
 const PASSED_OVER_AT_ONCE = 100;
+/** What the last check of an item left, as `CheckRow` names it. */
+const CHECK_COLUMNS = [
+  "scans.state",
+  "scans.tries",
+  "scans.finished_at",
+  "scans.probed_file_size as checked_file_size",
+  "scans.probed_file_modified_at as checked_file_modified_at",
+] as const;
 
 /**
  * Reads the requested item to check next, passing over the ones given, those
  * on a media root that cannot be read, and those that failed, until their
- * retry is due or the file changes. One a scan marked missing since it was
+ * retry is due or the file changes. One that failed every try is read only for
+ * its request to be ended, unless that is for files asked for outright, which
+ * starts with every try again. One a scan marked missing since it was
  * asked for keeps waiting too, and is found once a scan sees the file. While
  * paused, only those the owner wants checked even then are read.
  *
@@ -70,8 +80,12 @@ export async function findNextRequested(
       "requests.media_item_id",
       "items.id",
     )
-    .select(["requests.runs_while_paused", "requests.includes_chapter_marks"])
     .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
+    .select([
+      "requests.runs_while_paused",
+      "requests.includes_chapter_marks",
+      ...CHECK_COLUMNS,
+    ])
     .where("items.id", "in", jsonIdList(waitingIds))
     .where("items.media_root_id", "not in", jsonIdList(unreadableRootIds))
     .where((eb) =>
@@ -81,6 +95,10 @@ export async function findNextRequested(
         eb.and([
           eb("scans.tries", "<", MAX_TRIES),
           eb("scans.finished_at", "<=", now - RETRY_DELAY_MS),
+        ]),
+        eb.and([
+          eb("scans.tries", ">=", MAX_TRIES),
+          eb("requests.includes_chapter_marks", "=", toSqliteBoolean(false)),
         ]),
         // Changed since, as `isCheckCurrent` tells.
         eb.and([
@@ -120,13 +138,15 @@ export async function findNextRequested(
     // Without it every request's row is read out, and there may be thousands.
     .limit(PASSED_OVER_AT_ONCE)
     .execute();
-  const targets = rows.map((row) =>
+  if (await endNeedlessRequests(db, rows, now)) return "passed_over";
+  const [row] = rows;
+  return (
+    row &&
     toTarget(row, {
       includesChapterMarks: fromSqliteBoolean(row.includes_chapter_marks),
       runsWhilePaused: fromSqliteBoolean(row.runs_while_paused),
-    }),
+    })
   );
-  return (await endNeedlessRequests(db, targets)) ? "passed_over" : targets[0];
 }
 
 /**
@@ -141,13 +161,7 @@ export async function findLeft(
 ): Promise<BreakCheckTarget | undefined> {
   const row = await selectTargets(db)
     .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
-    .select([
-      "scans.state",
-      "scans.tries",
-      "scans.finished_at",
-      "scans.probed_file_size as checked_file_size",
-      "scans.probed_file_modified_at as checked_file_modified_at",
-    ])
+    .select(CHECK_COLUMNS)
     .where("items.id", "=", mediaItemId)
     .where("roots.enabled", "=", toSqliteBoolean(true))
     .executeTakeFirst();
