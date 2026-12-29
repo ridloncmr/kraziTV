@@ -164,9 +164,12 @@ test("answers a button far down a list in view, without moving the page", async 
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const { server, finder } = await openBreakFinder(page, 60);
-  // The detector's one check never ends, so everything else stays in line.
-  for (let index = 1; index < 60; index++)
-    await send(server, "POST", `/media-items/Episode%20${index}/breaks/check`);
+  // The detector's one check never ends, so the rest stay in line. Asked for
+  // together, since a file asked for by itself stays ahead of a moved one.
+  await send(server, "POST", "/break-scan/requests", {
+    kind: "items",
+    mediaItemIds: Array.from({ length: 59 }, (_, i) => `Episode ${i + 1}`),
+  });
   await finder.getByRole("tab", { name: "Up next (58)" }).click();
   const content = finder.locator(".window-content");
   // Hidden while empty, it would be new to a screen reader once it has words.
