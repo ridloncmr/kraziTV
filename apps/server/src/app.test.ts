@@ -21,6 +21,7 @@ import type { ChannelRepository } from "./channels/repository/channel-repository
 import type { ClipTypeRepository } from "./clip-types/persistence/clip-type-repository.js";
 import type { ClipTypeSuggestionRepository } from "./clip-types/suggestions/clip-type-suggestion-repository.js";
 import type { SourceHintRepository } from "./source-hints/source-hint-repository.js";
+import type { BreakSettingsRepository } from "./break-settings/break-settings-repository.js";
 import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import type { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
 import type { BucketRepository } from "./channel-buckets/persistence/bucket-repository.js";
@@ -91,6 +92,7 @@ function createDependencies(
     channelRuntime: new RecordingChannelRuntime(),
     channelStreams,
     broadcastProfiles: {} as BroadcastProfileRepository,
+    breakSettings: {} as BreakSettingsRepository,
     videoEncoder: {
       load: async () => undefined,
       stop: async () => undefined,
