@@ -321,8 +321,9 @@ describe("real FFmpeg channel stream", () => {
       // what it holds is measured against the schedule itself, not the tune's
       // answer, which comes later by however long the backlog took to encode.
       // The commit was on time by here, so video missing below was not encoded
-      // in time: the machine is too busy even for 320x240, or a process no
-      // longer reads ahead by its own startup.
+      // in time: the machine is too busy even for 320x240, or the first process
+      // no longer bursts its backlog. The shorter read-ahead that covers a
+      // process's startup is checked in packages/signal's cold-tune.test.ts.
       for (const [program, { at, capture }] of Object.entries({
         first: inFirst,
         second: inSecond,
