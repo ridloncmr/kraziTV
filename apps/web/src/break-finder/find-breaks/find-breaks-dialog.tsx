@@ -47,6 +47,7 @@ export function FindBreaksDialog({
   // a press must not take the press back.
   const mutation = useMutation({ outlivesClose: true });
   const count = preview.data;
+  const couldNotCount = preview.error !== undefined && !preview.loading;
   const askedCount = count
     ? count.fileCount + (includesChapterMarks ? count.chapterMarkFileCount : 0)
     : 0;
@@ -77,7 +78,11 @@ export function FindBreaksDialog({
       <fieldset disabled={mutation.pending} className="form-stack">
         <CheckboxOption
           label={CHAPTER_MARKS_LABEL}
-          description={count ? chapterMarkWords(count) : "Counting files…"}
+          description={
+            count
+              ? chapterMarkWords(count)
+              : !couldNotCount && "Counting files…"
+          }
           checked={includesChapterMarks}
           onChange={setIncludesChapterMarks}
         />

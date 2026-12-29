@@ -11,8 +11,15 @@ export const CHECK_LIBRARY_LABEL = "Check the whole library";
 export const CHAPTER_MARKS_LABEL =
   "Also check shows and movies that have chapter marks";
 
-/** Follows what asking did, in a program that cannot show the work itself. */
-export const SEE_BREAK_FINDER = "Break Finder shows how far it is.";
+/**
+ * Follows what asking did, in a program that cannot show the work itself or
+ * that it is paused, when nothing asked for starts.
+ */
+export const SEE_BREAK_FINDER =
+  "Break Finder shows how far it is, and whether it is paused.";
+
+/** Answers a press on **Find breaks** while the one before is still being sent. */
+export const STILL_ASKING = `kraziTV is still taking the files you asked for. Wait a moment, then press ${FIND_BREAKS_LABEL} again for any others.`;
 
 /** Says how many files are left to check while the box is not ticked. */
 export function leftToCheckWords({

@@ -79,6 +79,8 @@ export function ProgressOverview({
           )}
           <button
             onClick={() => {
+              // An earlier pause that failed must not read as this one failing.
+              change.clearError();
               setAsked("");
               setCheckingLibrary(true);
             }}

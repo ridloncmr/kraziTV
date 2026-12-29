@@ -40,7 +40,7 @@ const PLACES = [
     title: "Find breaks",
     files: { kind: "media_root", mediaRootId: "root" },
     named: "/media",
-    done: "Asked kraziTV to look for breaks in 340 files. Break Finder shows how far it is.",
+    done: "Asked kraziTV to look for breaks in 340 files. Break Finder shows how far it is, and whether it is paused.",
     show: (api: BrowserApi) => {
       api.reply("/media-roots", [
         mediaRoot({ matchCounts: { ...mediaRoot().matchCounts, items: 340 } }),
@@ -64,7 +64,7 @@ const PLACES = [
     title: "Find breaks",
     files: { kind: "collection", mediaCollectionId: collection.id },
     named: collection.name,
-    done: "Asked kraziTV to look for breaks in 340 files. Break Finder shows how far it is.",
+    done: "Asked kraziTV to look for breaks in 340 files. Break Finder shows how far it is, and whether it is paused.",
     show: (api: BrowserApi) => {
       serveCollection(api, collection.id, ["a"]);
       render(
@@ -243,6 +243,78 @@ it("stays open and says why when what was asked for is gone", async () => {
   expect((await within(element).findByRole("alert")).textContent).toBe(
     "This collection no longer exists.",
   );
+});
+
+it("stops counting and says why when the files could not be counted", async () => {
+  const { api, openDialog } = showPlace(PLACES[1]);
+  api.reply(
+    PREVIEW,
+    { error: { code: "media_collection_not_found", message: "gone" } },
+    "POST",
+    404,
+  );
+  const { element, confirm } = await openDialog();
+  expect((await within(element).findByRole("alert")).textContent).toBe(
+    "This collection no longer exists.",
+  );
+  expect(element.textContent).not.toContain("Counting files…");
+  expect(confirm.disabled).toBe(true);
+});
+
+const BUSY = { error: { code: "schedule_busy", message: "busy" } };
+
+it.each([
+  {
+    place: PLACES[1],
+    earlier: "rename",
+    fail: async (api: BrowserApi) => {
+      api.reply(`/media-collections/${collection.id}`, BUSY, "PATCH", 503);
+      await press("Rename");
+    },
+  },
+  {
+    place: LIBRARY,
+    earlier: "pause",
+    fail: async (api: BrowserApi) => {
+      api.reply("/break-scan/pause", BUSY, "POST", 503);
+      await press("Pause");
+    },
+  },
+])(
+  "retires the error of an earlier $earlier once it asks",
+  async ({ place, fail }) => {
+    const { api, openDialog } = showPlace(place);
+    await fail(api);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+
+    const { confirm } = await openDialog();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    fireEvent.click(confirm);
+    expect(await screen.findByText(place.done)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  },
+);
+
+it("offers nothing for a media root with no cataloged files", async () => {
+  const api = new BrowserApi();
+  api.reply("/media-roots", [
+    mediaRoot({ matchCounts: { ...mediaRoot().matchCounts, items: 0 } }),
+  ]);
+  api.reply("/media-items", { items: [], total: 0 });
+  vi.stubGlobal("fetch", api.fetch);
+  render(
+    createElement(MediaLibraryApp, {
+      visible: true,
+      openProgram: vi.fn(),
+      onMediaRootsChanged: vi.fn(),
+    }),
+  );
+  await press("Actions for /media");
+  expect(
+    screen.getByRole<HTMLButtonElement>("menuitem", { name: "Find breaks…" })
+      .disabled,
+  ).toBe(true);
 });
 
 it("waits for a changed member list to be saved, since the saved one is checked", async () => {

@@ -45,7 +45,7 @@ export function CatalogedMedia({
   onDialog: (dialog: MediaLibraryDialog) => void;
 }) {
   const { filtersInUse, folder, page, steps } = browsing;
-  const findBreaks = useFindBreaks(chosen);
+  const findBreaks = useFindBreaks(chosen, onChosen);
   const list = useRef<HTMLDivElement>(null);
   const path = useRef<HTMLElement>(null);
   const pressedPage = useRef<typeof page>(undefined);
@@ -176,7 +176,7 @@ export function CatalogedMedia({
               onChange={browsing.setOffset}
             />
           )}
-          {/* Takes focus when a dialog used up the selection its button needs. */}
+          {/* Takes focus when a dialog or Find breaks used up the selection its button needs. */}
           <div
             tabIndex={-1}
             className="row-actions"
@@ -194,7 +194,11 @@ export function CatalogedMedia({
             >
               Type…
             </button>
-            <button disabled={chosen.size === 0} onClick={findBreaks.ask}>
+            <button
+              ref={findBreaks.button}
+              disabled={chosen.size === 0}
+              onClick={findBreaks.ask}
+            >
               {FIND_BREAKS_LABEL}
             </button>
             <button

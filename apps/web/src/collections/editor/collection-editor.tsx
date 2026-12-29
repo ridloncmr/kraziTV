@@ -105,8 +105,7 @@ export function CollectionEditor({
   /**
    * Starts one of the editor's own writes. The outcome sentence goes first,
    * so at most one outcome, this write's error or a new confirmation, shows
-   * at a time; a child dialog's opening and the exclusions' writes retire
-   * it the same way.
+   * at a time.
    */
   function write<T>(
     path: string,
@@ -116,6 +115,15 @@ export function CollectionEditor({
   ) {
     setOutcome("");
     void mutation.run(path, method, body, onSuccess);
+  }
+
+  /**
+   * Retires what the last write did or why it failed, before a child dialog or
+   * the exclusions report an outcome of their own.
+   */
+  function retireOutcome() {
+    setOutcome("");
+    mutation.clearError();
   }
 
   /**
@@ -180,7 +188,7 @@ export function CollectionEditor({
           title={dirty ? "Save or discard your changes first" : undefined}
           type="button"
           onClick={() => {
-            setOutcome("");
+            retireOutcome();
             setFindingBreaks(true);
           }}
         >
@@ -194,7 +202,7 @@ export function CollectionEditor({
                 disabled={mutation.pending}
                 type="button"
                 onClick={() => {
-                  setOutcome("");
+                  retireOutcome();
                   setChangingCriterion(true);
                 }}
               >
@@ -205,7 +213,7 @@ export function CollectionEditor({
               disabled={mutation.pending}
               type="button"
               onClick={() => {
-                setOutcome("");
+                retireOutcome();
                 setConverting(true);
               }}
             >
@@ -310,7 +318,7 @@ export function CollectionEditor({
               path={path}
               members={members.data}
               visible={visible}
-              writing={() => setOutcome("")}
+              writing={retireOutcome}
               changed={() => {
                 members.refresh();
                 status.refresh();

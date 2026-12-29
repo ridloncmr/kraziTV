@@ -1283,7 +1283,7 @@ Library with no question; **Find breaks…** in a media root's menu and in
 Collection Properties, and **Check the whole library…** in Break Finder, share one
 dialog that counts the files first and starts with its box unticked. Break Finder
 now points at that button while there is nothing to check. Decided without the
-owner: the selection stays after asking; the button in Collection Properties
+owner: files asked for leave the selection, as after **Type…**; the button in Collection Properties
 waits for unsaved members to be saved, since the server checks the saved ones;
 and a media root with no cataloged files offers no **Find breaks…**.
 
