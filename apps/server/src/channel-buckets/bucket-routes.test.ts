@@ -1,7 +1,7 @@
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { channelBucketsMigration } from "../database/migrations/051-channel-buckets.js";
+import { channelBucketsMigration } from "../database/migrations/052-channel-buckets.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { loadConfigurationRevision } from "../schedules/persistence/assignment-sources.js";
 import { ScheduleService } from "../schedules/schedule-service.js";

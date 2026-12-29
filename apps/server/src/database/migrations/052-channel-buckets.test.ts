@@ -67,7 +67,7 @@ async function setup() {
   return { db, add, kinds };
 }
 
-describe("051_channel_buckets", () => {
+describe("052_channel_buckets", () => {
   it("drops a member with its collection, its item, and its channel", async () => {
     const { db, kinds } = await setup();
 
