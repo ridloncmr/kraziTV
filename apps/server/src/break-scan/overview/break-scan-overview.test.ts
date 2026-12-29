@@ -424,7 +424,8 @@ describe("BreakScanOverview.list", () => {
     const context = await setUp();
     const { service, clock, scan, ids, rows, db } = context;
     await insertTitledItems(db, ["e", "f"]);
-    await context.airs("d", 1);
+    // Under an hour, after which the order's own age has everything read again.
+    await context.airs("d", 0.5);
     await context.airs("d", 9);
     await context.airs("e", 5);
     // Held, so that nothing but time changes.
@@ -441,13 +442,13 @@ describe("BreakScanOverview.list", () => {
         nextAiring && (nextAiring.startsAt - FIXTURE_TIME) / HOUR,
       ]);
     // Read half a minute before, so that reading is not due again for its age.
-    clock.advance(HOUR - MINUTE / 2);
+    clock.advance(HOUR / 2 - MINUTE / 2);
     const left = [
       ["a", null],
       ["b", null],
     ];
     await expect(upNext()).resolves.toEqual([
-      ["d", 1],
+      ["d", 0.5],
       ["e", 5],
       ["f", null],
       ...left,
@@ -658,6 +659,46 @@ describe("BreakScanOverview.list", () => {
       waiting: { forFile: 0 },
     });
   });
+
+  it.each([
+    ["did not find", { status: "missing" }],
+    [
+      "could not read",
+      { status: "probe_failed", probe_error: "Cut short", duration_ms: null },
+    ],
+  ])(
+    "lists a file that a media scan %s as being checked until that ends",
+    async (_, found) => {
+      const context = await setUp();
+      const { service, overview, scan } = context;
+      await context.setItem("b", { status: "missing" });
+      service.lookAgain();
+      const check = await context.started(1);
+      await context.listed({ checking: ["a"] });
+
+      scan.running = true;
+      await context.setItem("a", found);
+      scan.running = false;
+      service.lookAgain();
+
+      await context.listed({ checking: ["a"] });
+      await expect(overview.status()).resolves.toMatchObject({
+        state: "running",
+        totalCount: 1,
+      });
+      // An edit has only this file read again.
+      await service.edit("a", { kind: "keep_whole", keepWhole: true });
+      await context.listed({ checking: ["a"] });
+
+      check.resolve(FOUND);
+
+      await context.listed({});
+      await expect(overview.status()).resolves.toMatchObject({
+        state: "caught_up",
+        totalCount: 0,
+      });
+    },
+  );
 
   it("counts files on a media root that cannot be read the same way, asked for or not", async () => {
     const context = await setUp();

@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import type { Kysely } from "kysely";
+import { sql, type Kysely, type SqlBool } from "kysely";
 
 import { fromSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
@@ -25,19 +25,21 @@ import { findNextAirings } from "./find-next-airings.js";
 
 /**
  * Reads every available file and what the owner asked for. One a scan did not find
- * is left out: it cannot be checked, and waits for a scan to see it again.
+ * is left out: it cannot be checked, and waits for a scan to see it again. Only
+ * one being checked stays until its check ends, since that goes on regardless.
  * Yields between reads, because every channel on the air shares this thread and
  * a library holds thousands of files.
  */
 export async function surveyLibrary(
   db: Kysely<DatabaseSchema>,
   channelIds: readonly string[],
+  runningIds: readonly string[],
   now: number,
 ): Promise<LibrarySurvey> {
   const files = new Map<string, FileReport>();
-  for (const chunk of parameterChunks(await findAvailableIds(db))) {
+  for (const chunk of parameterChunks(await findListedIds(db, runningIds))) {
     await yieldToEventLoop();
-    for (const report of await reportFiles(db, chunk, now)) {
+    for (const report of await reportFiles(db, chunk, runningIds, now)) {
       files.set(report.mediaItemId, report);
     }
   }
@@ -64,24 +66,28 @@ export async function updateSurvey(
   db: Kysely<DatabaseSchema>,
   { files }: LibrarySurvey,
   mediaItemIds: readonly string[],
+  runningIds: readonly string[],
   now: number,
 ): Promise<void> {
   for (const chunk of parameterChunks(mediaItemIds)) {
     await yieldToEventLoop();
-    const reports = await reportFiles(db, chunk, now);
+    const reports = await reportFiles(db, chunk, runningIds, now);
     const found = new Set(reports.map((report) => report.mediaItemId));
     for (const report of reports) files.set(report.mediaItemId, report);
     for (const id of chunk) if (!found.has(id)) files.delete(id);
   }
 }
 
-/** Lists the available files in the order Media Library does. */
-async function findAvailableIds(db: Kysely<DatabaseSchema>): Promise<string[]> {
+/** Lists the files a survey holds in the order Media Library does. */
+async function findListedIds(
+  db: Kysely<DatabaseSchema>,
+  runningIds: readonly string[],
+): Promise<string[]> {
   const rows = await db
     .selectFrom("media_items as items")
     .innerJoin("media_roots as roots", "roots.id", "items.media_root_id")
     .select("items.id")
-    .where("items.status", "=", "available")
+    .where(isListed(runningIds))
     .where("items.removed_at", "is", null)
     .orderBy("roots.path_key")
     .orderBy("items.path_key")
@@ -90,10 +96,17 @@ async function findAvailableIds(db: Kysely<DatabaseSchema>): Promise<string[]> {
   return rows.map(({ id }) => id);
 }
 
-/** Reads what is known of the available ones of some files. */
+/** Keeps the available files, and those being checked whatever a scan found. */
+function isListed(runningIds: readonly string[]) {
+  return sql<SqlBool>`(items.status = 'available'
+    or items.id in ${jsonIdList(runningIds)})`;
+}
+
+/** Reads what is known of those of some files that a survey holds. */
 async function reportFiles(
   db: Kysely<DatabaseSchema>,
   mediaItemIds: readonly string[],
+  runningIds: readonly string[],
   now: number,
 ): Promise<FileReport[]> {
   const rows = await db
@@ -120,9 +133,7 @@ async function reportFiles(
       ...CHECK_COLUMNS,
     ])
     .where("items.id", "in", jsonIdList(mediaItemIds))
-    .where("items.status", "=", "available")
-    // The schema guarantees a length for an available item.
-    .$narrowType<{ duration_ms: number }>()
+    .where(isListed(runningIds))
     .execute();
   const byId = new Map(rows.map((row) => [row.id, row]));
   const breaks = await readItemBreaks(db, [...byId.keys()], now);
@@ -138,7 +149,8 @@ async function reportFiles(
         ...stored,
         mediaItemId: id,
         mediaRootId: row.media_root_id,
-        durationMs: row.duration_ms,
+        // Only one that a scan could not read during its check may have none.
+        durationMs: row.duration_ms ?? 0,
         isMovie: row.content_type === "movie",
         trustedCount: countTrusted(breakPoints),
         isDue: isEnabled && needsCheck(row, now),

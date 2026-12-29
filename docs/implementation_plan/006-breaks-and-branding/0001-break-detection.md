@@ -913,24 +913,25 @@ stored before it reads 1.
 Complete on 2026-12-28. `GET /break-scan` gives the state, the counts and both
 estimates, and `GET /break-scan/files` one page of any list, with its search and
 filters. The library is read whole at most once a minute, or when what is to be
-checked changes; otherwise only files that changed are read again. Decided
-without the owner: a file is in one list at most, so one asked for again is
-waiting rather than checked; a file replaced since the last media scan is under
-**Couldn't be checked**, with that reason, though it is still looked at every
-hour; files that wait for something other than their turn are only counted, by
-what they wait for: `waiting.forRetry` for one that failed once, and
-`waiting.forFile` for one that is not on the disk or whose media root cannot be
-read, and with only those left the state is caught up; one of them that was
-checked before stays under **Checked**; the total leaves them out, and files
-that could not be checked, so that the progress can reach its end; a pause is
-reported even with nothing left, or it could not be ended; files the last media
-scan did not find are in no list; **Edited by you** also finds edited files that
-were never checked; the time until the next 24 hours are ready includes whatever
-is checked before them; and movies go by the rate of shows until one has
-finished. On the recorded run the estimate is 16% too long after half the files,
-and 23% after half the time. Between there and its first movie it is up to 44%
-too long, because that run has every movie at its end and movies took less time
-for each minute than shows.
+checked changes or a program someone asked about starts; otherwise only files
+that changed are read again. Decided without the owner: a file is in one list at
+most, so one asked for again is waiting rather than checked; a file replaced
+since the last media scan is under **Couldn't be checked**, with that reason,
+though it is still looked at every hour; files that wait for something other
+than their turn are only counted, by what they wait for: `waiting.forRetry` for
+one that failed once, and `waiting.forFile` for one that is not on the disk or
+whose media root cannot be read, and with only those left the state is caught
+up; one of them that was checked before stays under **Checked**; the total
+leaves them out, and files that could not be checked, so that the progress can
+reach its end; a pause is reported even with nothing left, or it could not be
+ended; files the last media scan did not find are in no list, except one still
+being checked, which stays under **Checking now** until its check ends; **Edited
+by you** also finds edited files that were never checked; the time until the
+next 24 hours are ready includes whatever is checked before them; and movies go
+by the rate of shows until one has finished. On the recorded run the estimate is
+16% too long after half the files, and 23% after half the time. Between there
+and its first movie it is up to 44% too long, because that run has every movie
+at its end and movies took less time for each minute than shows.
 
 **Goal**: One read gives Break Finder everything it shows, and it agrees with
 the database.
@@ -1124,6 +1125,11 @@ pause it.
 - When the state is caught up but `waiting` is not zero, the spec's **Nothing can
   be checked right now** in place of **All caught up**, above how many files wait
   to be tried again and how many wait for their file or drive.
+- With only waiting files left, in that state or paused, neither the progress bar
+  nor the estimates show. Both leave waiting files out, so they would read full
+  and "about 0 minutes" beside thousands of files.
+- A waiting file that was checked before is in the files checked and in `waiting`,
+  so the screen never adds the two numbers up.
 - Until BRK-023, the nothing-to-check state reads **Nothing to check yet.** Pick
   **Check the whole library** to look for breaks in your shows. No channel can
   hold commercials before then. The sentence ships with BRK-021's button. It is
@@ -1148,9 +1154,11 @@ pause it.
   waiting state and any sentence that tells the two apart. BRK-025 extends it
   to the other words files.
 
-**Verification**: A test per state, and one each for caught up with files waiting
-for a retry and with files waiting for their drive; pause and resume call their
-routes and update at once; no polling while the window is minimized or closed.
+**Verification**: A test per state, and one each for caught up with files
+waiting for a retry and with files waiting for their drive, neither with a
+progress bar or an estimate, nor when paused with only those left; pause and
+resume call their routes and update at once; no polling while the window is
+minimized or closed.
 
 **Docs impact**: New `wiki/Break-Finder.md` with what it is, how it differs
 from scanning media, and the time and processor use to expect; `_Sidebar.md`;

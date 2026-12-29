@@ -7,7 +7,7 @@ export interface NextAiring {
   channel: { id: string; number: string; name: string };
 }
 
-/** What Break Finder needs to know of one available file, wherever it is listed. */
+/** What Break Finder needs to know of one file, wherever it is listed. */
 export interface FileReport
   extends
     BreakSummary,
@@ -22,6 +22,7 @@ export interface FileReport
     > {
   mediaItemId: string;
   mediaRootId: string;
+  /** Zero when a media scan during its check could not read the length. */
   durationMs: number;
   isMovie: boolean;
   /** Whether it is due a check unasked, if a channel with commercials plays it. */
@@ -35,7 +36,7 @@ export interface FileReport
 }
 
 /**
- * Every available file as last read, and what was asked for. What kraziTV chose
+ * Every available file, and any being checked, as last read, and what was asked for. What kraziTV chose
  * itself is not here: the running service keeps that order.
  */
 export interface LibrarySurvey {

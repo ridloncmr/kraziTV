@@ -257,7 +257,7 @@ export class BreakScanOverview implements BreakScanWatcher {
       const changedIds = [...this.#changedIds];
       this.#changedIds.clear();
       survey = kept.then(async (read) => {
-        await updateSurvey(db, read, changedIds, now());
+        await updateSurvey(db, read, changedIds, this.#runningIds(), now());
         this.#updates += 1;
         return read;
       });
@@ -270,6 +270,14 @@ export class BreakScanOverview implements BreakScanWatcher {
       if (this.#survey === survey) this.#survey = undefined;
     });
     return survey;
+  }
+
+  /**
+   * The files being checked at this moment. Look only once the changes to read
+   * are taken: a check that ends later then has its file read again.
+   */
+  #runningIds(): string[] {
+    return [...this.#options.breakScans.progress().running.keys()];
   }
 
   /**
@@ -286,7 +294,12 @@ export class BreakScanOverview implements BreakScanWatcher {
       this.#expiresAt = readAt + SURVEY_LIFETIME_MS;
       this.#changedIds.clear();
       const channelIds = await breakScans.channelsWithCommercials();
-      const read = await surveyLibrary(db, channelIds, readAt);
+      const read = await surveyLibrary(
+        db,
+        channelIds,
+        this.#runningIds(),
+        readAt,
+      );
       this.#expiresAt = Math.min(this.#expiresAt, read.changesAt);
       return read;
     });
