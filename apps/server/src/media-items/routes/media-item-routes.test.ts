@@ -1,8 +1,11 @@
+import { dirname } from "node:path";
+
 import type { FastifyInstance } from "fastify";
 import type { Insertable, Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CatalogScanWriter } from "../../catalog-scan/writer/catalog-scan-writer.js";
+import { ClipTypeRepository } from "../../clip-types/clip-type-repository.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 import { iso } from "../../testing/api-requests.js";
@@ -589,6 +592,32 @@ describe("content metadata", () => {
     ).resolves.not.toContain(PATHS.extra);
   });
 
+  it("filters by effective clip type, and gives a clip no match state", async () => {
+    const server = await startWithMetadata(async (db) => {
+      const clipTypes = new ClipTypeRepository(db);
+      // One takes its type from its folder alone, the other has its own.
+      await clipTypes.setFolderType(
+        { mediaRootId: rootFixture.id, path: dirname(PATHS.notLookedUp) },
+        "commercial",
+      );
+      await clipTypes.setOwnTypes([await idAt(db, PATHS.movie)], "promo");
+    });
+
+    await expect(filteredPaths(server, "clipType=commercial")).resolves.toEqual(
+      [PATHS.notLookedUp],
+    );
+    await expect(
+      filteredPaths(server, "clipType=commercial&clipType=promo"),
+    ).resolves.toEqual([PATHS.movie, PATHS.notLookedUp].sort());
+    await expect(
+      filteredPaths(server, "clipType=show&contentType=movie"),
+    ).resolves.not.toContain(PATHS.movie);
+    await expect(
+      filteredPaths(server, "matchState=not_looked_up&matchState=matched"),
+    ).resolves.toEqual([PATHS.episode]);
+    expect((await list(server, "?clipType=advert")).statusCode).toBe(400);
+  });
+
   it("filters by breaks in a query or a body", async () => {
     const server = await startWithMetadata();
     const everything = await filteredPaths(server, "");
@@ -740,12 +769,37 @@ describe("content metadata", () => {
         id: rootFixture.id,
         matchCounts: {
           items: 10,
+          shows: 10,
           matched: 2,
           needsChoice: 1,
           notLookedUp: 1,
           failedLookups: 1,
         },
       },
+    ]);
+  });
+
+  it("counts shows beside items, so a matched movie typed as filler is not a lost match", async () => {
+    const server = await startWithMetadata(async (db) => {
+      await db.insertInto("media_roots").values(animeRootFixture).execute();
+      await db
+        .insertInto("media_items")
+        .values(
+          itemFixtureAt("item-ad", "/media/anime/Ads/cola.mkv", {
+            media_root_id: animeRootFixture.id,
+          }),
+        )
+        .execute();
+      const clipTypes = new ClipTypeRepository(db);
+      await clipTypes.setOwnTypes(["item-ad"], "commercial");
+      await clipTypes.setOwnTypes([await idAt(db, PATHS.movie)], "filler");
+    });
+
+    const roots = await server.inject({ method: "GET", url: "/media-roots" });
+
+    expect(roots.json()).toMatchObject([
+      { matchCounts: { items: 1, shows: 0, matched: 0, notLookedUp: 0 } },
+      { matchCounts: { items: 8, shows: 7, matched: 1 } },
     ]);
   });
 

@@ -1,12 +1,9 @@
-import { posix, win32 } from "node:path";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import {
   currentPathPlatform,
-  resolveFolderClipType,
   type ClipType,
   type PathPlatform,
-  type TypedFolder,
 } from "@krazitv/media";
 import {
   sql,
@@ -21,7 +18,7 @@ import {
   jsonIdList,
   parameterChunks,
 } from "../database/writes/parameter-chunks.js";
-import { readTypedFolders } from "./typed-folders.js";
+import { clipTypeResolver, readTypedFolders } from "./typed-folders.js";
 
 /**
  * Gives each listed file `clipType` as its own type, or its folder's again
@@ -45,10 +42,11 @@ export async function replaceOwnClipTypes(
 /**
  * Resolves again the type of every file `isAffected` selects, after giving each
  * a new own type if `ownType` is set, and returns how many cataloged files
- * changed effective type. The only place that writes a type to a file already in
- * the catalog. It must share the transaction that changed a folder's type, so
- * a stored type never disagrees with what it came from. A removed file is kept
- * right too, since a scan can bring it back.
+ * changed effective type. Every type write to cataloged files goes through
+ * here, except a scan's commit, which types the files it writes. It must share
+ * the transaction that changed a folder's type, so a stored type never
+ * disagrees with what it came from. A removed file is kept right too, since a
+ * scan can bring it back.
  *
  * The event loop gets a turn before each chunk of files, so streams keep
  * writing while a folder of thousands is typed. Every other database read,
@@ -66,7 +64,7 @@ export async function rewriteClipTypes(
   platform: PathPlatform,
   { ownType }: { ownType?: ClipType | null } = {},
 ): Promise<number> {
-  const folderTypeOf = folderTypesOnce(await readTypedFolders(trx), platform);
+  const clipTypeOf = clipTypeResolver(await readTypedFolders(trx), platform);
   const affected = await trx
     .selectFrom("media_items")
     .select("id")
@@ -92,7 +90,7 @@ export async function rewriteClipTypes(
     const changedIds = new Map<ClipType, string[]>();
     for (const file of files) {
       const own = ownType === undefined ? file.clip_type : ownType;
-      const effective = own ?? folderTypeOf(file.media_root_id, file.path);
+      const effective = clipTypeOf(file.media_root_id, file.path, own);
       const isRetyped = effective !== file.effective_clip_type;
       if (isRetyped && file.removed_at === null) changedCount += 1;
       if (!isRetyped && own === file.clip_type) continue;
@@ -112,32 +110,4 @@ export async function rewriteClipTypes(
     }
   }
   return changedCount;
-}
-
-/**
- * Answers the type a file takes from its folders, resolving each parent folder
- * once. Every file in a folder shares the answer, and resolving it reads every
- * typed folder of the root, which is slow to repeat for thousands of files.
- * Kept per root, because roots can nest and each has its own typed folders.
- */
-function folderTypesOnce(
-  typedFolders: ReadonlyMap<string, readonly TypedFolder[]>,
-  platform: PathPlatform,
-): (mediaRootId: string, filePath: string) => ClipType {
-  const paths = platform === "win32" ? win32 : posix;
-  const known = new Map<string, Map<string, ClipType>>();
-  return (mediaRootId, filePath) => {
-    const ofRoot = known.get(mediaRootId) ?? new Map<string, ClipType>();
-    known.set(mediaRootId, ofRoot);
-    const folder = paths.dirname(filePath);
-    const clipType =
-      ofRoot.get(folder) ??
-      resolveFolderClipType(
-        folder,
-        typedFolders.get(mediaRootId) ?? [],
-        platform,
-      );
-    ofRoot.set(folder, clipType);
-    return clipType;
-  };
 }

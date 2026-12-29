@@ -54,6 +54,7 @@ export function mediaRoot(overrides: Partial<MediaRoot> = {}): MediaRoot {
     scan: null,
     matchCounts: {
       items: 0,
+      shows: 0,
       matched: 0,
       needsChoice: 0,
       notLookedUp: 0,
@@ -103,6 +104,7 @@ export function idleRoot(id: string, notLookedUp = 0): MediaRoot {
     }),
     matchCounts: {
       items: 50 + notLookedUp,
+      shows: 50 + notLookedUp,
       matched: 50,
       needsChoice: 0,
       notLookedUp,

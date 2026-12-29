@@ -34,6 +34,7 @@ const updateBody = z.strictObject({
 // What a root without cataloged items reports.
 const NO_ITEMS: RootMatchCounts = {
   items: 0,
+  shows: 0,
   matched: 0,
   needsChoice: 0,
   notLookedUp: 0,

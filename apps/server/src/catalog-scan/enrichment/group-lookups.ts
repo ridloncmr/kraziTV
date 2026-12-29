@@ -17,20 +17,21 @@ type Search =
 
 /**
  * Plans a scan's lookups from its candidates' path hints, in discovery order.
- * An unsettled extra is recorded without a lookup. When `lookUp` is set,
- * each available unsettled file joins the search its hints call for, so one
- * series search serves every season folder beneath its series folder.
- * Anything else, such as a disc track, is skipped.
+ * A file in `skipped` gets neither a record nor a lookup. Any other extra is
+ * recorded without a lookup. When `lookUp` is set, each other available file
+ * joins the search its hints call for, so one series search serves every season
+ * folder beneath its series folder. Anything else, such as a disc track, is
+ * left out.
  */
 export function groupLookups(
   items: readonly HintedCandidate[],
-  settled: ReadonlySet<string>,
+  skipped: ReadonlySet<string>,
   lookUp: boolean,
 ): LookupPlan {
   const extras: LookupPlan["extras"] = [];
   const groups = new Map<string, LookupGroup>();
   for (const { candidate, hints } of items) {
-    if (hints === undefined || settled.has(candidate.pathKey)) continue;
+    if (hints === undefined || skipped.has(candidate.pathKey)) continue;
     if (hints.extra) {
       extras.push({ kind: "extra", pathKey: candidate.pathKey, hints });
       continue;

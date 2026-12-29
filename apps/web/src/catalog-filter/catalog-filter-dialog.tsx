@@ -152,8 +152,8 @@ const CATALOG_SECTIONS: {
 /**
  * The dialog's panels in reading order, three to a row: how the catalog
  * treats an item, then its picture, breaks, and age, then what it was matched
- * to, then media roots and tags across a wide last row. A panel is one section or a
- * stack of two short ones.
+ * to, then media roots and tags across a wide last row. A panel is one section
+ * or a stack of two short ones.
  */
 const PANELS: { keys: MediaFilterKey[]; wide?: boolean }[] = [
   { keys: ["matchState"] },
