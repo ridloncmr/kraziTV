@@ -3,6 +3,7 @@ export { createChannelStreamManager } from "./create-channel-stream-manager.js";
 export { createEncoderState } from "./create-encoder-state.js";
 export { createFfmpegSignalPackager } from "./create-ffmpeg-signal-packager.js";
 export { defaultOffAirFontFile } from "./ffmpeg/packaging/arguments/default-off-air-font.js";
+export { detectCatchUpRate } from "./ffmpeg/process/detect-catch-up-rate.js";
 export { SystemRuntime } from "./runtime/system-runtime.js";
 
 // What callers receive from the channel stream manager.

@@ -3,12 +3,14 @@
 // a few 1080p channels encoding at once fall behind on a busy machine (ADR 0018).
 import { spawnSync } from "node:child_process";
 
+import { NodeProcessSpawner } from "@krazitv/process";
 import { expect } from "vitest";
 
 import {
   createChannelStreamManager,
   createFfmpegSignalPackager,
   DEFAULT_BROADCAST_PROFILE,
+  detectCatchUpRate,
   defaultOffAirFontFile,
   SystemRuntime,
   type BroadcastProfile,
@@ -67,6 +69,14 @@ export const silentLogger = {
   warn() {},
   error() {},
 };
+
+/** Whether the FFmpeg under test lets its catch-up speed be set, as the server asks at startup. */
+export const hasCatchUpRate = await detectCatchUpRate({
+  spawner: new NodeProcessSpawner(),
+  timers: new SystemRuntime(),
+  logger: silentLogger,
+  ffmpegPath,
+});
 
 /**
  * Runs FFmpeg to completion and returns its stderr, where FFmpeg writes its
@@ -263,6 +273,7 @@ export function startManager(
     playoutProvider: options.provider,
     packager: createFfmpegSignalPackager({
       ffmpegPath,
+      hasCatchUpRate,
       logger: silentLogger,
       timers: runtime,
       clock: runtime,

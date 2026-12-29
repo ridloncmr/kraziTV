@@ -15,6 +15,7 @@ import {
   runFfmpeg,
   silentLogger,
   wait,
+  hasCatchUpRate,
 } from "./real-ffmpeg.js";
 
 const MEDIA_MS = 2_000;
@@ -79,6 +80,7 @@ describe("real FFmpeg black tail", () => {
     async ({ hasAudio }) => {
       const packager = createFfmpegSignalPackager({
         ffmpegPath,
+        hasCatchUpRate,
         logger: silentLogger,
         timers: new SystemRuntime(),
         clock: new SystemRuntime(),
@@ -149,6 +151,7 @@ describe("real FFmpeg black video", () => {
   it("emits audio-only media over black video at wall-clock pace", async () => {
     const packager = createFfmpegSignalPackager({
       ffmpegPath,
+      hasCatchUpRate,
       logger: silentLogger,
       timers: new SystemRuntime(),
       clock: new SystemRuntime(),

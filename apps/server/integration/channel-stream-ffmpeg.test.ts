@@ -4,8 +4,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { NodeProcessSpawner } from "@krazitv/process";
 import {
   createFfmpegSignalPackager,
+  detectCatchUpRate,
   type ChannelStreamManagerContract,
 } from "@krazitv/signal";
 import { pino } from "pino";
@@ -147,6 +149,12 @@ async function startRealChannel({
       timers: runtime,
       clock: runtime,
       ffmpegPath,
+      hasCatchUpRate: await detectCatchUpRate({
+        spawner: new NodeProcessSpawner(),
+        timers: runtime,
+        logger: toSignalLogger(silent),
+        ffmpegPath,
+      }),
       // The font production resolves, so off-air time renders on every host.
       offAirFontFile: parseFfmpegFontFile(process.env, process.platform),
     }),
