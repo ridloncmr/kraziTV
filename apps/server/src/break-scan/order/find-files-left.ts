@@ -8,7 +8,7 @@ import {
   jsonIdList,
   parameterChunks,
 } from "../../database/writes/parameter-chunks.js";
-import { needsCheck } from "../persistence/needs-check.js";
+import { CHECK_COLUMNS, needsCheck } from "../persistence/needs-check.js";
 import { summarizeBreaks } from "../persistence/read-item-breaks.js";
 import { findChannelShows } from "./find-channel-shows.js";
 import { sortByAirtime } from "./sort-by-airtime.js";
@@ -61,11 +61,7 @@ async function findUnchecked(
       "items.id",
       "items.probed_file_size",
       "items.probed_file_modified_at",
-      "scans.state",
-      "scans.tries",
-      "scans.finished_at",
-      "scans.probed_file_size as checked_file_size",
-      "scans.probed_file_modified_at as checked_file_modified_at",
+      ...CHECK_COLUMNS,
     ])
     .where("items.id", "in", jsonIdList(mediaItemIds))
     .where("items.media_root_id", "not in", jsonIdList(unreadableRootIds))
@@ -82,21 +78,29 @@ async function findUnchecked(
   );
 }
 
-/**
- * Reads when each item next starts on any of the channels. What airs now does
- * not count, since new break points never change it.
- */
+/** Reads when each item next starts, as `selectNextAirtimes` says. */
 async function findNextAirtimes(
   db: Kysely<DatabaseSchema>,
   channelIds: readonly string[],
   now: number,
 ): Promise<Map<string, number>> {
-  const rows = await db
+  const rows = await selectNextAirtimes(db, channelIds, now).execute();
+  return new Map(rows.map((row) => [row.media_item_id, row.startsAt]));
+}
+
+/**
+ * Selects when each item next starts on any of the channels. What airs now does
+ * not count, since new break points never change it.
+ */
+export function selectNextAirtimes(
+  db: Kysely<DatabaseSchema>,
+  channelIds: readonly string[],
+  now: number,
+) {
+  return db
     .selectFrom("schedule_entries")
     .select((eb) => ["media_item_id", eb.fn.min("starts_at").as("startsAt")])
     .where("channel_id", "in", jsonIdList(channelIds))
     .where("starts_at", ">", now)
-    .groupBy("media_item_id")
-    .execute();
-  return new Map(rows.map((row) => [row.media_item_id, row.startsAt]));
+    .groupBy("media_item_id");
 }

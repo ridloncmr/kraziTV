@@ -12,7 +12,14 @@ import type { MediaBreakEditTable } from "../../database/schema/media-break-edit
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { findChaptersByItem } from "../../media-items/persistence/media-chapters.js";
 import type { BreakSummary, StoredItemBreaks } from "../contracts.js";
-import { isCheckCurrent, isRequestWaiting } from "./needs-check.js";
+import {
+  CHECK_COLUMNS,
+  isCheckCurrent,
+  isRequestWaiting,
+} from "./needs-check.js";
+
+/** Stands for the time where nothing counted depends on it. */
+const ANY_TIME = 0;
 
 /**
  * Reads the breaks of any number of items, by ID; one not cataloged is left
@@ -25,16 +32,31 @@ export async function readItemBreaks(
   mediaItemIds: readonly string[],
   now: number,
 ): Promise<Map<string, StoredItemBreaks>> {
-  const { items, candidates, chapters, edits } = await db
+  const rows = await db
     .transaction()
-    .execute(async (trx) => ({
-      items: await findItems(trx, mediaItemIds),
-      candidates: await findCandidates(trx, mediaItemIds),
-      chapters: await findChaptersByItem(trx, mediaItemIds),
-      edits: await findEdits(trx, mediaItemIds),
-    }));
-
+    .execute((trx) => findRows(trx, mediaItemIds));
   // Outside the transaction, which every other query waits for.
+  return describeItems(rows, now);
+}
+
+/** Reads all that is stored about the items' breaks. */
+async function findRows(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemIds: readonly string[],
+) {
+  return {
+    items: await findItems(trx, mediaItemIds),
+    candidates: await findCandidates(trx, mediaItemIds),
+    chapters: await findChaptersByItem(trx, mediaItemIds),
+    edits: await findEdits(trx, mediaItemIds),
+  };
+}
+
+/** Works out each item's breaks from what is stored, as `readItemBreaks` says. */
+function describeItems(
+  { items, candidates, chapters, edits }: Awaited<ReturnType<typeof findRows>>,
+  now: number,
+): Map<string, StoredItemBreaks> {
   return new Map(
     items.map((item) => {
       const marks = chapters.get(item.id) ?? [];
@@ -131,8 +153,24 @@ export async function summarizeBreaks(
   db: Kysely<DatabaseSchema>,
   mediaItemIds: readonly string[],
 ): Promise<Map<string, BreakSummary>> {
-  // Nothing counted here depends on the time.
-  const items = await readItemBreaks(db, mediaItemIds, 0);
+  return summarize(await readItemBreaks(db, mediaItemIds, ANY_TIME));
+}
+
+/**
+ * Counts them inside the caller's transaction, for a write that depends on them:
+ * no check, scan or edit can then come between the two.
+ */
+export async function summarizeBreaksWithin(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemIds: readonly string[],
+): Promise<Map<string, BreakSummary>> {
+  return summarize(describeItems(await findRows(trx, mediaItemIds), ANY_TIME));
+}
+
+/** Keeps of each item's breaks what a list or filter needs. */
+function summarize(
+  items: ReadonlyMap<string, StoredItemBreaks>,
+): Map<string, BreakSummary> {
   return new Map(
     [...items].map(([id, { breakPoints, usesChapterMarks, isChecked }]) => [
       id,
@@ -164,13 +202,9 @@ function findItems(trx: Kysely<DatabaseSchema>, ids: readonly string[]) {
         "items.probed_file_size",
         "items.probed_file_modified_at",
         "content.content_type",
-        "scans.state",
-        "scans.tries",
-        "scans.finished_at",
+        ...CHECK_COLUMNS,
         "scans.failure_reason",
         "scans.rules_version",
-        "scans.probed_file_size as checked_file_size",
-        "scans.probed_file_modified_at as checked_file_modified_at",
         "scans.no_breaks",
         "scans.edited_file_size",
         "scans.edited_file_modified_at",
