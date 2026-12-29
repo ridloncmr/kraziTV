@@ -110,7 +110,10 @@ export async function apiRequest<T>(
     }
     throw new ApiError("request_failed", UNREACHABLE_SENTENCE, response.status);
   }
-  return response.status === 204
-    ? (undefined as T)
-    : ((await response.json()) as T);
+  const text = await response.text();
+  // A 204 has no body, and neither has a 202 for work that only just began. Any
+  // other empty answer is broken, and a window must not wait on it in silence.
+  if (text === "" && [202, 204].includes(response.status))
+    return undefined as T;
+  return JSON.parse(text) as T;
 }
