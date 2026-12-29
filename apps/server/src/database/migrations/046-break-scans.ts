@@ -1,18 +1,14 @@
 import { type Kysely, sql } from "kysely";
 import type { Migration } from "kysely/migration";
 
-import { runImmediateTransaction } from "../writes/immediate-transaction.js";
-
 export const breakScansMigration: Migration = {
   // Stores what looking for breaks found in each file, how the last check of it
   // went, and the checks the owner asked for (breaks and branding spec 0001).
   // All go with their item. The evidence has its own table, so a failed check
   // can change a scan row and leave the earlier evidence alone. Its key holds a
   // position, as media_chapters' does.
-  // One transaction, as 038 explains, so a stop partway leaves nothing behind.
   async up(db: Kysely<unknown>): Promise<void> {
-    await runImmediateTransaction(db, async (trx) => {
-      await sql`create table media_break_scans (
+    await sql`create table media_break_scans (
       media_item_id text primary key references media_items(id) on delete cascade,
       state text not null,
       probed_file_size integer,
@@ -35,8 +31,8 @@ export const breakScansMigration: Migration = {
         check (typeof(tries) = 'integer' and tries >= 0),
       constraint media_break_scans_no_breaks_boolean
         check (no_breaks in (0, 1))
-    )`.execute(trx);
-      await sql`create table media_break_candidates (
+    )`.execute(db);
+    await sql`create table media_break_candidates (
       media_item_id text not null references media_items(id) on delete cascade,
       position integer not null,
       instant_ms integer not null,
@@ -51,8 +47,8 @@ export const breakScansMigration: Migration = {
       constraint media_break_candidates_silence_ms
         check (silence_ms is null
           or (typeof(silence_ms) = 'integer' and silence_ms >= 0))
-    )`.execute(trx);
-      await sql`create table media_break_requests (
+    )`.execute(db);
+    await sql`create table media_break_requests (
       media_item_id text primary key references media_items(id) on delete cascade,
       goes_first integer not null,
       runs_while_paused integer not null,
@@ -61,8 +57,7 @@ export const breakScansMigration: Migration = {
         check (goes_first in (0, 1)),
       constraint media_break_requests_runs_while_paused_boolean
         check (runs_while_paused in (0, 1))
-    )`.execute(trx);
-    });
+    )`.execute(db);
   },
 
   // Drops everything found; files would have to be checked again.
