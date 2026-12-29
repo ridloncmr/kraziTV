@@ -411,8 +411,10 @@ describe("BreakScanOverview.list", () => {
     to: number,
   ) => {
     for (let count = from; count < to; count++) {
+      // Listed first itself until it has started.
+      const check = await started(count);
       const [next] = await ids("up_next");
-      (await started(count)).resolve(FOUND);
+      check.resolve(FOUND);
       await started(count + 1);
       expect(checked()[count]).toBe(next);
     }

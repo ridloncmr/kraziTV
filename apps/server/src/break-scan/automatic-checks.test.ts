@@ -1,3 +1,5 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import { MediaProbeError } from "@krazitv/media";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -613,6 +615,9 @@ describe("BreakScanService, unasked", () => {
     await addToChannel("d");
     service.lookAgain();
     const first = await context.started(1);
+    // On a busy machine the check could end before the look that started it, and
+    // that look would then search once more. Its turn comes before this one.
+    await yieldToEventLoop();
     await db.updateTable("media_roots").set({ enabled: 0 }).execute();
     const findLeft = vi.spyOn(breaks, "findLeft");
     const findNextRequested = vi.spyOn(breaks, "findNextRequested");
