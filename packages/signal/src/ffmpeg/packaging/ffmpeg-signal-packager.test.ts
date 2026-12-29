@@ -832,15 +832,46 @@ describe("FfmpegSignalPackager", () => {
 
     const discarding = preparation.discard();
     expect(second.terminationSignals).toEqual(["SIGKILL"]);
+    // Its process is already killed, so a commit before it closes is refused
+    // and leaves the first item airing.
+    expect(() => preparation.commit()).toThrow(/being discarded/i);
+    expect(session.describe().item).toMatchObject({
+      scheduleEntryId: initialItem().scheduleEntryId,
+    });
+    expect(first.terminationSignals).toEqual([]);
     second.exit({ code: null, signal: "SIGKILL" });
     await discarding;
 
     // What the discarded process held never reaches the broadcast.
     expect(Buffer.concat(forwarded)).toEqual(Buffer.alloc(0));
-    expect(() => preparation.commit()).toThrow(/discarded/i);
+    expect(() => preparation.commit()).toThrow(/already discarded/i);
     const stopped = session.stop();
     first.exit({ code: null, signal: "SIGTERM" });
     await stopped;
+  });
+
+  it("keeps refusing a commit after a discard failed, and lets a retry finish it", async () => {
+    const second = new FakeProcess();
+    const { packager, child, timers } = createPackagerHarness([second], {
+      terminationGraceMs: 25,
+    });
+    const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
+    const preparation = await session.prepare(
+      initialItem({ scheduleEntryId: "entry-2", mediaItemId: "media-2" }),
+    );
+
+    const failed = expectSignalError(
+      preparation.discard(),
+      "runtime_cleanup_failed",
+    );
+    timers.advanceBy(25);
+    await failed;
+    expect(() => preparation.commit()).toThrow(/being discarded/i);
+
+    const retried = preparation.discard();
+    second.exit({ code: null, signal: "SIGKILL" });
+    await expect(retried).resolves.toBeUndefined();
+    await stopSession(session, child);
   });
 
   it("rejects a preparation whose FFmpeg process cannot start and keeps the session airing", async () => {

@@ -105,6 +105,7 @@ describe("MediaCollectionRepository", () => {
         path: "/media/movies/example.mkv",
         status: "probe_failed",
         durationMs: null,
+        clipType: "show",
       },
       {
         position: 1,
@@ -113,6 +114,7 @@ describe("MediaCollectionRepository", () => {
         path: "/media/movies/example.mkv",
         status: "available",
         durationMs: 7_200_000,
+        clipType: "show",
       },
       {
         position: 2,
@@ -121,6 +123,7 @@ describe("MediaCollectionRepository", () => {
         path: "/media/movies/example.mkv",
         status: "missing",
         durationMs: 7_200_000,
+        clipType: "show",
       },
     ]);
   });

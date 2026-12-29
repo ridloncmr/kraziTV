@@ -50,6 +50,52 @@ it("renders into the window's fixed layer and makes only the content inert", () 
   expect(document.activeElement).toBe(opener);
 });
 
+// A framed dialog that closes by itself, as after a write, beside another window's field.
+function renderClosingDialog() {
+  const page = (open: boolean) =>
+    createElement(
+      "div",
+      null,
+      createElement("input", { "aria-label": "Other window" }),
+      createElement(
+        WindowDialogFrame,
+        null,
+        createElement("button", null, "Open"),
+        open &&
+          createElement(WindowDialog, {
+            title: "Saving",
+            busy: true,
+            onClose: () => undefined,
+            children: createElement("input", { "aria-label": "Thing name" }),
+          }),
+      ),
+    );
+  const view = render(page(false));
+  const opener = screen.getByRole("button", { name: "Open" });
+  opener.focus();
+  view.rerender(page(true));
+  expect(document.activeElement).toBe(screen.getByLabelText("Thing name"));
+  return { opener, close: () => view.rerender(page(false)) };
+}
+
+it("leaves focus in another window when the dialog closes by itself", () => {
+  const { close } = renderClosingDialog();
+  const other = screen.getByLabelText("Other window");
+  other.focus();
+
+  close();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(other);
+});
+
+it("returns focus to the opener when the dialog closes by itself with focus inside", () => {
+  const { opener, close } = renderClosingDialog();
+
+  close();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
 it("stays open while busy", () => {
   renderFramed(true);
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
@@ -120,4 +166,34 @@ it("stacks a dialog opened from another in the same layer, holding the outer one
   expect(screen.getByRole("dialog", { name: "Outer" })).toBe(outer);
   expect(outer.hasAttribute("inert")).toBe(false);
   expect(document.activeElement).toBe(more);
+});
+
+// An area whose one opener is disabled once its dialog has been used.
+function OneUse() {
+  const [state, setState] = useState<"new" | "open" | "used">("new");
+  return createElement(
+    "div",
+    { role: "group", tabIndex: -1 },
+    createElement(
+      "button",
+      { disabled: state === "used", onClick: () => setState("open") },
+      "Use",
+    ),
+    state === "open" &&
+      createElement(WindowDialog, {
+        title: "Use it",
+        onClose: () => setState("used"),
+        children: null,
+      }),
+  );
+}
+
+it("returns focus to the area around an opener that was disabled meanwhile", () => {
+  render(createElement(WindowDialogFrame, null, createElement(OneUse)));
+  const opener = screen.getByRole("button", { name: "Use" });
+  opener.focus();
+  fireEvent.click(opener);
+
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(document.activeElement).toBe(screen.getByRole("group"));
 });
