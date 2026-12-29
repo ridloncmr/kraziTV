@@ -25,7 +25,7 @@ export async function setUpBreakScanChannel(maxRunning = 1) {
   /** The channels with commercials; a test empties it to take them away. */
   const channelIds = [channelFixture.id];
   const context = await setUpBreakScans({ maxRunning, channelIds });
-  const { db, detector, breaks, clock, service } = context;
+  const { db, detector, breaks, clock, timers, service } = context;
   await db.insertInto("channels").values(channelFixture).execute();
   await db.insertInto("media_collections").values(collectionFixture).execute();
   await db
@@ -90,6 +90,17 @@ export async function setUpBreakScanChannel(maxRunning = 1) {
       { timeout: 4_000 },
     );
   };
+  /** Lets the hour pass and the timer the idle service set go off. */
+  const passAnHour = async () => {
+    await vi.waitFor(() => expect(timers.delays).toContain(HOUR));
+    clock.advance(HOUR);
+    timers.fire(HOUR);
+  };
+  /** The items with a stored request. */
+  const requested = async () =>
+    (await db.selectFrom("media_break_requests").selectAll().execute()).map(
+      (row) => row.media_item_id,
+    );
   /** The items checked so far, in order. */
   const checked = () => detector.started.map(({ path }) => idOf(path));
   return {
@@ -99,6 +110,8 @@ export async function setUpBreakScanChannel(maxRunning = 1) {
     airs,
     setItem,
     checkAll,
+    passAnHour,
+    requested,
     checked,
   };
 }

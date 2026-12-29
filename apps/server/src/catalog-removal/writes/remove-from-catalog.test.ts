@@ -152,6 +152,7 @@ describe("removeFromCatalog", () => {
           ...id,
           goes_first: 1,
           runs_while_paused: 1,
+          includes_chapter_marks: 1,
           requested_at: FIXTURE_TIME,
         })),
       )

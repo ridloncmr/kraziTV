@@ -19,10 +19,10 @@ export interface BreakCheckTarget {
   fileSize: number | null;
   fileModifiedAt: number | null;
   /**
-   * Whether the owner asked for it. A file kraziTV chose is skipped instead
-   * when its chapter marks turn out to be breaks enough.
+   * Whether the owner wants it decoded even when its chapter marks turn out to
+   * be breaks enough. Any other file is then skipped, one moved to the front too.
    */
-  isRequested: boolean;
+  includesChapterMarks: boolean;
   /** Whether the owner asked for it in a way that a pause does not hold up. */
   runsWhilePaused: boolean;
   /** Whether no scan has read its chapters, so they are read before a check. */
@@ -48,7 +48,9 @@ export interface StoredItemBreaks {
   failureReason: string | null;
   /**
    * Whether a check the owner asked for is due; false between a failure and its
-   * retry, or until a file that changed is looked at again or cataloged anew.
+   * retry, or until a file that changed is looked at again or cataloged anew,
+   * and once its own marks are enough for a request that does not include such
+   * files, which ends undone at its turn.
    */
   isRequested: boolean;
   /** Whether the owner keeps the file whole, which leaves it no break points. */
@@ -92,7 +94,10 @@ export interface ItemBreaks extends Omit<StoredItemBreaks, "isRequested"> {
 /** `unavailable` is a cataloged item whose file the last scan could not read. */
 export type BreakCheckRequest = "requested" | "not_found" | "unavailable";
 
-/** `not_waiting` is a file no check is due of, so there is nothing to move up. */
+/**
+ * `not_waiting` is a file kraziTV has no check to make of, asked for or unasked,
+ * so there is nothing to move up.
+ */
 export type CheckNextRequest = BreakCheckRequest | "not_waiting";
 
 /**

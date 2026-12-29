@@ -141,9 +141,10 @@ export class BreakScanService {
   }
 
   /** Moves one waiting item to the front, which starts nothing while paused. */
-  checkNext(mediaItemId: string): Promise<CheckNextRequest> {
-    const { breaks, now } = this.#options;
-    return breaks.checkNext(mediaItemId, now(), () =>
+  async checkNext(mediaItemId: string): Promise<CheckNextRequest> {
+    const { breaks, channelsWithCommercials, now } = this.#options;
+    const channelIds = await channelsWithCommercials();
+    return breaks.checkNext(mediaItemId, channelIds, now(), () =>
       this.#heedRequest(mediaItemId),
     );
   }
@@ -264,8 +265,11 @@ export class BreakScanService {
    */
   #fillPlaces(): void {
     this.#fillings += 1;
+    const filling = this.#fillings;
     this.#filled = this.#filled
       .then(async () => {
+        // A later one waits behind this one and would only do the same again.
+        if (filling !== this.#fillings) return;
         while (this.#mayStart()) {
           const target = await this.#findNext();
           // Asked again after the wait: a scan or shutdown may have begun.
@@ -316,6 +320,10 @@ export class BreakScanService {
           isPaused: this.#isPaused,
           now: at,
         });
+        if (requested === "passed_over") {
+          await yieldToEventLoop();
+          continue;
+        }
         if (requested !== undefined) return requested;
         const nextRetryAt = (await breaks.findNextRetryAt(at)) ?? Infinity;
         searched = { fillings, at, nextRetryAt };

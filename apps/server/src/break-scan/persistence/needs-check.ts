@@ -26,6 +26,18 @@ export function isKnownStamp(stamp: FileStamp): boolean {
 }
 
 /**
+ * Whether a stored request still has its file waiting for a check. One that does
+ * not include files whose own marks are enough is over once they are, though it
+ * stays stored until its turn. Everything that says what is waiting uses this.
+ */
+export function isRequestWaiting(
+  includesChapterMarks: boolean,
+  usesChapterMarks: boolean,
+): boolean {
+  return includesChapterMarks || !usesChapterMarks;
+}
+
+/**
  * Whether kraziTV should check a file unasked, chapter marks aside. One whose
  * check failed gets its one retry a while later, and is then left alone until
  * it changes.

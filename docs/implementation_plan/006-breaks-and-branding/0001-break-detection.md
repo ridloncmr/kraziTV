@@ -799,10 +799,10 @@ the front. The routes are `POST /break-scan/pause`, `POST /break-scan/resume`,
 and `POST /media-items/:id/breaks/check-next`. Decided without the owner: files
 to check at once go before those moved to the front, and of the latter the last
 one moved is first; **Check next** gives no try back and does not shorten a
-failed file's hour; it refuses a file that is not waiting, so a click on a row
-that is out of date never has a finished file checked again; and it counts as
-asking for that file, so one whose chapters nothing had read is decoded even if
-its own marks turn out to be enough.
+failed file's hour; and it refuses a file that is neither requested nor due an
+unasked check, so a click on a row that is out of date never has another file
+checked. A file it moved stays requested if its channel then drops it. It only
+moves a file, so one whose own marks turn out to be enough is not decoded.
 
 **Goal**: **Pause** stops the work for as long as the owner wants, and one file
 can still be checked.
@@ -859,8 +859,9 @@ BRK-013 builds this for one file, and BRK-026 for many.
   larger of the stored and the new value, so a later request adds to an earlier
   one and never takes anything away. **Check next** on a file from a ticked
   request therefore leaves it to be decoded, and a request with the box not
-  ticked leaves a **Check now** as it was. `requested_at` changes only when
-  **Check next** moves a file that is not already to be checked at once.
+  ticked leaves a **Check now** as it was. `requested_at` changes only for a file
+  that is not already to be checked at once: when **Check next** moves it, and
+  when **Check now** makes it one, so that it does not go before earlier ones.
 - **Chapters never read**: the file is requested like any other, and its chapters
   are read at its turn, before anything is decoded, as BRK-011 does. `checkFile`
   then goes on to decode by `includes_chapter_marks`, not by whether the file was

@@ -1,23 +1,28 @@
-import { BreakDetectionError } from "@krazitv/media";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { setUpBreakScanChannel } from "../testing/break-scan-channel-setup.js";
-import { FADE, FOUND, HOUR, MINUTE } from "../testing/break-scan-setup.js";
+import {
+  failure,
+  FADE,
+  FOUND,
+  GONE,
+  HOUR,
+  REST_MS,
+  TWO_MARKS,
+} from "../testing/break-scan-setup.js";
+import { insertTitledItems } from "../testing/catalog-fixtures.js";
 import { ControlledBreakDetector } from "../testing/controlled-break-detector.js";
 import { flushMicrotasks } from "../testing/flush-microtasks.js";
 import { createBarrier } from "../testing/test-barrier.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
+import { endNeedlessRequests } from "./persistence/store-request.js";
 
 afterEach(cleanUpTestEnvironment);
-
-const REST_MS = 10 * MINUTE;
-const GONE = { fileSize: null, fileModifiedAt: null };
-const failure = () => new BreakDetectionError("FFmpeg exited with code 1");
 
 /** Starts the channel setup, where kraziTV checks "a" and then "b" unasked. */
 async function setUp(maxRunning = 1) {
   const context = await setUpBreakScanChannel(maxRunning);
-  const { service, detector, breaks, clock, timers, db } = context;
+  const { service, detector, breaks, clock, db } = context;
   /** Waits until a check of an item left its row like this and gave up its place. */
   const left = (id: string, row: object) =>
     vi.waitFor(async () => {
@@ -37,14 +42,8 @@ async function setUp(maxRunning = 1) {
     expect(detector.started).toHaveLength(before);
     findNext.mockRestore();
   };
-  /** Lets the hour pass and the timer the idle service set go off. */
-  const passAnHour = async () => {
-    await vi.waitFor(() => expect(timers.delays).toContain(HOUR));
-    clock.advance(HOUR);
-    timers.fire(HOUR);
-  };
   /** Stores a request that waits for a resume, as one for many files does. */
-  const requestInBulk = (ids: string[]) =>
+  const requestInBulk = (ids: string[], includesChapterMarks = 1) =>
     db
       .insertInto("media_break_requests")
       .values(
@@ -52,21 +51,16 @@ async function setUp(maxRunning = 1) {
           media_item_id: id,
           goes_first: 0,
           runs_while_paused: 0,
+          includes_chapter_marks: includesChapterMarks,
           requested_at: clock.now(),
         })),
       )
       .execute();
-  const requested = async () =>
-    (await db.selectFrom("media_break_requests").selectAll().execute()).map(
-      (row) => row.media_item_id,
-    );
   return {
     ...context,
     left,
     startsNothing,
-    passAnHour,
     requestInBulk,
-    requested,
   };
 }
 
@@ -601,16 +595,16 @@ describe("BreakScanService, moving a waiting file to the front", () => {
     const context = await setUp();
     const { service, setItem } = context;
     await context.setItem("b", { status: "missing" });
-    await context.readChapters("c", [
-      { startMs: 40 * MINUTE, title: "Act Two" },
-      { startMs: 80 * MINUTE, title: "Act Three" },
-    ]);
+    await context.addToChannel("c");
+    await context.readChapters("c", TWO_MARKS);
     service.lookAgain();
     (await context.started(1)).resolve(FOUND);
     await context.left("a", { state: "checked" });
 
     await expect(service.checkNext("a")).resolves.toBe("not_waiting");
     await expect(service.checkNext("c")).resolves.toBe("not_waiting");
+    // No channel plays it, so nothing would ever check it unasked.
+    await expect(service.checkNext("d")).resolves.toBe("not_waiting");
     await expect(service.checkNext("b")).resolves.toBe("unavailable");
     await expect(service.checkNext("unknown")).resolves.toBe("not_found");
     expect(await context.requested()).toEqual([]);
@@ -618,5 +612,232 @@ describe("BreakScanService, moving a waiting file to the front", () => {
     // A new version of a checked file is due one.
     await setItem("a", { probed_file_size: 900 });
     await expect(service.checkNext("a")).resolves.toBe("requested");
+  });
+
+  it("refuses a file on a disabled media root, unless it was asked for", async () => {
+    const context = await setUp();
+    const { service, db } = context;
+    await service.pause();
+    await context.requestInBulk(["b"]);
+    await db.updateTable("media_roots").set({ enabled: 0 }).execute();
+
+    await expect(service.checkNext("a")).resolves.toBe("not_waiting");
+    await expect(service.checkNext("b")).resolves.toBe("requested");
+  });
+
+  it("does not put a file that is then checked at once before earlier ones", async () => {
+    const context = await setUp();
+    const { service, scan, clock } = context;
+    scan.running = true;
+    await service.checkNext("b");
+    clock.advance(1);
+    await service.request("c");
+    clock.advance(1);
+    await service.request("b");
+    clock.advance(1);
+    // One asked for this way before keeps its place.
+    await service.request("c");
+
+    scan.running = false;
+    service.lookAgain();
+    await context.checkAll();
+    expect(context.checked()).toEqual(["c", "b", "a"]);
+  });
+});
+
+describe("BreakScanService, asked for a file whose own marks are enough", () => {
+  /** Starts the setup where "b" has such marks, which no scan has read. */
+  async function setUpMarks() {
+    const context = await setUp();
+    context.detector.chapters.set("/media/movies/b.mkv", TWO_MARKS);
+    /** How often the chapters of "b" were read. */
+    const reads = () =>
+      context.detector.chapterReads.filter((path) => path.endsWith("/b.mkv"))
+        .length;
+    return { ...context, reads };
+  }
+
+  it("reads them once after a move to the front, and forgets the move", async () => {
+    const context = await setUpMarks();
+    const { service } = context;
+    await expect(service.checkNext("b")).resolves.toBe("requested");
+
+    await context.checkAll();
+    expect(context.checked()).toEqual(["a"]);
+    expect(context.reads()).toBe(1);
+    expect(await context.requested()).toEqual([]);
+    await context.startsNothing();
+    expect(context.reads()).toBe(1);
+  });
+
+  it("does not decode it when moved to the front while they are read", async () => {
+    const context = await setUpMarks();
+    const { service, breaks } = context;
+    const barrier = createBarrier();
+    const saveChapters = breaks.saveChapters.bind(breaks);
+    vi.spyOn(breaks, "saveChapters").mockImplementation(async (...given) => {
+      if (given[0] === "b") await barrier.wait();
+      return saveChapters(...given);
+    });
+    service.lookAgain();
+    (await context.started(1)).resolve(FOUND);
+    await barrier.reached;
+    await expect(service.checkNext("b")).resolves.toBe("requested");
+    barrier.release();
+
+    await vi.waitFor(async () => expect(await context.requested()).toEqual([]));
+    await context.startsNothing();
+    expect(context.checked()).toEqual(["a"]);
+  });
+
+  it("forgets the move when the server restarts just after they were stored", async () => {
+    const context = await setUpMarks();
+    const { service, breaks } = context;
+    const barrier = createBarrier();
+    const saveChapters = breaks.saveChapters.bind(breaks);
+    vi.spyOn(breaks, "saveChapters").mockImplementationOnce(
+      async (...given) => {
+        const isEnough = await saveChapters(...given);
+        await barrier.wait();
+        return isEnough;
+      },
+    );
+    await service.checkNext("b");
+    await barrier.reached;
+    const isShutDown = service.shutdown();
+    barrier.release();
+    await isShutDown;
+    expect(await context.requested()).toEqual(["b"]);
+
+    const detector = new ControlledBreakDetector();
+    const next = context.boot(detector);
+    await next.load();
+    next.lookAgain();
+    await vi.waitFor(() => expect(detector.started).toHaveLength(1));
+    expect(detector.started[0]?.path).toBe("/media/movies/a.mkv");
+    expect(detector.chapterReads).toEqual(["/media/movies/a.mkv"]);
+    expect(await context.requested()).toEqual([]);
+    await next.shutdown();
+  });
+
+  it.each(["before", "after", "while they are read for"])(
+    "decodes it when checked at once %s a move to the front",
+    async (when) => {
+      const context = await setUpMarks();
+      const { service, breaks } = context;
+      if (when === "while they are read for") {
+        const barrier = createBarrier();
+        const saveChapters = breaks.saveChapters.bind(breaks);
+        vi.spyOn(breaks, "saveChapters").mockImplementationOnce(
+          async (...given) => {
+            await barrier.wait();
+            return saveChapters(...given);
+          },
+        );
+        await service.checkNext("b");
+        await barrier.reached;
+        await service.request("b");
+        barrier.release();
+      } else {
+        // Held, so that both are stored before its turn comes.
+        context.scan.running = true;
+        if (when === "before") await service.request("b");
+        await service.checkNext("b");
+        if (when === "after") await service.request("b");
+        context.scan.running = false;
+        service.lookAgain();
+      }
+
+      await context.checkAll();
+      expect(context.checked()).toEqual(["b", "a"]);
+      expect(await context.requested()).toEqual([]);
+    },
+  );
+
+  it("stops waiting once a catalog scan reads them, and ends at its turn", async () => {
+    const context = await setUpMarks();
+    const { service } = context;
+    await service.pause();
+    await service.checkNext("b");
+    await context.readChapters("b", TWO_MARKS);
+    service.lookAgain();
+
+    await expect(service.read("b")).resolves.toMatchObject({ request: null });
+    await expect(service.checkNext("b")).resolves.toBe("not_waiting");
+    expect(await context.requested()).toEqual(["b"]);
+
+    await service.resume();
+    await context.checkAll();
+    expect(context.checked()).toEqual(["a"]);
+    expect(await context.requested()).toEqual([]);
+    expect(await context.scanRows()).toMatchObject([{ media_item_id: "a" }]);
+  });
+
+  it("keeps waiting when it was asked for outright", async () => {
+    const context = await setUpMarks();
+    const { service, scan } = context;
+    await context.readChapters("b", TWO_MARKS);
+    scan.running = true;
+    await service.request("b");
+    await expect(service.read("b")).resolves.toMatchObject({
+      request: "waiting",
+    });
+
+    scan.running = false;
+    service.lookAgain();
+    await context.checkAll();
+    expect(context.checked()).toEqual(["b", "a"]);
+  });
+
+  it("decodes one that a request for many includes, also once moved", async () => {
+    const context = await setUpMarks();
+    const { service } = context;
+    await context.readChapters("d", TWO_MARKS);
+    await service.pause();
+    await context.requestInBulk(["d"]);
+    await expect(service.checkNext("d")).resolves.toBe("requested");
+
+    await service.resume();
+    await context.checkAll();
+    expect(context.checked()).toEqual(["d", "a"]);
+  });
+
+  it("keeps a check at once that is stored as the move ends", async () => {
+    const context = await setUpMarks();
+    const { service, db, scan } = context;
+    await context.readChapters("b", TWO_MARKS);
+    scan.running = true;
+    await service.request("b");
+
+    // What was read of the request before that says it was only moved.
+    await endNeedlessRequests(db, [
+      { mediaItemId: "b", includesChapterMarks: false },
+    ]);
+    expect(await context.requested()).toEqual(["b"]);
+  });
+
+  it("passes over many such requests in steps, up to the first that waits", async () => {
+    const context = await setUpMarks();
+    const { service, breaks, db, clock } = context;
+    const ids = Array.from({ length: 150 }, (_, index) => `many-${index}`);
+    await insertTitledItems(db, ids);
+    for (const id of ids) await context.readChapters(id, TWO_MARKS);
+    await service.pause();
+    await context.requestInBulk(ids, 0);
+    clock.advance(1);
+    await context.requestInBulk(["d"], 0);
+    const findNext = vi.spyOn(breaks, "findNextRequested");
+
+    await service.resume();
+    (await context.started(1)).resolve(FOUND);
+    expect(context.checked()).toEqual(["d"]);
+    const answers = await Promise.all(
+      findNext.mock.results.map(({ value }) => value as unknown),
+    );
+    expect(answers.filter((answer) => answer === "passed_over")).toHaveLength(
+      2,
+    );
+    await context.checkAll();
+    expect(await context.requested()).toEqual([]);
   });
 });

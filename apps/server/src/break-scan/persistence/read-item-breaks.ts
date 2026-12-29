@@ -12,7 +12,7 @@ import type { MediaBreakEditTable } from "../../database/schema/media-break-edit
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { findChaptersByItem } from "../../media-items/persistence/media-chapters.js";
 import type { BreakSummary, StoredItemBreaks } from "../contracts.js";
-import { isCheckCurrent } from "./needs-check.js";
+import { isCheckCurrent, isRequestWaiting } from "./needs-check.js";
 
 /**
  * Reads the breaks of any number of items, by ID; one not cataloged is left
@@ -105,6 +105,12 @@ export async function readItemBreaks(
         item.id,
         {
           ...stored,
+          isRequested:
+            stored.isRequested &&
+            isRequestWaiting(
+              fromNullableSqliteBoolean(item.includes_chapter_marks) ?? false,
+              usesChapterMarks,
+            ),
           usesChapterMarks,
           isChecked,
           breakPoints: deriveBreakPoints(evidence, facts),
@@ -165,6 +171,7 @@ function findItems(trx: Kysely<DatabaseSchema>, ids: readonly string[]) {
         "scans.edited_file_size",
         "scans.edited_file_modified_at",
         "requests.requested_at",
+        "requests.includes_chapter_marks",
       ])
       .where("items.id", "in", jsonIdList(ids))
       // The plus is there for the reason `selectTargets` gives.

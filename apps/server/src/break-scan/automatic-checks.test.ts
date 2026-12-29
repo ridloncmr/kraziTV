@@ -7,8 +7,8 @@ import {
   FADE,
   FOUND,
   HOUR,
-  MARK,
   MINUTE,
+  TWO_MARKS,
 } from "../testing/break-scan-setup.js";
 import {
   animeRootFixture,
@@ -33,8 +33,6 @@ import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 afterEach(cleanUpTestEnvironment);
 
 const UNKNOWN = { probed_file_size: null, probed_file_modified_at: null };
-/** Enough on their own in the fixture's two-hour file. */
-const TWO_MARKS = [MARK, { startMs: 80 * MINUTE, title: "Act Three" }];
 
 describe("BreakScanService, unasked", () => {
   it("checks a channel's shows, soonest to air first and then the rest, and no others", async () => {

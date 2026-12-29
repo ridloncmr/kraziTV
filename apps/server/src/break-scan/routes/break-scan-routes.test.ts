@@ -53,6 +53,20 @@ async function seed(db: Kysely<DatabaseSchema>): Promise<void> {
     .execute();
 }
 
+/** Stores a request for the file that waits its turn, as one for many files does. */
+async function seedRequest(db: Kysely<DatabaseSchema>): Promise<void> {
+  await db
+    .insertInto("media_break_requests")
+    .values({
+      media_item_id: itemFixture.id,
+      goes_first: 0,
+      runs_while_paused: 0,
+      includes_chapter_marks: 1,
+      requested_at: FIXTURE_TIME,
+    })
+    .execute();
+}
+
 /** Starts a server whose checks the test settles, and whose scan it holds. */
 async function setup(seedDatabase = seed) {
   const detector = new ControlledBreakDetector();
@@ -163,13 +177,14 @@ describe("break scan routes", () => {
   });
 
   it("pauses, moves a file to the front without starting it, and resumes", async () => {
-    const { server, detector } = await setup();
+    const { server, db, detector } = await setup();
     const accepted = { status: 202, body: undefined };
     const done = { status: 204, body: undefined };
 
     await expect(send(server, "POST", "/break-scan/pause")).resolves.toEqual(
       done,
     );
+    await seedRequest(db);
     await expect(
       send(server, "POST", `${BREAKS_URL}/check-next`),
     ).resolves.toEqual(accepted);
@@ -187,6 +202,7 @@ describe("break scan routes", () => {
   it("stays paused when the server starts on a paused database", async () => {
     const { server, detector } = await setup(async (db) => {
       await seed(db);
+      await seedRequest(db);
       await db
         .updateTable("server_settings")
         .set({ break_scan_paused: 1 })
