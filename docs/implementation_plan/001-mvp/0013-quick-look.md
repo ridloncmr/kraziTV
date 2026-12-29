@@ -80,7 +80,7 @@ probe**, **Tray reminder**, **Tray balloon**, **Media root**.
 
 This plan has one migration, in LOOK-001. `043` is the latest on `main` as of
 2026-12-27, so this is `044`. The quick look is built before breaks and branding, whose
-[run order](../006-breaks-and-branding/README.md) reserves `045` to `063`. Update the
+[run order](../006-breaks-and-branding/README.md) reserves `045` to `062`. Update the
 count in
 `apps/server/src/database/database.test.ts`.
 

@@ -629,7 +629,7 @@ one changes.
 
 **Scope**:
 
-- Migration `054`: `channel_break_settings`, one row per channel, absent
+- Migration `053`: `channel_break_settings`, one row per channel, absent
   meaning the spec's defaults.
 - A read and a write in `apps/server/src/channel-buckets/`, or a domain beside
   it if that folder would then span too much. The read returns defaults when
@@ -673,7 +673,7 @@ after it becomes one.
 
 **Scope**:
 
-- Migration `055`: a nullable measured loudness on `media_items`.
+- Migration `054`: a nullable measured loudness on `media_items`.
 - The break scan's service measures each available clip that has none, ahead
   of shows, with BRK-002's sound decode. It finds no break points for a clip
   and writes no `media_break_scans` row.
@@ -716,7 +716,7 @@ entry, and goes when the entry goes, except shuffle progress.
 
 **Scope**:
 
-- Migration `056` also rebuilds `schedule_entries` to replace the check
+- Migration `055` also rebuilds `schedule_entries` to replace the check
   `ends_at = starts_at + duration_ms` with one that requires `ends_at` to be a safe
   integer, as `safeIntegerAtLeast` in `005-schedules.ts` does, and greater than
   `starts_at`, following `019-ordered-playback-modes.ts`: SQLite cannot alter a
@@ -726,7 +726,7 @@ entry, and goes when the entry goes, except shuffle progress.
   `duration_ms`. The integer test is needed because only the old equality kept
   `ends_at` from being a fraction, text, or a number too large to read back
   exactly.
-- Migration `056`: `schedule_entry_breaks` and `schedule_break_clips`, as the
+- Migration `055`: `schedule_entry_breaks` and `schedule_break_clips`, as the
   spec's **Data Model Impact** lists them, and with each entry the one list of
   what the last break aired. A clip row keeps the media item, kind, and length
   it was chosen with. Its source check allows a generated clip, which no ticket
@@ -735,7 +735,7 @@ entry, and goes when the entry goes, except shuffle progress.
   PROMO-007 stores. Until then, writing one throws: nothing can hold one before
   PROMO-013, and leaving it out would end the entry 15 seconds past its stored
   breaks.
-- Migration `056`: shuffle progress, one row per channel, cycle key and entry
+- Migration `055`: shuffle progress, one row per channel, cycle key and entry
   sequence number, only for the keys that entry's breaks moved. Comparing its
   `clipProgress` with the entry before it finds them. `ClipProgress` in
   kraziBrain stays whole. Storing it whole would cost too much: a series with a

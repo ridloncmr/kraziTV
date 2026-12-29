@@ -176,7 +176,7 @@ when one changes.
 
 **Scope**:
 
-- Migration `052`: `channel_bucket_members` (channel, bucket, position,
+- Migration `051`: `channel_bucket_members` (channel, bucket, position,
   source kind, collection or media item, optional start and end minute,
   created at). A check enforces the source either/or, as
   `programming_assignment_members` does. A source is unique within one
@@ -312,7 +312,7 @@ route equal the resolver's.
 
 **Scope**:
 
-- Migration `053`: `media_items.bumper_direction`, nullable `out` or `in`.
+- Migration `052`: `media_items.bumper_direction`, nullable `out` or `in`.
   Null is either.
 - A batch write setting or clearing it on a list of media items, and the value
   on each API media item.

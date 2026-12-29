@@ -404,7 +404,7 @@ refusal.
 
 **Scope**:
 
-- Migration `059`: `channel_branding` (channel, logo file, corner, size,
+- Migration `058`: `channel_branding` (channel, logo file, corner, size,
   opacity, bug on or off, updated at).
 - New server domain `apps/server/src/channel-branding/`.
 - A read returning whether the channel has a logo, its version, and the bug
@@ -823,7 +823,7 @@ knows which clips they call for.
 
 **Scope**:
 
-- Migration `060`: `generated_clip_settings` (channel, bucket, background,
+- Migration `059`: `generated_clip_settings` (channel, bucket, background,
   music, words, length) and `generated_clips` (channel, bucket, bumper
   direction, the series it is for, words as drawn, file, fingerprint, state,
   length).
