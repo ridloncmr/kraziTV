@@ -94,6 +94,7 @@ const packager = createFfmpegSignalPackager({
   timers: timerAdapter,
   clock: clockAdapter,
   ffmpegPath: "ffmpeg",
+  hasCatchUpRate: false,
 });
 
 const manager = createChannelStreamManager({

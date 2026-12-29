@@ -18,6 +18,8 @@ export type CreateFfmpegSignalPackagerOptions = {
   clock: Clock;
   /** The server's resolved `FFMPEG_PATH`; the one place its default lives. */
   ffmpegPath: string;
+  /** What `detectCatchUpRate` found of that FFmpeg. */
+  hasCatchUpRate: boolean;
   terminationGraceMs?: number;
   itemReadinessTimeoutMs?: number;
   /** The server's resolved `FFMPEG_FONT_FILE`, for off-air messages. */
@@ -39,6 +41,7 @@ export function createFfmpegSignalPackager(
     clock: options.clock,
     logger: options.logger,
     ffmpegPath: options.ffmpegPath,
+    hasCatchUpRate: options.hasCatchUpRate,
     terminationGraceMs: options.terminationGraceMs,
     itemReadinessTimeoutMs: options.itemReadinessTimeoutMs,
     offAirFontFile: options.offAirFontFile,
