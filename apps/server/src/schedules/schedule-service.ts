@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import {
   deriveChannelSeed,
@@ -272,6 +273,8 @@ export class ScheduleService {
       const interrupted = new Set(changed.interruptedChannelIds);
       const chunks: ChannelChunk[] = [];
       for (const channelId of new Set(changed.affectedChannelIds)) {
+        // Generating many channels in one turn would hold up every stream.
+        if (chunks.length > 0) await yieldToEventLoop();
         chunks.push(
           interrupted.has(channelId)
             ? await this.#interruptAfterInput(trx, channelId, log, effectiveNow)

@@ -5,7 +5,6 @@ import type { Insertable, Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CatalogScanWriter } from "../../catalog-scan/writer/catalog-scan-writer.js";
-import { ClipTypeRepository } from "../../clip-types/clip-type-repository.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 import { iso } from "../../testing/api-requests.js";
@@ -18,6 +17,7 @@ import {
   itemFixtureAt,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
+import { clipTypeWriter } from "../../testing/clip-type-writer.js";
 import {
   ALIEN,
   candidate,
@@ -594,7 +594,7 @@ describe("content metadata", () => {
 
   it("filters by effective clip type, and gives a clip no match state", async () => {
     const server = await startWithMetadata(async (db) => {
-      const clipTypes = new ClipTypeRepository(db);
+      const clipTypes = clipTypeWriter(db);
       // One takes its type from its folder alone, the other has its own.
       await clipTypes.setFolderType(
         { mediaRootId: rootFixture.id, path: dirname(PATHS.notLookedUp) },
@@ -790,7 +790,7 @@ describe("content metadata", () => {
           }),
         )
         .execute();
-      const clipTypes = new ClipTypeRepository(db);
+      const clipTypes = clipTypeWriter(db);
       await clipTypes.setOwnTypes(["item-ad"], "commercial");
       await clipTypes.setOwnTypes([await idAt(db, PATHS.movie)], "filler");
     });

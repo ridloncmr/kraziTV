@@ -44,6 +44,7 @@ describe("isSchedulableMedia", () => {
     ["a duration under the floor", { durationMs: 999 }],
     ["a fractional duration", { durationMs: 1500.5 }],
     ["a zero duration", { durationMs: 0 }],
+    ["a place programming passes over", { isPassedOver: true }],
   ] as const)("rejects media with %s", (_label, overrides) => {
     expect(isSchedulableMedia(scheduleMedia("a", overrides))).toBe(false);
   });

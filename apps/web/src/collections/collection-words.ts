@@ -31,6 +31,7 @@ export function canAirWords(
         AVAILABILITY_LABELS.probe_failed.toLowerCase(),
       ],
       [status.tooShortCount, "too short"],
+      [status.passedOverCount, "for breaks only"],
     ] as const
   )
     .filter(([count]) => count > 0)
