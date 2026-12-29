@@ -16,7 +16,7 @@ import {
 } from "../src/testing/injected-api.js";
 
 const MINUTE = 60_000;
-/** What the test server's detector says is on the disk, so no file reads as changed. */
+/** What the test server's detector says is on the disk, cataloged and checked alike, so no file reads as changed. */
 const STAMP = { probed_file_size: 700, probed_file_modified_at: 1_600 };
 const LONG_NAME =
   "The.Adventures.of.Brisco.County.Jr.S01E01E02.The.Pilot.1080p.BluRay.REMUX.AVC.DTS-HD.MA.2.0";
@@ -44,11 +44,7 @@ async function openBreakFinder(page: Page, checkedCount: number) {
           .insertInto("media_items")
           .values(titledItemFixture(title, STAMP))
           .execute();
-      const scan = {
-        rules_version: 1,
-        checked_file_size: STAMP.probed_file_size,
-        checked_file_modified_at: STAMP.probed_file_modified_at,
-      };
+      const scan = { rules_version: 1, ...STAMP };
       for (const [index, title] of checked.entries())
         await db
           .insertInto("media_break_scans")
