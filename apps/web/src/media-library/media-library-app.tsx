@@ -314,6 +314,7 @@ export function MediaLibraryApp({
       />
       <MediaLibraryDialogs
         dialog={dialog}
+        visible={visible}
         onDialog={setDialog}
         filter={browsing.filter}
         roots={roots.data}

@@ -97,6 +97,11 @@ kraziTV checks it then.
 Click a file in any of the four lists to open its **Breaks**. It works on a file
 that hasn't been checked yet, too. **Next file** and **Previous file** go
 through the list you opened it from, so you can review a whole season in one go.
+**Breaks…** in a file's [details in Media Library](Media-Library#breaks) opens it
+too.
+
+If a change can't be saved, the window stays on that file and says why, even if
+you had already pressed **Close** or **Next file**. Press it again to go on.
 
 At the top is a picture from the file. Move the slider under the line to look
 somewhere else, or press **Play from here** to watch 30 seconds. The line is the
