@@ -1,8 +1,4 @@
-/** One file waiting to be checked, and when it next starts airing, if it does. */
-export interface FileLeft {
-  mediaItemId: string;
-  nextAirsAt: number | null;
-}
+import type { FileLeft } from "../contracts.js";
 
 /**
  * Puts what airs soonest first. Files not scheduled come last, and files that

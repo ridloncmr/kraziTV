@@ -15,11 +15,11 @@ import type {
   BreakEdit,
   BreakEditResult,
   CheckNextRequest,
+  FileLeft,
   StoredItemBreaks,
 } from "../contracts.js";
 import { findChannelShows } from "../order/find-channel-shows.js";
 import { findFilesLeft } from "../order/find-files-left.js";
-import type { FileLeft } from "../order/sort-by-airtime.js";
 import { applyBreakEdit } from "./apply-break-edit.js";
 import {
   findLeft,

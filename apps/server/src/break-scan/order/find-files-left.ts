@@ -8,10 +8,11 @@ import {
   jsonIdList,
   parameterChunks,
 } from "../../database/writes/parameter-chunks.js";
+import type { FileLeft } from "../contracts.js";
 import { CHECK_COLUMNS, needsCheck } from "../persistence/needs-check.js";
 import { summarizeBreaks } from "../persistence/read-item-breaks.js";
 import { findChannelShows } from "./find-channel-shows.js";
-import { sortByAirtime, type FileLeft } from "./sort-by-airtime.js";
+import { sortByAirtime } from "./sort-by-airtime.js";
 
 /**
  * Works out which files kraziTV should check unasked, in the order to check

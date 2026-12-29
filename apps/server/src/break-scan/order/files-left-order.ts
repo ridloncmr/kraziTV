@@ -1,5 +1,5 @@
+import type { FileLeft } from "../contracts.js";
 import type { BreakScanRepository } from "../persistence/break-scan-repository.js";
-import type { FileLeft } from "./sort-by-airtime.js";
 
 /**
  * How long the files left stay in the order worked out for them when nothing

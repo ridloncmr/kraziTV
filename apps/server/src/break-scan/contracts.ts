@@ -91,6 +91,12 @@ export interface ItemBreaks extends Omit<StoredItemBreaks, "isRequested"> {
   request: "waiting" | "checking" | null;
 }
 
+/** One file waiting to be checked, and when it next starts airing, if it does. */
+export interface FileLeft {
+  mediaItemId: string;
+  nextAirsAt: number | null;
+}
+
 /** What only the running service knows of its work. */
 export interface BreakScanProgress {
   isPaused: boolean;
