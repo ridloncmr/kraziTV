@@ -31,7 +31,9 @@ The channel has nothing it can play. Open its Properties:
 - **Lineup** empty? Add shows.
 - **Preview** says a show is skipped? Its collection is empty, or its
   files are missing or [too short](Media-Library#scanning). Check them in
-  Media Library.
+  Media Library. Or its files are all for breaks only, such as commercials:
+  the top line of the collection's window says so. See
+  [Collections](Collections#collection-properties).
 - Every show marked **Rules only** and no rule applies right now? Add a
   regular show, or a rule for now.
 

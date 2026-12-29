@@ -23,6 +23,7 @@ and press Enter to open the highlighted one.
 | [TV](TV)                             | Watch a channel in the browser                                                  |
 | **Plex Setup**                       | The addresses Plex needs; see [Connect Plex](Connect-Plex)                      |
 | [Live Monitor](Live-Monitor)         | See what each channel is airing right now                                       |
+| [Break Finder](Break-Finder)         | Find places for commercials in your shows                                       |
 | [Account Settings](Account-Settings) | Your name, picture, password, TMDB, video encoder, and daily look for new files |
 
 ## Windows

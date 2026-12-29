@@ -40,6 +40,17 @@ export function canAirWords(
 }
 
 /**
+ * Warns that converting a collection to manual puts the files it holds for
+ * breaks only on the air, since a manual collection's members are the owner's
+ * own choice.
+ */
+export function clipsWillAirWords(count: number): string {
+  return count === 1
+    ? "1 file here is for breaks only. After converting, it airs as a program like the rest."
+    : `${displayCount(count)} files here are for breaks only. After converting, they air as programs like the rest.`;
+}
+
+/**
  * Counts a collection's missing members as not airing, in words, so the
  * warning on its card never relies on color.
  */

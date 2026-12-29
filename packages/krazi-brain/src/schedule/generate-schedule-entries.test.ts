@@ -558,6 +558,30 @@ describe("generateScheduleEntries: random collections", () => {
     expect(second.progress).toEqual(whole.progress);
   });
 
+  it("checks each member's schedulability a fixed number of times, however many programs it picks", () => {
+    let reads = 0;
+    const counted = Array.from({ length: 50 }, (_, index) => {
+      const media = scheduleMedia(`counted-${index}`);
+      return Object.defineProperty(media, "status", {
+        get: () => {
+          reads += 1;
+          return "available";
+        },
+      });
+    });
+    const source = random(counted);
+
+    generated(generate(source, { maxEntries: 1 }));
+    const readsForOne = reads;
+    reads = 0;
+    const many = generated(
+      generate(source, { maxEntries: 200, through: STARTS_AT + 12 * HOUR_MS }),
+    );
+
+    expect(many.entries).toHaveLength(200);
+    expect(reads).toBeLessThanOrEqual(readsForOne);
+  });
+
   it("never calls Math.random", () => {
     const spy = vi.spyOn(Math, "random");
     try {

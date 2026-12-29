@@ -461,7 +461,11 @@ moves nothing.
 - The last three shows promoted are read from the spots before it, the airing
   entry's included.
 - The lineup's other promotable shows, for the choice with no time, are read only
-  when the window gives nothing. Rule-only assignments are left out.
+  when the window gives nothing. Rule-only assignments are left out, and so is
+  every file that fails `isSchedulableMedia`, read with its collection's
+  `isPassedOver`
+  (`apps/server/src/media-collections/persistence/passed-over-members.ts`): a
+  clip an automatic collection picked up is not a show and never airs as one.
 - A spot the function gives no choice stays held.
 - Unticking **Promote this show** also empties the airing entry's promos for
   that show that have not started, and fills them again in the same
@@ -506,7 +510,8 @@ only its own show gets the lineup choice with no time; unticking a show empties
 and refills the airing entry's later promos for it and leaves the others; unticking the
 only other show leaves the airing entry's promos as they were and none empty; a
 rule-only show out of season is never chosen with no time and is advertised when it
-has an airing; a file that went missing is never chosen; and a
+has an airing; a clip in an automatic collection is never chosen with no time; a
+file that went missing is never chosen; and a
 break scan finishing changes no stored promo.
 
 **Docs impact**: None.
@@ -750,8 +755,10 @@ last ticket to edit the generation inputs.
 
 - Owner: backend-engineer. Use the `tdd` skill.
 - The promotable shows are every show key among the media of the channel's
-  promotable assignments, rule-only ones left out, that is playable, has a
-  picture, and is at least 2 minutes long. The same set decides whether a spot is held and what fills one
+  promotable assignments, rule-only ones left out, that is playable, passes
+  `isSchedulableMedia`, has a picture, and is at least 2 minutes long. Read each
+  collection member with its `isPassedOver`, as PROMO-008 does, so a clip an
+  automatic collection picked up never counts as a show. The same set decides whether a spot is held and what fills one
   with no time, so a spot is never held that nothing can fill. Read them in one query, as BRAND-011 reads the lineup's series.
 - After this merges, a channel that already holds the member airs promos at
   the next regeneration or extension. Say so in the release notes line this
@@ -765,7 +772,8 @@ unticked is never advertised and its own airings keep their times; the breaks af
 infomercial, after a rule-only show, and after an unticked show each hold a spot;
 unticking
 the last other show stops spots being held after the airing entry; a channel
-with one show, or one show and rule-only ones, holds none and its bucket read says so; a channel of two movies holds spots, since each movie is its own show; no promo advertises the show its break belongs to;
+with one show, or one show and rule-only ones, holds none and its bucket read says so; a channel of two movies holds spots, since each movie is its own show; a channel of one show and a clip its automatic
+collection picked up holds none; no promo advertises the show its break belongs to;
 the guide and XMLTV list no promo and leave no gap; and the preview's breaks
 equal the breaks then generated.
 

@@ -1,5 +1,6 @@
 import { memo, useCallback } from "react";
 import { AccountSettingsApp } from "../account-settings/account-settings-app.js";
+import { BreakFinderApp } from "../break-finder/break-finder-app.js";
 import { ChannelPropertiesApp } from "../channels/properties/channel-properties-app.js";
 import { ChannelsApp } from "../channels/channels-app.js";
 import { CollectionsApp } from "../collections/collections-app.js";
@@ -168,6 +169,8 @@ export const ProgramContents = memo(function ProgramContents({
           openProgram={openProgram}
         />
       );
+    case "break-finder":
+      return <BreakFinderApp visible={visible} />;
     case "account":
       return (
         <AccountSettingsApp

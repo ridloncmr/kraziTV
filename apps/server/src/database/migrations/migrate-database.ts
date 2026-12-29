@@ -150,7 +150,11 @@ export async function migrateDatabase(
   db: Kysely<DatabaseSchema>,
 ): Promise<void> {
   try {
+    const pending = await hasPendingMigrations(db);
+    // Also refuses a database from a newer version, so it always runs.
     await migrateTo1_0(db);
+    // An ordinary start must not wait for the write lock.
+    if (!pending) return;
     await runImmediateTransaction(db, async (pinned) => {
       const { error } = await migratorFor(pinned).migrateToLatest();
       // Kysely types the failure as unknown; rethrow it unwrapped.
@@ -160,6 +164,25 @@ export async function migrateDatabase(
   } catch (error) {
     throw explainFailure(error);
   }
+}
+
+/**
+ * Whether a migration is not recorded yet. Refuses records with a gap, because
+ * applying the missing migration over later ones could damage the database.
+ */
+async function hasPendingMigrations(
+  db: Kysely<DatabaseSchema>,
+): Promise<boolean> {
+  const all = await migratorFor(db).getMigrations();
+  const firstPending = all.findIndex(({ executedAt }) => !executedAt);
+  if (firstPending === -1) return false;
+  const later = all.slice(firstPending).find(({ executedAt }) => executedAt);
+  if (later !== undefined) {
+    throw new Error(
+      `The database's upgrade records are damaged: ${later.name} is recorded, but ${all[firstPending]?.name} before it is not.`,
+    );
+  }
+  return true;
 }
 
 /**
@@ -183,9 +206,18 @@ async function migrateTo1_0(db: Kysely<DatabaseSchema>): Promise<void> {
   throw error;
 }
 
-/** Reads the committed history for a connection, in a transaction or not. */
+/**
+ * Reads the committed history for a connection, in a transaction or not.
+ * Kysely's own order check sorts by recorded time, so an upgrade under a clock
+ * set back would make every later start fail. `hasPendingMigrations` checks the
+ * order by name instead.
+ */
 function migratorFor(db: Kysely<DatabaseSchema>): Migrator {
-  return new Migrator({ db, provider: new CommittedMigrationProvider() });
+  return new Migrator({
+    db,
+    provider: new CommittedMigrationProvider(),
+    allowUnorderedMigrations: true,
+  });
 }
 
 /**

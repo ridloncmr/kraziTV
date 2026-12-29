@@ -525,6 +525,11 @@ for any file.
   **Same as folder**.
 - Both say how many files change, and the lists show the new types when the
   write returns.
+- A collection's member rows show each file's type, in automatic and manual
+  collections alike, as the Media Library's rows do. Converting an automatic
+  collection to manual puts its clips on the air (FIX-009), and the owner is
+  told to remove those they don't want, so they must be able to see which they
+  are. The members route does not send the type yet; add it to its projection.
 - The folder dialog says that files kraziTV scans later follow, and that
   commercials and the rest are not looked up on TMDB.
 
@@ -540,8 +545,9 @@ menu in CLIP-003's folder row; give both the same dialog.
 **Verification**: Tests that the folder dialog opens on the folder's current
 type and sends the root, path, and type; that it is offered on a root and on a
 folder three levels down; that **Type…** is disabled with nothing selected,
-sends the selected IDs, and sends a clear for **Same as folder**; and that a
-failed write leaves the dialog open with its error.
+sends the selected IDs, and sends a clear for **Same as folder**; that a
+failed write leaves the dialog open with its error; and that a commercial in a
+collection says so on its row, before and after converting.
 
 **Docs impact**: `wiki/Media-Library.md`, a **Saying what a folder holds**
 section; `wiki/Naming-Your-Files.md`, a pointer for folders of commercials.

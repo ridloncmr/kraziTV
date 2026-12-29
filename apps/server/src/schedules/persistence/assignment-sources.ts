@@ -98,13 +98,50 @@ export async function findAssignedCollectionMode(
 /** How many members one read takes; 20,000 in one held the event loop for 0.4 s. */
 const MEMBERS_PER_READ = 4_000;
 
+// The members loaded so far in a transaction that shares them, by collection.
+const sharedMembers = new WeakMap<Executor, Map<string, ScheduleMedia[]>>();
+
+/**
+ * Runs `work` with each collection loaded once, however many channels play it,
+ * since every other database read waits for a transaction to end. `work` must
+ * change no membership and no fact of any media item, or it would generate from
+ * stale ones.
+ */
+export async function withSharedMembers<T>(
+  trx: Executor,
+  work: () => Promise<T>,
+): Promise<T> {
+  sharedMembers.set(trx, new Map());
+  try {
+    return await work();
+  } finally {
+    sharedMembers.delete(trx);
+  }
+}
+
 /**
  * Loads a collection's members in saved membership order, as scheduling sees
- * them, those programming passes over included and marked. The event loop gets a
+ * them, those programming passes over included and marked. Callers must not
+ * change the list, which `withSharedMembers` may hand to several of them.
+ */
+export async function loadCollectionMembers(
+  trx: Executor,
+  mediaCollectionId: string,
+): Promise<ScheduleMedia[]> {
+  const shared = sharedMembers.get(trx);
+  const members =
+    shared?.get(mediaCollectionId) ??
+    (await readCollectionMembers(trx, mediaCollectionId));
+  shared?.set(mediaCollectionId, members);
+  return members;
+}
+
+/**
+ * Reads a collection's members for `loadCollectionMembers`. The event loop gets a
  * turn after each full read, so streams keep writing while a large collection
  * loads; the caller's transaction keeps the reads consistent.
  */
-export async function loadCollectionMembers(
+async function readCollectionMembers(
   trx: Executor,
   mediaCollectionId: string,
 ): Promise<ScheduleMedia[]> {
