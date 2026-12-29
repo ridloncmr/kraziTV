@@ -304,14 +304,12 @@ test("fits the breaks of a file with a long name into a narrow window", async ({
   await page.setViewportSize({ width: 480, height: 700 });
   const { finder } = await openBreakFinder(page, 1);
   await answerPreviews(page);
-  await finder.getByRole("tab", { name: "Checked (1)" }).click();
+  await finder.getByRole("tab", { name: "Checked (1)", exact: true }).click();
   await finder.getByRole("button", { name: LONG_NAME, exact: true }).click();
   const remove = finder.getByRole("button", { name: "Remove: 20:00" });
   await remove.scrollIntoViewIfNeeded();
-  const body = finder.locator(".window-dialog-body");
-  const [scrolls, shows] = await body.evaluate((element) => [
-    element.scrollWidth,
-    element.clientWidth,
-  ]);
-  expect(scrolls).toBeLessThanOrEqual(shows);
+  const button = (await remove.boundingBox())!;
+  // The list hides what runs past its edge, so the dialog would not show it.
+  const list = (await finder.locator(".break-list").boundingBox())!;
+  expect(button.x + button.width).toBeLessThanOrEqual(list.x + list.width);
 });
