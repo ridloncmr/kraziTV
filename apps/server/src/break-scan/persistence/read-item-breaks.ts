@@ -242,6 +242,7 @@ function findItems(trx: Kysely<DatabaseSchema>, ids: readonly string[]) {
         "items.duration_ms",
         "items.probed_file_size",
         "items.probed_file_modified_at",
+        "items.effective_clip_type",
         "content.content_type",
         ...CHECK_COLUMNS,
         "scans.failure_reason",

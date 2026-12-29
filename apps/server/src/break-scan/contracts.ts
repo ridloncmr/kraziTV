@@ -54,7 +54,7 @@ export interface StoredItemBreaks {
    * Whether a check the owner asked for is due; false between a failure and its
    * retry, or until a file that changed is looked at again or cataloged anew,
    * and once its own marks are enough for a request that does not include such
-   * files, which ends undone at its turn.
+   * files, or for a file that is no show, which ends undone at its turn.
    */
   isRequested: boolean;
   /** Whether the owner keeps the file whole, which leaves it no break points. */
@@ -141,8 +141,12 @@ export interface BreakScanWatcher {
   allChanged(): void;
 }
 
-/** `unavailable` is a cataloged item whose file the last scan could not read. */
-export type BreakCheckRequest = "requested" | "not_found" | "unavailable";
+/**
+ * `unavailable` is a cataloged item whose file the last scan could not read.
+ * `not_a_show` is a clip or an infomercial, which nothing airs inside of.
+ */
+export type BreakCheckRequest =
+  "requested" | "not_found" | "unavailable" | "not_a_show";
 
 /**
  * `not_waiting` is a file kraziTV has no check to make of, asked for or unasked,
@@ -155,17 +159,22 @@ export type AskedFiles =
   /** Files picked one by one, checked even if they were before or use their marks. */
   | { kind: "items"; mediaItemIds: readonly string[] }
   | { kind: "media_root"; mediaRootId: string }
+  /** Every level below the folder, which is named as a catalog filter names one. */
+  | { kind: "folder"; folderRootId: string; folderPath: string }
   | { kind: "collection"; mediaCollectionId: string }
   | { kind: "library" };
 
 export type AskedFilesRefusal =
   | { kind: "unknown_media_items"; mediaItemIds: string[] }
   | { kind: "media_root_not_found"; mediaRootId: string }
+  /** The folder holds no cataloged file, or is not in its media root. */
+  | { kind: "folder_not_found"; mediaRootId: string; path: string }
   | { kind: "collection_not_found"; mediaCollectionId: string };
 
 /**
  * How many files asking for some comes to. Whether a file is already waiting
- * makes no difference; those the last scan could not read do not count.
+ * makes no difference; those the last scan could not read do not count, nor
+ * does anything but a show.
  */
 export interface AskedFilesCount {
   /** Asked for even without those whose own chapter marks are enough. */

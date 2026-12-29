@@ -882,6 +882,7 @@ describe("BreakScanService, asked for a file whose own marks are enough", () => 
       checked_file_modified_at: null,
       probed_file_size: null,
       probed_file_modified_at: null,
+      effective_clip_type: "show" as const,
     };
     await endNeedlessRequests(db, [
       { id: "b", includes_chapter_marks: 0, ...unchecked },

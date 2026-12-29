@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
+import type { BreakScanService } from "../../break-scan/break-scan-service.js";
 import { sendInvalidRequest } from "../../http/api-error.js";
 import { pageQuery, uniqueMediaItemIds } from "../../http/request-schemas.js";
 import type { ScheduleService } from "../../schedules/schedule-service.js";
@@ -29,7 +30,8 @@ const selection = z
     { message: "Send mediaItemIds or exceptMediaItemIds, not both" },
   );
 
-const selectionBody = z.strictObject({
+const answerBody = z.strictObject({
+  fingerprint: z.string(),
   selections: z.array(selection).min(1, "selections must not be empty"),
 });
 
@@ -37,12 +39,15 @@ const selectionBody = z.strictObject({
  * Registers the routes that list, accept, and decline suggested clip types.
  * Accepting and declining answer with how many files that settled: a file no
  * longer suggested as the request says is passed over, not an error, since a
- * scan or another tab may have changed it since the list was read.
+ * scan or another tab may have changed it since the list was read. So is a
+ * whole group, or one less its exceptions, when the list has changed at all.
  */
 export function registerClipTypeSuggestionRoutes(
   server: FastifyInstance,
   suggestions: ClipTypeSuggestionRepository,
   schedules: ScheduleService,
+  /** Told of accepted types, since only shows are checked for breaks. */
+  breakScans: Pick<BreakScanService, "lookAgain">,
 ): void {
   server.get("/media-items/clip-type-suggestions", async (request, reply) => {
     const query = listQuery.safeParse(request.query);
@@ -58,13 +63,14 @@ export function registerClipTypeSuggestionRoutes(
   server.post(
     "/media-items/clip-type-suggestions/accept",
     async (request, reply) => {
-      const body = selectionBody.safeParse(request.body);
+      const body = answerBody.safeParse(request.body);
       if (!body.success) return sendInvalidRequest(reply, body.error);
       const acceptedItemCount = await schedules.applyInputChange(
         request.log,
         "clip_types_changed",
-        suggestions.acceptChange(body.data.selections),
+        suggestions.acceptChange(body.data),
       );
+      breakScans.lookAgain();
       return { acceptedItemCount };
     },
   );
@@ -72,9 +78,9 @@ export function registerClipTypeSuggestionRoutes(
   server.post(
     "/media-items/clip-type-suggestions/decline",
     async (request, reply) => {
-      const body = selectionBody.safeParse(request.body);
+      const body = answerBody.safeParse(request.body);
       if (!body.success) return sendInvalidRequest(reply, body.error);
-      const declinedItemCount = await suggestions.decline(body.data.selections);
+      const declinedItemCount = await suggestions.decline(body.data);
       return { declinedItemCount };
     },
   );

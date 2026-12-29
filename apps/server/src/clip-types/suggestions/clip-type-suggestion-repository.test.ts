@@ -31,7 +31,8 @@ it("knows a Windows folder by any casing of its name", async () => {
     )
     .execute();
   const suggestions = new ClipTypeSuggestionRepository(db, Date.now, "win32");
-  await expect(suggestions.list(50, 0)).resolves.toMatchObject({
+  const page = await suggestions.list(50, 0);
+  expect(page).toMatchObject({
     total: 2,
     groups: [{ fileCount: 2 }],
   });
@@ -40,11 +41,14 @@ it("knows a Windows folder by any casing of its name", async () => {
     new ScheduleService(db).applyInputChange(
       recordingLog(),
       "clip_types_changed",
-      suggestions.acceptChange([
-        namedGroup(`${windowsRootFixture.path}\\Ads`, {
-          mediaRootId: windowsRootFixture.id,
-        }),
-      ]),
+      suggestions.acceptChange({
+        fingerprint: page.fingerprint,
+        selections: [
+          namedGroup(`${windowsRootFixture.path}\\Ads`, {
+            mediaRootId: windowsRootFixture.id,
+          }),
+        ],
+      }),
     ),
   ).resolves.toBe(2);
 
@@ -58,6 +62,46 @@ it("knows a Windows folder by any casing of its name", async () => {
   );
 });
 
+it("reaches no whole group from a list read before its Windows folder was respelled", async () => {
+  const { db } = await openTestDatabase();
+  await db.insertInto("media_roots").values(windowsRootFixture).execute();
+  const folder = `${windowsRootFixture.path}\\Ads`;
+  await db
+    .insertInto("media_items")
+    .values(
+      ["kept", "other"].map((id) =>
+        itemFixtureAt(id, `${folder}\\${id}.mkv`, {
+          media_root_id: windowsRootFixture.id,
+          path_key: `${folder}\\${id}.mkv`.toLowerCase(),
+        }),
+      ),
+    )
+    .execute();
+  const suggestions = new ClipTypeSuggestionRepository(db, Date.now, "win32");
+  const { fingerprint } = await suggestions.list(50, 0);
+  // A scan keeps each file's ID and key, and stores the path as it is now.
+  const respelled = `${windowsRootFixture.path}\\ads`;
+  for (const id of ["kept", "other"]) {
+    await db
+      .updateTable("media_items")
+      .set({ path: `${respelled}\\${id}.mkv` })
+      .where("id", "=", id)
+      .execute();
+  }
+
+  // Both spellings name one group, and the second would take the kept file too.
+  const root = { mediaRootId: windowsRootFixture.id };
+  await expect(
+    suggestions.decline({
+      fingerprint,
+      selections: [
+        { ...namedGroup(folder, root), exceptMediaItemIds: ["kept"] },
+        namedGroup(respelled, root),
+      ],
+    }),
+  ).resolves.toBe(0);
+});
+
 it("lists what stood before or after an accept made meanwhile, never between", async () => {
   const { db } = await openTestDatabase();
   await db.insertInto("media_roots").values(rootFixture).execute();
@@ -68,6 +112,7 @@ it("lists what stood before or after an accept made meanwhile, never between", a
   for (const chunk of parameterChunks(files)) {
     await db.insertInto("media_items").values(chunk).execute();
   }
+  const { fingerprint } = await new ClipTypeSuggestionRepository(db).list(1, 0);
   let accepted: Promise<number> | undefined;
   let pages = 0;
   // Accepts in the other window once the list has read its first page.
@@ -77,9 +122,10 @@ it("lists what stood before or after an accept made meanwhile, never between", a
     accepted ??= new ScheduleService(db).applyInputChange(
       recordingLog(),
       "clip_types_changed",
-      new ClipTypeSuggestionRepository(db).acceptChange([
-        namedGroup(`${rootFixture.path}/Ads`),
-      ]),
+      new ClipTypeSuggestionRepository(db).acceptChange({
+        fingerprint,
+        selections: [namedGroup(`${rootFixture.path}/Ads`)],
+      }),
     );
   });
 
@@ -127,11 +173,14 @@ describe("a library of 20,000 files", () => {
       new ScheduleService(counter.db).applyInputChange(
         recordingLog(),
         "clip_types_changed",
-        suggestions.acceptChange(page.groups),
+        suggestions.acceptChange({
+          fingerprint: page.fingerprint,
+          selections: page.groups,
+        }),
       ),
     ).resolves.toBe(10_000);
 
-    await expect(suggestions.list(1, 0)).resolves.toEqual({
+    await expect(suggestions.list(1, 0)).resolves.toMatchObject({
       groups: [],
       total: 0,
     });

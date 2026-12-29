@@ -84,7 +84,7 @@ const PLACES = [
     place: "Break Finder",
     title: "Check the whole library",
     files: { kind: "library" },
-    named: "every file in your library",
+    named: "every show and movie in your library",
     done: "Asked kraziTV to look for breaks in 340 files.",
     show: (api: BrowserApi) => {
       api.reply("/break-scan", breakScanStatus());
@@ -223,7 +223,9 @@ it("says that nothing is left to check, and cannot ask for it", async () => {
   });
   const { element, box, confirm } = await openDialog();
   await waitFor(() =>
-    expect(element.textContent).toContain("Nothing is left to check."),
+    expect(element.textContent).toContain(
+      "Nothing is left to check. kraziTV looks for breaks only in shows and movies that the last media scan could find and read.",
+    ),
   );
   fireEvent.click(box);
   expect(confirm.disabled).toBe(true);
