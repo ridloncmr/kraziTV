@@ -76,8 +76,8 @@ const DEFAULT_ITEM_READINESS_TIMEOUT_MS = 15_000;
 // read that recovers is not lost: its item returns (ADR 0020).
 const DEFAULT_OUTPUT_STALL_TIMEOUT_MS = 5_000;
 // `INITIAL_HOLD_LIMIT_MS` for a first process on hardware, a second before the
-// timeout below: one still writing its burst then airs with the backlog it has, so
-// only one that is stuck fails and counts against the encoder.
+// timeout below: one still writing its burst then airs with the backlog it has,
+// so only one that is stuck fails and counts against the encoder.
 const INITIAL_HARDWARE_HOLD_LIMIT_MS = 7_000;
 // When a session's first hardware process gives way to its software retry. A
 // software burst took about 3 s on the reference machine, so even the overall
