@@ -89,8 +89,7 @@ export function registerBucketRoutes(
     }
     const result = await schedules.applyInputChange(
       request.log,
-      // What this bucket holds changed, as a collection's membership does.
-      "membership_changed",
+      "bucket_changed",
       configurationChange(id, "replaced", (trx, now) =>
         buckets.replace(trx, id, bucket, body.data.members, now),
       ),

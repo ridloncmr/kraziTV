@@ -25,8 +25,8 @@ export function channelInputChange<T extends { kind: string }>(
 }
 
 /**
- * Wraps a programming configuration write (an assignment, rule, or marathon
- * setting) as a channel input change that also advances the channel's
+ * Wraps a programming configuration write (an assignment, rule, marathon
+ * setting, or bucket) as a channel input change that also advances the channel's
  * configuration revision when it changed something, so a preview read
  * before it reports an older revision.
  */

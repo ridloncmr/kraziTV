@@ -177,8 +177,6 @@ Complete on 2026-12-29. `GET /channels/:id/buckets` lists a channel's six
 buckets and `PUT /channels/:id/buckets/:bucket` replaces one, regenerating the
 channel only when something changed. Decided without the owner: a member row
 goes with its media item too, so a purge can never fail because of a bucket.
-A bucket write is logged as `membership_changed`; it should get its own reason
-in `apps/server/src/schedules/contracts.ts`, which another ticket held.
 
 **Goal**: The server keeps a channel's six buckets and regenerates the channel
 when one changes.

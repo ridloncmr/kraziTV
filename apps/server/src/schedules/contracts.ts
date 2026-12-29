@@ -35,6 +35,7 @@ export type ScheduleChangeReason =
   | "reservation_changed"
   | "reservation_deleted"
   | "reservation_ended_early"
+  | "bucket_changed"
   | "programming_timezone_changed"
   | "programming_rebuilt"
   | "membership_changed"
