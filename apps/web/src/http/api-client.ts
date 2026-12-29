@@ -110,7 +110,7 @@ export async function apiRequest<T>(
     }
     throw new ApiError("request_failed", UNREACHABLE_SENTENCE, response.status);
   }
-  return response.status === 204
-    ? (undefined as T)
-    : ((await response.json()) as T);
+  // A 204 has no body, and neither has a 202 for work that only just began.
+  const text = await response.text();
+  return (text === "" ? undefined : JSON.parse(text)) as T;
 }

@@ -79,7 +79,8 @@ function accept(api: BrowserApi, path: string, files: ListedBreakFile[] = []) {
     path,
     () => {
       api.reply(FILES, { items: files, total: files.length });
-      return api.response(null, 202);
+      // The server answers with no body at all.
+      return api.response(undefined, 202);
     },
     "POST",
   );

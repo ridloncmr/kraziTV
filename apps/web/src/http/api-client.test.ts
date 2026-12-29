@@ -169,3 +169,13 @@ it("keeps the caller's own abort as thrown, so an abandoned request shows no err
 
   expect(failure).toBe(controller.signal.reason);
 });
+
+it("gives nothing for an accepted request answered with no body", async () => {
+  const api = new BrowserApi();
+  api.reply("/media-items/a/breaks/check", undefined, "POST", 202);
+  vi.stubGlobal("fetch", api.fetch);
+
+  await expect(
+    apiRequest("/media-items/a/breaks/check", { method: "POST" }),
+  ).resolves.toBeUndefined();
+});
