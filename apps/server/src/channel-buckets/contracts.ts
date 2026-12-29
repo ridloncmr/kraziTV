@@ -1,4 +1,4 @@
-import type { BucketClip, CalendarConditions } from "@krazitv/krazi-brain";
+import type { BumperClip, CalendarConditions } from "@krazitv/krazi-brain";
 import { CLIP_TYPES, type ClipType } from "@krazitv/media";
 
 import type {
@@ -43,8 +43,11 @@ export interface ResolvedMember extends BucketMember {
 export interface ResolvedBucket {
   bucket: Bucket;
   members: ResolvedMember[];
-  /** Each clip once, in the order of the members and what they hold. */
-  clips: BucketClip[];
+  /**
+   * Each clip once, in the order of the members and what they hold. Every
+   * bucket's name which way they face, though only a bumper's is used.
+   */
+  clips: BumperClip[];
 }
 
 export type ReplaceBucketResult =

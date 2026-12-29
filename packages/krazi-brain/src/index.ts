@@ -60,7 +60,7 @@ export type {
 } from "./krazi-plan/contracts.js";
 
 // What a channel's bucket can air, resolved by the server.
-export type { BucketClip } from "./breaks/contracts.js";
+export type { BumperClip } from "./breaks/contracts.js";
 
 // Calendar conditions programming rules are evaluated by, in the
 // server-wide programming timezone, and the local dates they are read from.

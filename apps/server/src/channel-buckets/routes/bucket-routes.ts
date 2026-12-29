@@ -6,18 +6,18 @@ import {
   sendApiError,
   sendChannelNotFound,
   sendInvalidRequest,
-} from "../http/api-error.js";
+} from "../../http/api-error.js";
 import {
   idParams,
   memberSourceField,
   refuseRepeatedSources,
   timeWindowField,
-} from "../http/request-schemas.js";
-import { sendMemberRefused } from "../programming-assignments/routes/assignment-refusals.js";
-import { configurationChange } from "../schedules/channel-input-change.js";
-import type { ScheduleService } from "../schedules/schedule-service.js";
-import type { BucketRepository } from "./bucket-repository.js";
-import { BUCKETS } from "./contracts.js";
+} from "../../http/request-schemas.js";
+import { sendMemberRefused } from "../../programming-assignments/routes/assignment-refusals.js";
+import { configurationChange } from "../../schedules/channel-input-change.js";
+import type { ScheduleService } from "../../schedules/schedule-service.js";
+import type { BucketRepository } from "../persistence/bucket-repository.js";
+import { BUCKETS } from "../contracts.js";
 
 // Hours obey the calendar rule a programming rule's window does; left out,
 // the member may air any time.

@@ -5,14 +5,14 @@ import {
   FIXTURE_TIME,
   insertTitledItems,
   rootFixture,
-} from "../testing/catalog-fixtures.js";
-import { channelFixture } from "../testing/channel-fixtures.js";
+} from "../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
-} from "../testing/test-environment.js";
+} from "../../testing/test-environment.js";
 import { BucketRepository } from "./bucket-repository.js";
-import type { Bucket, BucketMember } from "./contracts.js";
+import type { Bucket, BucketMember } from "../contracts.js";
 
 afterEach(cleanUpTestEnvironment);
 

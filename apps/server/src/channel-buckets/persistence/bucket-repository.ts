@@ -1,16 +1,16 @@
 import type { Kysely } from "kysely";
 
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import { parameterChunks } from "../database/writes/parameter-chunks.js";
-import { findUnknownMember } from "../programming-assignments/persistence/assignment-members.js";
-import { findChannelEnabled } from "../schedules/persistence/schedule-repository.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { parameterChunks } from "../../database/writes/parameter-chunks.js";
+import { findUnknownMember } from "../../programming-assignments/persistence/assignment-members.js";
+import { findChannelEnabled } from "../../schedules/persistence/schedule-repository.js";
 import { selectMembers, toColumns, toMember } from "./bucket-rows.js";
 import type {
   Bucket,
   BucketMember,
   ReplaceBucketResult,
   ResolvedBucket,
-} from "./contracts.js";
+} from "../contracts.js";
 import { resolveBuckets } from "./resolve-buckets.js";
 
 type Executor = Kysely<DatabaseSchema>;
@@ -30,18 +30,19 @@ export class BucketRepository {
 
   /**
    * Reads all six buckets in the owner's order with what each can air, or
-   * undefined for an unknown channel. One transaction, so a bucket's counts and
-   * members always belong together.
+   * undefined for an unknown channel; `only` reads just the ones named. One
+   * transaction, so a bucket's counts and members always belong together.
    */
   async readForChannel(
     channelId: string,
+    only?: readonly Bucket[],
   ): Promise<ResolvedBucket[] | undefined> {
     return this.#db
       .transaction()
       .execute(async (trx) =>
         (await findChannelEnabled(trx, channelId)) === undefined
           ? undefined
-          : resolveBuckets(trx, channelId),
+          : resolveBuckets(trx, channelId, only),
       );
   }
 
