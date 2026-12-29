@@ -49,6 +49,7 @@ import type {
   RetryStart,
   ScanStart,
   ScanStatus,
+  ScanSummary,
 } from "../contracts.js";
 import {
   failed,
@@ -90,8 +91,11 @@ interface CatalogScannerOptions {
   metadataRefresh: Pick<MetadataRefreshService, "checkNow">;
   /** Told when a scan completes, so files it cataloged stop reading as waiting. */
   quickLook: Pick<QuickLookService, "forget">;
-  /** Told as every job ends, because looking for breaks waits for scans. */
-  breakScans: Pick<BreakScanService, "lookAgain">;
+  /**
+   * Told as every job ends, because looking for breaks waits for scans, and
+   * asked how many of a scan's files it will look through.
+   */
+  breakScans: Pick<BreakScanService, "lookAgain" | "countScanned">;
   /**
    * Asked for a pass as every job ends, since a scan or lookup retry may
    * change the catalog and facts automatic collections match on. A job that
@@ -390,12 +394,39 @@ export class CatalogScanner {
     // ended earlier committed nothing and ends at once. The request never
     // rejects and settles at once after maintenance shuts down.
     if (job.status.phase === "committing") await pass;
+    if (outcome.phase === "completed" && job.status.kind !== "retry") {
+      outcome.summary.breakCheckCount = await this.#countBreakChecks(
+        outcome.summary,
+      );
+    }
     finishJob(job.status, outcome, this.#now());
     if (outcome.phase === "completed" && job.status.kind !== "retry") {
       this.#quickLook.forget(job.status.rootId);
     }
     this.#metadataRefresh.checkNow();
     this.#breakScans.lookAgain();
+  }
+
+  /**
+   * Counts the scan's files that will be looked through for breaks. A failure
+   * is only logged, since the scan has committed and its results must show.
+   */
+  async #countBreakChecks({
+    rootId,
+    completedAt,
+  }: ScanSummary): Promise<number> {
+    try {
+      return await this.#breakScans.countScanned({
+        mediaRootId: rootId,
+        scannedAt: completedAt,
+      });
+    } catch (err) {
+      this.#log.warn(
+        { err, rootId },
+        "Could not count the files to check for breaks",
+      );
+      return 0;
+    }
   }
 
   // Lists every file, counting them as they are found, and catalogs them all.
@@ -542,6 +573,8 @@ export class CatalogScanner {
         probeFailedCount: status.probeFailedCount,
         missingCount: commit.missingCount,
         ...countLookups(metadataMatches),
+        // Counted once collection maintenance has given new files to channels.
+        breakCheckCount: 0,
       },
     };
   }
@@ -607,6 +640,7 @@ export class CatalogScanner {
         probeFailedCount: 0,
         missingCount: 0,
         ...countLookups(records),
+        breakCheckCount: 0,
       },
     };
   }

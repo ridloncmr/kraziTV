@@ -1,7 +1,9 @@
-import { posix, win32 } from "node:path";
-
 import type { PathHints } from "../path-hints/contracts.js";
-import { mediaPathSegments, type PathPlatform } from "../paths/media-path.js";
+import {
+  mediaPathSegments,
+  pathsOf,
+  type PathPlatform,
+} from "../paths/media-path.js";
 import type { ClipType } from "./clip-type.js";
 import { clipTypeOfFolderName } from "./type-folder-names.js";
 
@@ -94,11 +96,6 @@ export function suggestClipType(
       startsTicked: false,
     }
   );
-}
-
-// The path rules of the platform the file's path was written on.
-function pathsOf(platform: PathPlatform) {
-  return platform === "win32" ? win32 : posix;
 }
 
 // Walks up from the file to its media root, whose own name counts because the

@@ -4,6 +4,7 @@ import {
   mediaFolderKey,
   mediaPathSegments,
   normalizeMediaPath,
+  pathsOf,
 } from "./media-path.js";
 
 describe("normalizeMediaPath on Windows", () => {
@@ -182,5 +183,13 @@ describe("mediaFolderKey", () => {
     ["relative", "TV"],
   ])("returns undefined for a folder %s", (_label, folder) => {
     expect(mediaFolderKey("/mnt/media", folder, "posix")).toBeUndefined();
+  });
+});
+
+describe("pathsOf", () => {
+  it("takes a path apart by the rules of the platform it was written on", () => {
+    expect(pathsOf("win32").dirname("C:\\TV\\a.mkv")).toBe("C:\\TV");
+    // A backslash is an ordinary character in a POSIX file name.
+    expect(pathsOf("posix").dirname("/tv/a\\b.mkv")).toBe("/tv");
   });
 });

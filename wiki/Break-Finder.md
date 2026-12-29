@@ -20,6 +20,11 @@ have to repeat one for the other.
 | How long        | Minutes to an hour or so                   | Hours to days                     |
 | Where it shows  | A dialog in [Media Library](Media-Library) | Break Finder                      |
 
+Gregg, in the [tray](The-Desktop#the-tray-and-gregg), says so once, the first
+time kraziTV starts looking for breaks by itself: **Looking for breaks in your
+shows**. After a media scan, the dialog with its results also says how many of its
+files kraziTV will look through next. You don't need to do anything.
+
 The two never run together. While a media scan runs, finding breaks waits for
 it and then goes on by itself.
 
@@ -160,6 +165,11 @@ go on. A pause lasts until you press **Resume**, even if kraziTV restarts.
 Files that were partway through when you paused start over; finished ones are
 kept. You can still have [one file](#asking-for-one-file) checked while the rest
 are paused.
+
+If shows on a channel with commercials are still unchecked when you pause, Gregg
+says how many: **340 shows haven't been checked for breaks**. Until they are, the
+channel may play commercials only between those shows. His **Resume** goes on with
+the work, without opening Break Finder.
 
 ---
 

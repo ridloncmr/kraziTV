@@ -110,7 +110,7 @@ export class BreakScanOverview implements BreakScanWatcher {
       return (
         airing !== undefined &&
         // Another channel shows no breaks, and nothing is checked early for it.
-        survey.decidingChannelIds.has(airing.channel.id) &&
+        survey.decidingChannels.has(airing.channel.id) &&
         airing.startsAt < tomorrow
       );
     });
@@ -122,11 +122,16 @@ export class BreakScanOverview implements BreakScanWatcher {
         isWaitingForScan: isScanning && running.size === 0,
         hasFilesLeft: left.length > 0,
         hasBegun:
-          survey.decidingChannelIds.size > 0 ||
+          survey.decidingChannels.size > 0 ||
           lists.checked.length > 0 ||
           lists.failed.length > 0 ||
           lists.waiting.forRetry + lists.waiting.forFile > 0,
       }),
+      hasStartedUnasked: progress.hasStartedUnasked,
+      uncheckedShows: {
+        count: lists.uncheckedShowCount,
+        channelNumber: onlyOne([...survey.decidingChannels.values()]),
+      },
       counts: {
         checking: lists.checking.length,
         up_next: lists.up_next.length,
@@ -306,6 +311,12 @@ export class BreakScanOverview implements BreakScanWatcher {
     this.#surveying = survey.catch(() => {});
     return survey;
   }
+}
+
+/** Gives the one value there is, or null when there are more or none. */
+function onlyOne(values: readonly string[]): string | null {
+  const [first] = values;
+  return first !== undefined && values.length === 1 ? first : null;
 }
 
 /** Decides what the work is doing, in the order that `OverviewState` explains. */

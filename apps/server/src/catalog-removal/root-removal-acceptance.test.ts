@@ -21,6 +21,7 @@ import {
   discoveredFiles,
   PROBE_RESULT,
 } from "../testing/discovery-fixtures.js";
+import { idleBreakScans } from "../testing/idle-break-scans.js";
 import { manualClock } from "../testing/manual-clock.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { recordingLog } from "../testing/recording-log.js";
@@ -148,7 +149,7 @@ describe("catalog removal of a media root", () => {
           discover: async () => discoveredFiles("a"),
           schedules,
           removals: catalogRemovals,
-          breakScans: { lookAgain: () => {} },
+          breakScans: idleBreakScans,
           metadataRefresh: new IdleMetadataRefresh(),
           quickLook,
           collections: new RecordingCollectionMaintenance(),

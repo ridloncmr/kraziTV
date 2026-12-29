@@ -39,6 +39,7 @@ function toApiScanSummary(summary: ScanSummary): ApiScanStatus["summary"] {
     ambiguousCount: summary.ambiguousCount,
     unmatchedCount: summary.unmatchedCount,
     lookupErrorCount: summary.lookupErrorCount,
+    breakCheckCount: summary.breakCheckCount,
     supportedExtensions: [...SUPPORTED_MEDIA_EXTENSIONS],
   };
 }

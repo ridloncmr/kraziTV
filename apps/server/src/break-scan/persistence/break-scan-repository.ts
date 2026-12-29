@@ -22,8 +22,10 @@ import type {
   BreakEditResult,
   CheckNextRequest,
   FileLeft,
+  ScannedFiles,
   StoredItemBreaks,
 } from "../contracts.js";
+import { countScannedFiles } from "../order/count-scanned-files.js";
 import { findAskedFiles, chooseAskedFiles } from "../order/find-asked-files.js";
 import { findChannelShows } from "../order/find-channel-shows.js";
 import { findFilesLeft } from "../order/find-files-left.js";
@@ -182,6 +184,15 @@ export class BreakScanRepository {
       count.unreadChapterFileCount += chosen.unreadCount;
     }
     return count;
+  }
+
+  /** Counts the files of a media scan that wait for a check, as `countScannedFiles` says. */
+  countScanned(
+    channelIds: readonly string[],
+    scanned: ScannedFiles,
+    now: number,
+  ): Promise<number> {
+    return countScannedFiles(this.#db, channelIds, scanned, now);
   }
 
   /** Reads the requested item to check next, as `findNextRequested` says. */
