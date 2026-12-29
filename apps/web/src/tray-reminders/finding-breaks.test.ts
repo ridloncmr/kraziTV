@@ -202,14 +202,13 @@ it("keeps the icon when Resume is refused, so the owner can try again", async ()
   expect(trayIcon(UNCHECKED)).toBeTruthy();
 });
 
-it("follows a pause and a resume in Break Finder at once", async () => {
-  const running = breakScanStatus();
-  const api = await start(running);
+/** Opens Break Finder, and returns how to press its Pause and Resume. */
+async function openFinder(api: Awaited<ReturnType<typeof start>>) {
   api.reply("/break-scan/files", { items: [], total: 0 });
   const finder = openShortcut("Break Finder");
   await elapse(0);
   /** Presses the window's button, which the server saves and then reports. */
-  const press = async (name: string, status: BreakScanStatus) => {
+  return async (name: "Pause" | "Resume", status: BreakScanStatus) => {
     api.handle(
       `/break-scan/${name.toLowerCase()}`,
       () => {
@@ -222,6 +221,11 @@ it("follows a pause and a resume in Break Finder at once", async () => {
     await elapse(0);
     await elapse(0);
   };
+}
+
+it("follows a pause and a resume in Break Finder at once", async () => {
+  const running = breakScanStatus();
+  const press = await openFinder(await start(running));
 
   await press("Pause", paused());
   expect(trayBalloon(UNCHECKED)).toBeTruthy();
@@ -229,6 +233,26 @@ it("follows a pause and a resume in Break Finder at once", async () => {
   await press("Resume", running);
   expect(trayBalloon(UNCHECKED)).toBeNull();
   expect(trayIcon(UNCHECKED)).toBeNull();
+});
+
+it("closes the open news when the owner pauses, and tells of the pause", async () => {
+  const press = await openFinder(await start(STARTED));
+  expect(trayBalloon(LOOKING)).toBeTruthy();
+
+  await press("Pause", paused());
+  expect(trayBalloon(LOOKING)).toBeNull();
+  expect(trayBalloon(UNCHECKED)).toBeTruthy();
+});
+
+it("does not bring the news back when the owner resumes after pausing it away", async () => {
+  const press = await openFinder(await start(STARTED));
+  await press("Pause", paused());
+
+  await press("Resume", STARTED);
+  expect(trayBalloon(UNCHECKED)).toBeNull();
+  expect(trayIcon(UNCHECKED)).toBeNull();
+  expect(trayBalloon(LOOKING)).toBeNull();
+  expect(trayIcon(LOOKING)).toBeNull();
 });
 
 const LATEST = [

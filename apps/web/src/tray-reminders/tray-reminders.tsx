@@ -28,7 +28,8 @@ const MOST_AFTER_NEW = 99;
  * first due, so an answered reminder never silences a later one; else the
  * first that shows, so the icon is never lost. One told once never takes the
  * icon without its balloon, and keeps it open even when it no longer applies:
- * it is never told again, so closing unread would lose it.
+ * it is never told again, so closing unread would lose it. Only leaving the
+ * list, once it has become untrue, closes it.
  */
 function leadingReminder(
   reminders: readonly TrayReminder[],

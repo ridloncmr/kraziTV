@@ -75,7 +75,9 @@ function waitingByRoot(
  *
  * The two about finding breaks come last, so their balloons also wait until no
  * scan or lookup runs, after which an earlier one may have something to say.
- * Once open, neither is closed by a scan. The first is told once.
+ * Once open, neither is closed by a scan. The first is told once, and is left
+ * out while the work is paused: its open balloon would say work goes on that
+ * the owner has stopped, and hold back the second.
  */
 export function trayReminders({
   tmdbKey,
@@ -182,14 +184,18 @@ export function trayReminders({
       count: waitingByRoot(mediaRoots ?? []),
       act: () => scanNewFiles(waiting),
     },
-    {
-      storageKey: "krazitv.lookingForBreaksReminder",
-      words: LOOKING_FOR_BREAKS_WORDS,
-      shows: lookingForBreaks,
-      holds: lookingForBreaks && earlierSettled && !jobRunning,
-      once: true,
-      act: openBreakFinder,
-    },
+    ...(breakScan?.state === "paused"
+      ? []
+      : [
+          {
+            storageKey: "krazitv.lookingForBreaksReminder",
+            words: LOOKING_FOR_BREAKS_WORDS,
+            shows: lookingForBreaks,
+            holds: lookingForBreaks && earlierSettled && !jobRunning,
+            once: true as const,
+            act: openBreakFinder,
+          },
+        ]),
     {
       storageKey: "krazitv.breaksPausedReminder",
       words: breaksPausedWords(uncheckedShows),

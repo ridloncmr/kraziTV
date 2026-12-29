@@ -90,7 +90,7 @@ applies. The numbers in the titles are examples:
 **Looking for breaks in your shows** is news, not a reminder: it has only a ✕
 beside its button, and once it has popped up in a browser it never returns
 there. It stays open until you close it, even if kraziTV has finished looking by
-then. Every other balloon also has **Remind me later** and **Don't remind me**:
+then. Only pausing the work in Break Finder closes it for you. Every other balloon also has **Remind me later** and **Don't remind me**:
 
 - **Remind me later**, the ✕, and Escape close it, and it does not pop up
   on its own again for 7 days. The first button counts the same.
