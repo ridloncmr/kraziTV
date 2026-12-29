@@ -70,9 +70,10 @@ export async function findRequestedIds(
  * on a media root that cannot be read, and those that failed, until their
  * retry is due or the file changes. One that failed every try is read only for
  * its request to be ended, unless that is for files asked for outright, which
- * starts with every try again. One a scan marked missing since it was
- * asked for keeps waiting too, and is found once a scan sees the file. While
- * paused, only those the owner wants checked even then are read.
+ * starts with every try again. One that is no show any more is read to be ended
+ * too, at its turn, since it may be a show again by then. One a scan marked
+ * missing since it was asked for keeps waiting too, and is found once a scan sees
+ * the file. While paused, only those the owner wants checked even then are read.
  *
  * They come in the order `REQUEST_TURN` says.
  *
@@ -143,7 +144,10 @@ export async function findNextRequested(
         ]),
         eb.and([
           eb("scans.tries", ">=", MAX_TRIES),
-          eb("requests.includes_chapter_marks", "=", toSqliteBoolean(false)),
+          eb.or([
+            eb("requests.includes_chapter_marks", "=", toSqliteBoolean(false)),
+            eb("items.effective_clip_type", "!=", "show"),
+          ]),
         ]),
         // Changed since, as `isCheckCurrent` tells.
         eb.and([
@@ -183,7 +187,7 @@ export async function findNextRequested(
 /**
  * Reads one of the files `findFilesLeft` listed, or nothing when it no longer
  * needs a check: that list was made a while ago, and its chapter marks may
- * have been read or become breaks enough since.
+ * have been read or become breaks enough since, or it may be no show any more.
  */
 export async function findLeft(
   db: Kysely<DatabaseSchema>,
@@ -195,6 +199,7 @@ export async function findLeft(
     .select(CHECK_COLUMNS)
     .where("items.id", "=", mediaItemId)
     .where("roots.enabled", "=", toSqliteBoolean(true))
+    .where("items.effective_clip_type", "=", "show")
     .executeTakeFirst();
   if (row === undefined || !needsCheck(row, now)) return undefined;
   return (await usesChapterMarks(db, mediaItemId))
@@ -227,6 +232,7 @@ function selectTargets(db: Kysely<DatabaseSchema>) {
         "items.media_root_id",
         "roots.path as media_root_path",
         "items.path",
+        "items.effective_clip_type",
         "items.duration_ms",
         "items.has_audio",
         "items.probed_file_size",

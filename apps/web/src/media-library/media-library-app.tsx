@@ -292,7 +292,14 @@ export function MediaLibraryApp({
                               label: `${FIND_BREAKS_LABEL}…`,
                               disabled: root.matchCounts.items === 0,
                               onSelect: () =>
-                                setDialog({ kind: "breaks", root }),
+                                setDialog({
+                                  kind: "breaks",
+                                  files: {
+                                    kind: "media_root",
+                                    mediaRootId: root.id,
+                                  },
+                                  path: root.path,
+                                }),
                             },
                             {
                               label: "What's in this folder…",

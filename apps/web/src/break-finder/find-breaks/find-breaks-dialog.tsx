@@ -18,7 +18,7 @@ import {
 } from "./find-breaks-words.js";
 
 /**
- * Asks before a media root, a collection, or the whole library is checked for
+ * Asks before a media root, a folder, a collection, or the whole library is checked for
  * breaks, since that can take days. The tick box is this dialog's own state and
  * is stored nowhere, so it starts unticked every time. The server counts the
  * files, and nothing can be asked for before it has.
@@ -30,7 +30,7 @@ export function FindBreaksDialog({
   onClose,
 }: {
   files: Exclude<AskedFiles, { kind: "items" }>;
-  /** The media root's path or the collection's name; the whole library has none. */
+  /** The media root's or folder's path, or the collection's name; the whole library has none. */
   name?: string;
   /** Called with how many files the server took, once it has. */
   onAsked: (fileCount: number) => void;
@@ -68,7 +68,7 @@ export function FindBreaksDialog({
       <p>
         Look for places for commercials in{" "}
         {name === undefined ? (
-          "every file in your library"
+          "every show and movie in your library"
         ) : (
           <strong className="path-cell">{name}</strong>
         )}

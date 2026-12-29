@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
+import type { BreakScanService } from "../../break-scan/break-scan-service.js";
 import { sendInvalidRequest } from "../../http/api-error.js";
 import { pageQuery, uniqueMediaItemIds } from "../../http/request-schemas.js";
 import type { ScheduleService } from "../../schedules/schedule-service.js";
@@ -45,6 +46,8 @@ export function registerClipTypeSuggestionRoutes(
   server: FastifyInstance,
   suggestions: ClipTypeSuggestionRepository,
   schedules: ScheduleService,
+  /** Told of accepted types, since only shows are checked for breaks. */
+  breakScans: Pick<BreakScanService, "lookAgain">,
 ): void {
   server.get("/media-items/clip-type-suggestions", async (request, reply) => {
     const query = listQuery.safeParse(request.query);
@@ -67,6 +70,7 @@ export function registerClipTypeSuggestionRoutes(
         "clip_types_changed",
         suggestions.acceptChange(body.data),
       );
+      breakScans.lookAgain();
       return { acceptedItemCount };
     },
   );

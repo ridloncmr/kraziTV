@@ -1,5 +1,6 @@
 import { FindBreaksDialog } from "../break-finder/find-breaks/find-breaks-dialog.js";
 import { CatalogFilterDialog } from "../catalog-filter/catalog-filter-dialog.js";
+import type { AskedFiles } from "../http/contracts/break-scan.js";
 import type {
   MediaFilter,
   MediaItem,
@@ -28,7 +29,11 @@ export type MediaLibraryDialog =
   | { kind: "filter" }
   | { kind: "remove"; subject: RemovalSubject }
   | { kind: "type"; subject: TypeSubject }
-  | { kind: "breaks"; root: Pick<MediaRoot, "id" | "path"> }
+  | {
+      kind: "breaks";
+      files: Extract<AskedFiles, { kind: "media_root" | "folder" }>;
+      path: string;
+    }
   | { kind: "details"; item: MediaItem }
   | { kind: "choose"; item: MediaItem }
   | { kind: "map"; item: MediaItem }
@@ -81,7 +86,7 @@ export function MediaLibraryDialogs({
   onFileTypesSet: (feedback: string) => void;
   /** Suggested types were accepted or declined, with the dialog still open; the page reports it. */
   onSuggestionsAnswered: (feedback: string) => void;
-  /** Breaks were asked for in this many of a root's files; the page reports it. */
+  /** Breaks were asked for in this many of a root's or a folder's files; the page reports it. */
   onBreaksAsked: (fileCount: number) => void;
   /** Opens My Channels, where a reservation blocking a removal is resolved. */
   onOpenChannels?: () => void;
@@ -150,8 +155,8 @@ export function MediaLibraryDialogs({
     case "breaks":
       return (
         <FindBreaksDialog
-          files={{ kind: "media_root", mediaRootId: dialog.root.id }}
-          name={dialog.root.path}
+          files={dialog.files}
+          name={dialog.path}
           onAsked={(fileCount) => {
             close();
             onBreaksAsked(fileCount);
