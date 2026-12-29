@@ -8,11 +8,23 @@ import {
 
 import { ChannelBroadcastSubscription } from "./channel-broadcast-subscription.js";
 
+/**
+ * How far back a replay reaches: `start` is the oldest retained point a viewer
+ * can join at, `backlog` the one about the join backlog behind the newest output.
+ */
+export type ReplayReach = "start" | "backlog";
+
+/** Finds where a joining viewer's replay starts in what is retained, if anywhere. */
+export type FindJoinPoint = (
+  retainedBytes: Buffer,
+  reach: ReplayReach,
+) => number | undefined;
+
 type ChannelBroadcasterOptions = {
   subscriberBufferLimitBytes: number;
   retentionLimitBytes: number;
   /** Isolates format-specific initialization rules from viewer lifecycle. */
-  findJoinPoint: (retainedBytes: Buffer) => number | undefined;
+  findJoinPoint: FindJoinPoint;
 };
 
 /**
@@ -23,6 +35,12 @@ export class ChannelBroadcaster {
   private readonly subscribers = new Set<ChannelBroadcastSubscription>();
   /** Bounds the memory reserved for startup and late joins. */
   private readonly retained: OutputTail;
+  /**
+   * The viewers who waited for the broadcast to start get all of it: output
+   * can arrive between the backlog they waited for and their joining, and must
+   * not cost them its beginning (ADR 0018).
+   */
+  private replayReach: ReplayReach = "start";
   private sourceFinished = false;
 
   /** Attaches immediately so startup output cannot block or disappear. */
@@ -87,6 +105,7 @@ export class ChannelBroadcaster {
   private acceptChunk(chunk: Buffer): void {
     if (this.sourceFinished || chunk.byteLength === 0) return;
 
+    if (this.subscribers.size > 0) this.replayReach = "backlog";
     this.retained.append(chunk);
     for (const subscriber of [...this.subscribers]) {
       subscriber.enqueue(chunk);
@@ -96,7 +115,7 @@ export class ChannelBroadcaster {
   /** Keeps stream-format knowledge behind the injected compatibility strategy. */
   private findJoinableReplay(): Buffer | undefined {
     const retained = this.retained.bytes();
-    const offset = this.options.findJoinPoint(retained);
+    const offset = this.options.findJoinPoint(retained, this.replayReach);
     if (offset === undefined) return undefined;
     if (!isNonNegativeSafeInteger(offset) || offset > retained.byteLength) {
       throw new RangeError(

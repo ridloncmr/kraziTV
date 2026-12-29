@@ -19,17 +19,27 @@ const gop = (): Buffer =>
   keyframeRun(frame(), sound(), frame(), frame(), frame());
 const GOP_BYTES = 188 * 8;
 
+/** Where a viewer who tunes to a running broadcast starts. */
+const laterJoin = (retained: Buffer): number | undefined =>
+  findMpegTsJoinPoint(retained, "backlog");
+
 describe("findMpegTsJoinPoint", () => {
   it("joins at the PAT before a keyframe, past a partial leading packet", () => {
     const retained = Buffer.concat([Buffer.from([1, 2]), packet(256), gop()]);
 
-    expect(findMpegTsJoinPoint(retained)).toBe(2 + 188);
+    expect(laterJoin(retained)).toBe(2 + 188);
   });
 
   it("replays about the join backlog: ten keyframes behind the newest output", () => {
     const retained = Buffer.concat(Array.from({ length: 12 }, gop));
 
-    expect(findMpegTsJoinPoint(retained)).toBe(GOP_BYTES * 2);
+    expect(laterJoin(retained)).toBe(GOP_BYTES * 2);
+  });
+
+  it("replays from the start for a viewer who waited for it", () => {
+    const retained = Buffer.concat(Array.from({ length: 12 }, gop));
+
+    expect(findMpegTsJoinPoint(retained, "start")).toBe(0);
   });
 
   it("replays from the oldest keyframe while less than the backlog is retained", () => {
@@ -41,7 +51,7 @@ describe("findMpegTsJoinPoint", () => {
       gop(),
     ]);
 
-    expect(findMpegTsJoinPoint(retained)).toBe(188 * 2);
+    expect(laterJoin(retained)).toBe(188 * 2);
   });
 
   describe("a program that ends just after a keyframe", () => {
@@ -83,7 +93,7 @@ describe("findMpegTsJoinPoint", () => {
         keyframeRun(frame(), sound(), frame(), sound(), frame()),
       ],
     ])("starts one keyframe earlier when it leaves %s", (_left, cutShort) => {
-      expect(findMpegTsJoinPoint(signal(cutShort, 3, 9))).toBe(GOP_BYTES * 2);
+      expect(laterJoin(signal(cutShort, 3, 9))).toBe(GOP_BYTES * 2);
     });
 
     it("starts there when three frames still follow its sound", () => {
@@ -96,13 +106,13 @@ describe("findMpegTsJoinPoint", () => {
         frame(),
       );
 
-      expect(findMpegTsJoinPoint(signal(cutShort, 3, 9))).toBe(GOP_BYTES * 3);
+      expect(laterJoin(signal(cutShort, 3, 9))).toBe(GOP_BYTES * 3);
     });
 
     it("starts on the next program when nothing earlier is retained", () => {
       const cutShort = keyframeRun(frame());
 
-      expect(findMpegTsJoinPoint(signal(cutShort, 0, 3))).toBe(
+      expect(laterJoin(signal(cutShort, 0, 3))).toBe(
         cutShort.byteLength,
       );
     });
@@ -110,21 +120,21 @@ describe("findMpegTsJoinPoint", () => {
     it("changes nothing for viewers who start before or after it", () => {
       const cutShort = keyframeRun(frame());
 
-      expect(findMpegTsJoinPoint(signal(cutShort, 3, 8))).toBe(GOP_BYTES * 2);
-      expect(findMpegTsJoinPoint(signal(cutShort, 3, 10))).toBe(
+      expect(laterJoin(signal(cutShort, 3, 8))).toBe(GOP_BYTES * 2);
+      expect(laterJoin(signal(cutShort, 3, 10))).toBe(
         GOP_BYTES * 3 + cutShort.byteLength,
       );
     });
   });
 
   it("joins at the only keyframe before its sound arrives", () => {
-    expect(findMpegTsJoinPoint(keyframeRun(frame()))).toBe(0);
+    expect(laterJoin(keyframeRun(frame()))).toBe(0);
   });
 
   it("goes back only one keyframe when a program's sound ended long before", () => {
     const silent = Array.from({ length: 12 }, () => keyframeRun(frame()));
 
-    expect(findMpegTsJoinPoint(Buffer.concat([gop(), ...silent]))).toBe(
+    expect(laterJoin(Buffer.concat([gop(), ...silent]))).toBe(
       GOP_BYTES + 188 * 4,
     );
   });
@@ -138,7 +148,7 @@ describe("findMpegTsJoinPoint", () => {
       packet(VIDEO_PID),
     ]);
 
-    expect(findMpegTsJoinPoint(retained)).toBeUndefined();
+    expect(laterJoin(retained)).toBeUndefined();
   });
 
   it("realigns after a corrupt sync byte and keeps later join points", () => {
@@ -146,7 +156,7 @@ describe("findMpegTsJoinPoint", () => {
     corrupt[0] = 0;
     const retained = Buffer.concat([gop(), corrupt, gop()]);
 
-    expect(findMpegTsJoinPoint(retained)).toBe(0);
-    expect(findMpegTsJoinPoint(retained.subarray(GOP_BYTES))).toBe(188);
+    expect(laterJoin(retained)).toBe(0);
+    expect(laterJoin(retained.subarray(GOP_BYTES))).toBe(188);
   });
 });

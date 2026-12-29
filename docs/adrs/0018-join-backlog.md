@@ -24,6 +24,9 @@ own startup would lose. See
 Amended on 2026-12-29: the transition recovery window and write-authority wait
 are 8 s, not 2 s. See
 [the amendment](#amendment-2026-12-29-eight-seconds-to-cross-a-boundary).
+A second amendment that day starts the viewers who waited for a broadcast to
+start at its beginning, not at the tenth-newest keyframe. See
+[that amendment](#amendment-2026-12-29-a-first-viewer-starts-at-the-beginning).
 
 [ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
 limit on holding a first tune when the graphics chip encodes the item.
@@ -372,3 +375,28 @@ FFmpeg at 320x240, the connection held across a boundary until 3.0, 5.0 or
   process held, and only then can the special be saved.
 - **A transition that is truly stuck ends the broadcast after 8 s**, with the
   card on screen, instead of after 2 s.
+
+## Amendment 2026-12-29: A First Viewer Starts At The Beginning
+
+**Every viewer who waited for a broadcast to start gets all of it so far.** The
+tenth-newest keyframe decides only where viewers who tune in later start.
+
+A tune waits for eleven keyframes, but its viewer then started at the
+tenth-newest. The eleventh is usually still held back as an unfinished frame, so
+the tenth-newest was the first. When FFmpeg's output arrived in larger pieces,
+the eleventh was let through too, and the viewer lost the oldest second of the
+backlog it had waited for. That happened in 8 of 20 tunes with the event loop
+held 10 ms in every 20, and in none of 116 without. Whatever arrives while the
+tune is authorized for the second time costs a viewer the same way.
+
+- **Only the waiting viewers are affected, however many they are.** Once
+  output arrives after they join, the rule is the tenth-newest keyframe again.
+- **Nobody watches further behind than this ADR already accepts.** A first
+  viewer is ten seconds behind, and the length of its tune. A later one still
+  starts nine to ten seconds back.
+- **Memory does not change.** The server keeps the same 16 MiB either way, and a
+  replay is never more than that.
+- **Counting eleven keyframes for everyone was the smaller change, and was not
+  taken.** It would put every later viewer a second further behind to mend a
+  fault they do not have, and would still lose a second or more when the last
+  piece holds further keyframes, as a still picture's can.
