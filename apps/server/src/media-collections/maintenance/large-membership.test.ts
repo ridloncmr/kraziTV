@@ -1,14 +1,25 @@
-import { sql } from "kysely";
+import {
+  type Kysely,
+  type RootOperationNode,
+  SelectQueryNode,
+  sql,
+} from "kysely";
 import { afterEach, expect, it } from "vitest";
 
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { ScheduleService } from "../../schedules/schedule-service.js";
 import {
   FIXTURE_TIME,
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
 import { recordingLog } from "../../testing/recording-log.js";
+import {
+  insertCollectionAssignment,
+  insertCollectionOfItems,
+} from "../../testing/schedule-fixtures.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
@@ -23,11 +34,67 @@ const IDS = Array.from(
   (_, index) => `item-${String(index).padStart(4, "0")}`,
 );
 
+const FOLDER = { kind: "folder", path: rootFixture.path } as const;
+
+/**
+ * Runs maintenance passes over `db`. `steps` lists the statements `nameStep`
+ * names, each with how many turns the event loop had taken by then, so two
+ * on the same turn ran without the server getting to do anything between.
+ */
+function watchPasses(
+  db: Kysely<DatabaseSchema>,
+  nameStep: (node: RootOperationNode) => string | undefined,
+) {
+  const steps: { name: string; turn: number }[] = [];
+  let turn = 0;
+  const counter = countQueries(db, (node) => {
+    const name = nameStep(node);
+    if (name !== undefined) steps.push({ name, turn });
+  });
+  const maintenance = new CollectionMaintenance({
+    db: counter.db,
+    schedules: new ScheduleService(counter.db, {
+      now: () => FIXTURE_TIME + 1_000,
+    }),
+    log: recordingLog(),
+  });
+  return {
+    steps,
+    // Runs one pass while counting the event loop's turns.
+    pass: async () => {
+      let isDone = false;
+      const count = () => {
+        turn += 1;
+        if (!isDone) setImmediate(count);
+      };
+      setImmediate(count);
+      await maintenance.request();
+      isDone = true;
+    },
+  };
+}
+
+// Whether a statement reads `table`, leaving out one that only joins it.
+function reads(node: RootOperationNode, table: string): boolean {
+  return (
+    SelectQueryNode.is(node) &&
+    JSON.stringify(node.from).includes(JSON.stringify(table))
+  );
+}
+
+/** Asserts `steps` ran in the order `names` gives, each on a turn of its own. */
+function expectOwnTurns(
+  steps: readonly { name: string; turn: number }[],
+  names: readonly string[],
+) {
+  expect(steps.map(({ name }) => name)).toEqual(names);
+  expect(new Set(steps.map(({ turn }) => turn)).size).toBe(names.length);
+}
+
 /**
  * Collects all but the first of 1,200 files into a folder collection, then
- * brings the first back, so the next pass moves every member. `steps` lists
- * the kinds of statement the pass runs on the membership, each with how many
- * turns the event loop had taken by then.
+ * brings the first back, so the next pass moves every member. `steps` holds
+ * the last read before matching, then each write to the membership.
  */
 async function setup() {
   const { db } = await openTestDatabase();
@@ -43,46 +110,25 @@ async function setup() {
   const collections = new MediaCollectionRepository(db, {
     now: () => FIXTURE_TIME,
   });
-  const { id } = await collections.createAutomatic("Everything", {
-    kind: "folder",
-    path: rootFixture.path,
-  });
+  const { id } = await collections.createAutomatic("Everything", FOLDER);
   await setRemoved(null);
 
-  const steps: { kind: string; turn: number }[] = [];
-  let turn = 0;
-  let isDone = false;
-  const count = () => {
-    turn += 1;
-    if (!isDone) setImmediate(count);
-  };
-  const counter = countQueries(db, ({ kind }) => {
-    if (kind === "DeleteQueryNode" || kind === "InsertQueryNode") {
-      steps.push({ kind, turn });
-    }
-  });
-  const maintenance = new CollectionMaintenance({
-    db: counter.db,
-    schedules: new ScheduleService(counter.db, {
-      now: () => FIXTURE_TIME + 1_000,
-    }),
-    log: recordingLog(),
+  const { steps, pass } = watchPasses(db, (node) => {
+    if (reads(node, "media_collection_exclusions")) return "match";
+    if (node.kind === "DeleteQueryNode") return "delete";
+    if (node.kind === "InsertQueryNode") return "insert";
+    return undefined;
   });
   return {
     db,
     steps,
-    // Runs one pass while counting the event loop's turns.
-    pass: async () => {
-      setImmediate(count);
-      await maintenance.request();
-      isDone = true;
-    },
+    pass,
     memberIds: async () =>
       (await collections.listMembers(id))?.map((member) => member.mediaItemId),
   };
 }
 
-it("lets the server work between the chunks of a large membership, which no reader sees half written", async () => {
+it("lets the server work between matching, deleting, and each chunk of a large membership, which no reader sees half written", async () => {
   const { steps, pass, memberIds } = await setup();
 
   const passed = pass();
@@ -91,13 +137,7 @@ it("lets the server work between the chunks of a large membership, which no read
   const seen = memberIds();
   await passed;
 
-  expect(steps.map(({ kind }) => kind)).toEqual([
-    "DeleteQueryNode",
-    "InsertQueryNode",
-    "InsertQueryNode",
-    "InsertQueryNode",
-  ]);
-  expect(new Set(steps.map(({ turn }) => turn)).size).toBe(4);
+  expectOwnTurns(steps, ["match", "delete", "insert", "insert", "insert"]);
   await expect(seen).resolves.toEqual(IDS);
   await expect(memberIds()).resolves.toEqual(IDS);
 });
@@ -115,7 +155,7 @@ it("keeps the whole old membership when a pass dies between two chunks", async (
 
   await pass();
 
-  expect(steps).toHaveLength(4);
+  expect(steps).toHaveLength(5);
   await expect(memberIds()).resolves.toEqual(IDS.slice(1));
   await expect(
     db
@@ -127,4 +167,51 @@ it("keeps the whole old membership when a pass dies between two chunks", async (
     maintained_at: FIXTURE_TIME,
     maintenance_error: "simulated crash",
   });
+});
+
+it("lets the server work between collections when nothing changed", async () => {
+  const { db } = await openTestDatabase();
+  await db.insertInto("media_roots").values(rootFixture).execute();
+  await insertTitledItems(db, ["a", "b"]);
+  const collections = new MediaCollectionRepository(db);
+  for (const name of ["One", "Two", "Three"]) {
+    await collections.createAutomatic(name, FOLDER);
+  }
+  const { steps, pass } = watchPasses(db, (node) => {
+    if (reads(node, "media_items")) return "library";
+    if (reads(node, "media_collection_items")) return "members";
+    if (node.kind === "DeleteQueryNode") return "delete";
+    return undefined;
+  });
+
+  await pass();
+
+  expectOwnTurns(steps, ["library", "members", "members", "members"]);
+});
+
+it("lets the server work between the playback orders it compares", async () => {
+  const { db } = await openTestDatabase();
+  await db.insertInto("media_roots").values(rootFixture).execute();
+  // Disabled, so the pass that records the orders generates nothing.
+  await db
+    .insertInto("channels")
+    .values({ ...channelFixture, enabled: 0 })
+    .execute();
+  for (const id of ["one", "two", "three"]) {
+    await insertCollectionOfItems(db, id, [7_200_000]);
+    await insertCollectionAssignment(db, {
+      id,
+      mediaCollectionId: id,
+      playbackMode: "episode",
+    });
+  }
+  const { steps, pass } = watchPasses(db, (node) =>
+    reads(node, "media_items") ? "order" : undefined,
+  );
+  await pass();
+  steps.splice(0);
+
+  await pass();
+
+  expectOwnTurns(steps, ["order", "order", "order"]);
 });

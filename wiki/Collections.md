@@ -95,8 +95,9 @@ other collection.
   your exclusions. A folder collection does not have it.
 - **Convert to manual…** freezes the current members so you can edit them,
   and clears its exclusions. Files counted as "for breaks only" then air like
-  the rest, so kraziTV tells you how many will before you confirm. Missing and
-  too-short files are not in that number. Remove any you don't want afterwards.
+  the rest, so kraziTV tells you how many will before you confirm. Files that are
+  missing, too short, or could not be read are not in that number. Remove any you
+  don't want afterwards.
   This cannot be undone.
 
 ![A manual collection's editor](images/collection-editor.png)
