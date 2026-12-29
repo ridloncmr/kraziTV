@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { BreaksDialog } from "../../break-finder/breaks-dialog/breaks-dialog.js";
 import { TmdbAttribution } from "../../branding/attribution/tmdb-attribution.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { displayTime } from "../../controls/formatting/display-time.js";
@@ -39,10 +40,12 @@ import { audioLine, videoLine } from "./source-fact-lines.js";
  * does not cover them, or a prompt to rescan when no scan has recorded them. A
  * track the scan found but could not describe says so; one the file lacks has
  * no line. The owner's playback hints show there even before a scan, and are
- * set from any state.
+ * set from any state. A show's breaks open from here too; nothing airs inside a
+ * clip or infomercial, so those have none.
  */
 export function MediaDetailsDialog({
   item,
+  visible,
   onChooseMatch,
   onMapTracks,
   onRetry,
@@ -51,6 +54,8 @@ export function MediaDetailsDialog({
   onClose,
 }: {
   item: MediaItem;
+  /** False while the window is minimized or the page hidden, which stops polling. */
+  visible: boolean;
   /** Opens the candidate choice in place of this dialog. */
   onChooseMatch: () => void;
   /** Opens the track mapping in place of this dialog. */
@@ -68,7 +73,7 @@ export function MediaDetailsDialog({
   const decision = useMutation();
   const rejection = `${resourcePath("metadata/matches", item.id)}/rejection`;
   const keep = `${resourcePath("metadata/matches", item.id)}/keep`;
-  const [editing, setEditing] = useState<"details" | "hints">();
+  const [editing, setEditing] = useState<"details" | "hints" | "breaks">();
   // How many files the last hint save reached, which nothing else here shows,
   // and whether it was a group's, after which this file is read again. It goes
   // when the owner does anything else here.
@@ -125,7 +130,7 @@ export function MediaDetailsDialog({
     { label: "Tags", value: metadata.tags.join(", ") || null },
   ];
   /** Opens an editor in this dialog's place; the last hint save's count is then old. */
-  function edit(editor: "details" | "hints") {
+  function edit(editor: NonNullable<typeof editing>) {
     setHintSave(undefined);
     setEditing(editor);
   }
@@ -159,6 +164,15 @@ export function MediaDetailsDialog({
       <PlaybackHintsDialog
         item={item}
         onSaved={hintsSaved}
+        onClose={() => setEditing(undefined)}
+      />
+    );
+  }
+  if (editing === "breaks") {
+    return (
+      <BreaksDialog
+        item={item}
+        visible={visible}
         onClose={() => setEditing(undefined)}
       />
     );
@@ -269,6 +283,11 @@ export function MediaDetailsDialog({
         <button disabled={pending} onClick={() => edit("hints")}>
           Playback hints…
         </button>
+        {isShow && (
+          <button disabled={pending} onClick={() => edit("breaks")}>
+            Breaks…
+          </button>
+        )}
         {isShow && metadata.matchState === "ambiguous" && (
           <button disabled={pending} onClick={onChooseMatch}>
             Choose match…

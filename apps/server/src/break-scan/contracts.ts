@@ -47,6 +47,7 @@ export interface StoredItemBreaks {
   state: "unchecked" | "checked" | "failed";
   /** When the last check ended, whether or not it failed. */
   finishedAt: number | null;
+  /** Why it failed, unless another version of the file was cataloged since. */
   failureReason: string | null;
   /**
    * Whether a check the owner asked for is due; false between a failure and its
@@ -75,6 +76,8 @@ export interface StoredItemBreaks {
    * it stays true when a later check fails, and is false once the file changed.
    */
   isChecked: boolean;
+  /** How long the file is, or null for one never probed. */
+  durationMs: number | null;
   /** In file order; includes chapter marks even before the first check. */
   breakPoints: BreakPoint[];
 }
