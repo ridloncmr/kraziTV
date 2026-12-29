@@ -180,13 +180,26 @@ BRK-013 waits for BRK-010 only for this order.
 If other work merges a migration first, renumber the unmerged ones here and in
 their tickets before continuing.
 
+Write a migration as plain statements on the `db` its `up` is given. Kysely's
+schema builder and `sql` both work. `migrateDatabase` runs every migration after
+1.0.0 in one transaction, with the record of each, so a stop or a full disk
+leaves the database as it was. That sets three rules, which
+`migrate-database.test.ts` checks for every migration it finds:
+
+- Open no transaction, neither `db.transaction()` nor `runImmediateTransaction`.
+- Do not turn foreign keys off: `pragma foreign_keys = off` does nothing inside
+  a transaction.
+- So never drop a table that another table refers to, such as `media_items`:
+  that deletes or clears the rows that refer to it.
+
+`down` runs only in tests. The server never runs one, since it would delete the
+owner's data.
+
 `schedule_entries` has a check that an entry ends exactly when its media does
 (`005-schedules.ts`). SQLite cannot alter a check, so `055` rebuilds the table
-as `019-ordered-playback-modes.ts` did, but with `runImmediateTransaction`.
-
-A migration that needs more than one statement makes its changes in one
-`runImmediateTransaction`, as `038-source-facts.ts` explains.
-`migrate-database.test.ts` fails without it.
+from its stored SQL as `019-ordered-playback-modes.ts` did, but under the rules
+above. It can, because no table refers to `schedule_entries` before `055`: it
+rebuilds first, and only then creates the tables that refer to it.
 
 ## Tickets That Wait For The Quick Look
 
