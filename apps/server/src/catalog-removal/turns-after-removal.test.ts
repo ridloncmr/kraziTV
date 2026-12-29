@@ -295,37 +295,41 @@ describe("turns after a catalog removal", () => {
     await expect(readTurns(db)).resolves.toEqual(scheduled);
   });
 
-  it("finishes a removal the server is shut down in, and a restart goes on from it", async () => {
+  it("leaves nothing of a removal the server is closed in, which a restart can do again", async () => {
     const started = await startThreeShows();
-    const { server, dataDirectory, clock } = started;
+    const { server, db, dataDirectory, clock } = started;
     // A removal lets other work run only between two channels' schedules.
-    await started.db
+    await db
       .insertInto("channels")
       .values({ ...channelFixture, id: "second", number: "9", name: "Second" })
       .execute();
-    await insertCollectionAssignment(started.db, {
+    await insertCollectionAssignment(db, {
       id: "second-office",
       channelId: "second",
       mediaCollectionId: "office",
     });
     await airOfficeThrough(started, 3);
+    const mediaItemIds = ["office-1", "office-2", "office-3"];
+    const before = await readTurns(db);
 
-    const removed = remove(server, [...FIRST_REMOVAL, "office-2"]);
+    const removal = send(server, "POST", "/catalog-removals", {
+      target: { mediaItemIds },
+    });
     await writeAuthorityTaken(dataDirectory);
-    await Promise.all([removed, server.close()]);
+    await server.close();
 
-    const { db, server: restarted } = await startScheduleServer(
+    expect((await removal).status).toBe(500);
+    const restarted = await startScheduleServer(
       dataDirectory,
       clock,
       "restart",
     );
-    const next = async () =>
-      (await readOffice(db)).find((entry) => entry.starts_at >= clock.now())
-        ?.media_item_id;
-    await expect(next()).resolves.toBe("office-4");
-    await send(restarted, "POST", `/channels/${CHANNEL_ID}/schedule/generate`, {
-      regenerate: true,
-    });
-    await expect(next()).resolves.toBe("office-4");
+    const kept = await readTurns(restarted.db);
+    expect(kept.slice(0, before.length)).toEqual(before);
+    await remove(restarted.server, mediaItemIds);
+    const ahead = (await readOffice(restarted.db)).filter(
+      (entry) => entry.starts_at >= clock.now(),
+    );
+    expect(ahead[0]?.media_item_id).toBe("office-4");
   });
 });
