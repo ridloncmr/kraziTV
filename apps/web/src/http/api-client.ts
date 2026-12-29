@@ -47,6 +47,42 @@ export function resourcePath(area: string, id: string): string {
   return `/${area}/${encodeURIComponent(id)}`;
 }
 
+/** Reads an API path that answers with JSON, or writes to one. */
+export async function apiRequest<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const response = await send(
+    path,
+    options,
+    path === "/health" ? 5_000 : 45_000,
+  );
+  const text = await response.text();
+  // A 204 has no body, and neither has a 202 for work that only just began. Any
+  // other empty answer is broken, and a window must not wait on it in silence.
+  if (text === "" && [202, 204].includes(response.status))
+    return undefined as T;
+  return JSON.parse(text) as T;
+}
+
+/**
+ * Reads a whole file the server makes while its caller waits, such as a break
+ * preview, so it waits longer than for JSON.
+ */
+export async function apiBlob(
+  path: string,
+  signal: AbortSignal,
+): Promise<Blob> {
+  return (await send(path, { signal }, 90_000)).blob();
+}
+
+/** What a caller decides about one request. */
+interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  signal?: AbortSignal;
+}
+
 /**
  * All requests share JSON errors, bounded waits, and caller-owned cancellation.
  * Every request carries the session cookie, which the server gate requires;
@@ -57,11 +93,12 @@ export function resourcePath(area: string, id: string): string {
  * answered by a gateway without an envelope, fails with the owner's
  * unreachable sentence, never the browser's words (release-polish spec 0004).
  */
-export async function apiRequest<T>(
+async function send(
   path: string,
-  options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
-): Promise<T> {
-  const timeout = AbortSignal.timeout(path === "/health" ? 5_000 : 45_000);
+  options: RequestOptions,
+  timeoutMs: number,
+): Promise<Response> {
+  const timeout = AbortSignal.timeout(timeoutMs);
   const signal = options.signal
     ? AbortSignal.any([timeout, options.signal])
     : timeout;
@@ -110,10 +147,5 @@ export async function apiRequest<T>(
     }
     throw new ApiError("request_failed", UNREACHABLE_SENTENCE, response.status);
   }
-  const text = await response.text();
-  // A 204 has no body, and neither has a 202 for work that only just began. Any
-  // other empty answer is broken, and a window must not wait on it in silence.
-  if (text === "" && [202, 204].includes(response.status))
-    return undefined as T;
-  return JSON.parse(text) as T;
+  return response;
 }

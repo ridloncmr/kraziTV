@@ -14,6 +14,7 @@ import { idParams, uniqueMediaItemIds } from "../../http/request-schemas.js";
 import { sendCollectionNotFound } from "../../media-collections/routes/collection-replies.js";
 import type { BreakScanService } from "../break-scan-service.js";
 import type { AskedFilesRefusal, ItemBreaks } from "../contracts.js";
+import { failureKindOf } from "../file-check/failure-reasons.js";
 
 /** An instant inside a file, in whole milliseconds from its start. */
 const instantField = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -190,7 +191,14 @@ function sendRefusal(
   }
 }
 
-/** Gives instants of the day as the API does; those inside the file stay milliseconds. */
+/**
+ * Gives instants of the day as the API does, while those inside the file stay
+ * milliseconds, and names the kind of failure so a screen can word it itself.
+ */
 function toApiItemBreaks({ finishedAt, ...breaks }: ItemBreaks) {
-  return { ...breaks, finishedAt: toApiTimestampOrNull(finishedAt) };
+  return {
+    ...breaks,
+    finishedAt: toApiTimestampOrNull(finishedAt),
+    failureKind: failureKindOf(breaks.failureReason),
+  };
 }

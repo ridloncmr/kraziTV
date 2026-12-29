@@ -39,6 +39,7 @@ export type MediaLibraryDialog =
  */
 export function MediaLibraryDialogs({
   dialog,
+  visible,
   onDialog,
   filter,
   roots,
@@ -52,6 +53,8 @@ export function MediaLibraryDialogs({
   refresh,
 }: {
   dialog: MediaLibraryDialog;
+  /** False while the window is minimized or the page hidden, which stops polling. */
+  visible: boolean;
   /** Opens another dialog in the slot, or closes it with `none`. */
   onDialog: (dialog: MediaLibraryDialog) => void;
   /** The filter applied to the catalog list, which Filter starts from. */
@@ -139,6 +142,7 @@ export function MediaLibraryDialogs({
       return (
         <MediaDetailsDialog
           item={item}
+          visible={visible}
           onChooseMatch={() => onDialog({ kind: "choose", item })}
           onMapTracks={() => onDialog({ kind: "map", item })}
           onRetry={(scope) => {

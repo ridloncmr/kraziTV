@@ -106,12 +106,14 @@ describe("break scan routes", () => {
         state: "unchecked",
         finishedAt: null,
         failureReason: null,
+        failureKind: null,
         request: null,
         noBreaks: false,
         isEdited: false,
         isFileChanged: false,
         usesChapterMarks: false,
         isChecked: false,
+        durationMs: itemFixture.duration_ms,
         breakPoints: [
           {
             instantMs: MARK.startMs,
@@ -290,13 +292,13 @@ describe("break scan routes", () => {
     });
   });
 
-  it("refuses a break past the file's end, storing nothing", async () => {
+  it("refuses a break at or past the file's end, storing nothing", async () => {
     const { server } = await setup();
-    const past = (itemFixture.duration_ms ?? 0) + 1;
+    const end = itemFixture.duration_ms ?? 0;
 
     for (const body of [
-      { kind: "add", instantMs: past },
-      { kind: "move", fromMs: MARK.startMs, toMs: past },
+      { kind: "add", instantMs: end },
+      { kind: "move", fromMs: MARK.startMs, toMs: end + 1 },
     ]) {
       const answer = await send(server, "POST", `${BREAKS_URL}/edits`, body);
       expect(answer.status).toBe(400);
