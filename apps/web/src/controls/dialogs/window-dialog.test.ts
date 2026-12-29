@@ -50,6 +50,52 @@ it("renders into the window's fixed layer and makes only the content inert", () 
   expect(document.activeElement).toBe(opener);
 });
 
+// A framed dialog that closes by itself, as after a write, beside another window's field.
+function renderClosingDialog() {
+  const page = (open: boolean) =>
+    createElement(
+      "div",
+      null,
+      createElement("input", { "aria-label": "Other window" }),
+      createElement(
+        WindowDialogFrame,
+        null,
+        createElement("button", null, "Open"),
+        open &&
+          createElement(WindowDialog, {
+            title: "Saving",
+            busy: true,
+            onClose: () => undefined,
+            children: createElement("input", { "aria-label": "Thing name" }),
+          }),
+      ),
+    );
+  const view = render(page(false));
+  const opener = screen.getByRole("button", { name: "Open" });
+  opener.focus();
+  view.rerender(page(true));
+  expect(document.activeElement).toBe(screen.getByLabelText("Thing name"));
+  return { opener, close: () => view.rerender(page(false)) };
+}
+
+it("leaves focus in another window when the dialog closes by itself", () => {
+  const { close } = renderClosingDialog();
+  const other = screen.getByLabelText("Other window");
+  other.focus();
+
+  close();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(other);
+});
+
+it("returns focus to the opener when the dialog closes by itself with focus inside", () => {
+  const { opener, close } = renderClosingDialog();
+
+  close();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
 it("stays open while busy", () => {
   renderFramed(true);
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
