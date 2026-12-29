@@ -27,6 +27,13 @@ interface BucketContents {
   members: BucketMember[];
 }
 
+/** What a write makes of one bucket, and the list it was built from. */
+export interface BucketWrite {
+  /** The fingerprint the bucket was read with. */
+  fingerprint: string;
+  members: BucketMember[];
+}
+
 /** A member with its name and how much of what it holds can air. */
 export interface ResolvedMember extends BucketMember {
   /** The collection's name, or the file's title. */
@@ -53,4 +60,6 @@ export interface ResolvedBucket {
 export type ReplaceBucketResult =
   | { kind: "replaced" | "unchanged"; contents: BucketContents }
   | { kind: "channel_not_found" }
+  /** The bucket no longer holds what the write was built from. */
+  | { kind: "out_of_date" }
   | UnknownMemberResult;

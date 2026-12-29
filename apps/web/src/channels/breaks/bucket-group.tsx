@@ -4,6 +4,7 @@ import { RowMenu } from "../../controls/popups/row-menu.js";
 import { useRowFocus } from "../../controls/selection/use-row-focus.js";
 import type {
   BucketMember,
+  BucketWrite,
   ChannelBucket,
   ListedBucketMember,
 } from "../../http/contracts/channel-buckets.js";
@@ -12,6 +13,7 @@ import { memberKey } from "../../media-search/collection-or-item-search.js";
 import {
   bucketCountWords,
   bucketName,
+  CHECK_THE_LIST,
   EMPTY_BUCKET,
   leftOutWords,
   memberKindWords,
@@ -33,7 +35,7 @@ export function BucketGroup({
   contents: ChannelBucket;
   /** Whether `contents` may be out of date, when nothing may be written from it. */
   stale: boolean;
-  /** Reads the buckets again after an accepted write. */
+  /** Reads the buckets again after a write, whatever came of it. */
   changed: () => void;
 }) {
   const { bucket, members } = contents;
@@ -41,15 +43,14 @@ export function BucketGroup({
   const saving = useMutation();
   const focus = useRowFocus();
   // Saves the bucket without one of its members; the rest keep their order.
-  const remove = (gone: ListedBucketMember) =>
-    void saving.run(
-      path,
-      "PUT",
-      {
-        members: members.filter((member) => member !== gone).map(toSaved),
-      },
-      changed,
-    );
+  const remove = async (gone: ListedBucketMember) => {
+    const body: BucketWrite = {
+      fingerprint: contents.fingerprint,
+      members: members.filter((member) => member !== gone).map(toSaved),
+    };
+    await saving.run(path, "PUT", body);
+    changed();
+  };
   return (
     <fieldset>
       <legend>{name}</legend>
@@ -92,7 +93,7 @@ export function BucketGroup({
                               {
                                 label: "Remove",
                                 disabled: saving.pending || stale,
-                                onSelect: () => remove(member),
+                                onSelect: () => void remove(member),
                               },
                             ]}
                           />
@@ -107,7 +108,11 @@ export function BucketGroup({
           </>
         )}
       </div>
-      <RequestFeedback loading={saving.pending} error={saving.error} />
+      <RequestFeedback
+        loading={saving.pending}
+        error={saving.error}
+        message={saving.error && CHECK_THE_LIST}
+      />
     </fieldset>
   );
 }

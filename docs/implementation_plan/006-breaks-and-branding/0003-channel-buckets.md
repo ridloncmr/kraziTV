@@ -376,7 +376,9 @@ buckets, what each holds, how much of it can air, why files are left out, and
 **Remove** on each member, which saves at once. Decided without the owner:
 **Remove** asks nothing first, a bucket with one clip reads "1 ad." without
 "About", and one whose members give nothing reads "Nothing here can air right
-now."
+now." Review added the total length and a guard on every write: each bucket is
+read with a `fingerprint` of what it holds, `PUT` must send it back, and the
+server refuses with `bucket_out_of_date` when the bucket has changed since.
 
 **Goal**: The owner sees what a channel airs around its shows, in one place.
 
@@ -387,8 +389,15 @@ now."
 - Six buckets in order: Commercials, Filler, Promos, Bumpers, Station IDs,
   Infomercials. Each lists what is in it with what it is and how many clips it
   gives, or reads **Nothing yet**.
-- Each bucket that holds something says how many different clips it can air:
-  "About 60 different ads."
+- Each bucket that holds something says how many different clips it can air and
+  their total length, as **Choices The Spec Leaves Open** promises: "About 60
+  different ads, 30:00 total." The length is `totalDurationMs` on BKT-004's
+  read, which CLOCK-017 needs too.
+- A write replaces the whole bucket, so it carries the `fingerprint` the bucket
+  was read with. The server refuses one without it, and one whose bucket has
+  changed since, and changes nothing. BKT-007 to BKT-009 write the same way.
+- After any write that failed or was never answered, the tab reads the buckets
+  again, keeps the error on screen, and says to check the list.
 - **Remove** on each member. Removing the last one leaves **Nothing yet**;
   there is no on/off switch.
 - A member says in place why clips are left out, from the three counts BKT-004's
@@ -420,7 +429,10 @@ member holding only unplayable files, and one holding only 2-second clips each
 show their own sentence; that a member giving some clips still says how many are
 too short; that **Remove** sends the bucket without that member and the last
 removal shows **Nothing yet**; that a failed write keeps the member and shows
-the error; and that the tab is there for a channel with no shows.
+the error; that the tab is there for a channel with no shows; that a write built
+on an old list is refused, stores nothing, and regenerates nothing; and that a
+lost answer or a refusal shows the list as it is now, so the next removal brings
+nothing back.
 
 **Docs impact**: A new `wiki/Breaks.md`, linked from `wiki/My-Channels.md` and
 `wiki/_Sidebar.md`. It says plainly that removing a file or collection from the

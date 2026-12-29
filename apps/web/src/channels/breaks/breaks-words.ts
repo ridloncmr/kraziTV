@@ -1,5 +1,6 @@
 import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
 import { displayCount } from "../../controls/formatting/display-count.js";
+import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { filesWords } from "../../controls/formatting/files-words.js";
 import type {
   Bucket,
@@ -13,6 +14,13 @@ export const BREAKS_INTRO =
 
 /** What an empty bucket reads, which is also how it is turned off. */
 export const EMPTY_BUCKET = "Nothing yet";
+
+/**
+ * Follows a change that failed. An answer that never came leaves open whether
+ * it was saved, so this promises only that the list is read again.
+ */
+export const CHECK_THE_LIST =
+  "This list is read again after a change fails. Check it before you try again.";
 
 /** Names a bucket for everything it holds, from the type words every screen shares. */
 export function bucketName(bucket: Bucket): string {
@@ -30,13 +38,18 @@ function clipNoun(bucket: Bucket, count: number): string {
 }
 
 /**
- * Says how much variety a filled bucket has. "About", because kraziTV cannot
+ * Says how much variety a filled bucket has, and how long it runs. "About", because kraziTV cannot
  * tell when two files hold the same ad; one file leaves no such doubt.
  */
-export function bucketCountWords({ bucket, clipCount }: ChannelBucket): string {
+export function bucketCountWords({
+  bucket,
+  clipCount,
+  totalDurationMs,
+}: ChannelBucket): string {
   if (clipCount === 0) return "Nothing here can air right now.";
-  if (clipCount === 1) return `1 ${clipNoun(bucket, 1)}.`;
-  return `About ${displayCount(clipCount)} different ${clipNoun(bucket, clipCount)}.`;
+  const total = `${displayDuration(totalDurationMs)} total`;
+  if (clipCount === 1) return `1 ${clipNoun(bucket, 1)}, ${total}.`;
+  return `About ${displayCount(clipCount)} different ${clipNoun(bucket, clipCount)}, ${total}.`;
 }
 
 /** Says what a member is, which its name alone may not. */

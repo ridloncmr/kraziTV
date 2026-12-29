@@ -6,7 +6,8 @@ the ads, the bumpers, and the rest of what plays around the shows. Every
 channel has its own, so a kids' channel can have promos and no commercials.
 
 **Nothing on this tab airs yet.** You can see what each part holds, but the
-channel plays its shows exactly as before.
+channel plays its shows exactly as before. **You can't add anything here yet
+either**, so every part reads **Nothing yet**.
 
 ## The six buckets
 
@@ -30,8 +31,9 @@ it off.
 ## What a bucket can air
 
 Each row says whether it is a collection or a file, and how many of its files
-can air. Under them the bucket says how much variety that makes, such as "About
-60 different ads." A file that is in two of its rows counts once.
+can air. Under them the bucket says how much variety that makes and how long it
+all runs, such as "About 60 different ads, 30:00 total." A file that is in two
+of its rows counts once.
 
 When a row gives fewer files than you expect, it may say why:
 
@@ -41,14 +43,19 @@ When a row gives fewer files than you expect, it may say why:
 | **3 files are shorter than 3 seconds, too short to air** | Those files never air. The rest of the row still can                                                                            |
 | **None of its 12 files can be played right now**         | The files are missing or could not be read. Check that their drive is connected, then scan it in [Media Library](Media-Library) |
 
-Files that can't air stay in their collection and count again once they can be
-played.
+Files that can't be played stay in their collection and count again once they
+can. Files that are too short stay there too, but never air.
 
 ## Taking something out
 
 Open the row's **…** menu and click **Remove**. It is saved at once. The
 collection and its files stay in your library, and other buckets and channels
 keep them. Remove the last row to turn the bucket off.
+
+If a removal fails, the bucket says why and kraziTV reads the list again. "This
+list was changed somewhere else, so nothing was saved." means another window or
+browser changed the bucket first: look at the list as it is now, then remove what
+you still want out.
 
 Deleting a file or a collection from kraziTV also takes it out of every bucket
 it was in. A bucket never stops you from deleting anything.

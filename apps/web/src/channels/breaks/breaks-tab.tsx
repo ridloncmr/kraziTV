@@ -7,8 +7,9 @@ import { BucketGroup } from "./bucket-group.js";
 
 /**
  * The Breaks tab: a channel's six buckets, in the order the server lists
- * them. A bucket saves each change as the owner makes it, and every accepted
- * write reads all six again, because only the read counts what can air.
+ * them. A bucket saves each change as the owner makes it, and every write reads
+ * all six again: only the read counts what can air, and a write that failed or
+ * was never answered leaves unknown what is stored.
  */
 export function BreaksTab({
   channelId,
@@ -28,8 +29,8 @@ export function BreaksTab({
           key={contents.bucket}
           path={`${path}/${contents.bucket}`}
           contents={contents}
-          // A write replaces the whole bucket, so one built on a list that is
-          // being read again, or could not be, would bring back what just left.
+          // The server refuses a write built on an old list, so none is
+          // offered while the list is read again, or when it could not be.
           stale={buckets.loading || buckets.error !== undefined}
           changed={buckets.refresh}
         />

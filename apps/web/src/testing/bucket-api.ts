@@ -1,6 +1,6 @@
 import type {
   Bucket,
-  BucketMember,
+  BucketWrite,
   ChannelBucket,
   ListedBucketMember,
 } from "../http/contracts/channel-buckets.js";
@@ -54,18 +54,24 @@ export function bucketFile(
 /**
  * Serves channel `one`'s buckets, empty but for `filled`. As the server does,
  * a write replaces its bucket, answers only what it saved, without counts, and
- * is refused when a member carries any field but its source and hours; the
- * next read lists what is left with its counts. No two members of a bucket
- * share a file here, so a bucket's count is its members' sum.
+ * is refused when a member carries any field but its source and hours, or when
+ * the bucket no longer holds what the write was built from; the next read lists
+ * what is left with its counts. No two members of a bucket share a file here,
+ * so a bucket's count is its members' sum. Returns what each bucket holds, for
+ * a test to change as another browser would.
  */
 export function serveBuckets(
   api: BrowserApi,
   filled: Partial<Record<Bucket, ListedBucketMember[]>>,
-): void {
+): Map<Bucket, ListedBucketMember[]> {
   const held = new Map(BUCKETS.map((bucket) => [bucket, filled[bucket] ?? []]));
+  const fingerprintOf = (bucket: Bucket) =>
+    JSON.stringify(
+      held.get(bucket)?.map(({ source, hours }) => [memberKey(source), hours]),
+    );
   api.handle("/channels/one/buckets", () =>
     api.response(
-      BUCKETS.map((bucket): ChannelBucket & { totalDurationMs: number } => {
+      BUCKETS.map((bucket): ChannelBucket => {
         const members = held.get(bucket) ?? [];
         const clipCount = members.reduce(
           (sum, each) => sum + each.clipCount,
@@ -73,6 +79,7 @@ export function serveBuckets(
         );
         return {
           bucket,
+          fingerprint: fingerprintOf(bucket),
           clipCount,
           totalDurationMs: clipCount * 30_000,
           members,
@@ -84,7 +91,7 @@ export function serveBuckets(
     api.handle(
       `/channels/one/buckets/${bucket}`,
       (request) => {
-        const { members } = request.body as { members: BucketMember[] };
+        const { fingerprint, members } = request.body as BucketWrite;
         const isRefused = members.some((member) =>
           Object.keys(member).some(
             (key) => key !== "source" && key !== "hours",
@@ -94,6 +101,12 @@ export function serveBuckets(
           return api.response(
             { error: { code: "invalid_request", message: "Unknown field" } },
             400,
+          );
+        }
+        if (fingerprint !== fingerprintOf(bucket)) {
+          return api.response(
+            { error: { code: "bucket_out_of_date", message: "Changed" } },
+            409,
           );
         }
         const known = held.get(bucket) ?? [];
@@ -110,4 +123,5 @@ export function serveBuckets(
       "PUT",
     );
   }
+  return held;
 }

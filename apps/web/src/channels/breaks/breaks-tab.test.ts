@@ -15,6 +15,7 @@ import {
   serveBuckets,
 } from "../../testing/bucket-api.js";
 import { openChannelTab } from "../../testing/channel-tabs.js";
+import { CHECK_THE_LIST } from "./breaks-words.js";
 
 afterEach(() => {
   cleanup();
@@ -25,7 +26,8 @@ const BUCKETS = "/channels/one/buckets";
 const COMMERCIALS = `${BUCKETS}/commercial`;
 
 // Opens the Breaks tab over `filled`, on a channel with a show unless told
-// otherwise; `setup` replaces replies before the tab reads them.
+// otherwise; `setup` replaces replies before the tab reads them. `held` is what
+// the server stores, to change as another browser would.
 async function openBreaks(
   filled: Parameters<typeof serveBuckets>[1] = {},
   setup: (api: BrowserApi) => void = () => undefined,
@@ -34,11 +36,11 @@ async function openBreaks(
   api.reply("/channels/one/programming-assignments", [
     favoritesAssignment("episode"),
   ]);
-  serveBuckets(api, filled);
+  const held = serveBuckets(api, filled);
   setup(api);
   vi.stubGlobal("fetch", api.fetch);
   await openChannelTab(api, "Breaks");
-  return api;
+  return { api, held };
 }
 
 const bucket = (name: string) => screen.findByRole("group", { name });
@@ -52,6 +54,10 @@ async function removeItem(member: string, bucketName = "Commercials") {
   );
   return screen.getByRole<HTMLButtonElement>("menuitem", { name: "Remove" });
 }
+
+// Names what the server stores in Commercials.
+const names = (held: Awaited<ReturnType<typeof openBreaks>>["held"]) =>
+  held.get("commercial")?.map(({ name }) => name);
 
 const writes = (api: BrowserApi) =>
   api.requests.filter(({ method }) => method === "PUT");
@@ -106,7 +112,9 @@ it("lists each member with what it is and how much of it can air, and counts the
     ["90s ads", "Collection", "59 files"],
     ["Cola spot", "File", "1 file"],
   ]);
-  expect(within(commercials).getByText("About 60 different ads.")).toBeTruthy();
+  expect(
+    within(commercials).getByText("About 60 different ads, 30:00 total."),
+  ).toBeTruthy();
   expect(within(commercials).queryByText("Nothing yet")).toBeNull();
   // Only a bucket that holds something is counted.
   expect(within(await bucket("Filler")).queryByText(/can air/)).toBeNull();
@@ -143,7 +151,7 @@ it("says in place why each member gives nothing, or fewer than it holds", async 
 
 it("removes a member by saving the bucket without it, and the last removal leaves Nothing yet", async () => {
   const hours = { startMinute: 1320, endMinute: 240 };
-  const api = await openBreaks({
+  const { api } = await openBreaks({
     commercial: [
       bucketCollection("retro", "90s ads", { hours }),
       bucketFile("cola", "Cola spot"),
@@ -156,6 +164,7 @@ it("removes a member by saving the bucket without it, and the last removal leave
     {
       path: COMMERCIALS,
       body: {
+        fingerprint: expect.any(String) as string,
         members: [
           { source: { kind: "collection", mediaCollectionId: "retro" }, hours },
         ],
@@ -166,19 +175,21 @@ it("removes a member by saving the bucket without it, and the last removal leave
   fireEvent.click(await removeItem("90s ads"));
   const commercials = await bucket("Commercials");
   await within(commercials).findByText("Nothing yet");
-  expect(writes(api)[1]?.body).toEqual({ members: [] });
+  expect(writes(api)[1]?.body).toMatchObject({ members: [] });
   // The row that had the focus is gone, so the bucket holds it.
   expect(commercials.contains(document.activeElement)).toBe(true);
 });
 
 it("keeps the member and shows the error in its bucket when a removal fails", async () => {
-  await openBreaks({ commercial: [bucketFile("cola", "Cola spot")] }, (api) =>
-    api.reply(
-      COMMERCIALS,
-      { error: { code: "schedule_busy", message: "busy" } },
-      "PUT",
-      503,
-    ),
+  const { api } = await openBreaks(
+    { commercial: [bucketFile("cola", "Cola spot")] },
+    (api) =>
+      api.reply(
+        COMMERCIALS,
+        { error: { code: "schedule_busy", message: "busy" } },
+        "PUT",
+        503,
+      ),
   );
 
   fireEvent.click(await removeItem("Cola spot"));
@@ -187,13 +198,67 @@ it("keeps the member and shows the error in its bucket when a removal fails", as
   expect((await within(commercials).findByRole("alert")).textContent).toMatch(
     /busy saving another change/,
   );
+  await waitFor(() => expect(api.readAfterLastWrite(BUCKETS)).toBe(true));
   expect(within(commercials).getByText("Cola spot")).toBeTruthy();
-  expect((await removeItem("Cola spot")).disabled).toBe(false);
+  const remove = await removeItem("Cola spot");
+  await waitFor(() => expect(remove.disabled).toBe(false));
+});
+
+it("reads the list again when a removal is never answered, so the next one cannot bring it back", async () => {
+  const { api, held } = await openBreaks({
+    commercial: ["A", "B", "C"].map((name) => bucketFile(name, name)),
+  });
+  // The write lands, and the connection drops before its answer.
+  vi.stubGlobal("fetch", async (...sent: Parameters<BrowserApi["fetch"]>) => {
+    const answer = await api.fetch(...sent);
+    if (sent[1]?.method === "PUT") throw new TypeError("Failed to fetch");
+    return answer;
+  });
+
+  fireEvent.click(await removeItem("A"));
+
+  const commercials = await bucket("Commercials");
+  await waitFor(() =>
+    expect(within(commercials).queryByText("A", { exact: true })).toBeNull(),
+  );
+  // The re-read does not take the failure off the screen.
+  expect(within(commercials).getByRole("alert")).toBeTruthy();
+  expect(within(commercials).getByText(CHECK_THE_LIST)).toBeTruthy();
+
+  vi.stubGlobal("fetch", api.fetch);
+  fireEvent.click(await removeItem("B"));
+  await waitFor(() => expect(names(held)).toEqual(["C"]));
+  await waitFor(() =>
+    expect(within(commercials).queryByRole("alert")).toBeNull(),
+  );
+});
+
+it("saves nothing over a bucket changed in another browser, and shows what it holds now", async () => {
+  const { api, held } = await openBreaks({
+    commercial: ["A", "B"].map((name) => bucketFile(name, name)),
+  });
+  const remove = await removeItem("A");
+  held.set("commercial", [bucketFile("A", "A"), bucketFile("N", "N")]);
+
+  fireEvent.click(remove);
+
+  const commercials = await bucket("Commercials");
+  await within(commercials).findByText("N");
+  expect(within(commercials).queryByText("B")).toBeNull();
+  expect(within(commercials).getByRole("alert").textContent).toBe(
+    "This list was changed somewhere else, so nothing was saved.",
+  );
+  expect(names(held)).toEqual(["A", "N"]);
+
+  // From the list as it is now, the same removal goes through.
+  await waitFor(() => expect(api.readAfterLastWrite(BUCKETS)).toBe(true));
+  fireEvent.click(await removeItem("A"));
+  await waitFor(() => expect(names(held)).toEqual(["N"]));
 });
 
 it("offers no removal from a list that is out of date, which would bring back what just left", async () => {
   const retro = bucketCollection("retro", "90s ads");
-  const api = await openBreaks({
+  const { api } = await openBreaks({
     commercial: [retro, bucketFile("cola", "Cola spot")],
   });
   const remove = await removeItem("Cola spot");
