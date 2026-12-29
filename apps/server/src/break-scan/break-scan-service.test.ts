@@ -104,11 +104,12 @@ describe("BreakScanService", () => {
     await context.service.request("a");
     const check = await context.started(1);
     expect(check.facts.isMovie).toBe(true);
-    check.resolve(FOUND);
+    // Past a show's ignored start, but not past a movie's.
+    const early = { ...FADE, instantMs: 10 * MINUTE };
+    check.resolve({ ...FOUND, candidates: [early, FADE] });
 
-    // Short black is trusted in a show but only possible in a movie.
     expect((await context.settled("a"))?.breakPoints).toMatchObject([
-      { instantMs: FADE.instantMs, trust: "possible" },
+      { instantMs: FADE.instantMs, trust: "trusted" },
     ]);
   });
 

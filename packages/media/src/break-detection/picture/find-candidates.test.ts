@@ -66,7 +66,7 @@ describe("findCandidates", () => {
     const fileTimes = ["-copyts", "-start_at_zero"];
     const picture = ["-i", MEDIA_PATH, "-map", "0:V:0", "-vf"];
     const filters = (black: string) =>
-      `scale=320:-2,tpad=stop=1:color=white,blackdetect=${black}:pic_th=0.98`;
+      `scale=320:-2,tpad=stop=1:color=white,blackdetect=${black}:pic_th=0.98:pix_th=0.05`;
     expect(spawner.spawnCalls).toEqual([
       {
         command: "/opt/ffmpeg/ffmpeg",
