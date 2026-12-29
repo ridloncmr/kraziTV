@@ -4,18 +4,30 @@ import SqliteDatabase from "better-sqlite3";
 import { Kysely, SqliteDialect } from "kysely";
 
 import { resolveDatabasePath } from "../config/data-directory.js";
-import { migrateDatabase } from "./migrations/migrate-database.js";
+import {
+  anotherServerError,
+  migrateDatabase,
+} from "./migrations/migrate-database.js";
 import type { DatabaseSchema } from "./schema/database-schema.js";
+import { isBusy } from "./writes/immediate-transaction.js";
 
 export interface OpenDatabaseOptions {
   dataDirectory: string;
   /**
    * How long SQLite blocks waiting for another connection's lock. Defaults to
    * 0 because better-sqlite3 waits synchronously, freezing the event loop;
-   * callers retry asynchronously instead.
+   * callers retry asynchronously instead. Applies once the database is open.
    */
   busyTimeoutMs?: number | undefined;
 }
+
+/**
+ * How long opening and migrating waits for a second server's lock. Kysely
+ * records a migration after it commits, and a second server starting at that
+ * moment would otherwise make the record fail, which no later start gets past.
+ * Freezing the event loop is harmless here, since nothing else runs yet.
+ */
+const OPENING_BUSY_TIMEOUT_MS = 5_000;
 
 export interface KraziDatabase {
   readonly db: Kysely<DatabaseSchema>;
@@ -34,7 +46,7 @@ export async function openDatabase(
 
   const databasePath = resolveDatabasePath(dataDirectory);
   const sqlite = new SqliteDatabase(databasePath, {
-    timeout: busyTimeoutMs,
+    timeout: OPENING_BUSY_TIMEOUT_MS,
   });
   try {
     sqlite.pragma("foreign_keys = ON");
@@ -42,7 +54,8 @@ export async function openDatabase(
     sqlite.pragma("journal_mode = WAL");
   } catch (error) {
     sqlite.close();
-    throw error;
+    // SQLite does not always wait here while another server creates the file.
+    throw isBusy(error) ? anotherServerError(error) : error;
   }
 
   const db = new Kysely<DatabaseSchema>({
@@ -51,6 +64,7 @@ export async function openDatabase(
 
   try {
     await migrateDatabase(db);
+    sqlite.pragma(`busy_timeout = ${busyTimeoutMs}`);
   } catch (error) {
     await db.destroy();
     throw error;

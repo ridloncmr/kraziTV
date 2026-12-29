@@ -40,6 +40,7 @@ it("opens by itself with the never-looked-up files of every enabled root, withou
         path: "/media/d",
         matchCounts: {
           items: 40,
+          shows: 40,
           matched: 0,
           needsChoice: 0,
           notLookedUp: 0,

@@ -3,7 +3,12 @@ import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { send, waitForMembers, waitForScan } from "../testing/api-requests.js";
+import {
+  send,
+  typeFiles,
+  waitForMembers,
+  waitForScan,
+} from "../testing/api-requests.js";
 import { rootFixture } from "../testing/catalog-fixtures.js";
 import {
   correct,
@@ -75,6 +80,18 @@ describe("automatic collection maintenance", () => {
     const e3 = await idOf(server, E3);
 
     await waitForMembers(server, automatic, [e1, e2, e3]);
+    await waitForMembers(server, snapshot, [e1, e2], 0);
+  });
+
+  it("keeps members retyped as clips, through a later scan too", async () => {
+    const { server, dependencies, e1, e2, automatic, snapshot } =
+      await fireflyCollections();
+
+    await typeFiles(server, [e1, e2], "filler");
+    await scan(server);
+    await dependencies.collectionMaintenance.request();
+
+    await waitForMembers(server, automatic, [e1, e2], 0);
     await waitForMembers(server, snapshot, [e1, e2], 0);
   });
 

@@ -1,3 +1,4 @@
+import type { ClipType } from "@krazitv/media";
 import type { Selectable } from "kysely";
 
 import type { MediaCollectionTable } from "../database/schema/media-collection-table.js";
@@ -119,6 +120,7 @@ export interface MatchableItem {
   path: string;
   status: MediaItemStatus;
   durationMs: number | null;
+  clipType: ClipType;
   metadata: ContentMetadata;
   identity: ContentIdentity;
 }

@@ -1,9 +1,12 @@
 import { dirname, sep } from "node:path";
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import type { Kysely } from "kysely";
 
 import { wouldSearch } from "../../catalog-scan/enrichment/group-lookups.js";
+import { readScannedClipTypes } from "../../clip-types/typed-folders.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import type { RetryItem, RetryScope } from "../contracts.js";
 import {
   isFailedLookup,
@@ -22,11 +25,16 @@ export class MetadataMatchRepository {
   }
 
   /**
-   * Returns the path keys under a root whose match decision or corrections
-   * settle it, so a rescan of a matched library makes almost no TMDB calls.
-   * A removed item never counts, since rediscovery treats it as new.
+   * Returns the path keys a scan of a root's `files` must not look up: those
+   * whose match decision or corrections settle them, so a rescan of a matched
+   * library makes almost no TMDB calls, and every clip and infomercial, new
+   * ones included. A removed item is never settled, since rediscovery treats it
+   * as new. Types can change before the scan commits, which checks again.
    */
-  async findSettledPathKeys(rootId: string): Promise<Set<string>> {
+  async findSkippedPathKeys(
+    rootId: string,
+    files: readonly { path: string; pathKey: string }[],
+  ): Promise<Set<string>> {
     const rows = await this.#db
       .selectFrom("media_items")
       .leftJoin(
@@ -40,14 +48,23 @@ export class MetadataMatchRepository {
       .where("media_items.removed_at", "is", null)
       .where(isSettledMatch)
       .execute();
-    return new Set(rows.map((row) => row.path_key));
+    const skipped = new Set(rows.map((row) => row.path_key));
+    const clipTypeOf = await readScannedClipTypes(this.#db, rootId);
+    for (const chunk of parameterChunks(files)) {
+      await yieldToEventLoop();
+      for (const file of chunk) {
+        if (clipTypeOf(file) !== "show") skipped.add(file.pathKey);
+      }
+    }
+    return skipped;
   }
 
   /**
    * Reads the items a lookup retry covers, in path order, each with the
    * decision it holds now so the retry's commit can tell whether it changed
-   * meanwhile. Whatever the decision, every available item with a probed
-   * duration is covered, except an extra, which a retry never changes.
+   * meanwhile. Whatever the decision, every available show with a probed
+   * duration is covered, except an extra, which a retry never changes. A clip
+   * is never covered, even when the scope names it.
    * An outstanding scope covers only items never looked up or whose last
    * lookup failed, and of those never looked up only the ones a lookup would
    * search for, as each root's not-looked-up count does. Undefined when the

@@ -1,7 +1,10 @@
 import { BreakDetectionError, type BreakCandidate } from "@krazitv/media";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { BreaksFilter } from "../../media-items/contracts.js";
+import type {
+  BreaksFilter,
+  CatalogFilter,
+} from "../../media-items/contracts.js";
 import { MediaItemRepository } from "../../media-items/persistence/media-item-repository.js";
 import {
   FADE,
@@ -10,7 +13,11 @@ import {
   MINUTE,
   setUpBreakScans,
 } from "../../testing/break-scan-setup.js";
-import { insertTitledItems } from "../../testing/catalog-fixtures.js";
+import {
+  insertTitledItems,
+  itemFixtureAt,
+  rootFixture,
+} from "../../testing/catalog-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
 import { cleanUpTestEnvironment } from "../../testing/test-environment.js";
 
@@ -130,6 +137,40 @@ describe("the breaks filter", () => {
     await expect(
       list(["none_found", "not_checked"], { search: "c.mkv" }),
     ).resolves.toEqual({ ids: ["c"], total: 1 });
+  });
+
+  it.each<[string, Omit<CatalogFilter, "breaks">]>([
+    ["another filter field", { statuses: ["missing"] }],
+    [
+      "a folder",
+      {
+        folder: { mediaRootId: rootFixture.id, path: `${rootFixture.path}/tv` },
+      },
+    ],
+  ])("keeps only files that also match %s", async (_, other) => {
+    const { check, db } = await setup();
+    // Both checked files have a break, but only "gone" matches the rest.
+    await db
+      .insertInto("media_items")
+      .values(itemFixtureAt("gone", `${rootFixture.path}/tv/gone.mkv`))
+      .execute();
+    await check("a", [FADE]);
+    await check("gone", [FADE]);
+    await db
+      .updateTable("media_items")
+      .set({ status: "missing" })
+      .where("id", "=", "gone")
+      .execute();
+
+    const page = await new MediaItemRepository(db).list({
+      search: "",
+      limit: 50,
+      offset: 0,
+      filter: { ...other, breaks: ["has_breaks"] },
+    });
+
+    expect(page.items.map(({ id }) => id)).toEqual(["gone"]);
+    expect(page.total).toBe(1);
   });
 
   it("pages through only the files it keeps, letting the server work in between", async () => {

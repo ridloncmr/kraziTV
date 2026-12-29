@@ -29,15 +29,16 @@ const KINDS: Record<
  * cataloged items is suggested with its reason and members, matched by the
  * same rule a collection's creation applies. One an automatic collection
  * already maintains is never listed, so discovery shows only what is left to
- * decide. By default it lists those undecided and those an acceptance saved
- * as a manual collection; with `dismissed`, those dismissed or accepted and
- * then deleted, which can be restored.
+ * decide. Clips and infomercials are neither counted nor listed. By default it
+ * lists those undecided and those an acceptance saved as a manual collection;
+ * with `dismissed`, those dismissed or accepted and then deleted, which can be
+ * restored.
  */
 export async function readRecommendations(
   executor: Kysely<DatabaseSchema>,
   dismissed: boolean,
 ): Promise<Recommendation[]> {
-  const items = await readMatchableItems(executor);
+  const items = recommendable(await readMatchableItems(executor));
   const decisions = new Map(
     (
       await executor
@@ -91,7 +92,15 @@ export async function readRecommendations(
     );
 }
 
-/** Whether `criterion` names a series or franchise the catalog currently recommends. */
+/**
+ * The items a recommendation counts and lists: shows. A criterion still
+ * matches any type, since a collection can hold any mix.
+ */
+export function recommendable(items: readonly MatchableItem[]) {
+  return items.filter((item) => item.clipType === "show");
+}
+
+/** Whether `criterion` names a series or franchise the catalog, given its recommendable items, currently recommends. */
 export function isRecommended(
   criterion: Recommendation["criterion"],
   items: readonly MatchableItem[],

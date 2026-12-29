@@ -31,6 +31,7 @@ export function matchableEpisode(
     path: facts.path ?? `/tv/office/${id}.mkv`,
     status: facts.status ?? "available",
     durationMs: 1_320_000,
+    clipType: "show",
     metadata: {
       ...NO_CONTENT_METADATA,
       matchState: "matched",
@@ -63,6 +64,7 @@ export function matchableMovie(
     path: facts.path ?? `/movies/${id}.mkv`,
     status: "available",
     durationMs: 7_200_000,
+    clipType: "show",
     metadata: {
       ...NO_CONTENT_METADATA,
       matchState: "matched",

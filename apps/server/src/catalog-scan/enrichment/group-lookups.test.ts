@@ -8,8 +8,8 @@ import { hinted } from "../../testing/metadata-match-fixtures.js";
 import { groupLookups, wouldSearch } from "./group-lookups.js";
 
 // Each group's search hints and the path keys it decides for.
-function summarize(items: readonly HintedCandidate[], settled: string[] = []) {
-  const { extras, groups } = groupLookups(items, new Set(settled), true);
+function summarize(items: readonly HintedCandidate[], skipped: string[] = []) {
+  const { extras, groups } = groupLookups(items, new Set(skipped), true);
   return {
     extras: extras.map((extra) => extra.pathKey),
     groups: groups.map((group) => ({
@@ -136,7 +136,7 @@ describe("groupLookups", () => {
     ).toEqual({ extras: ["Firefly/Featurettes/s01e01.mkv"], groups: [] });
   });
 
-  it("skips settled and unprobed files", () => {
+  it("leaves out skipped and unprobed files", () => {
     const { groups } = summarize(
       [
         hinted("Firefly/Season 1/s01e01.mkv"),

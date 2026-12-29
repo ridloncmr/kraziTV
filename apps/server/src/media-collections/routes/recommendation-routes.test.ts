@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { send } from "../../testing/api-requests.js";
+import { send, typeFiles } from "../../testing/api-requests.js";
 import { titledItemFixture } from "../../testing/catalog-fixtures.js";
 import {
   episodeFacts,
@@ -279,6 +279,50 @@ describe("collection recommendations", () => {
       1,
     );
   });
+
+  it("neither counts nor lists clips, and stops suggesting a series retyped as filler", async () => {
+    const { server, db } = await startServer();
+    await seedEpisodes(db, [["special", 0, 1]], { withRoot: false });
+    await typeFiles(server, ["special"], "filler");
+
+    const { body } = await send(server, "GET", RECOMMENDATIONS);
+    expect(body).toContainEqual(
+      expect.objectContaining({
+        criterion: OFFICE,
+        reason: "2 cataloged episodes of the TV series The Office",
+        memberCount: 2,
+      }),
+    );
+
+    await typeFiles(server, ["e1", "e2"], "filler");
+    expect(await listed(server)).toEqual([
+      { name: "Indiana Jones Collection", created: false },
+    ]);
+    expect((await accept(server, OFFICE, "automatic")).status).toBe(409);
+  });
+
+  it.each([
+    ["manual", ["e1", "e2"]],
+    ["automatic", ["e1", "e2", "special"]],
+  ] as const)(
+    "saves what a %s collection should hold when the series has a clip",
+    async (mode, expected) => {
+      const { server, db } = await startServer();
+      await seedEpisodes(db, [["special", 3, 1]], { withRoot: false });
+      await typeFiles(server, ["special"], "filler");
+
+      const created = await accept(server, OFFICE, mode);
+
+      const { body } = await send(
+        server,
+        "GET",
+        `/media-collections/${created.body.id as string}/items`,
+      );
+      expect(
+        (body as { mediaItemId: string }[]).map((m) => m.mediaItemId),
+      ).toEqual(expected);
+    },
+  );
 
   it("refuses to accept a genre or tag criterion", async () => {
     const { server } = await startServer();

@@ -3,7 +3,7 @@ import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import { send } from "../../testing/api-requests.js";
+import { send, typeFiles } from "../../testing/api-requests.js";
 import { captureLogLines } from "../../testing/captured-log-lines.js";
 import {
   CHOICE_DOCTOR_WHO_1963 as DOCTOR_WHO_1963,
@@ -167,6 +167,52 @@ describe("match choice routes", () => {
         chosen: true,
       },
     ]);
+  });
+
+  it("leaves a clip out of review, its count, and the choice made for its series", async () => {
+    const special = "Doctor Who/Season 0/s00e01.mkv";
+    const { server, tmdb } = await scanned([
+      special,
+      "Doctor Who/Season 1/s01e01.mkv",
+    ]);
+    const clip = await idOf(server, special);
+    const episode = await idOf(server, "Doctor Who/Season 1/s01e01.mkv");
+
+    await typeFiles(server, [clip], "filler");
+
+    await expect(
+      send(server, "GET", "/metadata/match-reviews"),
+    ).resolves.toMatchObject({
+      body: {
+        steps: [{ mediaItemId: episode, title: "Doctor Who", itemCount: 1 }],
+      },
+    });
+    await expect(send(server, "GET", "/media-roots")).resolves.toMatchObject({
+      body: [{ matchCounts: { items: 2, needsChoice: 1 } }],
+    });
+    const calls = tmdb.requests.length;
+    for (const [method, action, body] of [
+      ["POST", "choice", { tmdbId: 121 }],
+      ["GET", "candidates", undefined],
+    ] as const) {
+      await expect(
+        send(server, method, `/metadata/matches/${clip}/${action}`, body),
+      ).resolves.toMatchObject({
+        status: 409,
+        body: { error: { code: "match_not_ambiguous" } },
+      });
+    }
+    expect(tmdb.requests).toHaveLength(calls);
+
+    await expect(
+      send(server, "POST", `/metadata/matches/${episode}/choice`, {
+        tmdbId: 121,
+      }),
+    ).resolves.toMatchObject({ status: 200, body: { resolvedCount: 1 } });
+    await expect(states(server)).resolves.toEqual({
+      [special]: "ambiguous",
+      "Doctor Who/Season 1/s01e01.mkv": "matched",
+    });
   });
 
   it("filters the catalog listing to items needing a choice", async () => {
@@ -336,6 +382,28 @@ describe("match choice routes", () => {
     await expect(
       db.selectFrom("content_facts").selectAll().execute(),
     ).resolves.toEqual([]);
+  });
+
+  it("changes nothing when the item is typed as a clip while TMDB answers the choice", async () => {
+    const { server, tmdb } = await scanned(["The Thing/movie.mkv"]);
+    const thing = await idOf(server, "The Thing/movie.mkv");
+    const held = createBarrier();
+    tmdb.holds.set(`/3/movie/${THE_THING_1982}`, held);
+
+    const choice = send(server, "POST", `/metadata/matches/${thing}/choice`, {
+      tmdbId: THE_THING_1982,
+    });
+    await held.reached;
+    await typeFiles(server, [thing], "commercial");
+    held.release();
+
+    await expect(choice).resolves.toMatchObject({
+      status: 409,
+      body: { error: { code: "match_not_ambiguous" } },
+    });
+    await expect(states(server)).resolves.toEqual({
+      "The Thing/movie.mkv": "ambiguous",
+    });
   });
 
   it("changes nothing for an item removed while airing, which waits to be purged", async () => {

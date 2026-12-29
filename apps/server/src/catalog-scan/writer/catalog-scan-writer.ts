@@ -7,6 +7,7 @@ import {
   fromSqliteBoolean,
   toSqliteBoolean,
 } from "../../database/columns/sqlite-boolean.js";
+import { readScannedClipTypes } from "../../clip-types/typed-folders.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
@@ -21,6 +22,7 @@ import type {
   RetryEntry,
 } from "../../content-metadata/contracts.js";
 import { replaceMatchRows } from "../../content-metadata/persistence/match-rows.js";
+import { isShow } from "../../media-items/persistence/item-conditions.js";
 import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
 import {
   SOURCE_FACT_COLUMNS,
@@ -97,7 +99,8 @@ export class CatalogScanWriter {
 
   /**
    * Commits a retry's lookups under write authority, touching no item row
-   * and no root scan time. The root is re-checked as a scan's commit does.
+   * and no root scan time. The root is re-checked as a scan's commit does, and
+   * an item typed as a clip meanwhile takes no lookup.
    * Corrections live in their own table, which this never writes.
    */
   async commitRetry(
@@ -127,6 +130,7 @@ export class CatalogScanWriter {
               jsonIdList(entries.map(({ id }) => id)),
             )
             .where("media_items.removed_at", "is", null)
+            .where(isShow)
             .execute()
         ).map(({ id, state, lookedUpAt }) => [
           id,
@@ -146,8 +150,10 @@ export class CatalogScanWriter {
    * transitions. Each chunk is one statement preceded by one macrotask yield,
    * so the existing-row read and each chunk hold the event loop separately and
    * timers and socket I/O stay responsive while the transaction stays open.
-   * IDs are drawn only for path keys not yet cataloged. A removed item whose
-   * file is gone stays removed rather than becoming missing.
+   * IDs are drawn only for path keys not yet cataloged. Each file takes its clip
+   * type from the folder types read here, not those the scan started with, so a
+   * folder typed during the scan gives its type to the files it adds. A removed
+   * item whose file is gone stays removed rather than becoming missing.
    */
   async #applyGeneration(
     trx: Transaction<DatabaseSchema>,
@@ -159,6 +165,7 @@ export class CatalogScanWriter {
       metadataMatches = [],
     }: CatalogGeneration,
   ): Promise<number> {
+    const clipTypeOf = await readScannedClipTypes(trx, rootId);
     const existing = await trx
       .selectFrom("media_items")
       .select(["id", "path_key", "status", "removed_at"])
@@ -181,7 +188,16 @@ export class CatalogScanWriter {
     });
     for (const chunk of parameterChunks(rows)) {
       await yieldToEventLoop();
-      await upsertItems(trx, chunk);
+      await upsertItems(
+        trx,
+        chunk.map((row) => ({
+          ...row,
+          effective_clip_type: clipTypeOf({
+            path: row.path,
+            pathKey: row.path_key,
+          }),
+        })),
+      );
     }
     const itemIds = new Map(rows.map((row) => [row.path_key, row.id]));
     await writeChapters(trx, itemIds, candidates);
@@ -377,6 +393,7 @@ async function upsertItems(
           updated_at: eb.ref("excluded.updated_at"),
           last_seen_at: eb.ref("excluded.last_seen_at"),
           last_probed_at: eb.ref("excluded.last_probed_at"),
+          effective_clip_type: eb.ref("excluded.effective_clip_type"),
           removed_at: null,
           ...Object.fromEntries(
             PROBE_COLUMNS.map((column) => [

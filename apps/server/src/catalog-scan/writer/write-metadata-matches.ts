@@ -6,6 +6,7 @@ import {
   replaceMatchRows,
 } from "../../content-metadata/persistence/match-rows.js";
 import { isSettledMatch } from "../../content-metadata/persistence/settled-match.js";
+import { isShow } from "../../media-items/persistence/item-conditions.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 
@@ -13,9 +14,10 @@ import { jsonIdList } from "../../database/writes/parameter-chunks.js";
  * Writes each record's metadata rows inside the scan's commit. A removed item
  * the scan rediscovered returns as newly discovered (spec 0010), so its old
  * decision, corrections, and tags are cleared first. Otherwise only an unsettled
- * item takes a record: the scan read settled items before its lookups, so
- * this re-check inside the transaction keeps a choice, match, or correction
- * made meanwhile from being overwritten.
+ * show takes a record: the scan read what to skip before its lookups, so this
+ * re-check inside the transaction keeps a choice, match, or correction made
+ * meanwhile from being overwritten, and a file typed as a clip meanwhile from
+ * being recorded. The items' types must already be written.
  */
 export async function writeMetadataMatches(
   trx: Transaction<DatabaseSchema>,
@@ -38,7 +40,7 @@ export async function writeMetadataMatches(
   });
   if (staged.length === 0) return;
 
-  const settled = new Set(
+  const skipped = new Set(
     (
       await trx
         .selectFrom("media_items")
@@ -49,12 +51,12 @@ export async function writeMetadataMatches(
         )
         .select("media_items.id")
         .where("media_items.id", "in", jsonIdList(staged.map(({ id }) => id)))
-        .where(isSettledMatch)
+        .where((eb) => eb.or([isSettledMatch(eb), eb.not(isShow(eb))]))
         .execute()
     ).map((row) => row.id),
   );
   await replaceMatchRows(
     trx,
-    staged.filter(({ id }) => !settled.has(id)),
+    staged.filter(({ id }) => !skipped.has(id)),
   );
 }

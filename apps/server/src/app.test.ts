@@ -27,6 +27,7 @@ import type { ReservationRepository } from "./reservations/persistence/reservati
 import type { PlayoutService } from "./playout/playout-service.js";
 import type { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "./schedules/schedule-service.js";
+import type { BreakScanOverview } from "./break-scan/overview/break-scan-overview.js";
 import type { BreakScanService } from "./break-scan/break-scan-service.js";
 import type { QuickLookService } from "./quick-look/quick-look-service.js";
 import type { VideoEncoderService } from "./video-encoder/video-encoder-service.js";
@@ -62,6 +63,7 @@ function createDependencies(
     trackMappings: {} as TrackMappingService,
     collectionMaintenance: new RecordingCollectionMaintenance(),
     metadataRefresh: new IdleMetadataRefresh(),
+    breakOverview: {} as BreakScanOverview,
     breakScans: {
       load: async () => undefined,
       lookAgain: () => undefined,
