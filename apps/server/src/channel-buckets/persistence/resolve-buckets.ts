@@ -61,8 +61,8 @@ interface HeldMember extends BucketMember {
  * playable file whatever its type, the clips programming passes over in an
  * automatic collection included, so none of programming's rules apply here.
  * Run it inside a transaction: it reads in several statements, and gives the
- * event loop a turn between them so streams keep writing. `buckets` leaves out
- * the files of those a caller does not need.
+ * event loop a turn between them so streams keep writing. A caller that needs
+ * only some buckets names them, and the files of the others are never read.
  */
 export async function resolveBuckets(
   trx: Executor,
@@ -115,8 +115,8 @@ export async function resolveBuckets(
 }
 
 /**
- * Reads the files of every collection in the given buckets of a channel, in saved order,
- * each collection once however many buckets hold it.
+ * Reads the files of every collection in the given buckets of a channel, in
+ * saved order, each collection once however many buckets hold it.
  */
 async function readCollectionFiles(
   trx: Executor,

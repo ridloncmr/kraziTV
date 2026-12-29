@@ -30,7 +30,7 @@ export class BucketRepository {
 
   /**
    * Reads all six buckets in the owner's order with what each can air, or
-   * undefined for an unknown channel; `only` keeps to the ones named. One
+   * undefined for an unknown channel; `only` reads just the ones named. One
    * transaction, so a bucket's counts and members always belong together.
    */
   async readForChannel(
