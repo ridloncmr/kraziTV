@@ -54,6 +54,7 @@ import { breakScansMigration } from "./046-break-scans.js";
 import { breakEditsMigration } from "./047-break-edits.js";
 import { pauseBreakScanMigration } from "./048-pause-break-scan.js";
 import { clipTypesMigration } from "./049-clip-types.js";
+import { clipTypeSuggestionsMigration } from "./050-clip-type-suggestions.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 import {
   isBusy,
@@ -111,6 +112,7 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "047_break_edits": breakEditsMigration,
   "048_pause_break_scan": pauseBreakScanMigration,
   "049_clip_types": clipTypesMigration,
+  "050_clip_type_suggestions": clipTypeSuggestionsMigration,
 });
 
 /** The last migration that commits by itself, and the last one 1.0.0 shipped. */

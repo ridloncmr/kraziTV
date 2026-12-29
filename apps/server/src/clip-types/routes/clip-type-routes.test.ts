@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { insertMembers } from "../media-collections/persistence/collection-rows.js";
-import { send } from "../testing/api-requests.js";
-import { collectionAssignment } from "../testing/assignment-bodies.js";
+import { insertMembers } from "../../media-collections/persistence/collection-rows.js";
+import { send } from "../../testing/api-requests.js";
+import { collectionAssignment } from "../../testing/assignment-bodies.js";
 import {
   animeRootFixture,
   collectionFixture,
   FIXTURE_TIME,
   itemFixtureAt,
   rootFixture,
-} from "../testing/catalog-fixtures.js";
+} from "../../testing/catalog-fixtures.js";
 import {
   cleanUpTestEnvironment,
   startTestServer,
-} from "../testing/test-environment.js";
+} from "../../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
 

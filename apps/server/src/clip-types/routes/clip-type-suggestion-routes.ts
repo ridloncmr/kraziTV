@@ -1,0 +1,81 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+
+import { sendInvalidRequest } from "../../http/api-error.js";
+import { pageQuery, uniqueMediaItemIds } from "../../http/request-schemas.js";
+import type { ScheduleService } from "../../schedules/schedule-service.js";
+import type { ClipTypeSuggestionRepository } from "../suggestions/clip-type-suggestion-repository.js";
+
+const listQuery = z.object(pageQuery);
+
+const selection = z
+  .strictObject({
+    mediaRootId: z.string(),
+    evidence: z.enum([
+      "folder_name",
+      "extra",
+      "short",
+      "season_zero",
+      "no_episode_number",
+    ]),
+    folder: z.string(),
+    startsTicked: z.boolean(),
+    mediaItemIds: uniqueMediaItemIds.optional(),
+    exceptMediaItemIds: uniqueMediaItemIds.optional(),
+  })
+  .refine(
+    ({ mediaItemIds, exceptMediaItemIds }) =>
+      mediaItemIds === undefined || exceptMediaItemIds === undefined,
+    { message: "Send mediaItemIds or exceptMediaItemIds, not both" },
+  );
+
+const selectionBody = z.strictObject({
+  selections: z.array(selection).min(1, "selections must not be empty"),
+});
+
+/**
+ * Registers the routes that list, accept, and decline suggested clip types.
+ * Accepting and declining answer with how many files that settled: a file no
+ * longer suggested as the request says is passed over, not an error, since a
+ * scan or another tab may have changed it since the list was read.
+ */
+export function registerClipTypeSuggestionRoutes(
+  server: FastifyInstance,
+  suggestions: ClipTypeSuggestionRepository,
+  schedules: ScheduleService,
+): void {
+  server.get("/media-items/clip-type-suggestions", async (request, reply) => {
+    const query = listQuery.safeParse(request.query);
+    if (!query.success) return sendInvalidRequest(reply, query.error);
+    return suggestions.list(query.data.limit, query.data.offset);
+  });
+
+  server.get("/media-items/clip-type-suggestions/count", async () => {
+    const { total } = await suggestions.list(0, 0);
+    return { total };
+  });
+
+  server.post(
+    "/media-items/clip-type-suggestions/accept",
+    async (request, reply) => {
+      const body = selectionBody.safeParse(request.body);
+      if (!body.success) return sendInvalidRequest(reply, body.error);
+      const acceptedItemCount = await schedules.applyInputChange(
+        request.log,
+        "clip_types_changed",
+        suggestions.acceptChange(body.data.selections),
+      );
+      return { acceptedItemCount };
+    },
+  );
+
+  server.post(
+    "/media-items/clip-type-suggestions/decline",
+    async (request, reply) => {
+      const body = selectionBody.safeParse(request.body);
+      if (!body.success) return sendInvalidRequest(reply, body.error);
+      const declinedItemCount = await suggestions.decline(body.data.selections);
+      return { declinedItemCount };
+    },
+  );
+}
