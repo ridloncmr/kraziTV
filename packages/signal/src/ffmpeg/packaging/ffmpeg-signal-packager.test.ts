@@ -831,8 +831,8 @@ describe("FfmpegSignalPackager", () => {
     second.writeStdout(packet(2));
 
     const discarding = preparation.discard();
-    expect(second.terminationSignals).toEqual(["SIGTERM"]);
-    second.exit({ code: null, signal: "SIGTERM" });
+    expect(second.terminationSignals).toEqual(["SIGKILL"]);
+    second.exit({ code: null, signal: "SIGKILL" });
     await discarding;
 
     // What the discarded process held never reaches the broadcast.
@@ -1204,8 +1204,8 @@ describe("FfmpegSignalPackager", () => {
 
       await expectSignalError(session.completion, "packaging_start_failed");
       expect(discard).toHaveBeenCalledOnce();
-      expect(prepared.terminationSignals).toEqual(["SIGTERM"]);
-      prepared.exit({ code: null, signal: "SIGTERM" });
+      expect(prepared.terminationSignals).toEqual(["SIGKILL"]);
+      prepared.exit({ code: null, signal: "SIGKILL" });
     } finally {
       discard.mockRestore();
     }
@@ -1280,8 +1280,8 @@ describe("FfmpegSignalPackager", () => {
     second.writeStdout("usable-output");
 
     const stopped = session.stop();
-    expect(second.terminationSignals).toEqual(["SIGTERM"]);
-    second.exit({ code: null, signal: "SIGTERM" });
+    expect(second.terminationSignals).toEqual(["SIGKILL"]);
+    second.exit({ code: null, signal: "SIGKILL" });
     await expect(preparation.discard()).resolves.toBeUndefined();
     expect(() => preparation.commit()).toThrow();
     await expect(
@@ -1652,7 +1652,7 @@ describe("FfmpegSignalPackager", () => {
     // The airing item plays on; the silent process is stopped and never
     // reaches the output, and the commit that would have aired it airs a
     // stand-in instead.
-    expect(second.terminationSignals).toEqual(["SIGTERM"]);
+    expect(second.terminationSignals).toEqual(["SIGKILL"]);
     expect(second.stdout.listenerCount("data")).toBe(0);
     expect(completed.settled).toBe(false);
     const bytesAtFailure = Buffer.concat(forwarded);

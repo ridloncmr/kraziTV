@@ -3,6 +3,10 @@ import { execFile, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import type { SourceFacts } from "@krazitv/media";
+
+import { PROBE_RESULT } from "./discovery-fixtures.js";
+
 const execFileAsync = promisify(execFile);
 
 /** The binary the suite and the packager under test both run. */
@@ -60,6 +64,22 @@ export function generateMediaFile(
   );
   return path;
 }
+
+/** What a scan records about every file `generateMediaFile` writes. */
+export const GENERATED_MEDIA_FACTS: SourceFacts = {
+  video: PROBE_RESULT.video && {
+    ...PROBE_RESULT.video,
+    level: 13,
+    width: 320,
+    height: 240,
+    frameRate: { num: 30, den: 1 },
+  },
+  audio: PROBE_RESULT.audio && {
+    ...PROBE_RESULT.audio,
+    channels: 1,
+    channelLayout: "mono",
+  },
+};
 
 /**
  * Decodes a viewer's capture end to end and returns how much video it held,

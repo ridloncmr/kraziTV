@@ -170,14 +170,17 @@ export class ProcessBinding {
    * Takes the process off the broadcast: its timers stop, its finished
    * packets go out, what it held is dropped, and it is stopped.
    * `onStopFailure` is the caller's policy for a stop that fails: ignore it,
-   * end the session, or rethrow it to a caller that retries.
+   * end the session, or rethrow it to a caller that retries. A process that
+   * never aired is killed, because a cut waits for its stop before the next
+   * item can start, and on a busy machine FFmpeg's own ending took over a
+   * second of the viewer's time.
    */
   release(onStopFailure: (error: unknown) => void): Promise<void> {
     this.cancelReadiness();
     this.cancelStallWatch();
     this.forwarder.detach();
     this.held?.discard();
-    return this.process.stop().catch(onStopFailure);
+    return this.process.stop({ force: !this.committed }).catch(onStopFailure);
   }
 
   /** Stops judging readiness, once the process's readiness no longer matters. */

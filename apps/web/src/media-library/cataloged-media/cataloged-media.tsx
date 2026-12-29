@@ -54,6 +54,7 @@ export function CatalogedMedia({
         name: root.path,
         path: root.path,
         itemCount: root.matchCounts.items,
+        clipType: root.clipType,
       }))
     : folder
       ? (page?.folders ?? []).map((below) => ({
@@ -216,7 +217,8 @@ export function CatalogedMedia({
               ) : (
                 <tr>
                   <th colSpan={2}>Folder</th>
-                  <th colSpan={3}>Cataloged files</th>
+                  <th colSpan={2}>Cataloged files</th>
+                  <th>Type</th>
                 </tr>
               )}
             </thead>
@@ -247,7 +249,7 @@ export function CatalogedMedia({
                   <td>{displayDuration(item.durationMs)}</td>
                   <td>
                     <div className="match-cell">
-                      <span>{matchStateLabel(item.metadata)}</span>
+                      <span>{matchStateLabel(item)}</span>
                       <button
                         aria-label={`Details for ${item.title}`}
                         onClick={() => onDialog({ kind: "details", item })}

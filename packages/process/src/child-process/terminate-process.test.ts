@@ -48,6 +48,18 @@ describe("terminateProcess", () => {
     expect(state.result).toEqual({ closed: true });
   });
 
+  it("kills at once when forced, and gives it one grace period", async () => {
+    const child = new FakeSpawnedProcess();
+    const state = track(
+      terminateProcess(child, { graceMs: GRACE_MS, force: true }),
+    );
+    expect(child.terminationSignals).toEqual(["SIGKILL"]);
+
+    await vi.advanceTimersByTimeAsync(GRACE_MS);
+    expect(child.terminationSignals).toEqual(["SIGKILL"]);
+    expect(state.result).toEqual({ closed: false, cause: undefined });
+  });
+
   it("reports an unverified termination after the second grace period", async () => {
     const child = new FakeSpawnedProcess();
     const state = track(terminateProcess(child, { graceMs: GRACE_MS }));

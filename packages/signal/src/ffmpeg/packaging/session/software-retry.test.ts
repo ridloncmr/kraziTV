@@ -324,7 +324,7 @@ describe("software retry of a hardware item", () => {
     const preparation = await session.prepare(nextItem);
 
     timers.advanceBy(25);
-    expect(second.terminationSignals).toEqual(["SIGTERM"]);
+    expect(second.terminationSignals).toEqual(["SIGKILL"]);
     expect(started()).toEqual(["h264_vaapi", "h264_vaapi", "libx264"]);
     await fail(second);
 
@@ -463,7 +463,7 @@ describe("software retry of a hardware item", () => {
     await fail(second);
 
     const discarded = preparation.discard();
-    expect(retry.terminationSignals).toEqual(["SIGTERM"]);
+    expect(retry.terminationSignals).toEqual(["SIGKILL"]);
     await write(retry, usablePacket("retry"));
     await fail(retry);
     await discarded;

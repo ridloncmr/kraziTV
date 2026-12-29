@@ -30,6 +30,7 @@ import { assignmentFixture } from "../src/testing/channel-fixtures.js";
 import {
   decodedVideoMs,
   ffmpegPath,
+  GENERATED_MEDIA_FACTS,
   generateMediaFile,
   runningFfmpegProcesses,
 } from "../src/testing/real-ffmpeg.js";
@@ -58,10 +59,16 @@ const MEDIA_DURATION_MS = 6_000;
 // entries over the horizon, and regenerating them holds write authority long
 // enough under load to push a boundary past the worker's recovery deadline.
 const LAST_AIRTIME_MS = 60 * 60_000;
+// The pace and cut tests air twelve-second files, so a tune that a busy machine
+// answers seconds late still leaves the first process time to catch up before a
+// boundary. ADR 0018 accepts losing a program's end otherwise.
+const LONG_MEDIA_DURATION_MS = 12_000;
 const CHANNEL_ID = "channel-fixture-001";
 const STREAM_URL = `/channels/${CHANNEL_ID}/stream`;
 // Spec 0006's ceiling on initial tune drift at first usable output.
 const DRIFT_CEILING_MS = 2_000;
+// Specs 0006 and 0007 of programming: a transition airs within a second.
+const TRANSITION_CEILING_MS = 1_000;
 const TEST_TIMEOUT_MS = 60_000;
 // Cleanup tests check the teardown of one live FFmpeg child, so their first
 // item is a real minute-long file. A six-second one ended on its own before a
@@ -73,6 +80,7 @@ const CLEANUP_STARTUP_TIMEOUT_MS = 10_000;
 
 let fixtureDirectory: string;
 const mediaPaths: string[] = [];
+const longMediaPaths: string[] = [];
 let cleanupMediaPath: string;
 const managers: ChannelStreamManagerContract[] = [];
 
@@ -81,6 +89,11 @@ beforeAll(async () => {
   for (const name of ["first", "second", "third"]) {
     mediaPaths.push(
       generateMediaFile(fixtureDirectory, name, MEDIA_DURATION_MS),
+    );
+  }
+  for (const name of ["long-first", "long-second"]) {
+    longMediaPaths.push(
+      generateMediaFile(fixtureDirectory, name, LONG_MEDIA_DURATION_MS),
     );
   }
   cleanupMediaPath = generateMediaFile(
@@ -109,7 +122,11 @@ afterAll(async () => {
  * Boots the production composition over real media files programmed
  * chronologically, by default the three six-second files, so the schedule
  * anchors at server startup on the wall clock. The startup timeout defaults to
- * production's. Returns the first entries so tests can time tunes to boundaries.
+ * production's. Items carry the files' own facts, as a scan would record them,
+ * so they air at 320x240: without facts they air at 1080p, which FFmpeg alone
+ * encoded barely faster than real time beside a busy machine's other work, and
+ * no test here is about encoder speed. Returns the first entries so tests can
+ * time tunes to boundaries.
  */
 async function startRealChannel({
   items = mediaPaths.map((path, index) => ({
@@ -136,7 +153,13 @@ async function startRealChannel({
   );
   const { server, db } = await startTestServer({
     seed: async (db) => {
-      await seedScheduleScenario(db, { items, source: "chronological" });
+      await seedScheduleScenario(db, {
+        items: items.map((item) => ({
+          sourceFacts: GENERATED_MEDIA_FACTS,
+          ...item,
+        })),
+        source: "chronological",
+      });
     },
     overrides: (db, defaults) => {
       const schedules = new ScheduleService(db);
@@ -173,6 +196,34 @@ async function startRealChannel({
     (entries[0]?.starts_at ?? 0) + 1_000,
   );
   return { server, db, baseUrl, packager, runtime, entries };
+}
+
+/**
+ * Two twelve-second programs, then the hour-long last one no test airs to its
+ * end. `second` replaces what the catalog holds about the second.
+ */
+function longItems(second: Partial<ScheduleItemSpec> = {}): ScheduleItemSpec[] {
+  const [firstPath, secondPath] = longMediaPaths;
+  return [
+    { durationMs: LONG_MEDIA_DURATION_MS, path: firstPath },
+    { durationMs: LONG_MEDIA_DURATION_MS, path: secondPath, ...second },
+    { durationMs: LAST_AIRTIME_MS, path: mediaPaths.at(-1) },
+  ];
+}
+
+/**
+ * Checks a commit against its instant before any video is measured, so a
+ * failure says whether the worker crossed late or FFmpeg encoded too little.
+ */
+function expectCommittedOnTime(
+  committedAt: number | undefined,
+  instant: number,
+) {
+  const lateMs = (committedAt ?? Number.NaN) - instant;
+  expect(lateMs, "worker commit after its instant").toBeGreaterThanOrEqual(0);
+  expect(lateMs, "worker commit after its instant").toBeLessThan(
+    TRANSITION_CEILING_MS,
+  );
 }
 
 /** Tunes one viewer and captures every byte it receives from then on. */
@@ -223,18 +274,21 @@ describe("real FFmpeg channel stream", () => {
   it(
     "joins mid-item, shares one pipeline, and crosses a real boundary for both viewers",
     async () => {
-      const { baseUrl, packager, entries } = await startRealChannel();
+      const { baseUrl, packager, entries } = await startRealChannel({
+        items: longItems(),
+      });
       const first = entryAt(entries, 0);
       const second = entryAt(entries, 1);
       await sleepUntil(first.starts_at + 2_000);
 
       const early = await tune(baseUrl);
       const late = await tune(baseUrl);
-      // Checked before the second file's last second. Its process starts a
-      // prepare lead (3 s) early, so it reaches its six-second file's end at
-      // `starts_at + 3_000` and flushes encoder lookahead at once, beyond the
-      // held span ADR 0016 accepts ahead of the clock.
-      await sleepUntil(second.starts_at + 2_000);
+      // What the first viewer holds late in each program, decoded only after
+      // the broadcast is checked, because decoding blocks the server.
+      await sleepUntil(second.starts_at - 500);
+      const inFirst = { at: Date.now(), capture: early.capture() };
+      await sleepUntil(second.starts_at + 4_000);
+      const inSecond = { at: Date.now(), capture: early.capture() };
 
       expect(early.response.statusCode).toBe(200);
       expect(late.response.statusCode).toBe(200);
@@ -256,9 +310,7 @@ describe("real FFmpeg channel stream", () => {
       expect(session?.commits[0]?.item).toMatchObject({
         scheduleEntryId: second.id,
       });
-      expect(session?.commits[0]?.committedAt).toBeGreaterThanOrEqual(
-        second.starts_at,
-      );
+      expectCommittedOnTime(session?.commits[0]?.committedAt, second.starts_at);
       // Both viewers stayed connected across the file boundary.
       expect(early.response.closed).toBe(false);
       expect(late.response.closed).toBe(false);
@@ -268,9 +320,19 @@ describe("real FFmpeg channel stream", () => {
       // Tuned less than the backlog in, it received the file from its start, so
       // what it holds is measured against the schedule itself, not the tune's
       // answer, which comes later by however long the backlog took to encode.
-      const scheduledMs = Date.now() - first.starts_at;
-      const decodedMs = decodedVideoMs(early.capture());
-      expect(Math.abs(decodedMs - scheduledMs)).toBeLessThan(DRIFT_CEILING_MS);
+      // The commit was on time by here, so video missing below was not encoded
+      // in time: the machine is too busy even for 320x240, or a process no
+      // longer reads ahead by its own startup.
+      for (const [program, { at, capture }] of Object.entries({
+        first: inFirst,
+        second: inSecond,
+      })) {
+        const driftMs = decodedVideoMs(capture) - (at - first.starts_at);
+        expect(
+          Math.abs(driftMs),
+          `encoded video ${driftMs} ms off schedule in the ${program} program`,
+        ).toBeLessThan(DRIFT_CEILING_MS);
+      }
       expect(decodedVideoMs(late.capture())).toBeGreaterThan(0);
     },
     TEST_TIMEOUT_MS,
@@ -385,20 +447,41 @@ describe("real FFmpeg reserved start", () => {
 });
 
 describe("real FFmpeg cut", () => {
+  // How long before the first program's end the owner saves, when it matters:
+  // inside the worker's three-second prepare lead, the next program's process
+  // already runs and must be stopped before the special's can start. That
+  // process alone encodes 1080p, because its facts are left out: the wait this
+  // guards against grows with the frames FFmpeg holds.
   it.each([
-    { name: "at a later instant", startsAt: "later" as const },
-    { name: "now", startsAt: "now" as const },
-  ])(
+    { name: "at a later instant", startsAt: "later", beforeEndMs: undefined },
+    { name: "now", startsAt: "now", beforeEndMs: undefined },
+    {
+      name: "now, with the next program prepared,",
+      startsAt: "now",
+      beforeEndMs: 1_500,
+    },
+  ] as const)(
     "cuts the airing program $name into the special within a second on one signal",
-    async ({ startsAt }) => {
-      const { server, baseUrl, packager, entries } = await startRealChannel();
+    async ({ startsAt, beforeEndMs }) => {
+      const { server, baseUrl, packager, entries } = await startRealChannel({
+        items: longItems(
+          beforeEndMs === undefined ? {} : { sourceFacts: undefined },
+        ),
+      });
       const first = entryAt(entries, 0);
       await sleepUntil(first.starts_at + 1_000);
       const viewer = await tune(baseUrl);
       await receivesBytes(viewer);
-      // Two seconds into the six-second first program: cut it at three
-      // seconds, or as soon as the owner saves.
-      await sleepUntil(first.starts_at + 2_000);
+      // Timed from here, not from the program's start: a busy machine answers
+      // the tune seconds later, and a start already past is refused.
+      await sleepUntil(
+        beforeEndMs === undefined
+          ? Date.now() + 1_000
+          : first.ends_at - beforeEndMs,
+      );
+      expect(packager.sessions[0]?.prepared).toHaveLength(
+        beforeEndMs === undefined ? 0 : 1,
+      );
       const savedAt = Date.now();
 
       const created = await saveReservation(
@@ -406,30 +489,29 @@ describe("real FFmpeg cut", () => {
         "POST",
         `/channels/${CHANNEL_ID}/reservations`,
         {
-          startsAt: startsAt === "now" ? "now" : iso(first.starts_at + 3_000),
+          startsAt: startsAt === "now" ? "now" : iso(savedAt + 2_000),
           interrupts: true,
-          source: { kind: "media_items", mediaItemIds: ["item-002"] },
+          source: { kind: "media_items", mediaItemIds: ["item-003"] },
         },
       );
-      expect(created.status, "reservation status").toBe(201);
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
       const cutAt = Date.parse(created.body.startsAt as string);
-      expect(cutAt).toBeGreaterThanOrEqual(savedAt - 1_000);
+      expect(cutAt).toBeGreaterThanOrEqual(savedAt);
       await sleepUntil(cutAt + 2_000);
+      const watchedMs = Date.now() - viewer.tunedAt;
 
       expect(packager.sessions).toHaveLength(1);
       const [special] = packager.sessions[0]?.commits ?? [];
       expect(special?.item).toMatchObject({
         kind: "program",
-        mediaItemId: "item-002",
+        mediaItemId: "item-003",
       });
-      // Spec 0007's exact-start tolerance: within a second of the cut.
-      expect(special?.committedAt).toBeGreaterThanOrEqual(cutAt);
-      expect(special?.committedAt).toBeLessThan(cutAt + 1_000);
+      expectCommittedOnTime(special?.committedAt, cutAt);
       expect(viewer.response.closed).toBe(false);
-      const watchedMs = Date.now() - viewer.tunedAt;
-      expect(decodedVideoMs(viewer.capture())).toBeGreaterThan(
-        watchedMs - DRIFT_CEILING_MS,
-      );
+      expect(
+        decodedVideoMs(viewer.capture()),
+        "encoded video, after a commit on time",
+      ).toBeGreaterThan(watchedMs - DRIFT_CEILING_MS);
     },
     TEST_TIMEOUT_MS,
   );
