@@ -11,6 +11,7 @@ import type { Kysely } from "kysely";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { PlayoutService } from "../../playout/playout-service.js";
 import type { ChannelRepository } from "../repository/channel-repository.js";
+import { PREPARE_LEAD_MS } from "./prepare-lead.js";
 import { toSignalLogger } from "./signal-log.js";
 import { SignalPlayoutAdapter } from "./signal-playout-adapter.js";
 import { SqliteTransitionCoordinator } from "./sqlite-transition-coordinator.js";
@@ -24,10 +25,6 @@ const RECOVERY_TIMEOUT_MS = 8_000;
 // A first viewer's tune waits for the burst backlog, for at most the
 // packager's 10 s hold (ADR 0018); Plex waited out 15 s tunes in testing.
 const STARTUP_TIMEOUT_MS = 12_000;
-// How far ahead of a boundary the next FFmpeg process starts (ADR 0016): the
-// spike measured about 1.7 s to usable output, so this leaves a margin while
-// holding only a little over a second of output.
-const PREPARE_LEAD_MS = 3_000;
 const IDLE_GRACE_MS = 5_000;
 // Retention holds the ten-second join backlog (ADR 0018) up to about 12 Mbps;
 // at a higher bitrate a viewer simply joins with less. A joining viewer's
