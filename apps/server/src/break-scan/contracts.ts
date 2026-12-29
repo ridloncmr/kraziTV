@@ -25,6 +25,8 @@ export interface BreakCheckTarget {
   includesChapterMarks: boolean;
   /** Whether the owner asked for it in a way that a pause does not hold up. */
   runsWhilePaused: boolean;
+  /** Whether the owner asked for it at all, or kraziTV chose it itself. */
+  isRequested: boolean;
   /** Whether no scan has read its chapters, so they are read before a check. */
   hasUnreadChapters: boolean;
 }
@@ -45,6 +47,7 @@ export interface StoredItemBreaks {
   state: "unchecked" | "checked" | "failed";
   /** When the last check ended, whether or not it failed. */
   finishedAt: number | null;
+  /** Why it failed, unless another version of the file was cataloged since. */
   failureReason: string | null;
   /**
    * Whether a check the owner asked for is due; false between a failure and its
@@ -73,6 +76,8 @@ export interface StoredItemBreaks {
    * it stays true when a later check fails, and is false once the file changed.
    */
   isChecked: boolean;
+  /** How long the file is, or null for one never probed. */
+  durationMs: number | null;
   /** In file order; includes chapter marks even before the first check. */
   breakPoints: BreakPoint[];
 }
@@ -91,6 +96,12 @@ export interface ItemBreaks extends Omit<StoredItemBreaks, "isRequested"> {
   request: "waiting" | "checking" | null;
 }
 
+/** The files a media scan of one root read, by when it cataloged them. */
+export interface ScannedFiles {
+  mediaRootId: string;
+  scannedAt: number;
+}
+
 /** One file waiting to be checked, and when it next starts airing, if it does. */
 export interface FileLeft {
   mediaItemId: string;
@@ -100,6 +111,11 @@ export interface FileLeft {
 /** What only the running service knows of its work. */
 export interface BreakScanProgress {
   isPaused: boolean;
+  /**
+   * Whether a check the owner did not ask for has started since the server did.
+   * It is not stored: whatever is left starts again after a restart.
+   */
+  hasStartedUnasked: boolean;
   /** Whether a media scan is running, which no check starts beside. */
   isScanning: boolean;
   /** How many files may be checked at once. */

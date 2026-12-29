@@ -3,7 +3,10 @@ import type { Readable } from "node:stream";
 import { assertPositiveSafeInteger } from "@krazitv/process";
 
 import type { ChannelBroadcastSubscription } from "../channel-broadcast/channel-broadcast-subscription.js";
-import { ChannelBroadcaster } from "../channel-broadcast/channel-broadcaster.js";
+import {
+  ChannelBroadcaster,
+  type FindJoinPoint,
+} from "../channel-broadcast/channel-broadcaster.js";
 import type { SignalError } from "../errors.js";
 import type { ChannelId, PlayoutProvider } from "../playout/contracts.js";
 import type { Clock, ScheduledTask, TimerScheduler } from "../runtime/clock.js";
@@ -53,7 +56,7 @@ export type ChannelWorkerOptions = {
   recoveryTimeoutMs: number;
   subscriberBufferLimitBytes: number;
   retentionLimitBytes: number;
-  findJoinPoint: (retainedBytes: Buffer) => number | undefined;
+  findJoinPoint: FindJoinPoint;
 };
 
 type JoinableOutputWaiter = {

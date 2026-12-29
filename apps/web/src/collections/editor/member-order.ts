@@ -51,12 +51,13 @@ export function appendMedia(
   const present = new Set(members.map((item) => item.mediaItemId));
   const added = media
     .filter((item) => !present.has(item.id))
-    .map(({ id, title, path, status, durationMs }) => ({
+    .map(({ id, title, path, status, durationMs, clipType }) => ({
       mediaItemId: id,
       title,
       path,
       status,
       durationMs,
+      clipType,
     }));
   return [...members, ...sortMembers(added, "path")];
 }

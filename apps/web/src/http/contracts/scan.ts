@@ -11,6 +11,8 @@ interface ScanSummary {
   ambiguousCount: number;
   unmatchedCount: number;
   lookupErrorCount: number;
+  /** Files of this scan that kraziTV will look for breaks in next by itself. */
+  breakCheckCount: number;
   /** The file extensions the server's discovery accepts, such as `.mkv`. */
   supportedExtensions: string[];
 }

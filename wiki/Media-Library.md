@@ -43,12 +43,19 @@ added; see [New files](#new-files). The row menu holds the rest:
   its own, and Gregg's **Look them up** balloon offers it for files left
   over (see [The desktop](The-Desktop#the-tray-and-gregg)), so you mostly
   need it after TMDB was unreachable.
+- **What's in this folder…** says the root holds commercials, filler, or
+  something else that is not shows. See
+  [Saying what a folder holds](#saying-what-a-folder-holds). A root that holds
+  something else shows its type beside its path.
 - **Disable** stops scans and background refreshes for that root, and Gregg
   stops mentioning new files there. Its files stay in the catalog.
 - **Delete…** removes the root and all of its files from the catalog. The
   files on disk are untouched.
 
 A root's path cannot be edited. To move one, delete it and add the new path.
+Shows keep their place where kraziTV knows what the files are (see
+[Play order](Play-Order#where-a-show-is-up-to)); others start over. A manual
+collection loses the deleted files, so add the new ones to it yourself.
 A folder deleted while a channel was still airing from it can be added again
 once that program ends; until then the dialog says when.
 
@@ -84,6 +91,12 @@ disappeared is marked **Missing** and stops airing until it returns. A file
 kraziTV cannot open is marked **Could not be read**, and a file shorter than
 a second counts as too short; neither airs. A file that moved or was renamed counts as a new
 file.
+
+When a scan or **Scan new files** ends, its results may add "Next, kraziTV will
+look for commercial breaks in 12 of these files." That is
+[a different job](Break-Finder#this-is-not-a-scan), which starts by itself, so you
+don't need to scan again or do anything else. The line is left out when no file
+needs it, and while you have paused that work in [Break Finder](Break-Finder).
 
 ## New files
 
@@ -198,6 +211,8 @@ From here you can:
   field empty to go back to TMDB's value.
 - **Playback hints…** when the file is wrong about its own picture or
   misbehaves on the air. See [Playback hints](#playback-hints).
+- **Breaks…** to see where commercials can go inside the show or movie. See
+  [Breaks](#breaks).
 - **Choose match…** when the file needs your choice.
 - **Reject match** when TMDB got it wrong. Scans will not match it again
   until you **Clear rejection**.
@@ -210,13 +225,37 @@ From here you can:
 A commercial, filler, or any other file that is not a show or movie shows its
 **Type** at the top of its details in place of its match. **Choose match…**,
 **Retry lookup**, and **Map tracks to episodes…** are not there, because
-kraziTV never looks these files up. **Retry folder lookups** still looks up the
+kraziTV never looks these files up, and neither is **Breaks…**, because nothing
+plays inside them. **Retry folder lookups** still looks up the
 shows and movies beside it.
 
 ![Correct details](images/correct-details.png)
 
 Corrections apply to one file and stop it being looked up again. Choosing
 a match applies to the whole show folder.
+
+## Breaks
+
+**Breaks…** in a file's details shows the places inside it where a commercial can
+go. You can play each one, move it, remove it, or add your own, and have kraziTV
+look through the file once more with **Check again**. It works on a file kraziTV
+hasn't checked yet, too: press **Check now**.
+
+This is the same window you get by clicking a file in Break Finder, where you can
+also go from one episode to the next.
+[Correcting breaks](Break-Finder#correcting-breaks) explains everything in it.
+
+To have many files checked:
+
+- Select them and press **Find breaks**, beside **Type…**. kraziTV checks exactly
+  those files, even ones it checked before, and clears them from the selection.
+- Choose **Find breaks…** in a media root's **…** menu to check the files in it
+  that haven't been checked. It asks first and says how many there are.
+
+Break Finder shows how far it is, and whether it is paused. While it is, files
+you ask for wait until you press **Resume** there.
+[Having files checked](Break-Finder#having-files-checked) says which files are
+left out.
 
 ## Playback hints
 
@@ -315,11 +354,48 @@ you are; click any part of it to go back to that level.
 - **Find media** and **Filter…** look through the open folder and every folder
   below it. Clear both to get the folder back.
 - Files you tick stay ticked as you move between folders, so you can gather
-  files from several and delete them together.
+  files from several and delete them or set their type together.
+- The **…** menu on a folder sets
+  [what it holds](#saying-what-a-folder-holds).
 - Only folders holding cataloged files are listed. If one is missing, **Scan**
   its root.
 - An unplugged drive can still be browsed, because the folders come from the
   catalog and not from the drive.
+
+## Saying what a folder holds
+
+kraziTV takes every file for a show or movie until you say otherwise. If you
+keep commercials, bumpers, or other clips, tell it once per folder:
+
+1. Open the **…** menu of a media root, or set **View** to **Folders** and open
+   the menu of any folder.
+2. Click **What's in this folder…** and pick a type.
+
+| Type            | For                                                       |
+| --------------- | --------------------------------------------------------- |
+| **Show**        | TV episodes and movies. This is what every file starts as |
+| **Commercial**  | Ads for a product                                         |
+| **Filler**      | Shorts, gag reels, and anything else that fills time      |
+| **Promo**       | Ads for a channel's own programs                          |
+| **Bumper**      | Short clips that lead into or out of a program            |
+| **Station ID**  | Clips that name the channel                               |
+| **Infomercial** | Paid programs, long enough to be a program of their own   |
+
+The type reaches every file in the folder, at every level below it, and files
+you scan into it later get it too. The closest folder wins, so `TV Shows` can
+be shows while `TV Shows/Weeds/Specials` is filler. A line at the top then says
+how many files changed.
+
+For an exception, tick the files and click **Type…**, beside **Delete…**. A
+file's own type wins over its folder's, whatever you do to the folder later,
+until you pick **Same as folder**. Saving clears the selection, so you can tick
+the next batch right away.
+
+- Only shows and movies are looked up on TMDB. A movie you make filler keeps its
+  match, so making it a show again needs no new lookup.
+- Nothing leaves your collections. A clip that an automatic collection picked up
+  by itself is skipped on the air, though; [Collection
+  Properties](Collections#collection-properties) says how to air one.
 
 ## Deleting media
 

@@ -102,6 +102,7 @@ describe("FfmpegSignalPackager", () => {
           new FfmpegSignalPackager({
             isMediaPresent: presentMedia,
             ffmpegPath: "ffmpeg",
+            hasCatchUpRate: false,
             spawner: new FakeProcessSpawner(),
             timers: new FakeClock(),
             clock: new FakeClock(),
@@ -120,6 +121,7 @@ describe("FfmpegSignalPackager", () => {
         new FfmpegSignalPackager({
           isMediaPresent: presentMedia,
           ffmpegPath: "",
+          hasCatchUpRate: false,
           spawner,
           timers: new FakeClock(),
           clock: new FakeClock(),
@@ -151,6 +153,7 @@ describe("FfmpegSignalPackager", () => {
       clock: new FakeClock(),
       logger: new RecordingLogger(),
       ffmpegPath: "C:/tools/ffmpeg.exe",
+      hasCatchUpRate: false,
       createReadinessInspector: () => new MarkerReadinessInspector(),
     });
 
@@ -560,6 +563,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -588,6 +592,21 @@ describe("FfmpegSignalPackager", () => {
     await stopped;
   });
 
+  it("gives every program the catch-up speed its FFmpeg was found to take", async () => {
+    const next = new FakeProcess();
+    const { packager, child, spawner } = createPackagerHarness([next], {
+      hasCatchUpRate: true,
+    });
+    const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
+    await session.prepare(initialItem({ scheduleEntryId: "entry-2" }));
+
+    for (const { args } of spawner.spawnCalls) {
+      expect(args).toContain("-readrate_catchup");
+    }
+    expect(spawner.spawnCalls).toHaveLength(2);
+    await stopSession(session, child, next);
+  });
+
   it("holds a first viewer's readiness until the burst backlog is written", async () => {
     const child = new FakeProcess();
     const spawner = new FakeProcessSpawner();
@@ -596,6 +615,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: clock,
       clock,
@@ -631,6 +651,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -720,6 +741,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -772,6 +794,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -814,6 +837,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -832,15 +856,46 @@ describe("FfmpegSignalPackager", () => {
 
     const discarding = preparation.discard();
     expect(second.terminationSignals).toEqual(["SIGKILL"]);
+    // Its process is already killed, so a commit before it closes is refused
+    // and leaves the first item airing.
+    expect(() => preparation.commit()).toThrow(/being discarded/i);
+    expect(session.describe().item).toMatchObject({
+      scheduleEntryId: initialItem().scheduleEntryId,
+    });
+    expect(first.terminationSignals).toEqual([]);
     second.exit({ code: null, signal: "SIGKILL" });
     await discarding;
 
     // What the discarded process held never reaches the broadcast.
     expect(Buffer.concat(forwarded)).toEqual(Buffer.alloc(0));
-    expect(() => preparation.commit()).toThrow(/discarded/i);
+    expect(() => preparation.commit()).toThrow(/already discarded/i);
     const stopped = session.stop();
     first.exit({ code: null, signal: "SIGTERM" });
     await stopped;
+  });
+
+  it("keeps refusing a commit after a discard failed, and lets a retry finish it", async () => {
+    const second = new FakeProcess();
+    const { packager, child, timers } = createPackagerHarness([second], {
+      terminationGraceMs: 25,
+    });
+    const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
+    const preparation = await session.prepare(
+      initialItem({ scheduleEntryId: "entry-2", mediaItemId: "media-2" }),
+    );
+
+    const failed = expectSignalError(
+      preparation.discard(),
+      "runtime_cleanup_failed",
+    );
+    timers.advanceBy(25);
+    await failed;
+    expect(() => preparation.commit()).toThrow(/being discarded/i);
+
+    const retried = preparation.discard();
+    second.exit({ code: null, signal: "SIGKILL" });
+    await expect(retried).resolves.toBeUndefined();
+    await stopSession(session, child);
   });
 
   it("rejects a preparation whose FFmpeg process cannot start and keeps the session airing", async () => {
@@ -883,6 +938,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1116,6 +1172,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1154,6 +1211,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1220,6 +1278,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1266,6 +1325,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1307,6 +1367,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1361,6 +1422,7 @@ describe("FfmpegSignalPackager", () => {
         return false;
       },
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1414,6 +1476,7 @@ describe("FfmpegSignalPackager", () => {
       // A stalled network mount never answers.
       isMediaPresent: () => new Promise<boolean>(() => undefined),
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1471,6 +1534,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1516,6 +1580,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1565,6 +1630,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1624,6 +1690,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1685,6 +1752,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1725,6 +1793,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,

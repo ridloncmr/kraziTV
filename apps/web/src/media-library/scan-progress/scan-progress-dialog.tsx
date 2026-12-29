@@ -164,6 +164,9 @@ export function ScanProgressDialog({
             <p>{noFilesFoundLine(polled.summary.supportedExtensions)}</p>
           )}
         {newFilesNote && <p>{newFilesNote}</p>}
+        {completed && polled.summary && polled.summary.breakCheckCount > 0 && (
+          <p>{breaksNextLine(polled.summary)}</p>
+        )}
       </div>
       {running && <ScanProgress status={polled} />}
       {completed && polled.summary && (
@@ -256,6 +259,21 @@ function newFilesLine(
   if (recentCount > 0)
     return `${displayCount(recentCount)} ${recentCount === 1 ? "file was" : "files were"} added in the last 15 minutes and may still be copying. Try again in a few minutes.`;
   return discoveredCount === 0 ? "No new or changed files were found." : null;
+}
+
+/**
+ * Says that kraziTV goes on to look for breaks by itself, so an owner who later
+ * sees that work never thinks they have to scan again.
+ */
+function breaksNextLine({
+  breakCheckCount,
+  discoveredCount,
+}: NonNullable<ScanStatus["summary"]>): string {
+  const where =
+    discoveredCount === 1
+      ? "this file"
+      : `${displayCount(breakCheckCount)} of these files`;
+  return `Next, kraziTV will look for commercial breaks in ${where}. You don't need to do anything.`;
 }
 
 /**

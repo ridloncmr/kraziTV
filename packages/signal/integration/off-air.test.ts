@@ -11,6 +11,7 @@ import {
   runFfmpeg,
   silentLogger,
   wait,
+  hasCatchUpRate,
 } from "./real-ffmpeg.js";
 
 const AIRTIME_MS = 3_000;
@@ -20,6 +21,7 @@ describe("real FFmpeg off-air time", () => {
     runFfmpeg(["-version"], "FFmpeg is required for test:ffmpeg");
     const packager = createFfmpegSignalPackager({
       ffmpegPath,
+      hasCatchUpRate,
       logger: silentLogger,
       timers: new SystemRuntime(),
       clock: new SystemRuntime(),

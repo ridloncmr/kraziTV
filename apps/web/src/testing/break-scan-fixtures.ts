@@ -1,5 +1,7 @@
 import type {
+  BreakPoint,
   BreakScanStatus,
+  ItemBreaks,
   ListedBreakFile,
 } from "../http/contracts/break-scan.js";
 import { itemWith } from "./admin-fixtures.js";
@@ -10,6 +12,8 @@ export function breakScanStatus(
 ): BreakScanStatus {
   return {
     state: "running",
+    hasStartedUnasked: false,
+    uncheckedShows: { count: 0, channelNumber: null },
     counts: { checking: 6, upNext: 11_245, checked: 1_204, failed: 3 },
     waiting: { forRetry: 0, forFile: 0 },
     totalCount: 12_455,
@@ -39,6 +43,38 @@ export function listedBreakFile(
     failureReason: null,
     runningMs: null,
     nextAiring: null,
+    ...overrides,
+  };
+}
+
+/** A break found with a second of black, with what a test changes. */
+export function breakPoint(
+  instantMs: number,
+  overrides: Partial<BreakPoint> = {},
+): BreakPoint {
+  return {
+    instantMs,
+    blackMs: 1_000,
+    origin: "found",
+    trust: "trusted",
+    ...overrides,
+  };
+}
+
+/** The breaks of a 40-minute file checked once, unedited, with what a test changes. */
+export function itemBreaks(overrides: Partial<ItemBreaks> = {}): ItemBreaks {
+  return {
+    usesChapterMarks: false,
+    isChecked: true,
+    noBreaks: false,
+    isEdited: false,
+    isFileChanged: false,
+    finishedAt: new Date(2026, 11, 29, 15, 12).toISOString(),
+    failureKind: null,
+    failureReason: null,
+    request: null,
+    durationMs: 40 * 60_000,
+    breakPoints: [],
     ...overrides,
   };
 }

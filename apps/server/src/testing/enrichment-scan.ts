@@ -23,6 +23,7 @@ import { send, waitForScan } from "./api-requests.js";
 import { itemFixtureAt, rootFixture } from "./catalog-fixtures.js";
 import { RecordingCollectionMaintenance } from "./recording-collection-maintenance.js";
 import { PROBE_RESULT } from "./discovery-fixtures.js";
+import { idleBreakScans } from "./idle-break-scans.js";
 import { recordingLog } from "./recording-log.js";
 import { IdleMetadataRefresh } from "./idle-metadata-refresh.js";
 import {
@@ -52,12 +53,18 @@ interface SetupOptions {
   tmdb?: (client: TmdbClient) => Partial<TmdbClient>;
 }
 
+/** The maintenance a scanner asks for its passes. */
+type AskedMaintenance = Pick<CollectionMaintenance, "request">;
+
 /**
  * Wires a scanner with real persistence and the real TMDB client over a
  * scripted TMDB. The prober is returned so a test can spy on its probes, and
- * `forgotten` lists each root whose waiting files the scanner cleared.
+ * `forgotten` lists each root whose waiting files the scanner cleared. Passes
+ * are only counted, in `collections`, unless `maintenance` runs them.
  */
-export async function setupEnrichmentScan(options: SetupOptions) {
+export async function setupEnrichmentScan(
+  options: SetupOptions & { maintenance?: AskedMaintenance },
+) {
   const { db } = await openTestDatabase();
   await seedEnrichment(db, options.key ?? true);
   const { tmdb, client } = scriptedTmdb();
@@ -74,7 +81,7 @@ export async function setupEnrichmentScan(options: SetupOptions) {
     options,
     { forget: (rootId) => void forgotten.push(rootId) },
     prober,
-    collections,
+    options.maintenance ?? collections,
   );
   return { db, scanner, tmdb, prober, collections, forgotten };
 }
@@ -209,10 +216,7 @@ function enrichmentScanner(
   { files, probeFailures = [], durations, tmdb: wrap }: SetupOptions,
   quickLook: Pick<QuickLookService, "forget">,
   prober: MediaProber = metadataProber(ROOT, probeFailures, durations),
-  collections: Pick<
-    CollectionMaintenance,
-    "request"
-  > = new RecordingCollectionMaintenance(),
+  collections: AskedMaintenance = new RecordingCollectionMaintenance(),
 ): CatalogScanner {
   let time = 1_704_067_200_000;
   return new CatalogScanner({
@@ -236,7 +240,7 @@ function enrichmentScanner(
     writer: new CatalogScanWriter(db),
     schedules: { ensureAllEnabled: async () => {} },
     removals: { purge: async () => {} },
-    breakScans: { lookAgain: () => {} },
+    breakScans: idleBreakScans,
     metadataRefresh: new IdleMetadataRefresh(),
     quickLook,
     collections,

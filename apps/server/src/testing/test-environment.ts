@@ -147,8 +147,13 @@ export async function startTestServer(
   const quickLookPort: Pick<QuickLookService, "forget"> = {
     forget: (rootId) => wired.dependencies?.quickLook.forget(rootId),
   };
-  const breakScansPort: Pick<BreakScanService, "lookAgain" | "stopRemoved"> = {
+  const breakScansPort: Pick<
+    BreakScanService,
+    "lookAgain" | "countScanned" | "stopRemoved"
+  > = {
     lookAgain: () => wired.dependencies?.breakScans.lookAgain(),
+    countScanned: async (scanned) =>
+      (await wired.dependencies?.breakScans.countScanned(scanned)) ?? 0,
     stopRemoved: (removed) =>
       wired.dependencies?.breakScans.stopRemoved(removed),
   };

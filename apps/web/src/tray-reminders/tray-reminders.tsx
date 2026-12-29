@@ -26,13 +26,21 @@ const MOST_AFTER_NEW = 99;
  * The reminder the icon carries: the one whose balloon is open, so nothing
  * closes a balloon the owner is reading while it still applies; else the
  * first due, so an answered reminder never silences a later one; else the
- * first that shows, so the icon is never lost.
+ * first that shows, so the icon is never lost. One told once never takes the
+ * icon without its balloon, and keeps it open even when it no longer applies:
+ * it is never told again, so closing unread would lose it. Only leaving the
+ * list, once it has become untrue, closes it.
  */
 function leadingReminder(
   reminders: readonly TrayReminder[],
   openKey: string | undefined,
 ): TrayReminder | undefined {
-  const showing = reminders.filter((reminder) => reminder.shows);
+  const showing = reminders.filter(({ shows, holds, once, storageKey }) =>
+    once
+      ? storageKey === openKey ||
+        (holds && isReminderDue(storageKey, Date.now()))
+      : shows,
+  );
   return (
     showing.find(({ storageKey }) => storageKey === openKey) ??
     showing.find(({ storageKey, count }) =>
@@ -40,6 +48,14 @@ function leadingReminder(
     ) ??
     showing[0]
   );
+}
+
+/**
+ * Records **Remind me later** and whatever counts as it. One told once was
+ * recorded as it opened, and a snooze would bring it back.
+ */
+function snooze({ storageKey, count, once }: TrayReminder): void {
+  if (!once) snoozeReminder(storageKey, Date.now(), count);
 }
 
 /**
@@ -76,6 +92,7 @@ export function TrayReminders({
   const sentenceId = useId();
   const leadKey = lead?.storageKey;
   const leadHolds = lead?.holds === true;
+  const leadOnce = lead?.once === true;
   const leadCount = lead?.count;
   // One value the effect below can follow: a count by place is a new object on
   // every render.
@@ -88,9 +105,11 @@ export function TrayReminders({
     if (leadKey === undefined || !leadHolds) return;
     if (openedBySelf.current.has(leadKey)) return;
     openedBySelf.current.add(leadKey);
-    if (leadDue)
-      setOpened((current) => current ?? { key: leadKey, focus: false });
-  }, [leadKey, leadHolds, leadDue]);
+    if (!leadDue) return;
+    setOpened((current) => current ?? { key: leadKey, focus: false });
+    // Told now, however the balloon closes.
+    if (leadOnce) stopReminder(leadKey);
+  }, [leadKey, leadHolds, leadDue, leadOnce]);
   useEffect(() => {
     if (opened?.focus) focusOnOpen.current?.focus();
   }, [opened]);
@@ -128,10 +147,7 @@ export function TrayReminders({
     setOpened(undefined);
   };
   /** ✕ and Escape: the same as **Remind me later**; a status only closes. */
-  const dismiss = () =>
-    close(
-      lead && (() => snoozeReminder(lead.storageKey, Date.now(), lead.count)),
-    );
+  const dismiss = () => close(lead && (() => snooze(lead)));
   return (
     <div className="tray-reminders">
       <Tooltip id="tray-reminder-tip" text={words.title} placement="above-end">
@@ -183,19 +199,23 @@ export function TrayReminders({
                 ref={focusOnOpen}
                 onClick={() =>
                   close(() => {
-                    snoozeReminder(lead.storageKey, Date.now(), lead.count);
+                    snooze(lead);
                     lead.act();
                   })
                 }
               >
                 {lead.words.action}
               </button>
-              <button onClick={dismiss}>{BALLOON_WORDS.later}</button>
-              <button
-                onClick={() => close(() => stopReminder(lead.storageKey))}
-              >
-                {BALLOON_WORDS.never}
-              </button>
+              {!lead.once && (
+                <>
+                  <button onClick={dismiss}>{BALLOON_WORDS.later}</button>
+                  <button
+                    onClick={() => close(() => stopReminder(lead.storageKey))}
+                  >
+                    {BALLOON_WORDS.never}
+                  </button>
+                </>
+              )}
             </div>
           )}
           {lead?.offersAfterNew && typeof leadCount === "number" && (

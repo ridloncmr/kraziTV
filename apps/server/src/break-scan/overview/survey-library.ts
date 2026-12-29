@@ -12,7 +12,6 @@ import { findChannelShows } from "../order/find-channel-shows.js";
 import { findRequestedIds } from "../persistence/find-check-target.js";
 import {
   CHECK_COLUMNS,
-  currentFailure,
   hasRetryComing,
   isGivenUp,
   needsCheck,
@@ -48,13 +47,18 @@ export async function surveyLibrary(
   const requestedIds = await findRequestedIds(db, channelIds, now);
   const shows = await findChannelShows(db, channelIds, now);
   await yieldToEventLoop();
+  const channels = await db
+    .selectFrom("channels")
+    .select(["id", "number"])
+    .where("id", "in", jsonIdList(channelIds))
+    .execute();
   const airings = await findNextAirings(db, channelIds, now);
   return {
     files,
     requestedIds,
     showIds: new Set(shows),
     airings,
-    decidingChannelIds: new Set(channelIds),
+    decidingChannels: new Map(channels.map(({ id, number }) => [id, number])),
     changesAt: requestedIds.reduce(
       (soonest, id) => Math.min(soonest, airings.get(id)?.startsAt ?? Infinity),
       Infinity,
@@ -154,7 +158,6 @@ async function reportFiles(
         durationMs: row.duration_ms ?? 0,
         isMovie: row.content_type === "movie",
         trustedCount: countTrusted(breakPoints),
-        failureReason: currentFailure(row),
         isDue: isEnabled && needsCheck(row, now),
         isGivenUp: isGivenUp(row),
         // One nobody asked for gets none while its media root is disabled, and

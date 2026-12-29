@@ -67,7 +67,10 @@ async function openTab(name: RegExp) {
 
 /** The words in each cell of a file's row. */
 function cells(title: string): (string | null)[] {
-  const row = screen.getByText(title, { exact: false, selector: "td" });
+  const row = screen.getByText(title, {
+    exact: false,
+    selector: ".text-button",
+  });
   return within(row.closest("tr")!)
     .getAllByRole("cell")
     .map((cell) => cell.textContent);
@@ -113,7 +116,7 @@ it("lists the files being checked and how long each has been going", async () =>
     offset: "0",
   });
   expect(cells("Pilot")).toEqual([expect.stringContaining("Pilot"), "1:14"]);
-  expect(screen.queryByRole("button", { name: /Pilot/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Check.*Pilot/ })).toBeNull();
 });
 
 it("lists the files in line and when and where each next airs", async () => {

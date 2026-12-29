@@ -3,6 +3,7 @@ export {
   mediaFolderKey,
   mediaPathSegments,
   normalizeMediaPath,
+  pathsOf,
   type NormalizedMediaPath,
   type PathPlatform,
 } from "./paths/media-path.js";

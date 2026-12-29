@@ -83,7 +83,8 @@ too short stay in the collection but are skipped on the air. So are
 commercials, filler, and other files made for breaks that an automatic
 collection picked up by itself, such as a gag reel that matches the series. The
 top line counts them as "for breaks only". To air one as a program, put it in a
-manual collection, or add it to a channel as a show of its own.
+manual collection, or add it to a channel as a show of its own. A member that is
+not a show or movie has its type, such as **Commercial**, beside its title.
 
 **Automatic collections** show their members read-only. To keep one file
 out, click **Exclude from this collection** on its row. The exclusion
@@ -95,8 +96,10 @@ other collection.
   your exclusions. A folder collection does not have it.
 - **Convert to manual…** freezes the current members so you can edit them,
   and clears its exclusions. Files counted as "for breaks only" then air like
-  the rest, so kraziTV tells you how many there are before you confirm. Remove
-  any you don't want afterwards. This cannot be undone.
+  the rest, so kraziTV tells you how many will before you confirm. Files that are
+  missing, too short, or could not be read are not in that number. Remove any you
+  don't want afterwards.
+  This cannot be undone.
 
 ![A manual collection's editor](images/collection-editor.png)
 
@@ -111,6 +114,11 @@ the up and down buttons, **Move to top**, **Move to bottom**, or **Move to
 position**,
 or **Sort all by path** for episode order. Nothing changes until you click
 **Save changes**.
+
+**Find breaks…** at the top has kraziTV look for places for commercials in the
+collection's files that haven't been checked yet. It asks first and says how many
+there are. Save your changes before you press it. See
+[Having files checked](Break-Finder#having-files-checked).
 
 **Rename** and **Delete collection** sit at the top. A collection that a
 channel plays, from its lineup or from a special that has not ended, cannot

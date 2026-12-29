@@ -1,4 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { FindBreaksDialog } from "../../break-finder/find-breaks/find-breaks-dialog.js";
+import {
+  askedFilesWords,
+  FIND_BREAKS_LABEL,
+  SEE_BREAK_FINDER,
+} from "../../break-finder/find-breaks/find-breaks-words.js";
 import { useUnsavedReport } from "../../desktop/windows/use-unsaved-report.js";
 import { BlockingSpecials } from "../../controls/dialogs/blocking-specials.js";
 import { channelNumberIn } from "../../controls/formatting/channel-number.js";
@@ -68,10 +74,12 @@ export function CollectionEditor({
   );
   const [converting, setConverting] = useState(false);
   const [changingCriterion, setChangingCriterion] = useState(false);
-  // The last rename's confirmation; the title changes too, but the form
-  // keeps the typed name, so the sentence says the save landed. It is the
-  // editor's only outcome sentence, so any later write retires it.
-  const [renamed, setRenamed] = useState("");
+  const [findingBreaks, setFindingBreaks] = useState(false);
+  // What the last rename or request for breaks did. A rename changes the title
+  // too, but the form keeps the typed name, so the sentence says the save
+  // landed. It is the editor's only outcome sentence, so any later write
+  // retires it.
+  const [outcome, setOutcome] = useState("");
   // Unsaved edits, or the order a save returned until the refetch replaces it,
   // so a save never flashes the old order back.
   const [local, setLocal] = useState<{
@@ -95,10 +103,9 @@ export function CollectionEditor({
   );
 
   /**
-   * Starts one of the editor's own writes. The rename sentence goes first,
+   * Starts one of the editor's own writes. The outcome sentence goes first,
    * so at most one outcome, this write's error or a new confirmation, shows
-   * at a time; a child dialog's opening and the exclusions' writes retire
-   * it the same way.
+   * at a time.
    */
   function write<T>(
     path: string,
@@ -106,8 +113,17 @@ export function CollectionEditor({
     body?: unknown,
     onSuccess?: (value: T) => void,
   ) {
-    setRenamed("");
+    setOutcome("");
     void mutation.run(path, method, body, onSuccess);
+  }
+
+  /**
+   * Retires what the last write did or why it failed, before a child dialog or
+   * the exclusions report an outcome of their own.
+   */
+  function retireOutcome() {
+    setOutcome("");
+    mutation.clearError();
   }
 
   /**
@@ -134,7 +150,7 @@ export function CollectionEditor({
           members.error ??
           status.error
         }
-        message={deleting ? undefined : renamed}
+        message={deleting ? undefined : outcome}
       />
       <form
         className="inline-form"
@@ -142,7 +158,7 @@ export function CollectionEditor({
           event.preventDefault();
           const name = formText(new FormData(event.currentTarget), "name");
           write(path, "PATCH", { name }, () => {
-            setRenamed(`Renamed to ${name}.`);
+            setOutcome(`Renamed to ${name}.`);
             changed();
           });
         }}
@@ -166,6 +182,18 @@ export function CollectionEditor({
         >
           Delete collection
         </button>
+        {/* The server checks the saved members, which a draft may differ from. */}
+        <button
+          disabled={dirty || mutation.pending}
+          title={dirty ? "Save or discard your changes first" : undefined}
+          type="button"
+          onClick={() => {
+            retireOutcome();
+            setFindingBreaks(true);
+          }}
+        >
+          {FIND_BREAKS_LABEL}…
+        </button>
         {collection.maintenanceMode === "automatic" && (
           <>
             {/* The picker lists no folder, so a folder collection keeps its own. */}
@@ -174,7 +202,7 @@ export function CollectionEditor({
                 disabled={mutation.pending}
                 type="button"
                 onClick={() => {
-                  setRenamed("");
+                  retireOutcome();
                   setChangingCriterion(true);
                 }}
               >
@@ -185,7 +213,7 @@ export function CollectionEditor({
               disabled={mutation.pending}
               type="button"
               onClick={() => {
-                setRenamed("");
+                retireOutcome();
                 setConverting(true);
               }}
             >
@@ -194,6 +222,17 @@ export function CollectionEditor({
           </>
         )}
       </form>
+      {findingBreaks && (
+        <FindBreaksDialog
+          files={{ kind: "collection", mediaCollectionId: collection.id }}
+          name={collection.name}
+          onAsked={(fileCount) => {
+            setFindingBreaks(false);
+            setOutcome(`${askedFilesWords(fileCount)} ${SEE_BREAK_FINDER}`);
+          }}
+          onClose={() => setFindingBreaks(false)}
+        />
+      )}
       {changingCriterion && (
         <ChangeCriterionDialog
           path={path}
@@ -279,7 +318,7 @@ export function CollectionEditor({
               path={path}
               members={members.data}
               visible={visible}
-              writing={() => setRenamed("")}
+              writing={retireOutcome}
               changed={() => {
                 members.refresh();
                 status.refresh();

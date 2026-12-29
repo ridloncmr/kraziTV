@@ -13,6 +13,7 @@ import type { PlannedProcess, ReadinessTimeout } from "./session/contracts.js";
 import { FfmpegSignalSession } from "./session/ffmpeg-signal-session.js";
 import { itemContext } from "./session/item-log-context.js";
 import type { OutputReadinessInspector } from "../contracts.js";
+import { INITIAL_HOLD_LIMIT_MS } from "../join-backlog.js";
 import { MpegTsBacklogInspector } from "../mpeg-ts/mpeg-ts-backlog-inspector.js";
 import { MpegTsReadinessInspector } from "../mpeg-ts/mpeg-ts-readiness-inspector.js";
 import type {
@@ -50,6 +51,11 @@ type FfmpegSignalPackagerDependencies = {
   logger: SignalLogger;
   /** Executable to spawn; the server resolves `FFMPEG_PATH` before this point. */
   ffmpegPath: string;
+  /**
+   * Whether that FFmpeg lets its catch-up speed be set. Required, because
+   * leaving it out only shows as programs losing their ends on FFmpeg 8.
+   */
+  hasCatchUpRate: boolean;
   terminationGraceMs?: number;
   /** How long a prepared item's FFmpeg process may stay silent before its preparation fails. */
   itemReadinessTimeoutMs?: number;
@@ -74,12 +80,9 @@ const DEFAULT_ITEM_READINESS_TIMEOUT_MS = 15_000;
 // five seconds of silence reaches them before their picture freezes. A slow
 // read that recovers is not lost: its item returns (ADR 0020).
 const DEFAULT_OUTPUT_STALL_TIMEOUT_MS = 5_000;
-// How long a first viewer's tune may wait for the burst backlog. Plex waited
-// out 15 s tunes in testing; the server's startup timeout must exceed this.
-const INITIAL_HOLD_LIMIT_MS = 10_000;
-// The same limit for a first process on hardware, a second before the timeout
-// below: one still writing its burst then airs with the backlog it has, so
-// only one that is stuck fails and counts against the encoder.
+// `INITIAL_HOLD_LIMIT_MS` for a first process on hardware, a second before the
+// timeout below: one still writing its burst then airs with the backlog it has,
+// so only one that is stuck fails and counts against the encoder.
 const INITIAL_HARDWARE_HOLD_LIMIT_MS = 7_000;
 // When a session's first hardware process gives way to its software retry. A
 // software burst took about 3 s on the reference machine, so even the overall
@@ -89,7 +92,8 @@ const INITIAL_HARDWARE_TIMEOUT: ReadinessTimeout = {
   silenceMs: 5_000,
 };
 // A few seconds of 1080p MPEG-TS is a few megabytes; this bounds a
-// preparation held far longer than its lead without ever cutting one short.
+// preparation held far longer than its lead. Passing it ends the session, which
+// a boundary that waits 8 s can do above about 37 Mbps (ADR 0018).
 const DEFAULT_PREPARED_OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
 
 /** Creates one retained FFmpeg session per active channel worker. */
@@ -271,6 +275,7 @@ export class FfmpegSignalPackager implements SignalPackager {
   ): readonly string[] {
     return buildFfmpegArguments(item, plan, {
       fontFile: this.dependencies.offAirFontFile,
+      hasCatchUpRate: this.dependencies.hasCatchUpRate,
       startsSession,
       // Read here, at the spawn, so a software retry makes up for the time its
       // failed attempt took. Off-air time has no media to read ahead.

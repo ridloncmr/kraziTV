@@ -211,6 +211,22 @@ export function registerMediaCollectionRoutes(
     return reply.status(204).send();
   });
 
+  // What the conversion below would put on the air: every clip the collection
+  // picked up by itself that could air were it not passed over. A missing,
+  // unreadable, or too short one would not, so it is not counted.
+  server.get("/media-collections/:id/conversion", async (request, reply) => {
+    const { id } = idParams.parse(request.params);
+    const members = await mediaCollections.listAirability(id);
+    if (members === undefined) return sendCollectionNotFound(reply, id);
+    return {
+      newlyAiringCount: members.filter(
+        (member) =>
+          member.isPassedOver &&
+          isSchedulableMedia({ ...member, isPassedOver: false }),
+      ).length,
+    };
+  });
+
   server.post("/media-collections/:id/conversion", async (request, reply) => {
     const { id } = idParams.parse(request.params);
     const collection = await schedules.applyInputChange(
@@ -314,5 +330,6 @@ function toApiMediaCollectionMember(member: MediaCollectionMember) {
     path: member.path,
     status: member.status,
     durationMs: member.durationMs,
+    clipType: member.clipType,
   };
 }

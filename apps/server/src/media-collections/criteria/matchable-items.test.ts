@@ -2,11 +2,13 @@ import { afterEach, expect, it } from "vitest";
 
 import {
   FIXTURE_TIME,
+  insertTitledItems,
   rootFixture,
   titledItemFixture,
 } from "../../testing/catalog-fixtures.js";
 import { episodeFacts } from "../../testing/collection-fixtures.js";
 import { correctionRow } from "../../testing/metadata-match-fixtures.js";
+import { countQueries } from "../../testing/query-counter.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
@@ -70,4 +72,39 @@ it("reads cataloged items' effective facts, skipping removed items and unmatchin
     { id: "missing", status: "missing", season: 1, series: 2316 },
     { id: "pilot", status: "available", season: 3, series: 2316 },
   ]);
+});
+
+it("reads a library larger than one read whole and in stored order, letting the server work in between", async () => {
+  const { db } = await openTestDatabase();
+  // Names that sort against the order they are stored in.
+  const ids = Array.from(
+    { length: 4_100 },
+    (_, index) => `item-${String(9_999 - index)}`,
+  );
+  await db.insertInto("media_roots").values(rootFixture).execute();
+  await insertTitledItems(db, ids);
+  // Around where the first read ends.
+  const removed = [ids[3_999], ids[4_000]];
+  await db
+    .updateTable("media_items")
+    .set({ removed_at: FIXTURE_TIME })
+    .where("id", "in", removed)
+    .execute();
+  let queries = 0;
+  let queriesWhenEventLoopRan: number | undefined;
+  const counter = countQueries(db, () => {
+    queries += 1;
+    if (queries === 1) {
+      setImmediate(() => {
+        queriesWhenEventLoopRan = queries;
+      });
+    }
+  });
+
+  const items = await readMatchableItems(counter.db);
+
+  expect(items.map(({ id }) => id)).toEqual(
+    ids.filter((id) => !removed.includes(id)),
+  );
+  expect(queriesWhenEventLoopRan).toBeLessThan(queries);
 });

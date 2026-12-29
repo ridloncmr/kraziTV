@@ -175,7 +175,7 @@ it("closing an owner cancels its write and prevents a late success callback", as
   vi.stubGlobal("fetch", api.fetch);
   const view = renderHook(() => useMutation());
   const completed = vi.fn();
-  let pending: Promise<void>;
+  let pending: Promise<unknown>;
   act(() => {
     pending = view.result.current.run("/scan", "POST", undefined, completed);
   });

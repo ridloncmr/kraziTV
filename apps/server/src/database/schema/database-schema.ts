@@ -30,6 +30,7 @@ import type { ProgrammingBlockTable } from "./programming-block-table.js";
 import type { ProgrammingRuleSourceTable } from "./programming-rule-source-table.js";
 import type { ProgrammingRuleTable } from "./programming-rule-table.js";
 import type { ProgrammingSourceAssignmentTable } from "./programming-source-assignment-table.js";
+import type { PurgedAiringTable } from "./purged-airing-table.js";
 import type { ReservationItemTable } from "./reservation-item-table.js";
 import type { ReservationTable } from "./reservation-table.js";
 import type { SavedProbeTable } from "./saved-probe-table.js";
@@ -70,6 +71,7 @@ export interface DatabaseSchema {
   channel_schedule_states: ChannelScheduleStateTable;
   schedule_entries: ScheduleEntryTable;
   channel_collection_progress: ChannelCollectionProgressTable;
+  purged_airings: PurgedAiringTable;
   accounts: AccountTable;
   sessions: SessionTable;
   server_settings: ServerSettingsTable;

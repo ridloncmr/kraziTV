@@ -10,7 +10,7 @@ import {
   TmdbClient,
 } from "@krazitv/media";
 import { NodeProcessSpawner } from "@krazitv/process";
-import { SystemRuntime } from "@krazitv/signal";
+import { detectCatchUpRate, SystemRuntime } from "@krazitv/signal";
 import { pino } from "pino";
 
 import { buildServer } from "./app.js";
@@ -37,6 +37,7 @@ import { BucketRepository } from "./channel-buckets/bucket-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { composeVideoEncoding } from "./video-encoder/video-encoding-composition.js";
 import { composeChannelStreamManager } from "./channels/runtime/channel-stream-composition.js";
+import { toSignalLogger } from "./channels/runtime/signal-log.js";
 import { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
 import { RuleRepository } from "./programming-rules/rule-repository.js";
 import { ReservationRepository } from "./reservations/persistence/reservation-repository.js";
@@ -265,6 +266,14 @@ const { videoEncoder, packager } = composeVideoEncoding({
   log: logger,
   runtime,
   ffmpegPath,
+  // Waited for, because the first tune needs it; FFmpeg answers in well under
+  // a second, and one that hangs is given up on after five.
+  hasCatchUpRate: await detectCatchUpRate({
+    spawner: new NodeProcessSpawner(),
+    timers: runtime,
+    logger: toSignalLogger(logger),
+    ffmpegPath,
+  }),
   offAirFontFile,
 });
 const channelStreams = composeChannelStreamManager({

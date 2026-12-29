@@ -4,6 +4,7 @@ import {
   displayTime,
   isSameDay,
 } from "../controls/formatting/display-time.js";
+import { filesWords } from "../controls/formatting/files-words.js";
 import { ApiError } from "../http/api-error.js";
 import type {
   BreakFileList,
@@ -28,6 +29,9 @@ export const SEARCH_LABEL = "Find a file";
 export const SEARCH_PLACEHOLDER = "Title or path";
 export const FILTER_LABEL = "Show";
 
+/** What a file's name does, as its tooltip. */
+export const OPEN_HINT = "See and correct this file's breaks";
+
 /** What the checked files can be narrowed to; the empty value is all of them. */
 export const CHECKED_FILTERS: readonly {
   value: CheckedFilter | "";
@@ -47,6 +51,8 @@ export const COLUMNS: Record<BreakFileList, readonly string[]> = {
   checked: ["Name", "Breaks", "Checked", "Action"],
   failed: ["Name", "Why", "Action"],
 };
+
+export const FILE_CHANGED_NOTE = "File changed; check your breaks";
 
 const REPLACED =
   "This file was replaced since the last media scan. Scan its folder in Media Library, and kraziTV checks it then.";
@@ -93,7 +99,8 @@ export function stateWords(
 
 /**
  * Says how many files wait for something other than their turn, by what it is,
- * and what has them checked. While paused, that also takes **Resume**.
+ * and what has them checked. While paused, that also takes **Resume**, except
+ * for a file asked for by itself.
  */
 export function waitingWords({ state, waiting }: BreakScanStatus): string[] {
   const { forRetry, forFile } = waiting;
@@ -108,6 +115,11 @@ export function waitingWords({ state, waiting }: BreakScanStatus): string[] {
     ...(forFile > 0
       ? [
           `${filesWords(forFile)} can't be found or read right now. kraziTV checks ${them} ${isPaused ? `once ${theyAre} back and you resume` : `when ${theyAre} back`}.`,
+        ]
+      : []),
+    ...(isPaused && forRetry + forFile > 0
+      ? [
+          "A file you ask to have checked by itself doesn't wait until you resume.",
         ]
       : []),
   ];
@@ -301,7 +313,7 @@ export function checkedWords({
   isChecked,
   finishedAt,
   failureKind,
-}: ListedBreakFile): string {
+}: Pick<ListedBreakFile, "isChecked" | "finishedAt" | "failureKind">): string {
   if (finishedAt !== null && failureKind !== null)
     return `Last try failed ${displayTime(finishedAt)}`;
   return isChecked && finishedAt !== null
@@ -310,7 +322,9 @@ export function checkedWords({
 }
 
 /** Says why a file could not be checked, and what to do where something helps. */
-export function failureWords({ failureKind }: ListedBreakFile): string {
+export function failureWords({
+  failureKind,
+}: Pick<ListedBreakFile, "failureKind">): string {
   switch (failureKind) {
     case "file_changed":
       return REPLACED;
@@ -330,7 +344,7 @@ export function fileNotes(
 ): string[] {
   if (list !== "checked") return [];
   return [
-    ...(isFileChanged ? ["File changed; check your breaks"] : []),
+    ...(isFileChanged ? [FILE_CHANGED_NOTE] : []),
     ...(failureKind === "file_changed" ? [REPLACED] : []),
     // One that could be checked would be in line instead.
     ...(isRequested && failureKind !== "file_changed"
@@ -339,11 +353,6 @@ export function fileNotes(
         ]
       : []),
   ];
-}
-
-/** Counts files, such as `1 file` or `12,455 files`. */
-export function filesWords(count: number): string {
-  return counted(count, "file");
 }
 
 /** Writes a count with its unit, in the plural unless it is one. */

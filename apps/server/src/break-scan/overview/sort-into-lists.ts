@@ -16,6 +16,11 @@ export interface SortedFiles extends Record<FileList, FileReport[]> {
   unlisted: FileReport[];
   waiting: WaitingCounts;
   /**
+   * How many shows of channels with commercials no check has succeeded on, that
+   * one would still be made of and can reach: a retry to come counts too.
+   */
+  uncheckedShowCount: number;
+  /**
    * Every file with a check that succeeded, newest first, in whichever list it
    * is: one to be checked again still tells how long a check takes.
    */
@@ -85,6 +90,16 @@ export function sortIntoLists(
     checked: take(files.keys(), (file) => file.isChecked).sort(newestFirst),
     unlisted: take(files.keys(), () => true),
     waiting,
+    uncheckedShowCount: [...showIds].filter((id) => {
+      const file = files.get(id);
+      return (
+        file !== undefined &&
+        !file.isChecked &&
+        !file.usesChapterMarks &&
+        (file.isDue || file.hasRetryComing) &&
+        isReachable(file)
+      );
+    }).length,
     finished: [...files.values()].filter(hasTaken).sort(newestFirst),
   };
 }

@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { fileName } from "../../controls/formatting/file-name.js";
+import { rowClickProps } from "../../controls/selection/row-click.js";
 import type {
   BreakFileList,
   ListedBreakFile,
@@ -12,6 +13,7 @@ import {
   checkedWords,
   failureWords,
   fileNotes,
+  OPEN_HINT,
 } from "../break-finder-words.js";
 
 /** How a row's button asks for its file: a check of it by itself, or an earlier turn. */
@@ -25,6 +27,7 @@ export function FileRow({
   isPaused,
   isAsked,
   onAsk,
+  onOpen,
 }: {
   ref: Ref<HTMLTableRowElement>;
   list: BreakFileList;
@@ -33,13 +36,21 @@ export function FileRow({
   /** Whether its button was the last one pressed, so it may be about to move. */
   isAsked: boolean;
   onAsk: (how: FileAction) => void;
+  /** Shows the file's breaks. */
+  onOpen: () => void;
 }) {
   const { mediaItem } = file;
   const actions = actionsFor(list, file, isPaused);
   return (
-    <tr ref={ref} className={isAsked ? "break-file-asked" : undefined}>
+    <tr
+      ref={ref}
+      className={`clickable-row${isAsked ? " break-file-asked" : ""}`}
+      {...rowClickProps(onOpen)}
+    >
       <td className="break-file-name">
-        {mediaItem.title}
+        <button className="text-button" title={OPEN_HINT} onClick={onOpen}>
+          {mediaItem.title}
+        </button>
         <small className="secondary" title={mediaItem.path}>
           {fileName(mediaItem.path)}
         </small>

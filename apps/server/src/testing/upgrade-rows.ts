@@ -228,7 +228,10 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
 
   51: `
     update programming_blocks set purged_programs = 203, purged_ms = 204
-    where id = 'block';`,
+    where id = 'block';
+    insert into purged_airings (channel_id, media_collection_id, playback_mode,
+      content_key, sequence_number, playback_index)
+    values ('channel', 'manual', 'episode', '["tmdb:52",53,55]', 205, 206);`,
 
   52: `
     insert into channel_bucket_members (channel_id, bucket, position,

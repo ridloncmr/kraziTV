@@ -6,3 +6,9 @@
  * a session's first FFmpeg process bursts it so the first viewer gets it too.
  */
 export const JOIN_BACKLOG_MS = 10_000;
+
+/**
+ * How long a first viewer's tune may wait for the burst backlog. Plex waited
+ * out 15 s tunes in testing; the server's startup timeout must exceed this.
+ */
+export const INITIAL_HOLD_LIMIT_MS = 10_000;

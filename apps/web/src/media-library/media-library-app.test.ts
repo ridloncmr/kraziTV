@@ -461,15 +461,14 @@ function renderScanLibrary(
       "div",
       null,
       createElement("button", null, "Other window"),
-      createElement(
-        WindowDialogFrame,
-        null,
-        createElement(MediaLibraryApp, {
+      createElement(WindowDialogFrame, {
+        active: true,
+        children: createElement(MediaLibraryApp, {
           visible,
           openProgram: () => {},
           onMediaRootsChanged: jobStarted,
         }),
-      ),
+      }),
     );
   const view = render(tree(true));
   return {
@@ -1127,6 +1126,42 @@ it("attaches a refused new-files scan to the full scan already running, under it
   ).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it.each(
+  (["scan", "new_files"] as const).flatMap((kind) => [
+    {
+      kind,
+      discoveredCount: 40,
+      breakCheckCount: 12,
+      where: "12 of these files",
+    },
+    { kind, discoveredCount: 1, breakCheckCount: 1, where: "this file" },
+    { kind, discoveredCount: 40, breakCheckCount: 0, where: null },
+  ]),
+)(
+  "says after a $kind that breaks come next in $where of $discoveredCount files",
+  async ({ kind, discoveredCount, breakCheckCount, where }) => {
+    const { scan } = renderScanLibrary([scannedRoot()], scanStatus({ kind }));
+    const dialog = await (kind === "scan" ? startScan() : startNewFilesScan());
+    scan.status = scanStatus({
+      kind,
+      phase: "completed",
+      summary: scanSummary({ discoveredCount, breakCheckCount }),
+    });
+    await advance(1_000);
+
+    expect(
+      [...statusRegion(dialog).children].map((line) => line.textContent),
+    ).toEqual([
+      "Scan completed.",
+      ...(where === null
+        ? []
+        : [
+            `Next, kraziTV will look for commercial breaks in ${where}. You don't need to do anything.`,
+          ]),
+    ]);
+  },
+);
 
 const NOTHING_NEW = "No new or changed files were found.";
 const ONE_COPYING =
