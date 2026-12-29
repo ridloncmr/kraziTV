@@ -851,7 +851,8 @@ BRK-013 builds this for one file, and BRK-026 for many.
   a request with 0 can stay stored for days, or for as long as a pause, before
   its turn comes and it is deleted. A requested file that failed once is waiting
   only from when its retry is due, also while a pause holds it up, and one that
-  failed every try is not. The rule is `isRequestWaiting`. BRK-013 uses it for
+  failed every try is not. Either one is waiting at once if the file has changed
+  since. The rule is `isRequestWaiting`. BRK-013 uses it for
   `GET /media-items/:id/breaks`, and BRK-014 for its lists, counts, and
   estimates.
 - **Gives tries back**: as `storeRequest` does, a failed file reads as unchecked
@@ -880,8 +881,11 @@ BRK-013 builds this for one file, and BRK-026 for many.
   read the chapters meanwhile leads to the same choice. A request with 0 also ends
   this way when its file is back at a version that failed every try.
 - That delete names the flag (`includes_chapter_marks = 0`), so a **Check now**
-  stored since the row was read is not lost. Yield between requests passed over,
-  as the runner does for the files left: there may be thousands.
+  stored since the row was read is not lost. It protects only a request with 1:
+  one stored meanwhile with 0 that gives tries back is still deleted, which
+  [BRK-026](#brk-026-ask-for-many-files-at-once) has to fix. BRK-024 stores 0 as
+  well, through the same code. Yield between requests passed over, as the runner
+  does for the files left: there may be thousands.
 - The flag has to be stored. Reading a file's chapters says whether its marks are
   enough, not whether the owner asked for it anyway, and after a restart the row
   is all that is left of the request.
@@ -1382,7 +1386,8 @@ the whole library to be checked, and is told how many files that is.
   library, each with an include-chapter-marks flag and a count of how many
   files that flag would add. Each stores what BRK-013's
   [What A Request Stores](#what-a-request-stores) says; the column, the rule for a
-  file asked for twice, and how a request ends are built there.
+  file asked for twice, and how a request ends are built there, but for one gap in
+  how it ends that the implementation notes describe.
 - Selected items ignore the skip and are checked even when already checked. A
   media root, a collection, and the whole library leave out unchanged files
   already checked.
@@ -1405,6 +1410,16 @@ from BRK-010's many-items function. Never insert one request per statement for
 a whole library; chunk the writes as `source-hints/` does with
 `parameterChunks`.
 
+Close one gap BRK-013 left, which nothing could reach before this ticket.
+`endNeedlessRequests` decides from rows read earlier, waits for
+`summarizeBreaks`, and then deletes by ID and `includes_chapter_marks = 0`. A
+request with the box not ticked that is stored in between gives the file its
+tries back but also stores 0, so the delete takes it. The delete must leave a
+request alone when its file was given its tries back since the row was read. For
+a request ended because its file failed every try, it can require that the scan
+row is still `failed` with every try used. One ended because the file's own marks
+are enough needs no such condition.
+
 **Verification**: With a fake detector: the whole-library request with the flag
 off skips files with enough marks and with it on does not; selected items run
 whether they have marks or were already checked; a root, collection, or library
@@ -1415,6 +1430,8 @@ with the flag off it is never decoded and its request is gone, also after a
 restart before its turn; with the flag on, or selected, it is decoded, also when
 it is asked for again with the flag off. A file that failed twice is decoded after
 being selected, and after a whole-library request, and its request then ends,
-also when it fails twice again.
+also when it fails twice again. For a file back at a version that failed every
+try: a request with the box not ticked, stored after `endNeedlessRequests` was
+given its earlier request and before the delete, is kept, and the file is decoded.
 
 **Docs impact**: None.

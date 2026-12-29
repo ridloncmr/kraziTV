@@ -42,7 +42,8 @@ export interface CheckRow {
  * does not include files whose own marks are enough is over once they are, and
  * any is once its file has failed every try, though it stays stored until its
  * turn. A file that failed once waits only from when its retry is due, even if
- * a pause then holds it up. Everything that says what is waiting uses this.
+ * a pause then holds it up. Either one waits at once if it has changed since it
+ * failed. Everything that says what is waiting uses this.
  */
 export function isRequestWaiting(
   row: CheckRow & { includes_chapter_marks: number },
