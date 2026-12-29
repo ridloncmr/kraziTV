@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { MOST_BREAKS_HELD_BACK } from "../breaks/clips/bumpers-for.js";
 import { CLIPS_START } from "../breaks/clips/fill-break.js";
+import { SHUFFLE_START } from "../breaks/clips/shuffle-cycle.js";
 import type {
   BreakInputs,
   BreakPoint,
@@ -30,6 +31,7 @@ import {
   collectionReservation,
   itemsReservation,
 } from "../testing/reservations.js";
+import { HELD_PROMO } from "../testing/playout-entries.js";
 import { numberedMedia, scheduleMedia } from "../testing/schedule-media.js";
 import {
   generateProgramming,
@@ -127,9 +129,12 @@ const pointsIn = (ids: readonly string[], minutes: readonly number[]) =>
 
 const breaksMs = ({ endsAt, startsAt, durationMs }: GeneratedScheduleEntry) =>
   endsAt - startsAt - durationMs;
+/** The media each break airs, which a held spot has none of. */
 const clipIds = (entries: readonly GeneratedScheduleEntry[]) =>
   entries.map(({ breaks = [] }) =>
-    breaks.map(({ clips }) => clips.map(({ mediaItemId }) => mediaItemId)),
+    breaks.map(({ clips }) =>
+      clips.flatMap(({ mediaItemId }) => mediaItemId ?? []),
+    ),
   );
 
 /** A lineup with everything that decides what airs next, and full buckets. */
@@ -581,6 +586,18 @@ describe("generation with breaks: clips", () => {
     }
   });
 
+  it("keeps the shuffles once every bucket is emptied after a break with only a spot", () => {
+    const progress = {
+      lastBreakMediaItemIds: [],
+      shuffles: { promo: { ...SHUFFLE_START, placeMediaItemId: "promo-1" } },
+    };
+    const { entries } = generate({
+      breaks: breakInputs({ buckets: EMPTY_BUCKETS, progress }),
+    });
+
+    expect(entries.at(-1)?.clipProgress).toEqual(progress);
+  });
+
   it("airs one promo between shows, and never lines up, with only promos", () => {
     const { entries } = generate({
       breaks: breakInputs({
@@ -913,6 +930,114 @@ describe("a show's own bumper", () => {
     expect(
       Object.keys(inOne.entries.at(-1)?.clipProgress?.shuffles ?? {}).sort(),
     ).toEqual(["bumper:in", "bumper:in:tmdb:a", "bumper:out", "commercial"]);
+  });
+});
+
+describe("generation with breaks: held spots", () => {
+  /** Two series, and every other item of `busy` its own show. */
+  const showKeys = new Map([
+    ...[...numberedMedia("a", 7, 22), ...numberedMedia("b", 5, 43)].map(
+      ({ id }) => [id, `tmdb:${id.slice(0, 1)}`] as const,
+    ),
+    ...["film", ...numberedMedia("late", 9, 11).map(({ id }) => id)].map(
+      (id) => [id, `file:${id}`] as const,
+    ),
+  ]);
+  const promosFor = (...keys: string[]) => ({
+    showKeys,
+    generatedPromos: { hours: null, promotableShowKeys: new Set(keys) },
+  });
+  /** `busy` with the owner's promos and generated ones sharing the bucket. */
+  const withSpots = () => ({
+    ...busy,
+    createBlockId: sequentialBlockIds(),
+    breaks: breakInputs({
+      ...busy.breaks,
+      ...promosFor("tmdb:a", "tmdb:b", "file:film"),
+    }),
+  });
+  const spotsIn = ({ breaks = [] }: GeneratedScheduleEntry) =>
+    breaks.flatMap(({ clips }) =>
+      clips.filter(({ mediaItemId }) => mediaItemId === null),
+    );
+
+  it("airs one between shows, 15 seconds long, with every bucket empty", () => {
+    const { entries } = generate({
+      assignments: [episodes(22, 7, "a"), episodes(43, 5, "b")],
+      breaks: breakInputs({
+        buckets: EMPTY_BUCKETS,
+        breakPoints: pointsIn(["a1", "b1"], [7, 15]),
+        ...promosFor("tmdb:a", "tmdb:b"),
+      }),
+    });
+
+    expect(entries.length).toBeGreaterThan(20);
+    for (const entry of entries) {
+      expect(entry.breaks).toEqual([{ offsetMs: null, clips: [HELD_PROMO] }]);
+      expect(breaksMs(entry)).toBe(15_000);
+      expect(entry).not.toHaveProperty("clipProgress");
+    }
+  });
+
+  it("holds none in a reservation, or for a program whose show is not known", () => {
+    const { entries } = generate(withSpots());
+    const unknown = entries.filter(
+      ({ mediaItemId }) => !showKeys.has(mediaItemId),
+    );
+
+    expect(unknown.map(({ mediaItemId }) => mediaItemId)).toContain(
+      "special-1",
+    );
+    expect(unknown.flatMap(spotsIn)).toEqual([]);
+    expect(entries.flatMap(spotsIn).length).toBeGreaterThan(10);
+  });
+
+  it("changes nothing on a channel with one show", () => {
+    const only = (breaks: BreakInputs) =>
+      generate({ assignments: [episodes(22, 7, "a")], breaks });
+
+    expect(
+      JSON.stringify(
+        only(breakInputs({ buckets: FULL, ...promosFor("tmdb:a") })),
+      ),
+    ).toBe(JSON.stringify(only(breakInputs({ buckets: FULL }))));
+  });
+
+  it.each([1, 2, 7])("holds the same ones in chunks of %i", (chunkSize) => {
+    const run = (size: number) => generateInChunks(options(withSpots()), size);
+    const inOne = run(10_000);
+
+    expect(inOne.entries.flatMap(spotsIn).length).toBeGreaterThan(10);
+    expect(run(chunkSize)).toEqual(inOne);
+  });
+
+  it("keeps the owner's shuffle past a break with only a spot, in any chunks", () => {
+    const run = (size: number) =>
+      generateInChunks(
+        options({
+          assignments: [episodes(22, 7, "a"), episodes(43, 5, "b")],
+          through: at(48 * 60),
+          breaks: breakInputs({
+            buckets: { ...EMPTY_BUCKETS, promos: bucketClips("promo", 3, 15) },
+            ...promosFor("tmdb:a", "tmdb:b"),
+          }),
+        }),
+        size,
+      );
+    const inOne = run(10_000);
+    const owners = clipIds(inOne.entries).flat(2);
+    const firstOwners = inOne.entries.findIndex(
+      (entry) => entry.clipProgress !== undefined,
+    );
+
+    expect(owners.length).toBeGreaterThan(20);
+    for (let start = 0; start + 3 <= owners.length; start += 3) {
+      expect(new Set(owners.slice(start, start + 3)).size).toBe(3);
+    }
+    for (const entry of inOne.entries.slice(firstOwners)) {
+      expect(entry).toHaveProperty("clipProgress");
+    }
+    expect(run(1)).toEqual(inOne);
   });
 });
 

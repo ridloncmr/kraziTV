@@ -385,8 +385,9 @@ and 24 movies from the owner's library, with their marks hidden:
   black and silent under version 5's looser limit, so they cannot gain a
   trusted point. The other 16, 5 episodes and all 11 movies with such a
   moment, still count black the old way. The separate measurement says version
-  7 changes nothing in the 5 episodes and makes the movies 10 of 17. All are
-  judged by version 7's trust rules.
+  7 changes nothing in the 5 episodes and makes the movies 10 of 17, with 15
+  of the 24 left without a point, not 14. All are judged by version 7's trust
+  rules.
 - The rules were chosen and measured on the same files, so expect a little
   less on others.
 

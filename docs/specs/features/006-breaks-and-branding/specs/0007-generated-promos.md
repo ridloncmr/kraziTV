@@ -33,7 +33,10 @@ generates.
   solid, whether or not the bug is on. With no logo, the channel's name is drawn
   there.
 - With the owner's own promos in the bucket too, each break's one promo is a
-  generated one or the owner's next, about half each.
+  generated one or the owner's next, about half each. With only one promo of the
+  owner's that can air, theirs gets less than half, because a generated one airs
+  rather than the same promo in two breaks running
+  ([spec 0004](0004-breaks-and-the-clock.md)).
 - **Make them for me** has hours like anything else in a bucket. A promo is made
   only for a break that starts inside them.
 - A channel with one show airs no generated promos: it could only advertise the
