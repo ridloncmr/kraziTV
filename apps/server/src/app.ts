@@ -67,6 +67,8 @@ import { registerScheduleRoutes } from "./schedules/routes/schedule-routes.js";
 import type { SchedulePreview } from "./schedules/preview/schedule-preview.js";
 import type { ScheduleService } from "./schedules/schedule-service.js";
 import type { BreakScanService } from "./break-scan/break-scan-service.js";
+import type { BreakScanOverview } from "./break-scan/overview/break-scan-overview.js";
+import { registerBreakOverviewRoutes } from "./break-scan/routes/break-overview-routes.js";
 import { registerBreakPreviewRoutes } from "./break-scan/routes/break-preview-routes.js";
 import { registerBreakScanRoutes } from "./break-scan/routes/break-scan-routes.js";
 import type { QuickLookService } from "./quick-look/quick-look-service.js";
@@ -110,6 +112,8 @@ export type ServerDependencies = {
   metadataRefresh: Pick<MetadataRefreshService, "checkNow" | "shutdown">;
   /** Checks files for breaks once the server is ready; stopped at shutdown. */
   breakScans: BreakScanService;
+  /** Reports on what `breakScans` has done and has left. */
+  breakOverview: Pick<BreakScanOverview, "status" | "list">;
   /** Shows a file around a break when asked; stopped at shutdown. */
   breakPreviews: Pick<BreakPreviewer, "frame" | "clip" | "shutdown">;
   /** Looks for new files once the server listens; stopped at shutdown. */
@@ -234,6 +238,7 @@ function registerRoutes(
   );
   registerMediaItemRoutes(server, dependencies.mediaItems);
   registerBreakScanRoutes(server, dependencies.breakScans);
+  registerBreakOverviewRoutes(server, dependencies.breakOverview);
   registerBreakPreviewRoutes(
     server,
     dependencies.breakPreviews,

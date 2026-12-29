@@ -58,6 +58,8 @@ const GATED_ROUTES = [
   "GET /media-items/:id/breaks",
   "POST /media-items/:id/breaks/check",
   "POST /media-items/:id/breaks/check-next",
+  "GET /break-scan",
+  "GET /break-scan/files",
   "POST /break-scan/pause",
   "POST /break-scan/resume",
   "GET /media-items/:id/break-previews/frame",

@@ -18,13 +18,40 @@ import { endNeedlessRequests } from "./store-request.js";
  */
 const PASSED_OVER_AT_ONCE = 100;
 /** What the last check of an item left, as `CheckRow` names it. */
-const CHECK_COLUMNS = [
+export const CHECK_COLUMNS = [
   "scans.state",
   "scans.tries",
   "scans.finished_at",
   "scans.probed_file_size as checked_file_size",
   "scans.probed_file_modified_at as checked_file_modified_at",
 ] as const;
+
+/**
+ * The order requests take their turns in, for a query that names their table
+ * `requests`. Files to check at once go before those only moved to the front.
+ * The first keep the order they were asked for in; of the others the last one
+ * moved is in front, as the owner just put it there.
+ */
+const REQUEST_TURN = sql`requests.goes_first desc,
+  requests.runs_while_paused desc,
+  case when requests.goes_first = 1 and requests.runs_while_paused = 0
+    then -requests.requested_at else requests.requested_at end,
+  requests.media_item_id`;
+
+/**
+ * Lists every item the owner asked to have checked, in the order of their
+ * turns, whether or not one is waiting: `isRequestWaiting` tells.
+ */
+export async function findRequestedIds(
+  db: Kysely<DatabaseSchema>,
+): Promise<string[]> {
+  const rows = await db
+    .selectFrom("media_break_requests as requests")
+    .select("requests.media_item_id")
+    .orderBy(REQUEST_TURN)
+    .execute();
+  return rows.map((row) => row.media_item_id);
+}
 
 /**
  * Reads the requested item to check next, passing over the ones given, those
@@ -35,9 +62,7 @@ const CHECK_COLUMNS = [
  * asked for keeps waiting too, and is found once a scan sees the file. While
  * paused, only those the owner wants checked even then are read.
  *
- * Files to check at once go before those only moved to the front. The first
- * keep the order they were asked for in; of the others the last one moved is
- * in front, as the owner just put it there.
+ * They come in the order `REQUEST_TURN` says.
  *
  * Requests at the front that `endNeedlessRequests` ends make the answer
  * `passed_over`: the caller lets the server do other work and asks again, since
@@ -119,22 +144,7 @@ export async function findNextRequested(
         ]),
       ]),
     )
-    .orderBy("requests.goes_first", "desc")
-    .orderBy("requests.runs_while_paused", "desc")
-    .orderBy((eb) =>
-      eb
-        .case()
-        .when(
-          eb.and([
-            eb("requests.goes_first", "=", toSqliteBoolean(true)),
-            eb("requests.runs_while_paused", "=", toSqliteBoolean(false)),
-          ]),
-        )
-        .then(eb("requests.requested_at", "*", -1))
-        .else(eb.ref("requests.requested_at"))
-        .end(),
-    )
-    .orderBy("items.id")
+    .orderBy(REQUEST_TURN)
     // Without it every request's row is read out, and there may be thousands.
     .limit(PASSED_OVER_AT_ONCE)
     .execute();

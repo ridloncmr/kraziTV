@@ -1,0 +1,104 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { send } from "../../testing/api-requests.js";
+import {
+  FIXTURE_TIME,
+  itemFixture,
+  rootFixture,
+  titledItemFixture,
+} from "../../testing/catalog-fixtures.js";
+import {
+  cleanUpTestEnvironment,
+  startTestServer,
+} from "../../testing/test-environment.js";
+
+afterEach(cleanUpTestEnvironment);
+
+/** Starts a server with one file checked for breaks and one never. */
+async function setUp() {
+  const { server } = await startTestServer({
+    seed: async (db) => {
+      await db.insertInto("media_roots").values(rootFixture).execute();
+      await db
+        .insertInto("media_items")
+        .values([itemFixture, titledItemFixture("unchecked")])
+        .execute();
+      await db
+        .insertInto("media_break_scans")
+        .values({
+          media_item_id: itemFixture.id,
+          state: "checked",
+          rules_version: 1,
+          finished_at: FIXTURE_TIME,
+          took_ms: 60_000,
+        })
+        .execute();
+    },
+  });
+  return server;
+}
+
+describe("break overview routes", () => {
+  it("sums up the work", async () => {
+    const server = await setUp();
+
+    await expect(send(server, "GET", "/break-scan")).resolves.toEqual({
+      status: 200,
+      body: {
+        state: "caught_up",
+        counts: { checking: 0, upNext: 0, checked: 1, failed: 0 },
+        totalCount: 1,
+        lastFinishedAt: "2024-01-01T00:00:00.000Z",
+        nextDayMsLeft: null,
+        allMsLeft: null,
+      },
+    });
+  });
+
+  it("lists files with what each row shows, and nothing else", async () => {
+    const server = await setUp();
+
+    const { body } = await send(
+      server,
+      "GET",
+      "/break-scan/files?list=checked&filter=none_found&q=example",
+    );
+
+    expect(body).toEqual({
+      items: [
+        {
+          mediaItem: expect.objectContaining({
+            id: itemFixture.id,
+            title: "Example",
+          }),
+          breakCount: 0,
+          usesChapterMarks: false,
+          noBreaks: false,
+          isEdited: false,
+          isFileChanged: false,
+          finishedAt: "2024-01-01T00:00:00.000Z",
+          failureReason: null,
+          runningMs: null,
+          nextAiring: null,
+        },
+      ],
+      total: 1,
+    });
+  });
+
+  it.each([
+    ["no list", ""],
+    ["an unknown list", "list=waiting"],
+    ["a filter on another list", "list=up_next&filter=edited"],
+    ["too long a page", "list=checked&limit=201"],
+  ])("refuses %s", async (_, query) => {
+    const server = await setUp();
+
+    await expect(
+      send(server, "GET", `/break-scan/files?${query}`),
+    ).resolves.toMatchObject({
+      status: 400,
+      body: { error: { code: "invalid_request" } },
+    });
+  });
+});

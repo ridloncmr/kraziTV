@@ -14,10 +14,12 @@ import {
   haveChaptersBeenRead,
 } from "../../media-items/persistence/media-chapters.js";
 import type { BreakCheckOutcome } from "../contracts.js";
-import { isCheckCurrent, isKnownStamp, MAX_TRIES } from "./needs-check.js";
-
-/** Shown to the owner, who can ask again. */
-const FILE_CHANGED_REASON = "The file changed since the last media scan";
+import {
+  FILE_CHANGED_REASON,
+  isCheckCurrent,
+  isKnownStamp,
+  MAX_TRIES,
+} from "./needs-check.js";
 
 /** How a check that is being stored ended, whether or not it said so itself. */
 type StoredOutcome =

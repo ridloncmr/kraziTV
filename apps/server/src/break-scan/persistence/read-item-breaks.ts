@@ -3,6 +3,7 @@ import {
   hasChanged,
   hasEnoughChapterMarks,
   type BreakCandidate,
+  type BreakPoint,
 } from "@krazitv/media";
 import { sql, type Kysely } from "kysely";
 
@@ -137,13 +138,17 @@ export async function summarizeBreaks(
     [...items].map(([id, { breakPoints, usesChapterMarks, isChecked }]) => [
       id,
       {
-        trustedCount: breakPoints.filter(({ trust }) => trust === "trusted")
-          .length,
+        trustedCount: countTrusted(breakPoints),
         usesChapterMarks,
         isChecked,
       },
     ]),
   );
+}
+
+/** Counts the break points good enough to use. */
+export function countTrusted(breakPoints: readonly BreakPoint[]): number {
+  return breakPoints.filter(({ trust }) => trust === "trusted").length;
 }
 
 /** Reads what the rules need to know of each cataloged item, and its last check. */

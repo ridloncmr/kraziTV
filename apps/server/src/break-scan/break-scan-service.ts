@@ -10,6 +10,8 @@ import type {
   BreakCheckTarget,
   BreakEdit,
   BreakEditResult,
+  BreakScanProgress,
+  BreakScanWatcher,
   CheckNextRequest,
   ItemBreaks,
 } from "./contracts.js";
@@ -51,6 +53,7 @@ interface BreakScanOptions
 /** One check under way, from before its file is opened until it is saved. */
 interface RunningCheck {
   target: BreakCheckTarget;
+  startedAt: number;
   /** Aborted when shutdown, a pause or a removal ends it, so it says nothing about the file. */
   calledOff: AbortController;
   /**
@@ -110,6 +113,7 @@ export class BreakScanService {
   /** Once loaded, changes only with a call of `#fillPlaces`, which notices it. */
   #isPaused = false;
   #closing = false;
+  #watcher: BreakScanWatcher | undefined;
   /** Settles once every filling of free places so far has; never rejects. */
   #filled: Promise<void> = Promise.resolve();
 
@@ -125,6 +129,28 @@ export class BreakScanService {
   /** Reads the stored pause; run before the first look or request. */
   async load(): Promise<void> {
     this.#isPaused = await this.#options.breaks.readPaused();
+  }
+
+  /** Tells one watcher of every change to what there is to check from now on. */
+  watch(watcher: BreakScanWatcher): void {
+    this.#watcher = watcher;
+  }
+
+  /** Describes what is going on now, which nothing stores but the pause. */
+  progress(): BreakScanProgress {
+    return {
+      isPaused: this.#isPaused,
+      isScanning: this.#options.isScanning(),
+      maxRunning: this.#options.maxRunning,
+      running: new Map(
+        [...this.#running].map(([id, { startedAt }]) => [id, startedAt]),
+      ),
+    };
+  }
+
+  /** The channels whose shows are checked without the owner asking. */
+  channelsWithCommercials(): Promise<readonly string[]> {
+    return this.#options.channelsWithCommercials();
   }
 
   /**
@@ -161,6 +187,7 @@ export class BreakScanService {
     // The owner may have just plugged the drive back in. Its other files have
     // to be listed again too, since the timer that would do so is gone.
     if (this.#roots.release()) this.#look += 1;
+    this.#watcher?.allChanged();
     this.#fillPlaces();
   }
 
@@ -187,8 +214,10 @@ export class BreakScanService {
   }
 
   /** Stores one owner's edit, even while a check of the item is under way. */
-  edit(mediaItemId: string, edit: BreakEdit): Promise<BreakEditResult> {
-    return this.#options.breaks.edit(mediaItemId, edit);
+  async edit(mediaItemId: string, edit: BreakEdit): Promise<BreakEditResult> {
+    const result = await this.#options.breaks.edit(mediaItemId, edit);
+    this.#watcher?.itemChanged(mediaItemId);
+    return result;
   }
 
   /** Describes one item's breaks, or returns undefined when it is not cataloged. */
@@ -225,6 +254,7 @@ export class BreakScanService {
   #wake(): void {
     this.#roots.release();
     this.#look += 1;
+    this.#watcher?.allChanged();
     this.#fillPlaces();
   }
 
@@ -242,6 +272,7 @@ export class BreakScanService {
           : removed.mediaItemIds.includes(mediaItemId);
       if (isRemoved) check.calledOff.abort();
     }
+    this.#watcher?.allChanged();
   }
 
   /**
@@ -433,6 +464,7 @@ export class BreakScanService {
   #start(target: BreakCheckTarget): void {
     const check: RunningCheck = {
       target,
+      startedAt: this.#options.now(),
       calledOff: new AbortController(),
       isAskedAgain: false,
       runsWhilePaused: target.runsWhilePaused,
@@ -447,14 +479,20 @@ export class BreakScanService {
     const { mediaItemId } = check.target;
     try {
       await this.#check(check);
-      this.#running.delete(mediaItemId);
+      this.#end(mediaItemId);
       this.#fillPlaces();
     } catch (err) {
       // Only storage can fail here. The place stays empty until the next look,
       // or a file that cannot be saved would be checked over and over.
-      this.#running.delete(mediaItemId);
+      this.#end(mediaItemId);
       this.#options.log.error({ err, mediaItemId }, "Saving breaks failed");
     }
+  }
+
+  /** Gives up an ended check's place, and has what it left behind read. */
+  #end(mediaItemId: string): void {
+    this.#running.delete(mediaItemId);
+    this.#watcher?.itemChanged(mediaItemId);
   }
 
   /**
