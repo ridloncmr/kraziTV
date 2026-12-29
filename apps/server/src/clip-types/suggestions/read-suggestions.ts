@@ -12,7 +12,7 @@ import {
 } from "@krazitv/media";
 import { sql, type Kysely } from "kysely";
 
-import { rememberedPathHints } from "../../catalog-scan/enrichment/remembered-path-hints.js";
+import { rememberedPathHints } from "../../path-hints/remembered-path-hints.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import type { SuggestionGroup, SuggestionGroupRef } from "../contracts.js";
@@ -24,25 +24,18 @@ export type CatalogedFile = Awaited<
   ReturnType<typeof readCatalogedFiles>
 >[number];
 
-/** What the catalog suggests now, and the files it was worked out from. */
-interface CatalogSuggestions {
-  /** By `suggestionGroupKey`, in the order the owner reads them. */
-  groups: Map<string, SuggestionGroup>;
-  files: CatalogedFile[];
-}
-
 /**
- * Works out every suggestion from the catalog as it stands; nothing stores
- * them. Only a show without a type of its own is asked about, so a file the
- * owner typed, itself or by its folder, is never second-guessed, and neither is
- * one whose suggestion was declined. Groups come shortest file first, as their
- * files do. The event loop gets a turn between chunks of files.
+ * Works out every suggestion from the catalog's files; nothing stores them.
+ * Only a show without a type of its own is asked about, so a file the owner
+ * typed, itself or by its folder as anything but a show, is never
+ * second-guessed, and neither is one whose suggestion was declined. Groups are
+ * keyed by `suggestionGroupKeys` and come shortest file first, as their files
+ * do. The event loop gets a turn between chunks of files.
  */
-export async function readSuggestions(
-  executor: Kysely<DatabaseSchema>,
+export async function groupSuggestions(
+  files: readonly CatalogedFile[],
   platform: PathPlatform,
-): Promise<CatalogSuggestions> {
-  const files = await readCatalogedFiles(executor);
+): Promise<Map<string, SuggestionGroup>> {
   // Another type's episode number says nothing about the folder it is in.
   const shows = files.filter((file) => file.effective_clip_type === "show");
   const hintsOf = new Map<string, PathHints>();
@@ -99,7 +92,7 @@ export async function readSuggestions(
       });
     }
   }
-  return { groups: shortestFirst(groups), files };
+  return shortestFirst(groups);
 }
 
 /**
@@ -126,14 +119,17 @@ export function pathsOf(platform: PathPlatform) {
   return platform === "win32" ? win32 : posix;
 }
 
-// Reads every file not removed. Missing files are asked about too, since their
-// type matters as soon as they return. Pages by row ID, the order the table
-// stores them in, because one read of 20,000 files with their matches would
-// hold the event loop for most of its time.
-async function readCatalogedFiles(executor: Kysely<DatabaseSchema>) {
+/**
+ * Reads every file not removed. Missing files are asked about too, since their
+ * type matters as soon as they return. Pages by row ID, the order the table
+ * stores them in, because one read of 20,000 files with their matches would
+ * hold the event loop for most of its time. It must run in a transaction, or a
+ * write between two pages would mix the catalog before it with the one after.
+ */
+export async function readCatalogedFiles(trx: Kysely<DatabaseSchema>) {
   const files: Awaited<ReturnType<typeof readFilePage>> = [];
   for (let after = 0; ;) {
-    const page = await readFilePage(executor, after);
+    const page = await readFilePage(trx, after);
     for (const file of page) files.push(file);
     if (page.length < FILES_PER_READ) return files;
     after = page.at(-1)?.row_id ?? after;

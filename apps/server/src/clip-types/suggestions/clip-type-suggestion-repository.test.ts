@@ -58,6 +58,37 @@ it("knows a Windows folder by any casing of its name", async () => {
   );
 });
 
+it("lists what stood before or after an accept made meanwhile, never between", async () => {
+  const { db } = await openTestDatabase();
+  await db.insertInto("media_roots").values(rootFixture).execute();
+  // More than two pages of the read.
+  const files = Array.from({ length: 4_001 }, (_, index) =>
+    itemFixtureAt(`item-${index}`, `${rootFixture.path}/Ads/${index}.mkv`),
+  );
+  for (const chunk of parameterChunks(files)) {
+    await db.insertInto("media_items").values(chunk).execute();
+  }
+  let accepted: Promise<number> | undefined;
+  let pages = 0;
+  // Accepts in the other window once the list has read its first page.
+  const { db: watched } = countQueries(db, () => {
+    pages += 1;
+    if (pages < 2) return;
+    accepted ??= new ScheduleService(db).applyInputChange(
+      recordingLog(),
+      "clip_types_changed",
+      new ClipTypeSuggestionRepository(db).acceptChange([
+        namedGroup(`${rootFixture.path}/Ads`),
+      ]),
+    );
+  });
+
+  const { total } = await new ClipTypeSuggestionRepository(watched).list(1, 0);
+
+  expect([0, 4_001]).toContain(total);
+  await expect(accepted).resolves.toBe(4_001);
+});
+
 describe("a library of 20,000 files", () => {
   it("lets the server do other work while it is counted, listed, and accepted", async () => {
     const { db } = await openTestDatabase();

@@ -19,15 +19,19 @@ import {
 } from "../persistence/rewrite-clip-types.js";
 import { saveFolderTypes } from "../persistence/typed-folders.js";
 import {
+  groupSuggestions,
   pathsOf,
-  readSuggestions,
+  readCatalogedFiles,
   suggestionGroupKeys,
   type CatalogedFile,
 } from "./read-suggestions.js";
 
 /** A selected group, holding only its selected files. */
 interface SelectedGroup extends SuggestionGroup {
-  /** Whether that is every file of the group. */
+  /**
+   * Whether the owner answered for the group itself. Listing files, or leaving
+   * any out, answers for files only, even when they are all the group has now.
+   */
   isWhole: boolean;
 }
 
@@ -42,7 +46,7 @@ export function selectSuggestions(
   platform: PathPlatform,
 ): SelectedGroup[] {
   const keyOf = suggestionGroupKeys(platform);
-  const selected = new Map<string, Set<string>>();
+  const selected = new Map<string, { ids: Set<string>; isWhole: boolean }>();
   for (const selection of selections) {
     const key = keyOf(selection);
     const group = groups.get(key);
@@ -50,17 +54,18 @@ export function selectSuggestions(
     const { mediaItemIds, exceptMediaItemIds } = selection;
     const listed = mediaItemIds && new Set(mediaItemIds);
     const excepted = new Set(exceptMediaItemIds);
-    const ids = selected.get(key) ?? new Set();
-    selected.set(key, ids);
+    const entry = selected.get(key) ?? { ids: new Set(), isWhole: false };
+    selected.set(key, entry);
+    entry.isWhole ||= listed === undefined && excepted.size === 0;
     for (const { mediaItemId: id } of group.files) {
-      if ((listed?.has(id) ?? true) && !excepted.has(id)) ids.add(id);
+      if ((listed?.has(id) ?? true) && !excepted.has(id)) entry.ids.add(id);
     }
   }
-  return [...selected].flatMap(([key, ids]) => {
+  return [...selected].flatMap(([key, { ids, isWhole }]) => {
     const group = groups.get(key);
     if (group === undefined || ids.size === 0) return [];
     const files = group.files.filter((file) => ids.has(file.mediaItemId));
-    return [{ ...group, files, isWhole: files.length === group.files.length }];
+    return [{ ...group, files, isWhole }];
   });
 }
 
@@ -68,7 +73,8 @@ export function selectSuggestions(
  * Gives every selected file its suggested type, and returns how many there were
  * and which became clips, since programming may pass those over.
  * A whole group suggested by its folder's name types the folder, so files added
- * later follow, but only when that retypes no file outside the selection, such
+ * later follow, but only when an accepted file then does, when the owner gave
+ * the folder no type, and when it retypes no file outside the selection, such
  * as a declined one. Every other file gets a type of its own. Runs in the
  * caller's transaction, which must hold write authority.
  */
@@ -79,7 +85,8 @@ export async function acceptSuggestions(
 ): Promise<
   Pick<ClipTypeRewrite, "clipChangedIds"> & { acceptedCount: number }
 > {
-  const { groups, files } = await readSuggestions(trx, platform);
+  const files = await readCatalogedFiles(trx);
+  const groups = await groupSuggestions(files, platform);
   const selected = selectSuggestions(groups, selections, platform);
   const accepted = new Set(
     selected.flatMap((group) => group.files.map((file) => file.mediaItemId)),
@@ -99,21 +106,26 @@ export async function acceptSuggestions(
     const folder = normalizeMediaPath(group.folder, platform);
     if (folder === undefined) continue;
     const id = folderId(mediaRootId, folder.pathKey);
-    const typesFolder =
+    const mayTypeFolder =
       group.evidence === "folder_name" &&
       group.isWhole &&
+      !typed.has(id) &&
       !reachesOthers.has(id);
-    if (typesFolder) folders.push({ mediaRootId, ...folder, clipType });
+    const followersBefore = followers.length;
     const own = ownTyped.get(clipType) ?? [];
     ownTyped.set(clipType, own);
     for (const { mediaItemId } of group.files) {
       const file = byId.get(mediaItemId);
       const follows =
-        typesFolder &&
+        mayTypeFolder &&
         file !== undefined &&
         // A folder the owner typed in between would keep its files as they are.
         foldersDeciding(file, typed, platform).includes(id);
       (follows ? followers : own).push(mediaItemId);
+    }
+    // With no follower, typing it would only undo what a folder above gives.
+    if (followers.length > followersBefore) {
+      folders.push({ mediaRootId, ...folder, clipType });
     }
   }
 

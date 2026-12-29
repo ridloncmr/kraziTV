@@ -221,6 +221,10 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
     where id = 'a';
     insert into media_folder_types (media_root_id, path, path_key, clip_type)
     values ('root', '/media/ads', '/media/ads-key', 'commercial');`,
+
+  50: `
+    insert into clip_type_suggestion_decisions (media_item_id, declined_at)
+    values ('a', 211);`,
 };
 
 /** One row of any table, by column name. */

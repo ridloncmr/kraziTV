@@ -193,8 +193,9 @@ leaves the database as it was. That sets three rules, which
   that deletes or clears the rows that refer to it.
 
 The test also upgrades a database with data in every column, and refuses a
-migration that loses or changes any of it, or loses a column, a foreign key or
-an index. It does not check that a rebuilt table keeps its check constraints.
+migration that loses or changes any of it, or loses a column, its type, `not null`
+or default, a foreign key or an index. It does not check that a rebuilt table
+keeps its check constraints.
 Two things go in `apps/server/src/testing/upgrade-rows.ts`, under the
 migration's number:
 

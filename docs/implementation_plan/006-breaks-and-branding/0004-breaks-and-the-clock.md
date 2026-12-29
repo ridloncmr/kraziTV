@@ -805,7 +805,9 @@ own list is empty, with shuffle rows from earlier entries, reads back with those
 shuffles and the empty list, not as if no clip had aired. A migration test that
 existing rows, indexes, and block references survive the rebuild, that an entry
 ending after its media now inserts, and that one ending at or before its start,
-at 2500.5, at the text `later`, or at 2^60 is refused. A test that a cut in the
+at 2500.5, at the text `later`, or at 2^60 is refused. The upgrade tests miss a
+dropped check constraint, so compare `schedule_entries`' stored SQL before and
+after the rebuild by hand. A test that a cut in the
 middle of the show writes into an entry with breaks, and that generation never
 ends an entry before its media and ends one with no breaks exactly at its
 media's length. A test that after a written cut the entry expands exactly as it

@@ -51,12 +51,12 @@ the first migration and waits for BRK-013, the last break detection migration.
 
 The first three are this plan's. The owner answered the fourth on 2026-12-27.
 
-| Question                                                                                  | Choice                                                                                                                                                                           |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How does SQL filter and count by effective type when one function must resolve it?        | `media_items` also stores the resolved type, rewritten by that one function whenever a folder type, a file's own type, or a scan changes it. No query resolves a type by itself. |
-| What happens to a TMDB match when a matched file becomes a clip?                          | The match and its facts stay, and nothing looks the file up again. Changing it back to show needs no new lookup.                                                                 |
-| What does accepting a whole group suggested by its folder's name write?                   | The folder's type, so files added later follow. Accepting some of the group, a group with a declined file below its folder, or any other evidence, writes each file's own type.  |
-| The filter dialog already has a **Type** section (Movie, TV episode, Extra, Unidentified) | The new section is **Type**. The existing one becomes **Content**, with its options unchanged.                                                                                   |
+| Question                                                                                  | Choice                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| How does SQL filter and count by effective type when one function must resolve it?        | `media_items` also stores the resolved type, rewritten by that one function whenever a folder type, a file's own type, or a scan changes it. No query resolves a type by itself.                                   |
+| What happens to a TMDB match when a matched file becomes a clip?                          | The match and its facts stay, and nothing looks the file up again. Changing it back to show needs no new lookup.                                                                                                   |
+| What does accepting a whole group suggested by its folder's name write?                   | The folder's type, so files added later follow. Accepting some of the group, a group with a declined file below its folder or whose folder already has a type, or any other evidence, writes each file's own type. |
+| The filter dialog already has a **Type** section (Movie, TV episode, Extra, Unidentified) | The new section is **Type**. The existing one becomes **Content**, with its options unchanged.                                                                                                                     |
 
 ## Reconnaissance
 
@@ -606,7 +606,9 @@ settle groups or files of them; migration `050` keeps the declines. In a test
 library of 20,000 files with 10,000 suggestions, the count took about 280 ms once
 path hints were remembered (about 700 ms the first time) and never held the event
 loop for more than 70 ms; accepting 400 folders took about 0.5 s, and 1,900 about
-0.9 s, holding it for under 100 ms. Decided without the owner: accepting a whole
+0.9 s, holding it for under 100 ms. When that also regenerated three channels playing
+all 20,000 files, it held the loop for 0.15 to 0.3 s, and other database reads
+waited 0.9 to 2.6 s for the transaction, depending on how busy the machine was. Decided without the owner: accepting a whole
 folder-name group types the folder only when that retypes no file outside what
 was accepted, so with `Ads/Bumpers` still waiting, accepting `Ads` alone types its
 files one by one; a season or episode number the owner corrected counts as the
@@ -614,7 +616,9 @@ file's own; a file loose in a show's own folder starts unticked; a renamed or
 moved file is a new file and is asked about again; and deleting a file from the
 catalog forgets its decline. For CLIP-011: a group is named by its media root,
 evidence, folder, and starting tick, and an answer sends that with either
-`mediaItemIds` or `exceptMediaItemIds`, or neither for the whole group.
+`mediaItemIds` or `exceptMediaItemIds`, or neither for the whole group. Only
+neither types a folder, and never one the owner already typed. A short file whose
+name could hold an episode number, such as `E01`, is not suggested by its length.
 
 **Goal**: The server lists what it would retype and never retypes anything by
 itself.

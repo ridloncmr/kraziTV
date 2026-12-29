@@ -2,7 +2,7 @@ import { seriesEpisode, type PathHints } from "@krazitv/media";
 
 import type { MetadataMatchRecord } from "../../content-metadata/contracts.js";
 import type { HintedCandidate, LookupGroup } from "../contracts.js";
-import { rememberedPathHints } from "./remembered-path-hints.js";
+import { rememberedPathHints } from "../../path-hints/remembered-path-hints.js";
 
 /** A scan's lookup plan: extras to record as they are, and the searches to run. */
 interface LookupPlan {

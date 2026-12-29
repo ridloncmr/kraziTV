@@ -156,6 +156,54 @@ describe("a short file", () => {
     ).toBeUndefined();
   });
 
+  it.each([
+    "Robin/E01.mkv",
+    "Num/01 - Pilot.mkv",
+    "Num/102.mkv",
+    "Num/01a_Pilot.mkv",
+    "Num/Ep-1.mkv",
+    "Num/Ep 1.mkv",
+    "Teekyuu/[Sub] Teekyuu - 01.mkv",
+    "Teekyuu/[Sub]_Teekyuu_-_01_[720p].mkv",
+    "Teekyuu/[Sub] 01.mkv",
+    "Parts/Tale Part 1.mkv",
+    "Parts/Tale (pt.2).mkv",
+  ])("is a show when its name could hold an episode number, as %s", (path) => {
+    const short = { durationMs: MINUTE_MS };
+
+    expect(suggest(`/media/${path}`, short)).toBeUndefined();
+    // What its folder is named for still counts.
+    expect(suggest(`/media/Commercials/${path}`, short)).toMatchObject({
+      clipType: "commercial",
+      evidence: { kind: "folder_name" },
+    });
+  });
+
+  it.each([
+    "Cola 1985.mkv",
+    "1985 Cola.mkv",
+    "1984.mkv",
+    "Cola - 30s.mkv",
+    "Cola 720p.mkv",
+    "7up.mkv",
+    "Apartment 12.mkv",
+  ])("is suggested when the number in its name is none, as %s", (name) => {
+    expect(
+      suggest(`/media/Mixed/${name}`, { durationMs: MINUTE_MS }),
+    ).toMatchObject({ clipType: "commercial", evidence: { kind: "short" } });
+  });
+
+  it("reads the name alone on Windows, not the folders above it", () => {
+    const short = { durationMs: MINUTE_MS };
+
+    expect(
+      suggest("D:\\Mixed\\E01.mkv", short, "D:\\", "win32"),
+    ).toBeUndefined();
+    expect(
+      suggest("D:\\Part 1\\Cola.mkv", short, "D:\\", "win32"),
+    ).toMatchObject({ clipType: "commercial" });
+  });
+
   it("is not assumed when the length is unknown", () => {
     expect(
       suggest("/media/Mixed/Cola.mkv", { durationMs: null }),

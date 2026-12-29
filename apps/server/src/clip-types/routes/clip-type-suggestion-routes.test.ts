@@ -429,6 +429,92 @@ describe("POST /media-items/clip-type-suggestions/accept", () => {
     });
   });
 
+  it.each([
+    ["the evidence folder itself", "Ads", "Ads/Films", "filler"],
+    ["the evidence folder itself, as shows", "Ads", "Ads/Films", "show"],
+    ["a folder above it", "Stuff", "Stuff/Ads/Films", "filler"],
+  ])(
+    "keeps the type the owner gave %s, typing the files alone",
+    async (_label, typed, films, clipType) => {
+      const path = `${films}/heat.mkv`;
+      const context = await startServer(path);
+      await typeFolder(context.server, typed, clipType);
+      await typeFolder(context.server, films, "show");
+
+      await expect(
+        answerSuggestions(
+          context.server,
+          "accept",
+          namedGroup(`${ROOT}/${films.replace("/Films", "")}`),
+        ),
+      ).resolves.toMatchObject({ body: { acceptedItemCount: 1 } });
+
+      await expect(folderTypes(context)).resolves.toEqual({
+        [typed]: clipType,
+        [films]: "show",
+      });
+      await expect(types(context)).resolves.toEqual({
+        [path]: ["commercial", "commercial"],
+      });
+    },
+  );
+
+  it("types the files directly in a folder the owner called shows", async () => {
+    const context = await startServer("Ads/a.mkv");
+    await typeFolder(context.server, "Ads", "show");
+
+    await answerSuggestions(
+      context.server,
+      "accept",
+      namedGroup(`${ROOT}/Ads`),
+    );
+
+    await expect(folderTypes(context)).resolves.toEqual({ Ads: "show" });
+    await expect(types(context)).resolves.toEqual({
+      "Ads/a.mkv": ["commercial", "commercial"],
+    });
+  });
+
+  it("keeps the type the owner gave a file, now and as its folder's", async () => {
+    const context = await startServer("Ads/a.mkv", "Ads/typed.mkv");
+    await typeFiles(context.server, ["Ads/typed.mkv"], "bumper");
+
+    await answerSuggestions(
+      context.server,
+      "accept",
+      namedGroup(`${ROOT}/Ads`),
+    );
+
+    await expect(types(context)).resolves.toEqual({
+      "Ads/a.mkv": ["commercial", null],
+      "Ads/typed.mkv": ["bumper", "bumper"],
+    });
+  });
+
+  // The list the owner answered had the film; another window settled it since.
+  it.each([
+    ["leaving it out", { exceptMediaItemIds: ["Ads/film.mkv"] }],
+    ["listing the other", { mediaItemIds: ["Ads/a.mkv"] }],
+  ])(
+    "types no folder when a file left out has since left the list, %s",
+    async (_label, part) => {
+      const context = await startServer("Ads/a.mkv", "Ads/film.mkv");
+      await typeFiles(context.server, ["Ads/film.mkv"], "show");
+
+      await answerSuggestions(
+        context.server,
+        "accept",
+        namedGroup(`${ROOT}/Ads`, part),
+      );
+
+      await expect(folderTypes(context)).resolves.toEqual({});
+      await expect(types(context)).resolves.toEqual({
+        "Ads/a.mkv": ["commercial", "commercial"],
+        "Ads/film.mkv": ["show", "show"],
+      });
+    },
+  );
+
   it("never retypes a clip outside the group when the folder's type would", async () => {
     const context = await startServer(
       "Stuff/Ads/New/a.mkv",

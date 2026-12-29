@@ -10,7 +10,7 @@ import { findChannelsPassingOver } from "../../media-collections/persistence/pas
 import type { ScheduleInputChange } from "../../schedules/contracts.js";
 import type { SuggestionPage, SuggestionSelection } from "../contracts.js";
 import { acceptSuggestions, selectSuggestions } from "./accept-suggestions.js";
-import { readSuggestions } from "./read-suggestions.js";
+import { groupSuggestions, readCatalogedFiles } from "./read-suggestions.js";
 
 /**
  * Lists the types kraziTV suggests and records what the owner decides about
@@ -35,10 +35,13 @@ export class ClipTypeSuggestionRepository {
 
   /**
    * Lists one page of suggestions, paged by file. `total` is the count the
-   * owner is shown too, so the two can never disagree.
+   * owner is shown too, so the two agree while the catalog stands still. The
+   * files are read in one transaction, so a list read beside a write is the one
+   * from before it or after it; working it out needs no database.
    */
   async list(limit: number, offset: number): Promise<SuggestionPage> {
-    const { groups } = await readSuggestions(this.#db, this.#platform);
+    const files = await this.#db.transaction().execute(readCatalogedFiles);
+    const groups = await groupSuggestions(files, this.#platform);
     const page: SuggestionPage = { groups: [], total: 0 };
     for (const group of groups.values()) {
       const start = Math.max(0, offset - page.total);
@@ -85,7 +88,10 @@ export class ClipTypeSuggestionRepository {
    */
   async decline(selections: readonly SuggestionSelection[]): Promise<number> {
     return runImmediateTransaction(this.#db, async (trx) => {
-      const { groups } = await readSuggestions(trx, this.#platform);
+      const groups = await groupSuggestions(
+        await readCatalogedFiles(trx),
+        this.#platform,
+      );
       const files = selectSuggestions(
         groups,
         selections,
