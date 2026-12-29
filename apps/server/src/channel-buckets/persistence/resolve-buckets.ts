@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import { isPlayableMedia, type BucketClip } from "@krazitv/krazi-brain";
+import { isPlayableMedia, type BumperClip } from "@krazitv/krazi-brain";
 import type { Kysely } from "kysely";
 
 import { PREPARE_LEAD_MS } from "../../channels/runtime/prepare-lead.js";
@@ -10,6 +10,7 @@ import type { MediaItemStatus } from "../../database/schema/media-item-table.js"
 import { selectMembers, toMember } from "./bucket-rows.js";
 import {
   BUCKETS,
+  type Bucket,
   type BucketMember,
   type ResolvedBucket,
   type ResolvedMember,
@@ -20,13 +21,14 @@ type Executor = Kysely<DatabaseSchema>;
 /** How many collection files one read takes before the event loop gets a turn. */
 const FILES_PER_READ = 4_000;
 
-/** The columns of a media item that decide whether a bucket can air it. */
+/** The columns of a media item that decide whether a bucket can air it, and which way a bumper faces. */
 const FILE_COLUMNS = [
   "media_items.id",
   "media_items.status",
   "media_items.duration_ms",
   "media_items.has_audio",
   "media_items.removed_at",
+  "media_items.bumper_direction",
 ] as const;
 
 /** One media item as selected by `FILE_COLUMNS`. */
@@ -36,12 +38,14 @@ interface FileRow {
   duration_ms: number | null;
   has_audio: number | null;
   removed_at: number | null;
+  bumper_direction: BumperClip["direction"];
 }
 
 /** A file a member holds, and whether a bucket can air it. */
 interface HeldFile {
   mediaItemId: string;
   durationMs: number;
+  direction: BumperClip["direction"];
   verdict: "clip" | "too_short" | "unplayable";
 }
 
@@ -57,14 +61,17 @@ interface HeldMember extends BucketMember {
  * playable file whatever its type, the clips programming passes over in an
  * automatic collection included, so none of programming's rules apply here.
  * Run it inside a transaction: it reads in several statements, and gives the
- * event loop a turn between them so streams keep writing.
+ * event loop a turn between them so streams keep writing. `buckets` leaves out
+ * the files of those a caller does not need.
  */
 export async function resolveBuckets(
   trx: Executor,
   channelId: string,
+  buckets: readonly Bucket[] = BUCKETS,
 ): Promise<ResolvedBucket[]> {
-  const collections = await readCollectionFiles(trx, channelId);
+  const collections = await readCollectionFiles(trx, channelId, buckets);
   const rows = await selectMembers(trx, channelId)
+    .where("bucket", "in", buckets)
     .leftJoin(
       "media_collections",
       "media_collections.id",
@@ -85,7 +92,7 @@ export async function resolveBuckets(
     )
     .execute();
 
-  return BUCKETS.map((bucket) => {
+  return buckets.map((bucket) => {
     const members = rows
       .filter((row) => row.bucket === bucket)
       .map((row): HeldMember => {
@@ -108,12 +115,13 @@ export async function resolveBuckets(
 }
 
 /**
- * Reads the files of every collection in the channel's buckets, in saved order,
+ * Reads the files of every collection in the given buckets of a channel, in saved order,
  * each collection once however many buckets hold it.
  */
 async function readCollectionFiles(
   trx: Executor,
   channelId: string,
+  buckets: readonly Bucket[],
 ): Promise<Map<string, HeldFile[]>> {
   const byCollection = new Map<string, HeldFile[]>();
   // Before the first place, because every ID sorts after an empty one.
@@ -129,6 +137,7 @@ async function readCollectionFiles(
           .selectFrom("channel_bucket_members")
           .select("channel_bucket_members.media_collection_id")
           .where("channel_bucket_members.channel_id", "=", channelId)
+          .where("channel_bucket_members.bucket", "in", buckets)
           .where("channel_bucket_members.media_collection_id", "is not", null)
           .$narrowType<{ media_collection_id: string }>(),
       )
@@ -164,11 +173,12 @@ function toHeldFile(row: FileRow): HeldFile {
     durationMs: row.duration_ms,
     hasAudio: fromNullableSqliteBoolean(row.has_audio),
   };
+  const file = { mediaItemId: row.id, direction: row.bumper_direction };
   if (row.removed_at !== null || !isPlayableMedia(media)) {
-    return { mediaItemId: row.id, durationMs: 0, verdict: "unplayable" };
+    return { ...file, durationMs: 0, verdict: "unplayable" };
   }
   return {
-    mediaItemId: row.id,
+    ...file,
     durationMs: media.durationMs,
     verdict: media.durationMs < PREPARE_LEAD_MS ? "too_short" : "clip",
   };
@@ -190,15 +200,14 @@ function countFiles({ files, ...member }: HeldMember): ResolvedMember {
  * Lists a bucket's clips, each once however many members hold it. It may air in
  * any of their hours, so a single member without hours means any time.
  */
-function mergeClips(members: readonly HeldMember[]): BucketClip[] {
-  const clips = new Map<string, BucketClip>();
+function mergeClips(members: readonly HeldMember[]): BumperClip[] {
+  const clips = new Map<string, BumperClip>();
   for (const { hours, files } of members) {
-    for (const { mediaItemId, durationMs, verdict } of files) {
+    for (const { verdict, ...file } of files) {
       if (verdict !== "clip") continue;
-      const earlier = clips.get(mediaItemId);
-      clips.set(mediaItemId, {
-        mediaItemId,
-        durationMs,
+      const earlier = clips.get(file.mediaItemId);
+      clips.set(file.mediaItemId, {
+        ...file,
         hours:
           hours === null || earlier?.hours === null
             ? null

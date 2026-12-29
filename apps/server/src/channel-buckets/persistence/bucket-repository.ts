@@ -30,18 +30,19 @@ export class BucketRepository {
 
   /**
    * Reads all six buckets in the owner's order with what each can air, or
-   * undefined for an unknown channel. One transaction, so a bucket's counts and
-   * members always belong together.
+   * undefined for an unknown channel; `only` keeps to the ones named. One
+   * transaction, so a bucket's counts and members always belong together.
    */
   async readForChannel(
     channelId: string,
+    only?: readonly Bucket[],
   ): Promise<ResolvedBucket[] | undefined> {
     return this.#db
       .transaction()
       .execute(async (trx) =>
         (await findChannelEnabled(trx, channelId)) === undefined
           ? undefined
-          : resolveBuckets(trx, channelId),
+          : resolveBuckets(trx, channelId, only),
       );
   }
 

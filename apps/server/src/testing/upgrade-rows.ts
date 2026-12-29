@@ -241,6 +241,8 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
       ('channel', 'commercial', 0, 'collection', 'manual', null, 1320, 240,
         221),
       ('channel', 'commercial', 1, 'media_item', null, 'a', null, null, 222);`,
+
+  53: `update media_items set bumper_direction = 'in' where id = 'a';`,
 };
 
 /** One row of any table, by column name. */
