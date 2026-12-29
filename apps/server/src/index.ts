@@ -46,6 +46,7 @@ import { CatalogScanWriter } from "./catalog-scan/writer/catalog-scan-writer.js"
 import { CatalogScanner } from "./catalog-scan/scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "./catalog-scan/scanner/concurrency-limited-prober.js";
 import { BreakScanService } from "./break-scan/break-scan-service.js";
+import { BreakScanOverview } from "./break-scan/overview/break-scan-overview.js";
 import { BreakScanRepository } from "./break-scan/persistence/break-scan-repository.js";
 import { CatalogRemovalService } from "./catalog-removal/catalog-removal-service.js";
 import { QuickLookService } from "./quick-look/quick-look-service.js";
@@ -216,6 +217,12 @@ const breakScans = new BreakScanService({
   now: () => runtime.now(),
   log: logger,
 });
+const breakOverview = new BreakScanOverview({
+  db: database.db,
+  breakScans,
+  mediaItems,
+  now: () => runtime.now(),
+});
 const breakPreviews = new BreakPreviewer({
   ffmpegPath,
   spawner: breakDecodeSpawner,
@@ -278,6 +285,7 @@ const server = buildServer(
     trackMappings,
     metadataRefresh,
     breakScans,
+    breakOverview,
     breakPreviews,
     quickLook,
     mediaRoots,

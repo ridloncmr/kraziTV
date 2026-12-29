@@ -38,7 +38,7 @@ export async function filterByBreaks(
  * marks also has breaks, as may an unchecked one. Every file matches at least
  * one, so none is out of the owner's reach.
  */
-function matchesBreaks(
+export function matchesBreaks(
   { trustedCount, usesChapterMarks, isChecked }: BreakSummary,
   value: BreaksFilter,
 ): boolean {

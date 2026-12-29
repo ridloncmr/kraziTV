@@ -88,11 +88,16 @@ export class FfmpegProcess {
     }
   }
 
-  /** Shares active termination, retains success, and releases failure for retry. */
-  stop(): Promise<void> {
+  /**
+   * Shares active termination, retains success, and releases failure for retry.
+   * `force` kills at once: asked politely, FFmpeg first encodes every frame it
+   * still holds, which a caller that dropped its output must not wait for. A
+   * termination already under way keeps the way it began.
+   */
+  stop({ force = false }: { force?: boolean } = {}): Promise<void> {
     return this.stopAttempt.run(() => {
       this.stopRequested = true;
-      return this.stopAndVerify();
+      return this.stopAndVerify(force);
     });
   }
 
@@ -120,10 +125,11 @@ export class FfmpegProcess {
     );
   }
 
-  /** Escalates once, then rejects unless process closure can be observed. */
-  private async stopAndVerify(): Promise<void> {
+  /** Escalates to a kill, then rejects unless process closure can be observed. */
+  private async stopAndVerify(force: boolean): Promise<void> {
     const termination = await terminateProcess(this.child, {
       graceMs: this.terminationGraceMs,
+      force,
       timers: this.timers,
     });
     if (termination.closed) return;

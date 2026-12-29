@@ -1,6 +1,8 @@
 import { type Kysely, sql } from "kysely";
 import type { Migration } from "kysely/migration";
 
+import { runImmediateTransaction } from "../writes/immediate-transaction.js";
+
 const COLUMNS = [
   ["video_codec", "text"],
   ["video_profile", "text"],
@@ -26,16 +28,25 @@ export const sourceFactsMigration: Migration = {
   // Stores what ffprobe reports about each file's picture, sound, and subtitle
   // tracks. Items cataloged earlier keep null, including a null facts version,
   // until their next scan probes them again.
+  // Kysely runs SQLite migrations without a transaction, so this one opens its
+  // own, or a stop partway would block every later start. It is not Kysely's
+  // transaction, which hides that the disk is full: SQLite may already have
+  // rolled back then, and Kysely reports its own failed rollback instead.
   async up(db: Kysely<unknown>): Promise<void> {
-    for (const [name, type] of COLUMNS) {
-      await db.schema.alterTable("media_items").addColumn(name, type).execute();
-    }
-    await sql`alter table media_items add column video_field_order text
+    await runImmediateTransaction(db, async (trx) => {
+      for (const [name, type] of COLUMNS) {
+        await trx.schema
+          .alterTable("media_items")
+          .addColumn(name, type)
+          .execute();
+      }
+      await sql`alter table media_items add column video_field_order text
       constraint media_items_video_field_order_known
-      check (video_field_order in ('progressive', 'interlaced'))`.execute(db);
-    await sql`alter table media_items add column video_field_order_source text
+      check (video_field_order in ('progressive', 'interlaced'))`.execute(trx);
+      await sql`alter table media_items add column video_field_order_source text
       constraint media_items_video_field_order_source_known
-      check (video_field_order_source in ('header', 'detected'))`.execute(db);
+      check (video_field_order_source in ('header', 'detected'))`.execute(trx);
+    });
   },
 
   // Drops the facts; a scan after migrating up again reads them back.
