@@ -201,13 +201,16 @@ export interface CatalogDecade {
 
 /**
  * One root's match counts over its cataloged items, extras included in
- * `items`. `notLookedUp` and `failedLookups` together count exactly what an
- * outstanding lookup retry of the root would look up, so a never-looked-up
- * file whose path hints give nothing to search for, such as a disc track
- * before mapping, is in `items` only, as is every clip and infomercial.
+ * `items`. `shows` is what the other counts are out of: `items` without the
+ * clips and infomercials, which are never matched. `notLookedUp` and
+ * `failedLookups` together count exactly what an outstanding lookup retry of
+ * the root would look up, so a never-looked-up file whose path hints give
+ * nothing to search for, such as a disc track before mapping, is in `items`
+ * and `shows` only.
  */
 export interface RootMatchCounts {
   items: number;
+  shows: number;
   matched: number;
   needsChoice: number;
   notLookedUp: number;

@@ -258,6 +258,7 @@ describe("clip types after a scan", () => {
     await scanToEnd(context);
     await expect(counts(context)).resolves.toMatchObject({
       items: 1,
+      shows: 0,
       matched: 0,
     });
     await typeFile(context, ALIEN, null);

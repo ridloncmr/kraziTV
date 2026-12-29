@@ -43,9 +43,10 @@ export async function replaceOwnClipTypes(
  * Resolves again the type of every file `isAffected` selects, after giving each
  * a new own type if `ownType` is set, and returns how many cataloged files
  * changed effective type. Every type write to cataloged files goes through
- * here, except a scan's commit, which types the files it writes. It must share the transaction that changed a folder's type, so
- * a stored type never disagrees with what it came from. A removed file is kept
- * right too, since a scan can bring it back.
+ * here, except a scan's commit, which types the files it writes. It must share
+ * the transaction that changed a folder's type, so a stored type never
+ * disagrees with what it came from. A removed file is kept right too, since a
+ * scan can bring it back.
  *
  * The event loop gets a turn before each chunk of files, so streams keep
  * writing while a folder of thousands is typed. Every other database read,

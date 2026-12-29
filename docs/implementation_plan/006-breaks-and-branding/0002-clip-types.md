@@ -382,7 +382,17 @@ counts in no match count, though it keeps any match it had; and accepting a
 recommendation as an automatic collection takes every matching file, clips
 included, while a manual one takes the shows listed. Metadata refresh still
 renews a clip's stored facts. A file scanned between CLIP-005 and this ticket is
-corrected by a full scan or by typing its folder.
+corrected by a full scan or by typing its folder. Each root counts its shows, and
+its row reads its matches out of those, or **No shows to match** when it holds
+only clips and infomercials.
+
+Also decided without the owner: a clip's episode number is no evidence for its
+folder's series. When two series share a title and only the clip's number told
+them apart, **Retry folder lookups** can turn the matched episodes beside it to
+**Needs your choice**. The owner then opens **Review matches** and picks the
+series once, which settles every such episode in the folder. If a lookup without
+the clip's number instead gives an episode the wrong number, **Correct details…**
+fixes that file. Scans never change the matched episodes.
 
 **Goal**: A newly scanned file in a commercials folder is a commercial from
 its first commit, and no clip or infomercial is ever searched for on TMDB.
@@ -452,6 +462,10 @@ is not a show.
   **Content**.
 - Media Library's file rows, folder rows, and **Media details** show the type
   of anything that is not a show.
+- **Media details** hides **Choose match…**, **Map tracks to episodes…**, and
+  **Retry lookup** on a clip or infomercial: the server refuses the first two,
+  and the third looks nothing up. **Retry folder lookups** stays, for the shows
+  beside it.
 - One words file for the seven type names, used by every screen in this plan.
 
 **Out of scope**: Setting a type (CLIP-008).
@@ -466,14 +480,20 @@ filter field.
   unidentified. Rename it **Content**, keeping its options and its
   `contentType` key, and name the new section **Type**.
 - A clip has no match state. Its **Match** cell shows its type, never **Not
-  looked up**.
+  looked up**. A movie typed as filler keeps its stored match, and the item
+  still reports it, so the cell and **Media details** read **Filler**, never
+  **Matched**, and nothing suggests that the match was lost.
+- CLIP-006 already made a root's row read "1,200 of 1,200 matched" out of its
+  shows, and **No shows to match** for a root of clips. Leave both.
 - BRK-016 adds a **Breaks** section to the same dialog and the same
   `filterConditions`; see the run order.
 
 **Verification**: Dialog tests that **Content** holds the four old options, and that **Type**
 appears in Media Library and the collection picker and sends its values. Row
-tests that a commercial shows its type, a show shows none, and a clip never
-reads **Not looked up**.
+tests that a commercial shows its type, a show shows none, a clip never reads
+**Not looked up**, and a matched movie typed as filler reads **Filler**. **Media
+details** tests that a clip offers no match choice, track mapping, or lookup of
+its own.
 
 **Docs impact**: `wiki/Media-Library.md`, the filter and the type shown on a
 row; `wiki/Collections.md`, the picker's filter.

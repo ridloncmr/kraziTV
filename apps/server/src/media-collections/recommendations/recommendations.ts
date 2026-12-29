@@ -29,9 +29,10 @@ const KINDS: Record<
  * cataloged items is suggested with its reason and members, matched by the
  * same rule a collection's creation applies. One an automatic collection
  * already maintains is never listed, so discovery shows only what is left to
- * decide. Clips and infomercials are neither counted nor listed. By default it lists those undecided and those an acceptance saved
- * as a manual collection; with `dismissed`, those dismissed or accepted and
- * then deleted, which can be restored.
+ * decide. Clips and infomercials are neither counted nor listed. By default it
+ * lists those undecided and those an acceptance saved as a manual collection;
+ * with `dismissed`, those dismissed or accepted and then deleted, which can be
+ * restored.
  */
 export async function readRecommendations(
   executor: Kysely<DatabaseSchema>,

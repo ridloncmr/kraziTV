@@ -152,8 +152,8 @@ export class CatalogScanWriter {
    * timers and socket I/O stay responsive while the transaction stays open.
    * IDs are drawn only for path keys not yet cataloged. Each file takes its clip
    * type from the folder types read here, not those the scan started with, so a
-   * folder typed during the scan gives its type to the files it adds. A removed item whose
-   * file is gone stays removed rather than becoming missing.
+   * folder typed during the scan gives its type to the files it adds. A removed
+   * item whose file is gone stays removed rather than becoming missing.
    */
   async #applyGeneration(
     trx: Transaction<DatabaseSchema>,

@@ -1206,6 +1206,7 @@ it.each([
       mediaRoot({
         matchCounts: {
           items: 3,
+          shows: 3,
           matched: 0,
           needsChoice: 0,
           notLookedUp: 3,
@@ -1436,6 +1437,7 @@ it("shows each root's match counts, not-looked-up files formatted like the other
     mediaRoot({
       matchCounts: {
         items: 4_000,
+        shows: 4_000,
         matched: 2_100,
         needsChoice: 2,
         notLookedUp: 1_312,
@@ -1447,6 +1449,7 @@ it("shows each root's match counts, not-looked-up files formatted like the other
       path: "/done",
       matchCounts: {
         items: 12,
+        shows: 12,
         matched: 9,
         needsChoice: 0,
         notLookedUp: 0,
@@ -1524,6 +1527,7 @@ it.each([
           lastScannedAt: "2026-11-10T12:00:00.000Z",
           matchCounts: {
             items: 9,
+            shows: 9,
             matched: 9 - notLookedUp - failedLookups,
             needsChoice: 0,
             notLookedUp,
@@ -1551,6 +1555,7 @@ it.each([
 it("says a root with no media has none, rather than 0 of 0 matched", async () => {
   const empty = {
     items: 0,
+    shows: 0,
     matched: 0,
     needsChoice: 0,
     notLookedUp: 0,
@@ -1579,11 +1584,35 @@ it("says a root with no media has none, rather than 0 of 0 matched", async () =>
   expect(screen.queryByText(/0 of 0 matched/)).toBeNull();
 });
 
+it("counts matches out of a root's shows, and claims none for a root of clips", async () => {
+  const noneOpen = { needsChoice: 0, notLookedUp: 0, failedLookups: 0 };
+  renderScanLibrary([
+    mediaRoot({
+      id: "mixed",
+      path: "/mixed",
+      matchCounts: { items: 1_300, shows: 1_200, matched: 1_200, ...noneOpen },
+    }),
+    mediaRoot({
+      id: "ads",
+      path: "/ads",
+      matchCounts: { items: 500, shows: 0, matched: 0, ...noneOpen },
+    }),
+  ]);
+  await advance();
+
+  const row = (path: string) =>
+    within(screen.getByText(path).closest("tr") as HTMLElement);
+  expect(row("/mixed").getByText("1,200 of 1,200 matched")).toBeTruthy();
+  expect(row("/ads").getByText("No shows to match")).toBeTruthy();
+  expect(row("/ads").queryByText(/matched/)).toBeNull();
+});
+
 it("looks up a root's outstanding files in the progress dialog, opening at enriching and summarizing lookups only", async () => {
   const { api, scan } = renderScanLibrary([
     mediaRoot({
       matchCounts: {
         items: 4,
+        shows: 4,
         matched: 0,
         needsChoice: 0,
         notLookedUp: 3,
@@ -1631,6 +1660,7 @@ async function startLookup() {
     mediaRoot({
       matchCounts: {
         items: 4,
+        shows: 4,
         matched: 0,
         needsChoice: 0,
         notLookedUp: 4,

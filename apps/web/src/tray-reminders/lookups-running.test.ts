@@ -271,6 +271,7 @@ it("follows the lookup Media Library starts, re-reading the roots at once", asyn
   const root = mediaRoot({
     matchCounts: {
       items: 12,
+      shows: 12,
       matched: 0,
       needsChoice: 0,
       notLookedUp: 12,

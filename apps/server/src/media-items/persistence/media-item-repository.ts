@@ -39,6 +39,7 @@ import {
   isFailedLookup,
   isNotLookedUp,
   isRetryable,
+  isShow,
 } from "./item-conditions.js";
 import {
   findMediaFolder,
@@ -155,8 +156,9 @@ export class MediaItemRepository {
   }
 
   /**
-   * Counts each root's cataloged items by match state, for the root list.
-   * A root without items is absent. The not-looked-up and failed-lookup
+   * Counts each root's cataloged items by match state, for the root list,
+   * and its shows, which those counts are out of. A root without items is
+   * absent. The not-looked-up and failed-lookup
    * counts use the outstanding retry's own rules, so together they are zero
    * exactly when that retry would look up nothing: a never-looked-up file
    * counts only when a lookup would search for it, which only its path hints
@@ -195,6 +197,7 @@ export class MediaItemRepository {
       .select((eb) => [
         "media_items.media_root_id",
         eb.fn.countAll<number>().as("items"),
+        eb.fn.countAll<number>().filterWhere(isShow).as("shows"),
         eb.fn
           .countAll<number>()
           .filterWhere((f) => hasMatchState(f, "matched"))

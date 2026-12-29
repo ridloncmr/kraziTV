@@ -26,9 +26,11 @@ you do.
 
 Each root's row shows when it was last scanned and how many of its files
 were matched on TMDB, followed by what is still open, such as "12 need your
-choice", "312 not looked up", or "3 failed lookups". A line such as "12 new
-files" under the last scan means files are waiting to be added; see
-[New files](#new-files). The row menu holds the rest:
+choice", "312 not looked up", or "3 failed lookups". Commercials, filler, and
+other files that are not shows or movies are never matched, so they are left
+out of that count; a root that holds nothing else reads "No shows to match". A
+line such as "12 new files" under the last scan means files are waiting to be
+added; see [New files](#new-files). The row menu holds the rest:
 
 - **Scan** reads the folder again and picks up new, changed, and missing
   files.

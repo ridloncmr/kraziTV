@@ -769,12 +769,37 @@ describe("content metadata", () => {
         id: rootFixture.id,
         matchCounts: {
           items: 10,
+          shows: 10,
           matched: 2,
           needsChoice: 1,
           notLookedUp: 1,
           failedLookups: 1,
         },
       },
+    ]);
+  });
+
+  it("counts shows beside items, so a matched movie typed as filler is not a lost match", async () => {
+    const server = await startWithMetadata(async (db) => {
+      await db.insertInto("media_roots").values(animeRootFixture).execute();
+      await db
+        .insertInto("media_items")
+        .values(
+          itemFixtureAt("item-ad", "/media/anime/Ads/cola.mkv", {
+            media_root_id: animeRootFixture.id,
+          }),
+        )
+        .execute();
+      const clipTypes = new ClipTypeRepository(db);
+      await clipTypes.setOwnTypes(["item-ad"], "commercial");
+      await clipTypes.setOwnTypes([await idAt(db, PATHS.movie)], "filler");
+    });
+
+    const roots = await server.inject({ method: "GET", url: "/media-roots" });
+
+    expect(roots.json()).toMatchObject([
+      { matchCounts: { items: 1, shows: 0, matched: 0, notLookedUp: 0 } },
+      { matchCounts: { items: 8, shows: 7, matched: 1 } },
     ]);
   });
 
