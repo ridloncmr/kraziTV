@@ -13,6 +13,8 @@ import type {
   BreakCheckTarget,
   BreakEdit,
   BreakEditResult,
+  BreakScanProgress,
+  BreakScanWatcher,
   CheckNextRequest,
   ItemBreaks,
 } from "./contracts.js";
@@ -21,14 +23,9 @@ import {
   MediaRootReads,
   type MediaRootReadsOptions,
 } from "./file-check/media-root-reads.js";
+import { FilesLeftOrder, type FilesLeft } from "./order/files-left-order.js";
 import type { BreakScanRepository } from "./persistence/break-scan-repository.js";
 
-/**
- * How long the files left stay in the order worked out for them. Long enough
- * not to read a large library's programming before every file, short enough to
- * follow a schedule that grows without a change to programming.
- */
-const ORDER_LIFETIME_MS = 60 * 60_000;
 /**
  * How long files that are not on the disk are left alone before they are looked
  * for again. Nothing else may notice one that comes back unchanged.
@@ -54,6 +51,7 @@ interface BreakScanOptions
 /** One check under way, from before its file is opened until it is saved. */
 interface RunningCheck {
   target: BreakCheckTarget;
+  startedAt: number;
   /** Aborted when shutdown, a pause or a removal ends it, so it says nothing about the file. */
   calledOff: AbortController;
   /**
@@ -65,16 +63,6 @@ interface RunningCheck {
   runsWhilePaused: boolean;
   /** Settles once it has ended and its place is free; never rejects. */
   done: Promise<void>;
-}
-
-/** The files to check unasked, as last worked out; each leaves as its turn comes. */
-interface FilesLeft {
-  mediaItemIds: string[];
-  workedOutAt: number;
-  /** The look it was worked out for; a later one makes it out of date. */
-  look: number;
-  /** The media roots that could not be read then, whose files it leaves out. */
-  unreadableRootIds: readonly string[];
 }
 
 /**
@@ -99,9 +87,8 @@ export class BreakScanService {
   readonly #missing = new Set<string>();
   /** Has every missing file looked for again; active while there are any. */
   #missingRest: ScheduledTask | undefined;
-  #left: FilesLeft | undefined;
-  /** Counts what puts the files left out of date. */
-  #look = 0;
+  /** What to check unasked, in order; whatever may change it says so here. */
+  readonly #left: FilesLeftOrder;
   /**
    * Counts the calls of `#fillPlaces`, so a choice under way notices them.
    * Whatever gives a request its turn has to call it, or the request would not
@@ -113,6 +100,7 @@ export class BreakScanService {
   /** Once loaded, changes only with a call of `#fillPlaces`, which notices it. */
   #isPaused = false;
   #closing = false;
+  #watcher: BreakScanWatcher | undefined;
   /** Settles once every filling of free places so far has; never rejects. */
   #filled: Promise<void> = Promise.resolve();
 
@@ -123,11 +111,44 @@ export class BreakScanService {
       ...options,
       onRested: () => this.#wake(),
     });
+    this.#left = new FilesLeftOrder({
+      ...options,
+      unreadableRootIds: () => this.#roots.restingIds(),
+    });
   }
 
   /** Reads the stored pause; run before the first look or request. */
   async load(): Promise<void> {
     this.#isPaused = await this.#options.breaks.readPaused();
+  }
+
+  /** Tells one watcher of every change to what there is to check from now on. */
+  watch(watcher: BreakScanWatcher): void {
+    this.#watcher = watcher;
+  }
+
+  /** Describes what is going on now, which nothing stores but the pause. */
+  progress(): BreakScanProgress {
+    return {
+      isPaused: this.#isPaused,
+      isScanning: this.#options.isScanning(),
+      maxRunning: this.#options.maxRunning,
+      running: new Map(
+        [...this.#running].map(([id, { startedAt }]) => [id, startedAt]),
+      ),
+      missingIds: this.#missing,
+      unreadableRootIds: this.#roots.restingIds(),
+    };
+  }
+
+  /** The files checked unasked, in the very order the next one is taken from. */
+  filesLeft(): Promise<FilesLeft> {
+    return this.#left.read();
+  }
+
+  /** The channels whose shows are checked without the owner asking. */
+  channelsWithCommercials(): Promise<readonly string[]> {
+    return this.#options.channelsWithCommercials();
   }
 
   /**
@@ -184,7 +205,8 @@ export class BreakScanService {
     }
     // The owner may have just plugged the drive back in. Its other files have
     // to be listed again too, since the timer that would do so is gone.
-    if (this.#roots.release()) this.#look += 1;
+    if (this.#roots.release()) this.#left.putOutOfDate();
+    this.#watcher?.allChanged();
     this.#fillPlaces();
   }
 
@@ -199,6 +221,8 @@ export class BreakScanService {
     for (const check of this.#running.values()) {
       if (!check.runsWhilePaused) check.calledOff.abort();
     }
+    // Those left the order as they started, and wait in it again.
+    this.#left.putOutOfDate();
     this.#fillPlaces();
   }
 
@@ -211,8 +235,10 @@ export class BreakScanService {
   }
 
   /** Stores one owner's edit, even while a check of the item is under way. */
-  edit(mediaItemId: string, edit: BreakEdit): Promise<BreakEditResult> {
-    return this.#options.breaks.edit(mediaItemId, edit);
+  async edit(mediaItemId: string, edit: BreakEdit): Promise<BreakEditResult> {
+    const result = await this.#options.breaks.edit(mediaItemId, edit);
+    this.#watcher?.itemChanged(mediaItemId);
+    return result;
   }
 
   /** Describes one item's breaks, or returns undefined when it is not cataloged. */
@@ -231,9 +257,10 @@ export class BreakScanService {
   /**
    * Works out what is left again and checks it. Call it whenever that may have
    * changed or a check may have become possible: at boot, when a catalog scan
-   * ends, and when a channel's shows change or it is deleted. Nothing from the
-   * old list starts after this returns, and media roots that could not be read
-   * and files that were missing are tried again.
+   * ends, when a media root is turned on or off, and when a channel's shows
+   * change or it is deleted. Nothing from the old list starts after this returns,
+   * and media roots that could not be read and files that were missing are tried
+   * again.
    */
   lookAgain(): void {
     this.#missing.clear();
@@ -248,7 +275,8 @@ export class BreakScanService {
    */
   #wake(): void {
     this.#roots.release();
-    this.#look += 1;
+    this.#left.putOutOfDate();
+    this.#watcher?.allChanged();
     this.#fillPlaces();
   }
 
@@ -266,6 +294,7 @@ export class BreakScanService {
           : removed.mediaItemIds.includes(mediaItemId);
       if (isRemoved) check.calledOff.abort();
     }
+    this.#watcher?.allChanged();
   }
 
   /**
@@ -361,12 +390,13 @@ export class BreakScanService {
         return undefined;
       }
 
-      const left = await this.#findLeft();
+      const left = await this.#left.read();
       // One being checked stays listed, in case its file changes meanwhile.
-      const index = left.mediaItemIds.findIndex(
-        (id) => !this.#running.has(id) && !this.#missing.has(id),
+      const index = left.files.findIndex(
+        ({ mediaItemId: id }) =>
+          !this.#running.has(id) && !this.#missing.has(id),
       );
-      const id = index < 0 ? undefined : left.mediaItemIds[index];
+      const id = index < 0 ? undefined : left.files[index]?.mediaItemId;
       const target =
         id === undefined ? undefined : await breaks.findLeft(id, now());
       // Chosen only if nothing changed meanwhile: a request may go first now, or
@@ -374,13 +404,13 @@ export class BreakScanService {
       if (
         fillings === this.#fillings &&
         now() < searched.nextRetryAt &&
-        this.#isCurrent(left)
+        this.#left.isCurrent(left)
       ) {
         if (id === undefined) {
           await this.#awaitNextRetry(Math.min(searched.at, left.workedOutAt));
           return undefined;
         }
-        left.mediaItemIds.splice(index, 1);
+        left.files.splice(index, 1);
         if (target !== undefined) return target;
       }
       // Thousands of files in a row may need no check any more, and passing
@@ -388,42 +418,6 @@ export class BreakScanService {
       await yieldToEventLoop();
     }
     return undefined;
-  }
-
-  /** Gives the files left, worked out again once they may be out of date. */
-  async #findLeft(): Promise<FilesLeft> {
-    const { breaks, channelsWithCommercials, now } = this.#options;
-    const current = this.#left;
-    if (
-      current !== undefined &&
-      this.#isCurrent(current) &&
-      now() - current.workedOutAt < ORDER_LIFETIME_MS
-    ) {
-      return current;
-    }
-    // Read first, so a look asked for meanwhile puts this list out of date.
-    const look = this.#look;
-    const unreadableRootIds = this.#roots.restingIds();
-    const workedOutAt = now();
-    const channelIds = await channelsWithCommercials();
-    const mediaItemIds = await breaks.findFilesLeft(
-      channelIds,
-      workedOutAt,
-      unreadableRootIds,
-    );
-    this.#left = { mediaItemIds, workedOutAt, look, unreadableRootIds };
-    return this.#left;
-  }
-
-  /**
-   * Whether nothing has put a list out of date. A media root that has stopped
-   * answering since does: passing over its files one by one could take minutes.
-   */
-  #isCurrent({ look, unreadableRootIds }: FilesLeft): boolean {
-    return (
-      look === this.#look &&
-      this.#roots.restingIds().every((id) => unreadableRootIds.includes(id))
-    );
   }
 
   /** Leaves a file that is not on the disk alone for a while, as #missing says. */
@@ -458,6 +452,7 @@ export class BreakScanService {
   #start(target: BreakCheckTarget): void {
     const check: RunningCheck = {
       target,
+      startedAt: this.#options.now(),
       calledOff: new AbortController(),
       isAskedAgain: false,
       runsWhilePaused: target.runsWhilePaused,
@@ -472,14 +467,20 @@ export class BreakScanService {
     const { mediaItemId } = check.target;
     try {
       await this.#check(check);
-      this.#running.delete(mediaItemId);
+      this.#end(mediaItemId);
       this.#fillPlaces();
     } catch (err) {
       // Only storage can fail here. The place stays empty until the next look,
       // or a file that cannot be saved would be checked over and over.
-      this.#running.delete(mediaItemId);
+      this.#end(mediaItemId);
       this.#options.log.error({ err, mediaItemId }, "Saving breaks failed");
     }
+  }
+
+  /** Gives up an ended check's place, and has what it left behind read. */
+  #end(mediaItemId: string): void {
+    this.#running.delete(mediaItemId);
+    this.#watcher?.itemChanged(mediaItemId);
   }
 
   /**

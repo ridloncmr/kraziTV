@@ -8,6 +8,7 @@ import {
   jsonIdList,
   parameterChunks,
 } from "../../database/writes/parameter-chunks.js";
+import type { FileLeft } from "../contracts.js";
 import { CHECK_COLUMNS, needsCheck } from "../persistence/needs-check.js";
 import { summarizeBreaks } from "../persistence/read-item-breaks.js";
 import { findChannelShows } from "./find-channel-shows.js";
@@ -28,7 +29,7 @@ export async function findFilesLeft(
   channelIds: readonly string[],
   now: number,
   unreadableRootIds: readonly string[],
-): Promise<string[]> {
+): Promise<FileLeft[]> {
   const shows = await findChannelShows(db, channelIds, now);
   const left: string[] = [];
   for (const chunk of parameterChunks(shows)) {
@@ -43,7 +44,7 @@ export async function findFilesLeft(
       mediaItemId: id,
       nextAirsAt: airtimes.get(id) ?? null,
     })),
-  ).map(({ mediaItemId }) => mediaItemId);
+  );
 }
 
 /** Keeps the files that need a check, in the order given. */

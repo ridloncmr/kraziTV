@@ -148,6 +148,11 @@ The **Match** column says how each file came out:
 | **Extra**                               | Bonus material, such as a featurette, which is never looked up |
 | **File changed**                        | The file's length changed since it was matched                 |
 
+A file that is not a show or movie is never matched, so its type stands there
+instead: **Commercial**, **Filler**, **Promo**, **Bumper**, **Station ID**, or
+**Infomercial**. A movie you matched and then made filler reads **Filler**. It
+keeps its match, and its details still show what it was matched to.
+
 kraziTV only matches on its own when exactly one answer makes sense. A show
 with two versions, such as a remake, gets **Needs your choice** unless the
 folder name includes the year or your seasons fit only one of them. One
@@ -202,6 +207,12 @@ From here you can:
   `title_t00.mkv`, which kraziTV cannot identify on its own. You pick the series and season,
   and kraziTV lines the tracks up with the episodes.
 
+A commercial, filler, or any other file that is not a show or movie shows its
+**Type** at the top of its details in place of its match. **Choose match…**,
+**Retry lookup**, and **Map tracks to episodes…** are not there, because
+kraziTV never looks these files up. **Retry folder lookups** still looks up the
+shows and movies beside it.
+
 ![Correct details](images/correct-details.png)
 
 Corrections apply to one file and stop it being looked up again. Choosing
@@ -251,12 +262,19 @@ episodes from twenty different shows.
 ## Finding things
 
 **Find media** searches titles and paths. **Filter…** narrows the list by
-match state, type, availability, series, franchise, genre, tag, root, or
-details such as files you corrected or files in no collection. Tick
+match state, type, content, availability, series, franchise, genre, tag, root,
+or details such as files you corrected or files in no collection. Tick
 **Playback hints by you** under **Details** to see every file with a
 [playback hint](#playback-hints).
 Filters combine: tick two series to see both, tick a series and **Missing**
 to see which of its files are gone.
+
+Two sections sound alike. **Type** is what a file is for: **Show**, which
+covers movies too and is what every file starts as, **Commercial**, **Filler**,
+**Promo**, **Bumper**, **Station ID**, or **Infomercial**. **Content** is what
+kraziTV worked out the file is: **Movie**, **TV episode**, **Extra**, or
+**Unidentified**. To see every commercial you have, tick **Commercial** under
+**Type**.
 
 Four sections go by the picture and the age of what you have:
 
@@ -291,8 +309,8 @@ the drive.
 
 **Folders** starts at your media roots. Click one to see its folders, then its
 files, one level at a time. Each folder says how many cataloged files are in it
-and in every folder below it. The path above the list shows where you are;
-click any part of it to go back to that level.
+and in every folder below it, and its type when that is not **Show**. The path above the list shows where
+you are; click any part of it to go back to that level.
 
 - **Find media** and **Filter…** look through the open folder and every folder
   below it. Clear both to get the folder back.

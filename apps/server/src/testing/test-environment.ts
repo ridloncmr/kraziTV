@@ -18,6 +18,7 @@ import { MatchChoiceService } from "../content-metadata/match-choice/match-choic
 import { CorrectionService } from "../content-metadata/corrections/correction-service.js";
 import { TrackMappingService } from "../content-metadata/track-mapping/track-mapping-service.js";
 import { BreakScanService } from "../break-scan/break-scan-service.js";
+import { BreakScanOverview } from "../break-scan/overview/break-scan-overview.js";
 import { BreakScanRepository } from "../break-scan/persistence/break-scan-repository.js";
 import { CatalogScanner } from "../catalog-scan/scanner/catalog-scanner.js";
 import { SavedProbeRepository } from "../catalog-scan/progress/saved-probe-repository.js";
@@ -216,6 +217,28 @@ export async function startTestServer(
       scheduleService.programmingTimezone(),
     );
   const breakDetector = new ControlledBreakDetector();
+  // Real, but its checks never finish, so no suite needs FFmpeg.
+  const defaultBreakScans = new BreakScanService({
+    breaks: new BreakScanRepository(database.db),
+    detect: breakDetector.detect,
+    readChapters: breakDetector.readChapters,
+    readState: breakDetector.readState,
+    assertListed: breakDetector.assertListed,
+    channelsWithCommercials: async () => [],
+    maxRunning: 1,
+    isScanning: () => wired.dependencies?.scanner.isAnyRootScanning() ?? false,
+    timers: new SystemRuntime(),
+    now: Date.now,
+    log: pino({ level: "silent" }),
+  });
+  // Built per dependency set, so it reports on an overridden service.
+  const defaultBreakOverview = (breakScans: BreakScanService) =>
+    new BreakScanOverview({
+      db: database.db,
+      breakScans,
+      mediaItems: new MediaItemRepository(database.db),
+      now: Date.now,
+    });
   const auth = new AuthService(database.db);
   const defaults: TestServerDependencies = {
     auth,
@@ -232,21 +255,8 @@ export async function startTestServer(
     // No background TMDB pass races what a suite asserts; refresh suites
     // drive the real service directly.
     metadataRefresh: new IdleMetadataRefresh(),
-    // Real, but its checks never finish, so no suite needs FFmpeg.
-    breakScans: new BreakScanService({
-      breaks: new BreakScanRepository(database.db),
-      detect: breakDetector.detect,
-      readChapters: breakDetector.readChapters,
-      readState: breakDetector.readState,
-      assertListed: breakDetector.assertListed,
-      channelsWithCommercials: async () => [],
-      maxRunning: 1,
-      isScanning: () =>
-        wired.dependencies?.scanner.isAnyRootScanning() ?? false,
-      timers: new SystemRuntime(),
-      now: Date.now,
-      log: pino({ level: "silent" }),
-    }),
+    breakScans: defaultBreakScans,
+    breakOverview: defaultBreakOverview(defaultBreakScans),
     breakPreviews: new ControlledBreakPreviewer(),
     // Real, but its first pass waits 5 minutes after the server listens, so
     // no suite meets one it did not ask for.
@@ -304,6 +314,12 @@ export async function startTestServer(
   }
   if (overridden.schedulePreview === undefined) {
     dependencies.schedulePreview = defaultPreview(dependencies.schedules);
+  }
+  if (
+    overridden.breakOverview === undefined &&
+    overridden.breakScans !== undefined
+  ) {
+    dependencies.breakOverview = defaultBreakOverview(dependencies.breakScans);
   }
   // Rebuilt only for an overridden schedule service: maintenance holds
   // pass state, so an override that took the default keeps the one instance

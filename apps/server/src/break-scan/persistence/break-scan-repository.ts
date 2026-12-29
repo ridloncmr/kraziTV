@@ -21,6 +21,7 @@ import type {
   BreakEdit,
   BreakEditResult,
   CheckNextRequest,
+  FileLeft,
   StoredItemBreaks,
 } from "../contracts.js";
 import { findAskedFiles, chooseAskedFiles } from "../order/find-asked-files.js";
@@ -198,7 +199,7 @@ export class BreakScanRepository {
     channelIds: readonly string[],
     now: number,
     unreadableRootIds: readonly string[],
-  ): Promise<string[]> {
+  ): Promise<FileLeft[]> {
     return findFilesLeft(this.#db, channelIds, now, unreadableRootIds);
   }
 

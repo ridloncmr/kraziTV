@@ -28,6 +28,12 @@ each segment of a program with a break inside it, lasts at least the prepare
 lead unless a cut shortens it, so the process after it gets its full lead. See
 [ADR 0025](0025-breaks-inside-a-schedule-entry.md).
 
+Amended on 2026-12-29: a prepared process that never aired is killed, not asked
+to finish. Only one preparation may exist, so a cut inside the lead waits for
+the old one to stop, and FFmpeg first encodes every frame it holds. At 1080p
+beside 24 busy loops on 12 processors that wait took 1.5 to 1.6 s, which put
+the special past its one-second tolerance.
+
 ## Context
 
 A signal session serves one channel's broadcast from successive FFmpeg

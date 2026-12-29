@@ -26,6 +26,18 @@ afterEach(() => {
 
 const MAPPING = `/metadata/track-mappings/${encodeURIComponent(DISC_TRACK.id)}`;
 
+it("asks for no mapping of a disc track that is not a show", async () => {
+  const api = await showMediaLibrary([{ ...DISC_TRACK, clipType: "filler" }]);
+  api.reply(MAPPING, TRACK_FOLDER);
+
+  const details = within(openMediaDetails(DISC_TRACK.title));
+
+  expect(
+    details.queryByRole("button", { name: "Map tracks to episodes…" }),
+  ).toBeNull();
+  expect(api.requestsTo(MAPPING)).toEqual([]);
+});
+
 it("offers no mapping when the server refuses it without a TMDB key, or for a decided item", async () => {
   const api = await showMediaLibrary([DISC_TRACK, ALIEN]);
   api.reply(

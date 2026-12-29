@@ -52,6 +52,7 @@ export function mediaRoot(overrides: Partial<MediaRoot> = {}): MediaRoot {
     enabled: true,
     lastScannedAt: null,
     scan: null,
+    clipType: "show",
     matchCounts: {
       items: 0,
       shows: 0,

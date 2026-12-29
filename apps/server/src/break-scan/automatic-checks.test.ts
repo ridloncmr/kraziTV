@@ -353,7 +353,9 @@ describe("BreakScanService, unasked", () => {
     service.lookAgain();
     await vi.waitFor(() => expect(findFilesLeft).toHaveBeenCalledOnce());
     // Still listed, since nothing has read its chapters yet.
-    await expect(findFilesLeft.mock.results[0]?.value).resolves.toEqual(["a"]);
+    await expect(findFilesLeft.mock.results[0]?.value).resolves.toEqual([
+      { mediaItemId: "a", nextAirsAt: null },
+    ]);
     resolve();
 
     await vi.waitFor(() =>

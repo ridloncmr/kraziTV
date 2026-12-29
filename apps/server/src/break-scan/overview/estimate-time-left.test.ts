@@ -1,0 +1,73 @@
+import { readFileSync } from "node:fs";
+
+import { describe, expect, it } from "vitest";
+
+import { estimateTimeLeft } from "./estimate-time-left.js";
+
+const MINUTE = 60_000;
+const show = { durationMs: 20 * MINUTE, isMovie: false };
+const movie = { durationMs: 100 * MINUTE, isMovie: true };
+/** Finished checks of one kind, each taking so many seconds a minute of media. */
+const finished = (file: typeof show, count: number, secondsPerMinute: number) =>
+  Array.from({ length: count }, () => ({
+    ...file,
+    tookMs: (file.durationMs / MINUTE) * secondsPerMinute * 1_000,
+  }));
+
+describe("estimateTimeLeft", () => {
+  it("says nothing before ten files have finished", () => {
+    expect(estimateTimeLeft([show], finished(show, 9, 1), 1)).toBeNull();
+    expect(estimateTimeLeft([show], finished(show, 10, 1), 1)).toBe(20_000);
+  });
+
+  it("goes by each kind's own rate, shared by the files checked at once", () => {
+    const recent = [...finished(show, 10, 1), ...finished(movie, 10, 3)];
+
+    // Four shows of 20 s and two movies of 300 s, two at once.
+    expect(
+      estimateTimeLeft([show, show, show, show, movie, movie], recent, 2),
+    ).toBe(((4 * 20 + 2 * 300) * 1_000) / 2);
+  });
+
+  it("goes by the shows while no movie has finished", () => {
+    expect(estimateTimeLeft([movie], finished(show, 10, 2), 1)).toBe(200_000);
+  });
+
+  it("goes by the latest hundred files only", () => {
+    const newestFirst = [...finished(show, 100, 1), ...finished(show, 500, 9)];
+
+    expect(estimateTimeLeft([show], newestFirst, 1)).toBe(20_000);
+  });
+
+  it("does not share the last file among places it cannot fill", () => {
+    expect(estimateTimeLeft([show], finished(show, 10, 1), 6)).toBe(20_000);
+  });
+
+  it("is nothing once no file is left", () => {
+    expect(estimateTimeLeft([], finished(show, 10, 1), 6)).toBe(0);
+  });
+
+  it("is within 25% of what the recorded run took from its halfway mark", () => {
+    const { files } = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../../../scripts/break-accuracy/recorded-run.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ) as { files: (typeof show & { tookMs: number })[] };
+    const half = files.length / 2;
+    const left = files.slice(half);
+    const took = left.reduce((sum, { tookMs }) => sum + tookMs, 0);
+
+    const estimate = estimateTimeLeft(
+      left,
+      files.slice(0, half).toReversed(),
+      1,
+    );
+
+    expect((estimate ?? 0) / took).toBeGreaterThan(0.75);
+    expect((estimate ?? 0) / took).toBeLessThan(1.25);
+  });
+});

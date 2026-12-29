@@ -3,6 +3,11 @@ import type { ProcessTimerScheduler, SpawnedProcess } from "./contracts.js";
 type TerminationOptions = {
   /** How long each signal gets to close the child before the next step. */
   graceMs: number;
+  /**
+   * Kills at once instead of asking first, for a child whose remaining work
+   * nobody will read.
+   */
+  force?: boolean | undefined;
   /** Defaults to Node's global timers. */
   timers?: ProcessTimerScheduler;
 };
@@ -20,16 +25,19 @@ const nodeTimers: ProcessTimerScheduler = {
 
 /**
  * Requests SIGTERM, escalates once to SIGKILL after the grace period, and
- * reports whether the child closed within a second grace period. Never
- * rejects: a failed signal delivery is covered by escalation or reported as
+ * reports whether the child closed within a second grace period; `force`
+ * starts at SIGKILL. Never rejects: a failed signal delivery is covered by escalation or reported as
  * the cause, so callers decide what an unverified termination means.
  */
 export async function terminateProcess(
   child: SpawnedProcess,
-  { graceMs, timers = nodeTimers }: TerminationOptions,
+  { graceMs, force = false, timers = nodeTimers }: TerminationOptions,
 ): Promise<TerminationResult> {
   let cause: unknown;
-  for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+  const signals = force
+    ? (["SIGKILL"] as const)
+    : (["SIGTERM", "SIGKILL"] as const);
+  for (const signal of signals) {
     try {
       child.terminate(signal);
     } catch (error) {
