@@ -1100,12 +1100,57 @@ describe("a held spot", () => {
     expect(others(noPromos, true)).toEqual(others(FULL, false));
   });
 
-  it("leaves the clip progress as it was in a break with nothing else", () => {
+  it("moves no shuffle in a break with nothing else, which still was the last", () => {
     const before = fill(FULL).progress;
     const { filled, progress } = fill({}, { ...making, progress: before });
 
     expect(filled.clips).toEqual([HELD_PROMO]);
-    expect(progress).toEqual(before);
+    expect(progress).toEqual({ ...before, lastBreakMediaItemIds: [] });
+  });
+
+  it.each([
+    ["with commercials", { commercials: clips("ad", 40) }],
+    ["alone", {}],
+  ])(
+    "airs instead of the owner's only promo in two breaks running, %s",
+    (_, others) => {
+      for (const channelSeed of [42, 43, 44]) {
+        const breaks = fillEach(
+          { ...others, promos: clips("promo", 1, 15) },
+          hourly(400, { channelSeed, planned: BETWEEN }),
+        );
+        const isOwners = breaks.map((chosen) =>
+          idsOf(chosen).includes("promo-0"),
+        );
+
+        expect(isOwners.filter((is, i) => is && isOwners[i - 1])).toEqual([]);
+        // A half chance after every spot and none after itself is a third.
+        const owners = isOwners.filter(Boolean).length;
+        expect(owners).toBeGreaterThan(100);
+        expect(owners).toBeLessThan(170);
+        expect(breaks.flatMap(spotsIn)).toHaveLength(400 - owners);
+      }
+    },
+  );
+
+  it("lets the owner's only promo repeat where no spot could air", () => {
+    const breaks = fillEach(
+      { promos: clips("promo", 1, 15) },
+      hourly(20, { programShowKey: null }),
+    );
+
+    expect(breaks.flatMap(idsOf)).toEqual(repeat(20).map(() => "promo-0"));
+  });
+
+  it("shares breaks about evenly with two of the owner's promos", () => {
+    const breaks = fillEach(
+      { ...FULL, promos: clips("promo", 2, 15) },
+      hourly(400),
+    );
+    const spots = breaks.flatMap(spotsIn).length;
+
+    expect(spots).toBeGreaterThan(160);
+    expect(spots).toBeLessThan(240);
   });
 
   it("is held in the same breaks for the same inputs, and others for another seed", () => {

@@ -68,7 +68,7 @@ say them. Each row names the first ticket that rests on it.
 | 6   | "A channel with no promotable show holds no spot." A channel with one show can never advertise anything but the show the break is in.                                             | A break holds a spot only when the lineup has a promotable show, not rule-only, other than the one the break belongs to. A one-show channel airs no generated promos.                                                                                                                                                                               | PROMO-001 |
 | 7   | The spec's four forms of when leave out an airing earlier today, and "Tomorrow at 8:00" does not say morning or evening.                                                          | **Next** when it is the next program. **Tonight at 8:00** for today from 6 PM, or before 5 AM the coming night. **Today at 2:00 PM**, **Tomorrow at 8:00 PM**, and **Friday at 8:00 PM** otherwise. Only **Tonight** drops AM and PM.                                                                                                               | PROMO-009 |
 | 8   | What is a show's name in a promo, and what makes two programs the same show?                                                                                                      | An episode's series name, else the entry's title. Same series, or the same file, so each movie is its own show. PROMO-008 adds one server function beside the series key BRAND-014 exports: a show's key is its series key, else its file. kraziBrain sees keys as opaque strings.                                                                  | PROMO-002 |
-| 9   | The Promos bucket holds the owner's promos and **Make them for me**. Which airs?                                                                                                  | Each break's seed gives its one promo to a generated spot or to the owner's next promo, half each. The owner's promos keep their own shuffle cycle.                                                                                                                                                                                                 | PROMO-001 |
+| 9   | The Promos bucket holds the owner's promos and **Make them for me**. Which airs?                                                                                                  | Each break's seed gives its one promo to a generated spot or to the owner's next promo, half each, but a promo the last break aired gives way to a spot. The owner's promos keep their own shuffle cycle.                                                                                                                                           | PROMO-001 |
 | 10  | The spec stores "the advertised entry", but a regeneration deletes entries and makes new ones for airings that did not move.                                                      | The row stores the file, its start, and its show. The promo is still true when the channel has an entry for that file at that start.                                                                                                                                                                                                                | PROMO-007 |
 | 11  | Unticking **Promote this show** takes effect "from the moment it is saved, except one already airing". The airing entry's rows are otherwise never rewritten.                     | The save regenerates the future, as any lineup change does, and fills again the airing entry's promos for that show that have not aired. When nothing else can fill one, it keeps its promo rather than air a stand-in. The promo on the air keeps what it has.                                                                                     | PROMO-008 |
 | 12  | Does a changed sound choice regenerate the schedule?                                                                                                                              | No. Sound is read when a promo is selected and is never stored with the spot. It shows from the next promo prepared after the save.                                                                                                                                                                                                                 | PROMO-005 |
@@ -120,7 +120,8 @@ Complete on 2026-12-28. `fillBreak` holds a 15-second spot in the promo's place 
 the lineup has another show to promote, the break starts inside the hours, and
 it fits. Generation learns of it through two optional break inputs, which
 PROMO-013 passes. Decided without the owner: when the promo the seed picks
-cannot air, the other kind airs instead; a break's seed is the channel's seed
+cannot air, or is the owner's and aired in the last break, the other kind airs
+instead, so an owner's only promo gets less than half; a break's seed is the channel's seed
 and the break's start; and a program whose show key is missing holds no spot.
 Nothing is left for the owner.
 
@@ -137,7 +138,8 @@ it will advertise.
   break's own, and the break starts inside the hours.
 - With the owner's promos in the bucket too, the break's seed gives the promo
   to a spot or to the owner's next one, half each. A turn given to a spot does
-  not move the owner's cycle.
+  not move the owner's cycle. An owner's promo the last break aired gives way to
+  a spot that could air.
 - A spot counts toward the break's length and obeys its hard limit, as any
   promo does.
 - A program arrives with its show key.
@@ -727,6 +729,11 @@ for its own shows.
 
 - Generation inputs carry, from PROMO-006's resolver, whether generated
   promos are on and their hours, and the lineup's promotable shows by key.
+- They also carry `showKeys`: a key, from PROMO-008's function, for every
+  program that generation can air outside a reservation, whether or not it is
+  promotable. That includes unticked and rule-only shows and infomercials. A
+  program with no key silently holds no spot, so never fill this from the
+  promotable shows.
 - The schedule preview reads the same inputs, so its breaks have the same
   lengths.
 - The Promos bucket read reports whether the channel can hold a spot: two or
@@ -743,8 +750,8 @@ last ticket to edit the generation inputs.
 
 - Owner: backend-engineer. Use the `tdd` skill.
 - The promotable shows are every show key among the media of the channel's
-  promotable assignments, rule-only ones left out, that is playable and
-  has a picture. The same set decides whether a spot is held and what fills one
+  promotable assignments, rule-only ones left out, that is playable, has a
+  picture, and is at least 2 minutes long. The same set decides whether a spot is held and what fills one
   with no time, so a spot is never held that nothing can fill. Read them in one query, as BRAND-011 reads the lineup's series.
 - After this merges, a channel that already holds the member airs promos at
   the next regeneration or extension. Say so in the release notes line this
@@ -754,7 +761,9 @@ last ticket to edit the generation inputs.
 only **Make them for me** in Promos, one promo airs between shows and names a
 show the guide lists at the time the words say; with commercials too, a
 mid-show break airs its promo last before the bumper in; a show with its box
-unticked is never advertised and its own airings keep their times; unticking
+unticked is never advertised and its own airings keep their times; the breaks after an
+infomercial, after a rule-only show, and after an unticked show each hold a spot;
+unticking
 the last other show stops spots being held after the airing entry; a channel
 with one show, or one show and rule-only ones, holds none and its bucket read says so; a channel of two movies holds spots, since each movie is its own show; no promo advertises the show its break belongs to;
 the guide and XMLTV list no promo and leave no gap; and the preview's breaks

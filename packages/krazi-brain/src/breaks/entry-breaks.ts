@@ -18,6 +18,7 @@ import {
   CLIPS_START,
   fillBreak,
   type FillBreakRequest,
+  hasClipProgress,
   hasCommercialsOrFiller,
 } from "./clips/fill-break.js";
 import type {
@@ -99,7 +100,7 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
       buckets.promos.length +
         buckets.bumpers.length +
         buckets.stationIds.length >
-        0 || inputs.generatedPromos !== undefined,
+      0,
   });
 
   const roomMs = roomForBreaks(adTime);
@@ -156,11 +157,7 @@ export function addBreaks(request: EntryBreaksRequest): GeneratedScheduleEntry {
     ...entry,
     endsAt: entry.startsAt + entry.durationMs + breaksMs,
     ...(breaks.length > 0 ? { breaks } : {}),
-    // A break names every clip it airs but a held spot, which moves no shuffle,
-    // so none named means no progress yet.
-    ...(progress.lastBreakMediaItemIds.length > 0
-      ? { clipProgress: progress }
-      : {}),
+    ...(hasClipProgress(progress) ? { clipProgress: progress } : {}),
   };
 }
 

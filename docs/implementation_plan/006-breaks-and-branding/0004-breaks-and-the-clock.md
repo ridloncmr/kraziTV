@@ -731,6 +731,10 @@ entry, and goes when the entry goes, except shuffle progress.
   what the last break aired. A clip row keeps the media item, kind, and length
   it was chosen with. Its source check allows a generated clip, which no ticket
   here writes.
+- A clip in `FilledBreak` whose `mediaItemId` is null is a held spot, which
+  PROMO-007 stores. Until then, writing one throws: nothing can hold one before
+  PROMO-013, and leaving it out would end the entry 15 seconds past its stored
+  breaks.
 - Migration `055`: shuffle progress, one row per channel, cycle key and entry
   sequence number, only for the keys that entry's breaks moved. Comparing its
   `clipProgress` with the entry before it finds them. `ClipProgress` in
@@ -779,7 +783,9 @@ entry, and goes when the entry goes, except shuffle progress.
   put together from the newest row of each key and its own list, absent until a
   clip has aired and then starting from `CLIPS_START`, and when its program
   ended, which `programEndsAt` in kraziBrain's `breaks/entry-breaks.ts` gives. An
-  entry inside a reservation carries progress too.
+  entry inside a reservation carries progress too. Whether a clip has aired goes
+  by the keys, never the list: a break with only a held spot leaves the list
+  empty and the keys as they were.
 - Generation still receives no clips, so tests pass generated breaks in
   through fixtures.
 - A removed clip in the airing entry keeps its row; see the choices table.

@@ -104,7 +104,9 @@ export interface GeneratedPromos {
   hours: BucketClip["hours"];
   /**
    * The lineup's shows a promo may advertise, by show key. Leave out shows that
-   * air only under a rule, or a spot could be held that nothing can fill.
+   * air only under a rule, and those with no file a promo can use (playable,
+   * with a picture, and at least 2 minutes long), or a spot could be held that
+   * nothing can fill.
    */
   promotableShowKeys: ReadonlySet<string>;
 }
@@ -116,7 +118,7 @@ export interface ClipProgress {
    * from. It is kept once, not by shuffle: a shuffle that sits out for many
    * breaks would go on naming clips from one long past, and hold them back in
    * every other bucket they are in. A held spot names nothing, so a break with
-   * nothing else leaves this as it was.
+   * nothing else leaves this empty while the shuffles keep their progress.
    */
   lastBreakMediaItemIds: readonly string[];
   /**
@@ -151,9 +153,10 @@ export interface BreakInputs {
   /** Absent means the channel makes no promos of its own. */
   generatedPromos?: GeneratedPromos;
   /**
-   * The show each program is of, by media item. Keys are opaque here: programs
-   * with equal ones are the same show. A program missing from it holds no spot,
-   * because a promo there might advertise the show it interrupts.
+   * The show of every program that can air outside a reservation, by media item,
+   * whether or not it is promotable. Keys are opaque here: programs with equal
+   * ones are the same show. A program missing from it holds no spot, because a
+   * promo there might advertise the show it interrupts.
    */
   showKeys?: ReadonlyMap<string, string>;
 }

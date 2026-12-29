@@ -997,6 +997,35 @@ describe("generation with breaks: held spots", () => {
     expect(inOne.entries.flatMap(spotsIn).length).toBeGreaterThan(10);
     expect(run(chunkSize)).toEqual(inOne);
   });
+
+  it("keeps the owner's shuffle past a break with only a spot, in any chunks", () => {
+    const run = (size: number) =>
+      generateInChunks(
+        options({
+          assignments: [episodes(22, 7, "a"), episodes(43, 5, "b")],
+          through: at(48 * 60),
+          breaks: breakInputs({
+            buckets: { ...EMPTY_BUCKETS, promos: bucketClips("promo", 3, 15) },
+            ...promosFor("tmdb:a", "tmdb:b"),
+          }),
+        }),
+        size,
+      );
+    const inOne = run(10_000);
+    const owners = clipIds(inOne.entries).flat(2);
+    const firstOwners = inOne.entries.findIndex(
+      (entry) => entry.clipProgress !== undefined,
+    );
+
+    expect(owners.length).toBeGreaterThan(20);
+    for (let start = 0; start + 3 <= owners.length; start += 3) {
+      expect(new Set(owners.slice(start, start + 3)).size).toBe(3);
+    }
+    for (const entry of inOne.entries.slice(firstOwners)) {
+      expect(entry).toHaveProperty("clipProgress");
+    }
+    expect(run(1)).toEqual(inOne);
+  });
 });
 
 describe("generation with breaks: the same answer every time", () => {

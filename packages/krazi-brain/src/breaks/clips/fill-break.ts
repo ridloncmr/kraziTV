@@ -28,6 +28,14 @@ export const CLIPS_START: ClipProgress = {
   shuffles: {},
 };
 
+/**
+ * Whether a channel has aired any clip its shuffles must remember. The last
+ * break's list cannot say, because a break with only a held spot empties it.
+ */
+export function hasClipProgress({ shuffles }: ClipProgress): boolean {
+  return Object.keys(shuffles).length > 0;
+}
+
 /** The promo clip a break holds until something is chosen for it. */
 const HELD_SPOT: HeldPromoClip = {
   mediaItemId: null,
@@ -296,20 +304,28 @@ function chooseClips(
     return [HELD_SPOT];
   }
 
+  /** Places the owner's next promo, unless only one the last break aired can. */
+  function placeUnrepeatedPromo(): BreakClip[] {
+    const judge = takesOne();
+    return place("promo", "promo", buckets.promos, (clip) =>
+      lastBreak.has(clip.mediaItemId) ? "hold" : judge(clip),
+    );
+  }
+
   /**
    * Places the break's one promo: a held spot or the owner's next, by the
-   * break's seed, or the other when the one chosen cannot air. The owner's
-   * shuffle moves only when one of theirs airs.
+   * break's seed, or the other when the one chosen cannot air. An owner's promo
+   * the last break aired gives way to a spot, since no clip airs in two breaks
+   * running while another could. The owner's shuffle moves only when one of
+   * theirs airs.
    */
   function placePromo(): FilledBreak["clips"] {
-    const placeOwners = () => place("promo", "promo", buckets.promos);
-    const isSpotsTurn =
-      hash32(`promo-spot:${channelSeed}:${startsAt}`) % 2 === 1;
-    const [first, second] = isSpotsTurn
-      ? [holdSpot, placeOwners]
-      : [placeOwners, holdSpot];
-    const promo = first();
-    return promo.length > 0 ? promo : second();
+    const isOwnersTurn =
+      hash32(`promo-spot:${channelSeed}:${startsAt}`) % 2 === 0;
+    const owners = isOwnersTurn ? placeUnrepeatedPromo() : [];
+    if (owners.length > 0) return owners;
+    const spot = holdSpot();
+    return spot.length > 0 ? spot : place("promo", "promo", buckets.promos);
   }
 
   const isMidShow = planned.offsetMs !== null;
@@ -341,20 +357,19 @@ function chooseClips(
     }
   }
 
+  const chosen = [
+    ...goingOut,
+    ...timeFillers,
+    ...promo,
+    ...comingBack,
+    ...stationId,
+  ];
   return {
-    filled: {
-      offsetMs: planned.offsetMs,
-      clips: [
-        ...goingOut,
-        ...timeFillers,
-        ...promo,
-        ...comingBack,
-        ...stationId,
-      ],
-    },
+    filled: { offsetMs: planned.offsetMs, clips: chosen },
     progress: {
+      // A break with only a held spot names nothing, but it did air.
       lastBreakMediaItemIds:
-        placed.size > 0
+        chosen.length > 0
           ? [...new Set([...earlier, ...placed])]
           : request.progress.lastBreakMediaItemIds,
       shuffles: { ...request.progress.shuffles, ...played },
