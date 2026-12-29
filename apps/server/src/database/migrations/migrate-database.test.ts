@@ -115,12 +115,14 @@ async function upgradeFrom1_0() {
   return migrations;
 }
 
-/** Adds two files, so a migration that loops over them runs its loop. */
+/** Adds two roots and two files, so a loop over either makes two changes. */
 function addMedia(path: string) {
   const sqlite = new SqliteDatabase(path);
   sqlite.exec(`
     insert into media_roots (id, path, path_key, enabled, created_at, updated_at)
-    values ('root', '/media', '/media', 1, 0, 0);
+    values
+      ('root', '/media', '/media', 1, 0, 0),
+      ('other', '/other', '/other', 1, 0, 0);
     insert into media_items (id, media_root_id, path, path_key, title,
       duration_ms, has_audio, has_video, status, created_at, updated_at,
       last_seen_at)
@@ -171,8 +173,8 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
 
   // The test above compares only the schema, so it cannot see rows changed
   // twice. This reads the statements instead. It still misses a write that
-  // starts with `with`, which it takes for a read, and a loop over the rows of
-  // any table `addMedia` leaves empty.
+  // starts with `with`, which it takes for a read, and a loop over rows
+  // `addMedia` does not add.
   it("makes all of a migration's changes in one transaction", async () => {
     const failures: string[] = [];
     for (const { name, statements } of await upgradeFrom1_0()) {
@@ -226,14 +228,19 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
   });
 });
 
+/** Creates the first migration's table, as a second server would. */
+function commitFromAnotherConnection(path: string) {
+  const other = new SqliteDatabase(path);
+  other.exec("create table media_roots (id text)");
+  other.close();
+}
+
 describe("migrateDatabase, beside a second server", () => {
   it("names the other server when that one made the change first", async () => {
     const path = join(await createTemporaryDirectory(), "shared.sqlite");
     const { db } = openInterrupted(path, (statement) => {
       if (!statement.startsWith('create table "media_roots"')) return;
-      const other = new SqliteDatabase(path);
-      other.exec("create table media_roots (id text)");
-      other.close();
+      commitFromAnotherConnection(path);
     });
 
     try {
@@ -241,6 +248,46 @@ describe("migrateDatabase, beside a second server", () => {
         message: expect.stringContaining("another kraziTV server"),
         cause: { message: 'table "media_roots" already exists' },
       });
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("names the other server when a migration's own check finds its change", async () => {
+    const path = join(await createTemporaryDirectory(), "shared.sqlite");
+    const { db } = openInterrupted(path, (statement) => {
+      if (!statement.startsWith('create table "media_roots"')) return;
+      commitFromAnotherConnection(path);
+      // As 019 and 034 do when the table they rebuild is already rebuilt.
+      throw new Error("media_roots does not hold the expected definition");
+    });
+
+    try {
+      await expect(migrateDatabase(db)).rejects.toThrow(
+        "another kraziTV server",
+      );
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  // Filling the disk partway through a large transaction changes SQLite's data
+  // version, with no second server. The commit here stands in for that.
+  it("still says the disk is full when the data version changed", async () => {
+    const path = join(await createTemporaryDirectory(), "full.sqlite");
+    const { db } = openInterrupted(path, (statement) => {
+      if (!statement.startsWith('create table "media_roots"')) return;
+      commitFromAnotherConnection(path);
+      throw new SqliteDatabase.SqliteError(
+        "database or disk is full",
+        "SQLITE_FULL",
+      );
+    });
+
+    try {
+      await expect(migrateDatabase(db)).rejects.toThrow(
+        "database or disk is full",
+      );
     } finally {
       await db.destroy();
     }

@@ -4,8 +4,12 @@ import SqliteDatabase from "better-sqlite3";
 import { Kysely, SqliteDialect } from "kysely";
 
 import { resolveDatabasePath } from "../config/data-directory.js";
-import { migrateDatabase } from "./migrations/migrate-database.js";
+import {
+  anotherServerError,
+  migrateDatabase,
+} from "./migrations/migrate-database.js";
 import type { DatabaseSchema } from "./schema/database-schema.js";
+import { isBusy } from "./writes/immediate-transaction.js";
 
 export interface OpenDatabaseOptions {
   dataDirectory: string;
@@ -50,7 +54,8 @@ export async function openDatabase(
     sqlite.pragma("journal_mode = WAL");
   } catch (error) {
     sqlite.close();
-    throw error;
+    // SQLite does not always wait here while another server creates the file.
+    throw isBusy(error) ? anotherServerError(error) : error;
   }
 
   const db = new Kysely<DatabaseSchema>({

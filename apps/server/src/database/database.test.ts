@@ -202,6 +202,22 @@ describe("openDatabase", () => {
     }
   });
 
+  it("names the other server when that one is creating the database", async () => {
+    const dataDirectory = await createTemporaryDirectory();
+    const other = new SqliteDatabase(resolveDatabasePath(dataDirectory));
+    // Not yet in WAL, as between a first server's opening and its switch.
+    other.exec("begin immediate");
+
+    try {
+      await expect(openTestDatabase(dataDirectory)).rejects.toMatchObject({
+        message: expect.stringContaining("another kraziTV server"),
+        cause: { code: "SQLITE_BUSY" },
+      });
+    } finally {
+      other.close();
+    }
+  });
+
   it("leaves no connection open when a migration fails", async () => {
     const dataDirectory = await createTemporaryDirectory();
     const other = new SqliteDatabase(resolveDatabasePath(dataDirectory));

@@ -135,24 +135,44 @@ export async function migrateDatabase(
   }).migrateToLatest();
   if (error === undefined) return;
 
-  // A failing disk can refuse this read too, and must not hide the first error.
-  const versionAfter = await readDataVersion(db).catch(() => versionBefore);
-  if (
-    versionAfter !== versionBefore ||
-    error instanceof WriteAuthorityBusyError ||
-    isBusy(error)
-  ) {
-    throw new Error(
-      "Could not upgrade the database while another kraziTV server was using it. Leave only one running, then start it again.",
-      { cause: error },
-    );
+  if (error instanceof WriteAuthorityBusyError || isBusy(error)) {
+    throw anotherServerError(error);
+  }
+  if (mayComeFromAnotherServer(error)) {
+    // A failing disk can refuse this read too, and must not hide the first error.
+    const versionAfter = await readDataVersion(db).catch(() => versionBefore);
+    if (versionAfter !== versionBefore) throw anotherServerError(error);
   }
   // Kysely types the failure as unknown; rethrow it unwrapped.
   // eslint-disable-next-line @typescript-eslint/only-throw-error
   throw error;
 }
 
-/** Changes only when another connection commits, never for this one's writes. */
+/** Tells the owner what to do when a second server got in the way of a start. */
+export function anotherServerError(cause: unknown): Error {
+  return new Error(
+    "Could not upgrade the database while another kraziTV server was using it. Leave only one running, then start it again.",
+    { cause },
+  );
+}
+
+/**
+ * Whether a change another server made first could cause this error: SQLite's
+ * general error, such as a table that already exists, or a migration's own
+ * check, which has no code. A full disk has its own code, and must not reach
+ * the version check, because it can change the version by itself.
+ */
+function mayComeFromAnotherServer(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (!("code" in error) || error.code === "SQLITE_ERROR")
+  );
+}
+
+/**
+ * Changes when another connection commits, and also when the disk fills after
+ * SQLite has started moving a large transaction out of its cache.
+ */
 async function readDataVersion(
   db: Kysely<DatabaseSchema>,
 ): Promise<number | undefined> {
