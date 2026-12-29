@@ -3,6 +3,7 @@ import {
   optionValue,
   type CatalogOption,
 } from "../catalog-options/catalog-option.js";
+import { CLIP_TYPE_LABELS } from "../clip-types/clip-type-label.js";
 import type {
   CatalogDecade,
   MediaFilter,
@@ -13,6 +14,11 @@ import { WindowDialog } from "../controls/dialogs/window-dialog.js";
 import { AVAILABILITY_LABELS } from "../media-availability/availability-label.js";
 import { useResource } from "../http/resources/use-resource.js";
 import { FilterSection, type FilterOption } from "./filter-section.js";
+
+/** Every value of a words table as a filter option, in the table's order. */
+function labeledOptions(labels: Record<string, string>): FilterOption[] {
+  return Object.entries(labels).map(([value, label]) => ({ value, label }));
+}
 
 /** Sections whose values never change. */
 const FIXED_SECTIONS: {
@@ -36,7 +42,7 @@ const FIXED_SECTIONS: {
   },
   {
     key: "contentType",
-    legend: "Type",
+    legend: "Content",
     options: [
       { value: "movie", label: "Movie" },
       { value: "episode", label: "TV episode" },
@@ -45,12 +51,14 @@ const FIXED_SECTIONS: {
     ],
   },
   {
+    key: "clipType",
+    legend: "Type",
+    options: labeledOptions(CLIP_TYPE_LABELS),
+  },
+  {
     key: "status",
     legend: "Availability",
-    options: Object.entries(AVAILABILITY_LABELS).map(([value, label]) => ({
-      value,
-      label,
-    })),
+    options: labeledOptions(AVAILABILITY_LABELS),
   },
   {
     key: "detail",
@@ -150,23 +158,24 @@ const CATALOG_SECTIONS: {
 ];
 
 /**
- * The dialog's panels in reading order, three to a row: how the catalog
- * treats an item, then its picture, breaks, and age, then what it was matched
- * to, then media roots and tags across a wide last row. A panel is one section
- * or a stack of two short ones.
+ * The dialog's panels in reading order, three to a row: what an item is and how
+ * the catalog treats it, then its details, picture, and breaks, then its age
+ * and what it was matched to, then its genre, media root, and tags. A panel is
+ * one section or a stack of two short ones.
  */
-const PANELS: { keys: MediaFilterKey[]; wide?: boolean }[] = [
-  { keys: ["matchState"] },
-  { keys: ["contentType", "status"] },
-  { keys: ["detail", "collection"] },
-  { keys: ["pictureSize", "breaks"] },
-  { keys: ["shape", "fieldOrder"] },
-  { keys: ["decade"] },
-  { keys: ["seriesTmdbId"] },
-  { keys: ["franchiseTmdbId"] },
-  { keys: ["genre"] },
-  { keys: ["mediaRootId"], wide: true },
-  { keys: ["tagId"], wide: true },
+const PANELS: MediaFilterKey[][] = [
+  ["matchState"],
+  ["clipType"],
+  ["contentType", "status"],
+  ["detail", "collection"],
+  ["pictureSize", "breaks"],
+  ["shape", "fieldOrder"],
+  ["decade"],
+  ["seriesTmdbId"],
+  ["franchiseTmdbId"],
+  ["genre"],
+  ["mediaRootId"],
+  ["tagId"],
 ];
 
 /** Counts the filter keys in use, which the Filter button shows. */
@@ -253,11 +262,8 @@ export function CatalogFilterDialog({
   return (
     <WindowDialog title="Filter media" onClose={onClose}>
       <div className="filter-sections">
-        {PANELS.map(({ keys, wide }) => (
-          <div
-            key={keys.join()}
-            className={wide ? "filter-panel filter-wide" : "filter-panel"}
-          >
+        {PANELS.map((keys) => (
+          <div key={keys.join()} className="filter-panel">
             {keys.map(filterSection)}
           </div>
         ))}
