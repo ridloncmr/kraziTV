@@ -33,6 +33,22 @@ export async function replaceCollectionMembers(
     return { kind: "unknown_media_items", mediaItemIds: unknown };
   }
 
+  await writeMembership(trx, id, mediaItemIds, now);
+  return { kind: "replaced", members: await selectMembers(trx, id) };
+}
+
+/**
+ * Writes a collection's full membership in the order given, inside the
+ * caller's transaction. For a caller that already knows the collection and
+ * every item are cataloged, as maintenance does from what it just read, and
+ * needs no members back, since every other database read waits meanwhile.
+ */
+export async function writeMembership(
+  trx: Kysely<DatabaseSchema>,
+  id: string,
+  mediaItemIds: readonly string[],
+  now: number,
+): Promise<void> {
   await trx
     .updateTable("media_collections")
     .set({ updated_at: now })
@@ -43,7 +59,6 @@ export async function replaceCollectionMembers(
     .where("media_collection_id", "=", id)
     .execute();
   await insertMembers(trx, id, mediaItemIds, now);
-  return { kind: "replaced", members: await selectMembers(trx, id) };
 }
 
 /**

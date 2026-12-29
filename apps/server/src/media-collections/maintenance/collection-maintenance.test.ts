@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingCollectionMaintenance } from "../../testing/recording-collection-maintenance.js";
 import { CatalogRemovalService } from "../../catalog-removal/catalog-removal-service.js";
@@ -7,13 +7,21 @@ import { ScheduleService } from "../../schedules/schedule-service.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
+  rootFixture,
 } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { seedEpisodes } from "../../testing/collection-fixtures.js";
 import { manualClock } from "../../testing/manual-clock.js";
+import {
+  itemId,
+  setupEnrichmentScan,
+  scanToEnd,
+  waitForScanEnd,
+} from "../../testing/enrichment-scan.js";
 import { correctionRow } from "../../testing/metadata-match-fixtures.js";
 import { recordingLog } from "../../testing/recording-log.js";
 import { flushMicrotasks } from "../../testing/flush-microtasks.js";
+import { SCAN_FIREFLY } from "../../testing/scan-metadata.js";
 import { createBarrier } from "../../testing/test-barrier.js";
 import {
   cleanUpTestEnvironment,
@@ -248,6 +256,73 @@ describe("CollectionMaintenance", () => {
     await pass;
 
     expect(await memberIds(context, context.office)).toEqual(["e2"]);
+  });
+
+  it("keeps a scan's commit out of a running pass, then adds what the scan found", async () => {
+    const [file1, file2, file3] = [1, 2, 3].map(
+      (episode) => `Firefly/Season 1/s01e0${episode}.mkv`,
+    ) as [string, string, string];
+    const files = [file1, file2];
+    let afterBegin: ImmediateTransactionHooks["afterBegin"];
+    const context = await setupEnrichmentScan({
+      files,
+      maintenance: { request: () => maintenance.request() },
+    });
+    const maintenance: CollectionMaintenance = new CollectionMaintenance({
+      db: context.db,
+      schedules: new ScheduleService(context.db, {
+        now: () => FIXTURE_TIME,
+        transactionHooks: { afterBegin: () => afterBegin?.() },
+      }),
+      log: recordingLog(),
+    });
+    const { db, scanner, tmdb } = context;
+    tmdb.series.push(SCAN_FIREFLY);
+    await scanToEnd(context);
+    const e1 = await itemId(context, file1);
+    const e2 = await itemId(context, file2);
+    const collections = new MediaCollectionRepository(db);
+    const { id } = await collections.createAutomatic("Firefly", {
+      kind: "series",
+      tmdbId: SCAN_FIREFLY.id,
+    });
+    const members = async () =>
+      (await collections.listMembers(id))?.map((m) => m.mediaItemId);
+    // Gives the running pass a membership to write.
+    await db
+      .insertInto("metadata_corrections")
+      .values(correctionRow(e1, { season_number: 2 }))
+      .execute();
+
+    // The scan has read all it needs and waits for TMDB.
+    files.push(file3);
+    const lookup = createBarrier();
+    tmdb.nextCallBarrier = lookup;
+    await scanner.start(rootFixture.id);
+    await lookup.reached;
+    // The pass holds write authority and has read nothing yet.
+    const passBegun = createBarrier();
+    afterBegin = () => {
+      afterBegin = undefined;
+      return passBegun.wait();
+    };
+    const pass = maintenance.request();
+    await passBegun.reached;
+    lookup.release();
+    await vi.waitFor(() =>
+      expect(scanner.status(rootFixture.id)?.phase).toBe("committing"),
+    );
+    // Queued behind the commit, and ahead of the pass the scan asks for.
+    const afterCommit = members();
+    passBegun.release();
+
+    await pass;
+    await expect(afterCommit).resolves.toEqual([e2, e1]);
+    await expect(waitForScanEnd(context)).resolves.toMatchObject({
+      phase: "completed",
+    });
+    const e3 = await itemId(context, file3);
+    await expect(members()).resolves.toEqual([e2, e3, e1]);
   });
 
   it("does not rewrite a collection converted to manual while a pass waited to run", async () => {
