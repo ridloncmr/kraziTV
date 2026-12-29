@@ -353,7 +353,8 @@ how many files changed.
 
 For an exception, tick the files and click **Type…**, beside **Delete…**. A
 file's own type wins over its folder's, whatever you do to the folder later,
-until you pick **Same as folder**.
+until you pick **Same as folder**. Saving clears the selection, so you can tick
+the next batch right away.
 
 - Only shows and movies are looked up on TMDB. A movie you make filler keeps its
   match, so making it a show again needs no new lookup.

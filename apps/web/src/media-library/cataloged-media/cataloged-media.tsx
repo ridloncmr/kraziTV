@@ -172,7 +172,13 @@ export function CatalogedMedia({
               onChange={browsing.setOffset}
             />
           )}
-          <div className="row-actions" role="group" aria-label="Selected media">
+          {/* Takes focus when a dialog used up the selection its button needs. */}
+          <div
+            tabIndex={-1}
+            className="row-actions"
+            role="group"
+            aria-label="Selected media"
+          >
             <button
               disabled={chosen.size === 0}
               onClick={() =>

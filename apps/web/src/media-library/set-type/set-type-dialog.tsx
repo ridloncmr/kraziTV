@@ -19,6 +19,8 @@ const SAME_AS_FOLDER = "same_as_folder";
  * type it has now. Chosen files can differ, so they start at none and the
  * owner must pick, and only they can go back to their folder's type. The
  * server decides which files that changes; a refusal leaves the dialog open.
+ * OK on a folder whose type was not changed writes nothing: that type may come
+ * from a folder above, and storing it here would stop it following for good.
  */
 export function SetTypeDialog({
   subject,
@@ -36,8 +38,10 @@ export function SetTypeDialog({
   const mutation = useMutation();
   const gone = goneWords(mutation.error);
 
-  /** Sends the chosen type to the folder's route, or to the files' in one batch. */
+  /** Sends the chosen type to the folder's route, or to the files' in one batch, unless a folder keeps its type. */
   function save() {
+    if (subject.kind === "folder" && choice === subject.clipType)
+      return onClose();
     const clipType = choice === SAME_AS_FOLDER ? null : (choice as ClipType);
     const [path, method, target] =
       subject.kind === "folder"
@@ -102,6 +106,10 @@ export function SetTypeDialog({
             looked up on TMDB.
             {subject.kind === "folder" &&
               " Files kraziTV scans here later get this type too."}
+          </p>
+          <p className="secondary">
+            Commercials, filler, and other files made for breaks are skipped on
+            the air when an automatic collection picked them up by itself.
           </p>
         </fieldset>
         <RequestFeedback

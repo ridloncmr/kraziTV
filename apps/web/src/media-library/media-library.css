@@ -35,7 +35,8 @@
 .folder-path {
   margin: 6px 0;
 }
-.folder-path:focus-visible {
+.folder-path:focus-visible,
+.list-toolbar .row-actions:focus-visible {
   outline: 1px dotted var(--xp-text);
 }
 .folder-path ol {

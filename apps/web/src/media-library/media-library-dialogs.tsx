@@ -46,7 +46,8 @@ export function MediaLibraryDialogs({
   onScan,
   onRetry,
   onRemoved,
-  onTypeSet,
+  onFolderTypeSet,
+  onFileTypesSet,
   onOpenChannels,
   refresh,
 }: {
@@ -65,8 +66,10 @@ export function MediaLibraryDialogs({
   onRetry: (scope: RetryScope) => void;
   /** A removal finished; the page reports it and clears its selection. */
   onRemoved: (feedback: string) => void;
-  /** A folder or some files got a type; the page reports it. */
-  onTypeSet: (feedback: string) => void;
+  /** A folder got a type; the page reports it. */
+  onFolderTypeSet: (feedback: string) => void;
+  /** The selected files got a type; the page reports it and clears its selection. */
+  onFileTypesSet: (feedback: string) => void;
   /** Opens My Channels, where a reservation blocking a removal is resolved. */
   onOpenChannels?: () => void;
   /** Reloads the page's lists after a write. */
@@ -125,7 +128,8 @@ export function MediaLibraryDialogs({
           subject={dialog.subject}
           onSaved={(feedback) => {
             close();
-            onTypeSet(feedback);
+            if (dialog.subject.kind === "folder") onFolderTypeSet(feedback);
+            else onFileTypesSet(feedback);
           }}
           onClose={close}
         />

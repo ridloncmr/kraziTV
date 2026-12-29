@@ -521,9 +521,10 @@ Collection members, and media roots in the top table, name their type beside the
 title or path when it is not show. Decided without the owner: the dialog says how
 many files a type reaches before saving and how many changed after, because only
 the server knows which files keep a type of their own; **Type…** starts at no
-type, since the chosen files can differ; the files stay selected afterwards; and
-excluded files in a collection show no type. Left for the owner: look at both
-dialogs.
+type, since the chosen files can differ; saving clears the selection, so the next
+batch never retypes the last one; **OK** on a folder whose type was not changed
+writes nothing; and excluded files in a collection show no type. Left for the
+owner: look at both dialogs.
 
 **Goal**: The owner says what a folder holds once, and can make an exception
 for any file.

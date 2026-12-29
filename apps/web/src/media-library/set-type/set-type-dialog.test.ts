@@ -57,6 +57,13 @@ async function openRootType() {
   return within(screen.getByRole("dialog", { name: "What's in this folder" }));
 }
 
+/** Says, in either dialog, that a type can take a file off the air. */
+const SKIPPED =
+  "Commercials, filler, and other files made for breaks are skipped on the air when an automatic collection picked them up by itself.";
+
+const isTicked = (title: string) =>
+  screen.getByLabelText<HTMLInputElement>(`Select ${title}`).checked;
+
 const typeButton = () =>
   screen.getByRole<HTMLButtonElement>("button", { name: "Type…" });
 
@@ -64,6 +71,8 @@ const typeButton = () =>
 function openFileTypes(...titles: string[]) {
   for (const title of titles)
     fireEvent.click(screen.getByLabelText(`Select ${title}`));
+  // A real click focuses the button; fireEvent does not.
+  typeButton().focus();
   fireEvent.click(typeButton());
   return within(screen.getByRole("dialog", { name: "Type" }));
 }
@@ -99,6 +108,7 @@ it("sets a media root's type, starting at the type it has", async () => {
   expect(
     dialog.getByText(/not looked up on TMDB\. Files kraziTV scans here later/),
   ).toBeTruthy();
+  expect(dialog.getByText(SKIPPED)).toBeTruthy();
   chooseOption(typeField(dialog), "Station ID");
   api.reply("/media-roots", [mediaRoot({ clipType: "station_id" })]);
   fireEvent.click(ok(dialog));
@@ -116,7 +126,7 @@ it("sets a media root's type, starting at the type it has", async () => {
   expect(onMediaRootsChanged).toHaveBeenCalledOnce();
 });
 
-it("sets the selected files' type once one is chosen, and keeps them selected", async () => {
+it("sets the selected files' type once one is chosen, then clears the selection", async () => {
   const { api } = await showLibrary();
   api.reply(FILES_WRITE, { changedItemCount: 1 }, "POST");
   expect(typeButton().disabled).toBe(true);
@@ -125,6 +135,7 @@ it("sets the selected files' type once one is chosen, and keeps them selected", 
   expect(
     dialog.getByText("Sets the type of the 2 files you selected."),
   ).toBeTruthy();
+  expect(dialog.getByText(SKIPPED)).toBeTruthy();
   expect(ok(dialog).disabled).toBe(true);
   chooseOption(typeField(dialog), "Promo");
   api.reply("/media-items", {
@@ -139,8 +150,66 @@ it("sets the selected files' type once one is chosen, and keeps them selected", 
     mediaItemIds: ["z", "a"],
     clipType: "promo",
   });
-  expect(screen.getByLabelText<HTMLInputElement>("Select Alpha").checked).toBe(
-    true,
+  expect(isTicked("Alpha")).toBe(false);
+  expect(typeButton().disabled).toBe(true);
+});
+
+it("sends only the second batch when files are typed in two goes", async () => {
+  const { api } = await showLibrary();
+  api.reply(FILES_WRITE, { changedItemCount: 1 }, "POST");
+  for (const [title, type] of [
+    ["Alpha", "Commercial"],
+    ["Zulu", "Bumper"],
+  ]) {
+    const dialog = openFileTypes(title);
+    chooseOption(typeField(dialog), type);
+    fireEvent.click(ok(dialog));
+    await screen.findByText(`Set 1 file to ${type}. 1 file changed type.`);
+    // Type… cannot take focus back with nothing selected, so its group does.
+    expect(document.activeElement).toBe(
+      screen.getByRole("group", { name: "Selected media" }),
+    );
+  }
+  expect(api.requestsTo(FILES_WRITE).map((request) => request.body)).toEqual([
+    { mediaItemIds: ["z"], clipType: "commercial" },
+    { mediaItemIds: ["a"], clipType: "bumper" },
+  ]);
+});
+
+it("keeps the selected files when a folder's type is saved", async () => {
+  const { api } = await showLibrary();
+  api.reply(FOLDER_WRITE, { changedItemCount: 0 }, "PUT");
+  fireEvent.click(screen.getByLabelText("Select Alpha"));
+
+  const dialog = await openRootType();
+  chooseOption(typeField(dialog), "Filler");
+  fireEvent.click(ok(dialog));
+
+  await screen.findByText("Set /media to Filler. No file changed type.");
+  expect(isTicked("Alpha")).toBe(true);
+});
+
+it("stores nothing on a folder when OK is clicked with its type unchanged", async () => {
+  const { api } = await showLibrary();
+
+  const dialog = await openRootType();
+  chooseOption(typeField(dialog), "Filler");
+  chooseOption(typeField(dialog), "Commercial");
+  fireEvent.click(ok(dialog));
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(api.requestsTo(FOLDER_WRITE)).toEqual([]);
+});
+
+it("gives focus back to the folder's menu button on Escape", async () => {
+  await showLibrary();
+  await openRootType();
+
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Actions for /media" }),
   );
 });
 
@@ -212,4 +281,5 @@ it("says what to do when a selected file has left the catalog", async () => {
       "Some of the selected files are no longer in the catalog. Close this, clear the selection, and select them again.",
     ),
   );
+  expect(isTicked("Alpha")).toBe(true);
 });

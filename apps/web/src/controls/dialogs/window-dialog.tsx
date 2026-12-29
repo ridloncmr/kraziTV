@@ -63,7 +63,8 @@ export function WindowDialogFrame({ children }: { children: ReactNode }) {
 /**
  * A dialog owned by the program window it opens in. It covers only that
  * window's content, leaving other windows and the taskbar usable, so it is
- * not marked aria-modal. Escape closes it, and focus returns to its opener.
+ * not marked aria-modal. Escape closes it, and focus returns to its opener, or
+ * to the nearest area around it that takes focus once the opener is disabled.
  * A busy dialog cannot close, because unmounting would abandon a request the
  * server may still commit. A dialog opened from inside another stacks over
  * it in the same layer and makes it inert until it closes.
@@ -100,7 +101,12 @@ export function WindowDialog({
     );
     (first ?? panel.current)?.focus();
     return () => {
-      if (opener instanceof HTMLElement) opener.focus();
+      if (!(opener instanceof HTMLElement)) return;
+      // A write can disable its own opener, as a used-up selection does.
+      const target = opener.matches(":disabled")
+        ? opener.closest<HTMLElement>("[tabindex]")
+        : opener;
+      target?.focus();
     };
   }, []);
   const dialog = (

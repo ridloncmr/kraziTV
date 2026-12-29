@@ -1,5 +1,5 @@
 import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
-import { displayCount } from "../../controls/formatting/display-count.js";
+import { filesWords } from "../../controls/formatting/files-words.js";
 import { RowMenu } from "../../controls/popups/row-menu.js";
 import type { CatalogFolder } from "../../http/contracts/media.js";
 import type { FolderStep } from "./use-catalog-browsing.js";
@@ -40,10 +40,7 @@ export function FolderRows({
           </button>
         </div>
       </td>
-      <td colSpan={2}>
-        {displayCount(folder.itemCount)}{" "}
-        {folder.itemCount === 1 ? "file" : "files"}
-      </td>
+      <td colSpan={2}>{filesWords(folder.itemCount)}</td>
       <td>
         <div className="match-cell">
           <span>

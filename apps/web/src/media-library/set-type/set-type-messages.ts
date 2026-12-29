@@ -1,5 +1,5 @@
 import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
-import { displayCount } from "../../controls/formatting/display-count.js";
+import { filesWords } from "../../controls/formatting/files-words.js";
 import { ApiError } from "../../http/api-error.js";
 import type {
   CatalogFolder,
@@ -16,10 +16,10 @@ export type TypeSubject =
 /** Says how many files a type set now reaches, before the owner sets it. */
 export function reachWords(subject: TypeSubject): string {
   if (subject.kind === "items")
-    return `Sets the type of the ${files(subject.mediaItemIds.length)} you selected.`;
+    return `Sets the type of the ${filesWords(subject.mediaItemIds.length)} you selected.`;
   return subject.itemCount === 0
     ? "It holds no cataloged files yet."
-    : `Reaches the ${files(subject.itemCount)} in it, at every level below. A file or folder inside it that has a type of its own keeps it.`;
+    : `Reaches the ${filesWords(subject.itemCount)} in it, at every level below. A file or folder inside it that has a type of its own keeps it.`;
 }
 
 /**
@@ -34,12 +34,12 @@ export function savedTypeWords(
   const what =
     subject.kind === "folder"
       ? subject.path
-      : files(subject.mediaItemIds.length);
+      : filesWords(subject.mediaItemIds.length);
   const set =
     clipType === null
       ? `Set ${what} to the same type as ${subject.kind === "items" && subject.mediaItemIds.length > 1 ? "their folders" : "its folder"}.`
       : `Set ${what} to ${CLIP_TYPE_LABELS[clipType]}.`;
-  return `${set} ${changedCount === 0 ? "No file" : files(changedCount)} changed type.`;
+  return `${set} ${changedCount === 0 ? "No file" : filesWords(changedCount)} changed type.`;
 }
 
 /**
@@ -57,9 +57,4 @@ export function goneWords(error: Error | undefined): string | undefined {
     default:
       return undefined;
   }
-}
-
-// Counts files with grouped digits and the right plural.
-function files(count: number): string {
-  return `${displayCount(count)} ${count === 1 ? "file" : "files"}`;
 }

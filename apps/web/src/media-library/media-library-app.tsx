@@ -100,8 +100,8 @@ export function MediaLibraryApp({
     refresh();
     onMediaRootsChanged();
   }
-  /** Reports a finished removal and releases the selection it removed. */
-  function removed(feedback: string) {
+  /** Reports a removal, or a type set on the chosen files, and clears the selection so the next batch starts empty. */
+  function selectionDone(feedback: string) {
     setChosen(new Set());
     filesChanged(feedback);
   }
@@ -320,8 +320,9 @@ export function MediaLibraryApp({
         onFilter={browsing.setFilter}
         onScan={startScan}
         onRetry={retryLookups}
-        onRemoved={removed}
-        onTypeSet={filesChanged}
+        onRemoved={selectionDone}
+        onFolderTypeSet={filesChanged}
+        onFileTypesSet={selectionDone}
         onOpenChannels={() => openProgram("channels")}
         refresh={refresh}
       />

@@ -121,3 +121,33 @@ it("stacks a dialog opened from another in the same layer, holding the outer one
   expect(outer.hasAttribute("inert")).toBe(false);
   expect(document.activeElement).toBe(more);
 });
+
+// An area whose one opener is disabled once its dialog has been used.
+function OneUse() {
+  const [state, setState] = useState<"new" | "open" | "used">("new");
+  return createElement(
+    "div",
+    { role: "group", tabIndex: -1 },
+    createElement(
+      "button",
+      { disabled: state === "used", onClick: () => setState("open") },
+      "Use",
+    ),
+    state === "open" &&
+      createElement(WindowDialog, {
+        title: "Use it",
+        onClose: () => setState("used"),
+        children: null,
+      }),
+  );
+}
+
+it("returns focus to the area around an opener that was disabled meanwhile", () => {
+  render(createElement(WindowDialogFrame, null, createElement(OneUse)));
+  const opener = screen.getByRole("button", { name: "Use" });
+  opener.focus();
+  fireEvent.click(opener);
+
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(document.activeElement).toBe(screen.getByRole("group"));
+});
