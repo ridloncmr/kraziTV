@@ -27,6 +27,7 @@ export type ScheduleChangeReason =
   | "assignment_deleted"
   | "assignments_reordered"
   | "marathon_settings_changed"
+  | "break_settings_changed"
   | "rule_created"
   | "rule_changed"
   | "rule_deleted"
