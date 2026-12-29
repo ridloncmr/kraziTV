@@ -794,14 +794,19 @@ can still be checked.
 
 **Scope**:
 
-- Migration `048` adds the paused setting to `server_settings`.
+- Migration `048` adds the paused setting to `server_settings`, and
+  `includes_chapter_marks` to `media_break_requests`: 0 or 1, not null, 1 by
+  default, since every request stored before it was a **Check now**.
 - Pause stops the files in progress and gives back their tries; resume starts
   them over. The pause lasts through a restart.
 - **Check again** and **Check now** on one file go ahead of everything waiting,
   start when a place is free, and run while paused without starting any other
   file. They still wait for a catalog scan.
 - **Check next** moves a waiting file to the front, and does not run while
-  paused.
+  paused. It is not a way of asking for a file that has enough chapter marks, so
+  such a file is still never decoded for it.
+- What a request stores, and how one ends when the file's own marks are enough,
+  as [What A Request Stores](#what-a-request-stores) says.
 - Routes for pause, resume, and check next.
 
 **Out of scope**: The screens.
@@ -810,13 +815,69 @@ can still be checked.
 for migration order.
 
 **Implementation notes**: Owner: backend-engineer. Use the `tdd` skill. A
-request's "goes first" and "runs while paused" are the two columns the spec
+request's "goes first" and "runs while paused" are two of the columns the spec
 gives `media_break_requests`; **Check next** sets only the first.
+
+#### What A Request Stores
+
+BRK-013 builds this for one file, and BRK-026 for many.
+
+| Asked with                                                       | `goes_first` | `runs_while_paused` | `includes_chapter_marks` | Gives tries back | Ticket  |
+| ---------------------------------------------------------------- | ------------ | ------------------- | ------------------------ | ---------------- | ------- |
+| **Check now**, **Check again**, **Try again**                    | 1            | 1                   | 1                        | Yes              | BRK-013 |
+| **Check next**                                                   | 1            | 0                   | 0                        | No               | BRK-013 |
+| Selected files                                                   | 0            | 0                   | 1                        | Yes              | BRK-026 |
+| A media root, a collection, or the whole library, box ticked     | 0            | 0                   | 1                        | Yes              | BRK-026 |
+| A media root, a collection, or the whole library, box not ticked | 0            | 0                   | 0                        | Yes              | BRK-026 |
+| A folder, box ticked or not                                      | 0            | 0                   | As the box               | Yes              | BRK-024 |
+
+- **Waiting or not**: a requested file whose own marks are enough is waiting only
+  if its flag is 1. Everything that says what is waiting goes by this rule, since
+  a request with 0 can stay stored for days, or for as long as a pause, before
+  its turn comes and it is deleted. BRK-013 uses it for
+  `GET /media-items/:id/breaks`, and BRK-014 for its lists, counts, and
+  estimates.
+- **Gives tries back**: as `storeRequest` does, a failed file reads as unchecked
+  again with no try counted. Without that, a request for a file that failed twice
+  would never run and never end.
+- **Asked for twice**: a file has one row. Each of the three columns keeps the
+  larger of the stored and the new value, so a later request adds to an earlier
+  one and never takes anything away. **Check next** on a file from a ticked
+  request therefore leaves it to be decoded, and a request with the box not
+  ticked leaves a **Check now** as it was. `requested_at` changes only when
+  **Check next** moves a file that is not already to be checked at once.
+- **Chapters never read**: the file is requested like any other, and its chapters
+  are read at its turn, before anything is decoded, as BRK-011 does. `checkFile`
+  then goes on to decode by `includes_chapter_marks`, not by whether the file was
+  requested.
+- **When its own marks are enough**: a request with 0 is deleted when its turn
+  comes, with nothing decoded, no try counted, and no scan row changed. Do this
+  where the next request is chosen, by the `summarizeBreaks` rule `findLeft` uses.
+  It is the second place that ends a request, beside `saveCheck`, which is never
+  called when no check runs: a catalog scan may have read the marks, or a restart
+  come right after a check did. Correct the comment on `saveCheck`, which says
+  that only it and removal end one. A check that read the chapters and ended as `not_needed` leaves
+  its row, and the next choice deletes it. So it cannot loop, since the row is
+  gone before a second check, nor stay, since a restart or a catalog scan that
+  read the chapters meanwhile leads to the same choice.
+- That delete names the flag (`includes_chapter_marks = 0`), so a **Check now**
+  stored since the row was read is not lost. Yield between requests passed over,
+  as the runner does for the files left: there may be thousands.
+- The flag has to be stored. Reading a file's chapters says whether its marks are
+  enough, not whether the owner asked for it anyway, and after a restart the row
+  is all that is left of the request.
 
 **Verification**: A pause survives a restart; resume continues with what is
 left; a check-again while paused decodes that one file and no other, and its
 failure keeps the earlier breaks; check next reorders without running while
-paused.
+paused. For a file whose chapters were never read and turn out to be enough:
+after **Check next** it is not decoded, its request is gone, and it is not picked
+again, also when the server restarts right after its chapters were stored; after
+**Check now**, before or after a **Check next**, or while its chapters are being
+read, it is decoded. After **Check next** while paused, then a catalog scan that
+reads enough marks, the `GET` answers `request: null`; after **Check now** on a
+file with enough marks it answers `waiting`. A migration test that a request
+stored before it reads 1.
 
 **Docs impact**: None.
 
@@ -835,7 +896,10 @@ the database.
   four filters; couldn't be checked with reasons.
 - Files using their chapter marks, as BRK-010's many-items function works them
   out, appear under **Uses chapter marks** and are left out of the counts and
-  estimates. A row's break count and its **Edited by you** and file-changed
+  estimates, unless they are waiting by the rule in
+  [What A Request Stores](#what-a-request-stores): one requested with the flag at
+  1 is under **Up next**, or **Checking now** once it starts, and is counted and
+  estimated like any other. A row's break count and its **Edited by you** and file-changed
   marks come from that function and BRK-010's edits.
 - Time left as the spec's **Running** section defines it: media minutes left
   times recent seconds per minute, by files at once, separate rates for shows
@@ -853,7 +917,9 @@ times-only fixture: media minutes, movie or show, and seconds taken, in finish
 order.
 
 **Verification**: Each state is reported for its condition; counts match
-direct table counts in the same test; the lists page and search; estimates are
+direct table counts in the same test; the lists page and search; a requested file
+with enough marks is under **Up next**, counted, and estimated with the flag at 1,
+and under **Uses chapter marks** and in neither with it at 0; estimates are
 absent before 10 files and present after; on the rows of BRK-006's fixture, the
 estimate at the halfway mark is within 25% of what it took.
 
@@ -1130,12 +1196,17 @@ channel to need them.
 adds a button and dialog to. BRK-026, for the requests and the count.
 
 **Implementation notes**: Owner: web-engineer. One confirm dialog serves all
-three places; the count comes from BRK-026's bulk request preview. The tick box
-is never remembered, in state or in storage.
+three places; the count comes from BRK-026's bulk request preview. When that
+says some files' chapters were never read, the dialog says the box adds at least
+that many files. When it knows of none yet, it says instead: "kraziTV hasn't
+looked for chapter marks in 340 of these files yet, so it can't say how many this
+adds." The tick box is never remembered, in state or in storage.
 
 **Verification**: Tests that selection sends the item set with no dialog; each
-of the three places opens the dialog unticked, shows the count, and sends the
-flag as ticked; reopening it is unticked again.
+of the three places opens the dialog unticked, shows the count, as "at least"
+when some chapters are unread, or the sentence for none known yet and never "at
+least 0", and sends the flag as ticked; reopening it is
+unticked again.
 
 **Docs impact**: `wiki/Break-Finder.md`, `wiki/Media-Library.md`, and
 `wiki/Collections.md`.
@@ -1290,11 +1361,16 @@ the whole library to be checked, and is told how many files that is.
 
 - Bulk requests: a set of items, a media root, a collection, or the whole
   library, each with an include-chapter-marks flag and a count of how many
-  files that flag would add.
+  files that flag would add. Each stores what BRK-013's
+  [What A Request Stores](#what-a-request-stores) says; the column, the rule for a
+  file asked for twice, and how a request ends are built there.
 - Selected items ignore the skip and are checked even when already checked. A
   media root, a collection, and the whole library leave out unchanged files
   already checked.
-- A preview of a request returns its counts and writes nothing.
+- A preview of a request returns its counts and writes nothing. Files whose
+  chapters were never read count as ones the request queues, box ticked or not,
+  and the preview also says how many they are: nobody can know yet how many of
+  them the flag adds.
 - Requests are rows in BRK-009's `media_break_requests`, and run ahead of what
   the server chose, in BRK-011's order.
 
@@ -1315,6 +1391,11 @@ off skips files with enough marks and with it on does not; selected items run
 whether they have marks or were already checked; a root, collection, or library
 request leaves out checked files; the preview's counts equal what the request
 then queues, and the preview writes nothing; a request made while paused waits
-for resume.
+for resume. For a file whose chapters were never read and turn out to be enough:
+with the flag off it is never decoded and its request is gone, also after a
+restart before its turn; with the flag on, or selected, it is decoded, also when
+it is asked for again with the flag off. A file that failed twice is decoded after
+being selected, and after a whole-library request, and its request then ends,
+also when it fails twice again.
 
 **Docs impact**: None.

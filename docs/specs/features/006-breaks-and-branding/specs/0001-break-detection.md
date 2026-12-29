@@ -129,7 +129,9 @@ The owner is told as it happens, in three places:
 - **Find breaks** on a folder or collection, and **Check the whole library**, ask
   first, with a tick box that starts unticked: **Also check shows and movies
   that have chapter marks**. It says how many files that adds, and that
-  they already have breaks.
+  they already have breaks. While some files' chapter marks have not been read
+  yet, it says "at least" that many, or, when it knows of none, that kraziTV can't
+  say yet how many.
 - **Selecting files and picking Find breaks** in Media Library checks exactly
   those files, chapter marks or not, checked before or not. **Check now** in a
   file's **Breaks…** dialog does the same for one.
@@ -480,7 +482,9 @@ What could be tried next, none of it built:
   how many tries it has had, why it failed, the owner's no-breaks choice, and
   the file's size and modified time when the owner last edited its break points.
 - `media_break_requests`: items the owner asked to have checked, whether they
-  go first, and whether they run while paused. Deleted when the item finishes.
+  go first, whether they run while paused, and whether they are checked even with
+  enough chapter marks. Deleted when the item finishes or turns out to need no
+  check.
 - One server setting: whether the scan is paused.
 - `media_break_candidates`: item, instant, black and silence lengths. This is
   evidence, replaced by each scan.
