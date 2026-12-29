@@ -1,4 +1,8 @@
-import type { BreakScanStatus } from "../http/contracts/break-scan.js";
+import type {
+  BreakScanStatus,
+  ListedBreakFile,
+} from "../http/contracts/break-scan.js";
+import { itemWith } from "./admin-fixtures.js";
 
 /** A large library partway through being checked for breaks, with what a test changes. */
 export function breakScanStatus(
@@ -12,6 +16,29 @@ export function breakScanStatus(
     lastFinishedAt: "2026-12-29T15:12:00.000Z",
     nextDayMsLeft: 50 * 60_000,
     allMsLeft: 26 * 60 * 60_000,
+    ...overrides,
+  };
+}
+
+/** A file checked once with two breaks found, listed by its title, with what a test changes. */
+export function listedBreakFile(
+  title: string,
+  overrides: Partial<ListedBreakFile> = {},
+): ListedBreakFile {
+  return {
+    mediaItem: itemWith(title, {}),
+    breakCount: 2,
+    usesChapterMarks: false,
+    isChecked: true,
+    isRequested: false,
+    noBreaks: false,
+    isEdited: false,
+    isFileChanged: false,
+    finishedAt: new Date(2026, 11, 29, 15, 12).toISOString(),
+    failureKind: null,
+    failureReason: null,
+    runningMs: null,
+    nextAiring: null,
     ...overrides,
   };
 }

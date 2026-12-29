@@ -12,6 +12,7 @@ import type { TimerScheduler } from "@krazitv/signal";
 
 import type { BreakCheckOutcome, BreakCheckTarget } from "../contracts.js";
 import { startCheckTimeLimit } from "./check-time-limit.js";
+import { UNREADABLE_REASON } from "./failure-reasons.js";
 import type { MediaRootReads } from "./media-root-reads.js";
 
 /** What runs FFmpeg and ffprobe for a check; tests replace both. */
@@ -116,7 +117,7 @@ function withoutState(
   const { code } = (readError ?? {}) as NodeJS.ErrnoException;
   if (code === "ENOENT" || code === "ENOTDIR") return { kind: "file_missing" };
   return failed(
-    new BreakDetectionError("The file could not be read", { cause: readError }),
+    new BreakDetectionError(UNREADABLE_REASON, { cause: readError }),
     checked,
   );
 }

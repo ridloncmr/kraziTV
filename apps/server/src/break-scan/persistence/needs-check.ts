@@ -1,13 +1,13 @@
 import { isUnchanged, type FileState } from "@krazitv/media";
 
+import { FILE_CHANGED_REASON } from "../file-check/failure-reasons.js";
+
 type FileStamp = FileState["stamp"];
 
 /** How often a file is checked before it is left alone: once, and one retry. */
 export const MAX_TRIES = 2;
 /** How long a failed file waits for its retry, in case the cause passes. */
 export const RETRY_DELAY_MS = 60 * 60_000;
-/** Shown to the owner, who can ask again. */
-export const FILE_CHANGED_REASON = "The file changed since the last media scan";
 
 /**
  * Whether a check made of a file in one state still speaks for the file the

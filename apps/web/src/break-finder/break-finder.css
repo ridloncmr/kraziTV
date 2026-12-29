@@ -12,3 +12,28 @@
   justify-content: space-between;
   gap: 8px;
 }
+.break-files:focus-visible {
+  outline: 1px dotted var(--xp-text);
+}
+.program-page .break-files > .list-toolbar {
+  align-items: end;
+}
+.break-files > p {
+  margin: 4px 0;
+}
+.break-files .search-field {
+  flex: 1 1 160px;
+  margin-bottom: 0;
+}
+.program-page .break-filter select {
+  width: auto;
+}
+/* A file name often has no space to wrap at, and would push the buttons out of the window. */
+.break-file-name {
+  min-width: 110px;
+  overflow-wrap: anywhere;
+}
+/* Counts up every second, so its digits keep their places. */
+.break-file-time {
+  font-variant-numeric: tabular-nums;
+}

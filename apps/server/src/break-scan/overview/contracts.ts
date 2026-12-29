@@ -112,6 +112,8 @@ export interface ListedFile extends Pick<
   FileReport,
   | "trustedCount"
   | "usesChapterMarks"
+  | "isChecked"
+  | "isRequested"
   | "isEdited"
   | "isFileChanged"
   | "noBreaks"
