@@ -54,6 +54,8 @@ const GATED_ROUTES = [
   "POST /media-items/matches",
   "GET /media-items/decades",
   "GET /media-items/folder",
+  "PUT /media-items/folder/clip-type",
+  "POST /media-items/clip-types/batch",
   "GET /media-items/:id",
   "GET /media-items/:id/breaks",
   "POST /media-items/:id/breaks/check",

@@ -49,6 +49,8 @@ import {
 import { registerChannelStreamRoutes } from "./channels/routes/channel-stream-routes.js";
 import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { registerBroadcastProfileRoutes } from "./broadcast-profiles/broadcast-profile-routes.js";
+import type { ClipTypeRepository } from "./clip-types/clip-type-repository.js";
+import { registerClipTypeRoutes } from "./clip-types/clip-type-routes.js";
 import type { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import { registerSourceHintRoutes } from "./source-hints/source-hint-routes.js";
 import type { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
@@ -117,6 +119,7 @@ export type ServerDependencies = {
   mediaRoots: MediaRootRepository;
   scanner: CatalogScanner;
   mediaItems: MediaItemRepository;
+  clipTypes: ClipTypeRepository;
   sourceHints: SourceHintRepository;
   mediaCollections: MediaCollectionRepository;
   /** Passes once at boot, and stops before the database closes. */
@@ -224,6 +227,7 @@ function registerRoutes(
       return status === undefined ? null : toApiScanStatus(status);
     },
     () => dependencies.mediaItems.countMatchesByRoot(),
+    () => dependencies.clipTypes.listRootTypes(),
     () => dependencies.quickLook.waitingFiles(),
     (pathKey) => dependencies.catalogRemovals.reclaimRemovedPath(pathKey),
   );
@@ -233,6 +237,7 @@ function registerRoutes(
     dependencies.mediaRoots,
   );
   registerMediaItemRoutes(server, dependencies.mediaItems);
+  registerClipTypeRoutes(server, dependencies.clipTypes);
   registerBreakScanRoutes(server, dependencies.breakScans);
   registerBreakPreviewRoutes(
     server,

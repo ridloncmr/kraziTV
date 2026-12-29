@@ -71,6 +71,8 @@ export const itemFixture: Insertable<MediaItemTable> = {
   probed_file_modified_at: null,
   source_facts_version: null,
   chapters_version: null,
+  clip_type: null,
+  effective_clip_type: "show",
 };
 
 /**

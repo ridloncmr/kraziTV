@@ -44,7 +44,12 @@ describe("GET /media-items/folder", () => {
       status: 200,
       body: {
         folders: [
-          { name: "Season 1", path: `${WEEDS}/Season 1`, itemCount: 1 },
+          {
+            name: "Season 1",
+            path: `${WEEDS}/Season 1`,
+            itemCount: 1,
+            clipType: "show",
+          },
         ],
         items: [{ id: "finale", createdAt: expect.stringMatching(/Z$/) }],
         total: 2,
