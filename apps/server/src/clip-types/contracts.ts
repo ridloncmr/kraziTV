@@ -44,3 +44,19 @@ export interface SuggestionSelection extends SuggestionGroupRef {
   mediaItemIds?: string[] | undefined;
   exceptMediaItemIds?: string[] | undefined;
 }
+
+/** What a type write changed among cataloged files. */
+export interface ClipTypeRewrite {
+  /** How many now have another effective type. */
+  changedCount: number;
+  /** Those that became a clip or stopped being one, which programming may pass over. */
+  clipChangedIds: string[];
+}
+
+/** A type to store for one folder of a media root, or for the root itself. */
+export interface FolderType {
+  mediaRootId: string;
+  path: string;
+  pathKey: string;
+  clipType: ClipType;
+}

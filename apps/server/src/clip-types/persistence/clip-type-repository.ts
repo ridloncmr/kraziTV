@@ -8,16 +8,13 @@ import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { findChannelsPassingOver } from "../../media-collections/persistence/passed-over-members.js";
+import type { ClipTypeRewrite } from "../contracts.js";
 import type { MediaFolderRef } from "../../media-items/contracts.js";
 import { isBelowFolder } from "../../media-items/persistence/item-conditions.js";
 import { findMediaFolder } from "../../media-items/persistence/media-folders.js";
 import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
 import type { ScheduleInputChange } from "../../schedules/contracts.js";
-import {
-  replaceOwnClipTypes,
-  rewriteClipTypes,
-  type ClipTypeRewrite,
-} from "./rewrite-clip-types.js";
+import { replaceOwnClipTypes, rewriteClipTypes } from "./rewrite-clip-types.js";
 import { readTypedFolders, saveFolderTypes } from "./typed-folders.js";
 
 type FolderTypeResult =

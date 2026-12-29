@@ -7,16 +7,17 @@ import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
-import type { SuggestionGroup, SuggestionSelection } from "../contracts.js";
+import type {
+  ClipTypeRewrite,
+  FolderType,
+  SuggestionGroup,
+  SuggestionSelection,
+} from "../contracts.js";
 import {
   replaceOwnClipTypes,
   rewriteClipTypes,
-  type ClipTypeRewrite,
 } from "../persistence/rewrite-clip-types.js";
-import {
-  saveFolderTypes,
-  type FolderType,
-} from "../persistence/typed-folders.js";
+import { saveFolderTypes } from "../persistence/typed-folders.js";
 import {
   pathsOf,
   readSuggestions,
@@ -75,7 +76,9 @@ export async function acceptSuggestions(
   trx: Kysely<DatabaseSchema>,
   selections: readonly SuggestionSelection[],
   platform: PathPlatform,
-): Promise<Pick<ClipTypeRewrite, "clipChangedIds"> & { acceptedCount: number }> {
+): Promise<
+  Pick<ClipTypeRewrite, "clipChangedIds"> & { acceptedCount: number }
+> {
   const { groups, files } = await readSuggestions(trx, platform);
   const selected = selectSuggestions(groups, selections, platform);
   const accepted = new Set(

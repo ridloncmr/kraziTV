@@ -11,6 +11,7 @@ import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { parameterChunks } from "../../database/writes/parameter-chunks.js";
+import type { FolderType } from "../contracts.js";
 
 /**
  * Reads the folders the owner typed, grouped by media root, as the clip type
@@ -29,14 +30,6 @@ export async function readTypedFolders(
       folders.map(({ path, clip_type }) => ({ path, clipType: clip_type })),
     ]),
   );
-}
-
-/** A type to store for one folder of a media root, or for the root itself. */
-export interface FolderType {
-  mediaRootId: string;
-  path: string;
-  pathKey: string;
-  clipType: ClipType;
 }
 
 /**
