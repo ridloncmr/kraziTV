@@ -49,6 +49,8 @@ import {
 import { registerChannelStreamRoutes } from "./channels/routes/channel-stream-routes.js";
 import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { registerBroadcastProfileRoutes } from "./broadcast-profiles/broadcast-profile-routes.js";
+import type { BucketRepository } from "./channel-buckets/bucket-repository.js";
+import { registerBucketRoutes } from "./channel-buckets/bucket-routes.js";
 import type { ClipTypeRepository } from "./clip-types/persistence/clip-type-repository.js";
 import { registerClipTypeRoutes } from "./clip-types/routes/clip-type-routes.js";
 import { registerClipTypeSuggestionRoutes } from "./clip-types/routes/clip-type-suggestion-routes.js";
@@ -140,6 +142,7 @@ export type ServerDependencies = {
   videoEncoder: VideoEncoderService;
   assignments: AssignmentRepository;
   rules: RuleRepository;
+  buckets: BucketRepository;
   reservations: ReservationRepository;
   schedules: ScheduleService;
   /** Reads windows and previews on the same clock and timezone as `schedules`. */
@@ -326,6 +329,12 @@ function registerRoutes(
   registerRuleRoutes(
     server,
     dependencies.rules,
+    dependencies.channels,
+    dependencies.schedules,
+  );
+  registerBucketRoutes(
+    server,
+    dependencies.buckets,
     dependencies.channels,
     dependencies.schedules,
   );
