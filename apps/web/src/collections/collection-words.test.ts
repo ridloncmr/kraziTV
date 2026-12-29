@@ -62,9 +62,9 @@ it("counts members with thousands separators, singular for one", () => {
 
 it("warns how many files for breaks a conversion puts on the air, singular for one", () => {
   expect(clipsWillAirWords(1)).toBe(
-    "1 file here is for breaks only. After converting, it airs as a program like the rest.",
+    "1 file for breaks only will air as a program after converting, like the rest.",
   );
   expect(clipsWillAirWords(1200)).toBe(
-    "1,200 files here are for breaks only. After converting, they air as programs like the rest.",
+    "1,200 files for breaks only will air as programs after converting, like the rest.",
   );
 });
