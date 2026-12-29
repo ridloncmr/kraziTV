@@ -25,7 +25,7 @@ for shows.
 
 ## Channel Properties
 
-Each channel has its own window with six tabs. **Watch**, beside the
+Each channel has its own window with seven tabs. **Watch**, beside the
 channel's name at the top, opens it in [TV](TV) so you can see what you
 just built. It is greyed out while the channel is disabled.
 
@@ -36,6 +36,7 @@ just built. It is greyed out while the channel is disabled.
 | **Lineup**    | The shows the channel takes turns between, and its marathon setting        |
 | **Rules**     | Different programming on certain days, dates, or hours. See [Rules](Rules) |
 | **Specials**  | Something exact at an exact time. See [Specials](Specials)                 |
+| **Breaks**    | What airs around the shows, such as commercials. See [Breaks](Breaks)      |
 | **Preview**   | The next turns as kraziTV would play them                                  |
 
 Rules and Preview appear once the lineup has at least one show. You can

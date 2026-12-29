@@ -89,6 +89,10 @@
 .program-page .text-button:focus-visible {
   outline-offset: 1px;
 }
+/* A bucket's contents take the focus when the row that had it leaves. */
+.bucket-contents:focus-visible {
+  outline: 1px dotted var(--xp-text);
+}
 .program-page button:disabled {
   opacity: 0.55;
 }
@@ -956,8 +960,10 @@
   flex: none;
 }
 /* XP property-sheet tabs: the chosen tab joins the panel below it. */
+/* The tabs wrap onto a second row where a phone is too narrow for one, as XP's did. */
 .tab-strip {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   margin-bottom: -1px;
 }

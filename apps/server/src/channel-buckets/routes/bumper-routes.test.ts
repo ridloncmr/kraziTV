@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { send } from "../../testing/api-requests.js";
+import { putBucket } from "../../testing/bucket-requests.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
@@ -61,9 +62,11 @@ function fill(
   bucket: string,
   sources: object[],
 ) {
-  return send(server, "PUT", `/channels/${channelId}/buckets/${bucket}`, {
-    members: sources.map((source) => ({ source })),
-  });
+  return putBucket(
+    server,
+    `/channels/${channelId}/buckets/${bucket}`,
+    sources.map((source) => ({ source })),
+  );
 }
 
 const collectionSource = { kind: "collection", mediaCollectionId: "ids" };
