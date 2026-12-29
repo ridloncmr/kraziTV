@@ -1,4 +1,4 @@
-import { BreakDetectionError } from "@krazitv/media";
+import { BreakDetectionError, type ChapterMark } from "@krazitv/media";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { removeFromCatalog } from "../catalog-removal/writes/remove-from-catalog.js";
@@ -28,7 +28,7 @@ const OWN = 60 * MINUTE;
  * Starts a service whose item "a" has one chapter mark unless given others,
  * with short edit and check calls.
  */
-async function setup(marks = [MARK]) {
+async function setup(marks: ChapterMark[] = [MARK]) {
   const context = await setUpBreakScans();
   const { service, detector } = context;
   await context.readChapters("a", marks);
