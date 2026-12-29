@@ -1,3 +1,5 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import type { Kysely } from "kysely";
 
 import { toSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
@@ -8,7 +10,7 @@ import type { AutomaticEditResult, MatchableItem } from "../contracts.js";
 import { readExcludedIds } from "../exclusions/excluded-items.js";
 import { findChannelsUsingCollection } from "../persistence/channels-using-collection.js";
 import { selectMemberIds } from "../persistence/collection-rows.js";
-import { replaceCollectionMembers } from "../persistence/replace-collection-members.js";
+import { writeMembership } from "../persistence/replace-collection-members.js";
 
 const UNREADABLE_CRITERION =
   "This collection's saved criterion cannot be read, so it is not maintained";
@@ -20,7 +22,10 @@ const UNREADABLE_CRITERION =
  * it differs, so an unchanged collection regenerates nothing. Returns the
  * channels drawing from it whose schedules must regenerate. Without
  * `keepUnknownMembers`, as after a criterion change, a member whose TMDB
- * data expired is not kept merely because it was a member.
+ * data expired is not kept merely because it was a member. The event loop gets
+ * a turn before matching and before writing, so a pass over many collections
+ * never holds up a stream for all of them; the caller's transaction keeps
+ * `items` true meanwhile.
  */
 export async function reconcileCollection(
   trx: Kysely<DatabaseSchema>,
@@ -37,6 +42,7 @@ export async function reconcileCollection(
     await recordError(trx, collection.id, UNREADABLE_CRITERION);
     return [];
   }
+  await yieldToEventLoop();
   const current = await selectMemberIds(trx, collection.id);
   const { members, incomplete } = matchMembership(
     criterion,
@@ -47,7 +53,8 @@ export async function reconcileCollection(
   const matched = members.map((item) => item.id);
   const changed = !sameOrder(current, matched);
   if (changed) {
-    await replaceCollectionMembers(trx, collection.id, matched, now);
+    await yieldToEventLoop();
+    await writeMembership(trx, collection.id, matched, now);
   }
   await trx
     .updateTable("media_collections")
