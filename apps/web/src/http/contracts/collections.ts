@@ -75,6 +75,12 @@ export interface Recommendation {
   collectionId: string | null;
   decision: "accepted" | "dismissed" | null;
 }
+/** `GET /media-collections/:id/conversion`: what converting an automatic collection to manual would do. */
+export interface CollectionConversion {
+  /** Clips kept for breaks that would air as programs, those whose files cannot air left out. */
+  newlyAiringCount: number;
+}
+
 /** `GET /media-collections/:id/status`: how many members can air, and the causes the strip words for the rest. */
 export interface CollectionStatus {
   schedulable: boolean;

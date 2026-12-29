@@ -674,6 +674,8 @@ it("excludes a member, lists excluded items labelled with whether they still qua
 it("points to conversion for edits and converts an automatic collection to manual after confirmation", async () => {
   const { api } = renderEditor(["e2", "e10"], officeCollection);
   const conversion = "/media-collections/office/conversion";
+  const conversions = () =>
+    api.requestsTo(conversion).filter(({ method }) => method === "POST");
   api.reply(
     conversion,
     {
@@ -697,7 +699,7 @@ it("points to conversion for edits and converts an automatic collection to manua
 
   click("Convert to manual…");
   const dialog = screen.getByRole("dialog", { name: "Convert to manual" });
-  expect(api.requestsTo(conversion)).toHaveLength(0);
+  expect(conversions()).toHaveLength(0);
   await clickWhenEnabled(
     within(dialog).getByRole("button", {
       name: "Convert to manual collection",
@@ -705,16 +707,16 @@ it("points to conversion for edits and converts an automatic collection to manua
   );
   expect(within(dialog).queryByText(/for breaks only/)).toBeNull();
 
-  await waitFor(() => expect(api.requestsTo(conversion)).toHaveLength(1));
+  await waitFor(() => expect(conversions()).toHaveLength(1));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-it("says how many files for breaks a conversion puts on the air, as they are now, before it can be confirmed", async () => {
+it("says how many files for breaks a conversion puts on the air, as the server counts them now, before it can be confirmed", async () => {
   const { api } = renderEditor(["e2", "e10"], officeCollection);
   await screen.findByText("1 of 2 can air");
   // One was typed as a clip after the collection's window opened.
-  const status = "/media-collections/office/status";
-  api.hold(status);
+  const conversion = "/media-collections/office/conversion";
+  api.hold(conversion);
 
   click("Convert to manual…");
   const dialog = screen.getByRole("dialog", { name: "Convert to manual" });
@@ -722,18 +724,10 @@ it("says how many files for breaks a conversion puts on the air, as they are now
     name: "Convert to manual collection",
   });
   expect(confirm.disabled).toBe(true);
-  api.release(status, {
-    schedulable: true,
-    memberCount: 2,
-    schedulableCount: 1,
-    passedOverCount: 1,
-    missingCount: 0,
-    couldNotReadCount: 0,
-    tooShortCount: 0,
-  });
+  api.release(conversion, { newlyAiringCount: 1 });
 
   await within(dialog).findByText(
-    "1 file here is for breaks only. After converting, it airs as a program like the rest.",
+    "1 file for breaks only will air as a program after converting, like the rest.",
   );
   expect(confirm.disabled).toBe(false);
 });

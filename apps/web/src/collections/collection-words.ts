@@ -40,14 +40,15 @@ export function canAirWords(
 }
 
 /**
- * Warns that converting a collection to manual puts the files it holds for
- * breaks only on the air, since a manual collection's members are the owner's
- * own choice.
+ * Warns that converting a collection to manual puts `count` files it holds
+ * for breaks only on the air, since a manual collection's members are the
+ * owner's own choice. It may hold more that cannot air, so the words never say
+ * these are all of them.
  */
 export function clipsWillAirWords(count: number): string {
   return count === 1
-    ? "1 file here is for breaks only. After converting, it airs as a program like the rest."
-    : `${displayCount(count)} files here are for breaks only. After converting, they air as programs like the rest.`;
+    ? "1 file for breaks only will air as a program after converting, like the rest."
+    : `${displayCount(count)} files for breaks only will air as programs after converting, like the rest.`;
 }
 
 /**
