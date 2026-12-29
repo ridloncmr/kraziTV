@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { SegmentedProgressBar } from "../../controls/segmented-progress-bar/segmented-progress-bar.js";
 import type { BreakScanStatus } from "../../http/contracts/break-scan.js";
@@ -12,20 +12,30 @@ import {
   waitingWords,
   WHAT_TO_EXPECT,
 } from "../break-finder-words.js";
+import { FindBreaksDialog } from "../find-breaks/find-breaks-dialog.js";
+import {
+  askedFilesWords,
+  CHECK_LIBRARY_LABEL,
+} from "../find-breaks/find-breaks-words.js";
 import { filesLeft } from "./files-left.js";
 
-/** The top of Break Finder: what is happening, how long is left, and the pause. */
+/**
+ * The top of Break Finder: what is happening, how long is left, the pause, and
+ * the way to have the whole library checked.
+ */
 export function ProgressOverview({
   status,
   onChanged,
 }: {
   status: BreakScanStatus;
-  /** Reads the status again at once, after a pause or resume took effect. */
+  /** Reads the status again at once, after a pause, a resume, or a request took effect. */
   onChanged: () => void;
 }) {
   // The server's work goes on without this window, so closing it right after
   // a press must not take the press back.
   const change = useMutation({ outlivesClose: true });
+  const [checkingLibrary, setCheckingLibrary] = useState(false);
+  const [asked, setAsked] = useState("");
   const summary = useRef<HTMLParagraphElement>(null);
   // The button goes when nothing is left to hold back, also right after a
   // press. React runs this before it removes the button, so the focus it still
@@ -47,26 +57,47 @@ export function ProgressOverview({
           <strong role="status">{title}</strong>
           {detail && `: ${detail}`}
         </p>
-        {/* Files that wait are checked once they can be, so a pause holds them too. */}
-        {(isPaused || left > 0 || waiting.length > 0) && (
-          // Never disabled while it is sent, which would drop keyboard focus;
-          // a second press meanwhile sends nothing.
+        <div className="row-actions">
+          {/* Files that wait are checked once they can be, so a pause holds them too. */}
+          {(isPaused || left > 0 || waiting.length > 0) && (
+            // Never disabled while it is sent, which would drop keyboard focus;
+            // a second press meanwhile sends nothing.
+            <button
+              ref={keepFocus}
+              onClick={() => {
+                setAsked("");
+                void change.run(
+                  `/break-scan/${isPaused ? "resume" : "pause"}`,
+                  "POST",
+                  undefined,
+                  onChanged,
+                );
+              }}
+            >
+              {isPaused ? RESUME_LABEL : PAUSE_LABEL}
+            </button>
+          )}
           <button
-            ref={keepFocus}
-            onClick={() =>
-              void change.run(
-                `/break-scan/${isPaused ? "resume" : "pause"}`,
-                "POST",
-                undefined,
-                onChanged,
-              )
-            }
+            onClick={() => {
+              setAsked("");
+              setCheckingLibrary(true);
+            }}
           >
-            {isPaused ? RESUME_LABEL : PAUSE_LABEL}
+            {CHECK_LIBRARY_LABEL}…
           </button>
-        )}
+        </div>
       </div>
-      <RequestFeedback loading={change.pending} error={change.error} />
+      {status.state === "nothing_to_check" && (
+        <p>
+          Pick <strong>{CHECK_LIBRARY_LABEL}</strong> to look for breaks in your
+          shows.
+        </p>
+      )}
+      <RequestFeedback
+        loading={change.pending}
+        error={change.error}
+        message={asked}
+      />
       {left > 0 && (
         <>
           <SegmentedProgressBar
@@ -82,6 +113,17 @@ export function ProgressOverview({
         <p key={line}>{line}</p>
       ))}
       <p className="secondary">{WHAT_TO_EXPECT}</p>
+      {checkingLibrary && (
+        <FindBreaksDialog
+          files={{ kind: "library" }}
+          onAsked={(fileCount) => {
+            setCheckingLibrary(false);
+            setAsked(askedFilesWords(fileCount));
+            onChanged();
+          }}
+          onClose={() => setCheckingLibrary(false)}
+        />
+      )}
     </section>
   );
 }

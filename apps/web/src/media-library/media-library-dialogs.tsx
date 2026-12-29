@@ -1,3 +1,4 @@
+import { FindBreaksDialog } from "../break-finder/find-breaks/find-breaks-dialog.js";
 import { CatalogFilterDialog } from "../catalog-filter/catalog-filter-dialog.js";
 import type {
   MediaFilter,
@@ -26,6 +27,7 @@ export type MediaLibraryDialog =
   | { kind: "filter" }
   | { kind: "remove"; subject: RemovalSubject }
   | { kind: "type"; subject: TypeSubject }
+  | { kind: "breaks"; root: Pick<MediaRoot, "id" | "path"> }
   | { kind: "details"; item: MediaItem }
   | { kind: "choose"; item: MediaItem }
   | { kind: "map"; item: MediaItem }
@@ -35,7 +37,7 @@ export type MediaLibraryDialog =
  * Renders the Media Library's open dialog and moves between dialogs, such as
  * Details to Choose match. Every write a dialog makes reloads the lists
  * through `refresh`; requests whose outcome the page reports (a scan, a
- * lookup retry, a removal, a type) go back to the page through their callbacks.
+ * lookup retry, a removal, a type, finding breaks) go back to the page through their callbacks.
  */
 export function MediaLibraryDialogs({
   dialog,
@@ -49,6 +51,7 @@ export function MediaLibraryDialogs({
   onRemoved,
   onFolderTypeSet,
   onFileTypesSet,
+  onBreaksAsked,
   onOpenChannels,
   refresh,
 }: {
@@ -73,6 +76,8 @@ export function MediaLibraryDialogs({
   onFolderTypeSet: (feedback: string) => void;
   /** The selected files got a type; the page reports it and clears its selection. */
   onFileTypesSet: (feedback: string) => void;
+  /** Breaks were asked for in this many of a root's files; the page reports it. */
+  onBreaksAsked: (fileCount: number) => void;
   /** Opens My Channels, where a reservation blocking a removal is resolved. */
   onOpenChannels?: () => void;
   /** Reloads the page's lists after a write. */
@@ -133,6 +138,18 @@ export function MediaLibraryDialogs({
             close();
             if (dialog.subject.kind === "folder") onFolderTypeSet(feedback);
             else onFileTypesSet(feedback);
+          }}
+          onClose={close}
+        />
+      );
+    case "breaks":
+      return (
+        <FindBreaksDialog
+          files={{ kind: "media_root", mediaRootId: dialog.root.id }}
+          name={dialog.root.path}
+          onAsked={(fileCount) => {
+            close();
+            onBreaksAsked(fileCount);
           }}
           onClose={close}
         />

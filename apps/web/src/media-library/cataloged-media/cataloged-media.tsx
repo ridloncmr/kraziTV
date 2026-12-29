@@ -1,4 +1,6 @@
 import { useRef, type MouseEvent, type ReactNode } from "react";
+import { FIND_BREAKS_LABEL } from "../../break-finder/find-breaks/find-breaks-words.js";
+import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { displayCount } from "../../controls/formatting/display-count.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { fileName } from "../../controls/formatting/file-name.js";
@@ -17,6 +19,7 @@ import {
   type FolderStep,
   type useCatalogBrowsing,
 } from "./use-catalog-browsing.js";
+import { useFindBreaks } from "./use-find-breaks.js";
 
 /**
  * The cataloged media list with its search, filter, pager, and selection
@@ -42,6 +45,7 @@ export function CatalogedMedia({
   onDialog: (dialog: MediaLibraryDialog) => void;
 }) {
   const { filtersInUse, folder, page, steps } = browsing;
+  const findBreaks = useFindBreaks(chosen);
   const list = useRef<HTMLDivElement>(null);
   const path = useRef<HTMLElement>(null);
   const pressedPage = useRef<typeof page>(undefined);
@@ -190,6 +194,9 @@ export function CatalogedMedia({
             >
               Type…
             </button>
+            <button disabled={chosen.size === 0} onClick={findBreaks.ask}>
+              {FIND_BREAKS_LABEL}
+            </button>
             <button
               disabled={chosen.size === 0}
               onClick={() =>
@@ -209,6 +216,12 @@ export function CatalogedMedia({
             </button>
           </div>
         </div>
+        {/* In view with its button, which opens no dialog to answer in. */}
+        <RequestFeedback
+          loading={findBreaks.pending}
+          error={findBreaks.error}
+          message={findBreaks.message}
+        />
         {browsing.view === "folders" && (
           <FolderPath ref={path} steps={steps} onOpen={open} />
         )}

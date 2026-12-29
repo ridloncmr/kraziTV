@@ -128,3 +128,25 @@ export type BreakEdit =
   | { kind: "move"; fromMs: number; toMs: number }
   | { kind: "keep_whole"; keepWhole: boolean }
   | { kind: "undo_all" };
+
+/** The files `POST /break-scan/requests` asks to have checked in one go. */
+export type AskedFiles =
+  /** Checked even if they were before, or use their chapter marks. */
+  | { kind: "items"; mediaItemIds: readonly string[] }
+  /** Any other kind leaves out files already checked. */
+  | { kind: "media_root"; mediaRootId: string }
+  | { kind: "collection"; mediaCollectionId: string }
+  | { kind: "library" };
+
+/** What `POST /break-scan/requests/preview` counts before the owner asks. */
+export interface AskedFilesCount {
+  /** How many are asked for without those that use their chapter marks. */
+  fileCount: number;
+  /** How many more are asked for with those included. */
+  chapterMarkFileCount: number;
+  /**
+   * How many of `fileCount` have chapters nobody has read yet, so
+   * `chapterMarkFileCount` is only the least it can be.
+   */
+  unreadChapterFileCount: number;
+}
