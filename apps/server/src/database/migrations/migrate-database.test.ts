@@ -98,14 +98,17 @@ function readAll(path: string) {
 }
 
 /**
- * Lists what a table rebuild can forget: columns, foreign keys, and indexes.
+ * Lists what a table rebuild can forget: columns with their type, `not null`,
+ * and default, foreign keys, and indexes.
  * Its check constraints are left out, since rebuilding one is how they change.
  */
 function schemaParts(path: string) {
   const sqlite = new SqliteDatabase(path);
   const parts = sqlite
     .prepare(
-      `select 'column ' || t.name || '.' || c.name
+      `select 'column ' || t.name || '.' || c.name || ' ' || c.type
+          || ' notnull ' || c."notnull"
+          || ' default ' || coalesce(c.dflt_value, 'none')
         from sqlite_master t, pragma_table_info(t.name) c
         where t.type = 'table'
       union all
@@ -222,10 +225,16 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
       // Migrations may add columns, tables, and rows, and take one away only on
       // purpose.
       for (const { table, rows } of before.rows) {
-        expect(
-          after.rows.find((other) => other.table === table)?.rows ?? [],
-          `${table} from version ${version}`,
-        ).toEqual(
+        const rowsAfter =
+          after.rows.find((other) => other.table === table)?.rows ?? [];
+        for (const row of rows) {
+          if (upgradedRow(table, row, version) !== undefined) continue;
+          expect(
+            rowsAfter,
+            `${table} from version ${version} keeps a row meant to go`,
+          ).not.toContainEqual(expect.objectContaining(row));
+        }
+        expect(rowsAfter, `${table} from version ${version}`).toEqual(
           expect.arrayContaining(
             rows
               .map((row) => upgradedRow(table, row, version))

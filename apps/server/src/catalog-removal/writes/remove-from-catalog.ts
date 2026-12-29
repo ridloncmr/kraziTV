@@ -1,15 +1,15 @@
 import { sql, type Kysely, type RawBuilder } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import { replaceOwnClipTypes } from "../../clip-types/rewrite-clip-types.js";
+import { replaceOwnClipTypes } from "../../clip-types/persistence/rewrite-clip-types.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import type { CatalogRemovalTarget } from "../contracts.js";
 import { targetItemIds } from "../removal-target.js";
 
 /**
  * Marks the target removed at `now`, a root together with its items, drops
- * the items' source hints, own clip types, chapters, and breaks, so a scan
- * that brings a file back starts without them, and takes the items out of
+ * the items' source hints, own clip types, declined suggestions, chapters, and
+ * breaks, so a scan that brings a file back starts without them, and takes the items out of
  * every collection, leaving each affected collection's remaining members at
  * contiguous zero-based positions in their previous order. Items removed on
  * their own are remembered as deleted files, since a purge deletes their rows
@@ -68,6 +68,7 @@ export async function removeFromCatalog(
     "media_break_candidates",
     "media_break_requests",
     "media_break_edits",
+    "clip_type_suggestion_decisions",
   ] as const) {
     await trx.deleteFrom(table).where("media_item_id", "in", items).execute();
   }

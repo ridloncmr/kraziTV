@@ -49,8 +49,10 @@ import {
 import { registerChannelStreamRoutes } from "./channels/routes/channel-stream-routes.js";
 import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { registerBroadcastProfileRoutes } from "./broadcast-profiles/broadcast-profile-routes.js";
-import type { ClipTypeRepository } from "./clip-types/clip-type-repository.js";
-import { registerClipTypeRoutes } from "./clip-types/clip-type-routes.js";
+import type { ClipTypeRepository } from "./clip-types/persistence/clip-type-repository.js";
+import { registerClipTypeRoutes } from "./clip-types/routes/clip-type-routes.js";
+import { registerClipTypeSuggestionRoutes } from "./clip-types/routes/clip-type-suggestion-routes.js";
+import type { ClipTypeSuggestionRepository } from "./clip-types/suggestions/clip-type-suggestion-repository.js";
 import type { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import { registerSourceHintRoutes } from "./source-hints/source-hint-routes.js";
 import type { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
@@ -124,6 +126,7 @@ export type ServerDependencies = {
   scanner: CatalogScanner;
   mediaItems: MediaItemRepository;
   clipTypes: ClipTypeRepository;
+  clipTypeSuggestions: ClipTypeSuggestionRepository;
   sourceHints: SourceHintRepository;
   mediaCollections: MediaCollectionRepository;
   /** Passes once at boot, and stops before the database closes. */
@@ -245,6 +248,11 @@ function registerRoutes(
   registerClipTypeRoutes(
     server,
     dependencies.clipTypes,
+    dependencies.schedules,
+  );
+  registerClipTypeSuggestionRoutes(
+    server,
+    dependencies.clipTypeSuggestions,
     dependencies.schedules,
   );
   registerBreakScanRoutes(server, dependencies.breakScans);

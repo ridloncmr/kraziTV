@@ -85,12 +85,12 @@ kraziTV suggests types and never applies one by itself. **Review suggestions
 how many are waiting, and is disabled at zero. It lists them, sorted by length,
 with why each was suggested and a tick for each. The owner can tick a whole group.
 
-| Evidence                                                                         | Suggests                |
-| -------------------------------------------------------------------------------- | ----------------------- |
-| A folder named for a type, such as `Commercials`, `Ads`, `Bumpers`, `Station ID` | That type               |
-| An extra, which kraziTV already recognizes by its folder                         | Filler                  |
-| 3 minutes or less, no episode number, and no accepted TMDB match                 | Commercial              |
-| Season 0, or no episode number inside a series folder                            | Filler, listed unticked |
+| Evidence                                                                                                                                                                                          | Suggests                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| A folder named for a type, such as `Commercials`, `Ads`, `Bumpers`, `Station ID`                                                                                                                  | That type               |
+| An extra, which kraziTV already recognizes by its folder                                                                                                                                          | Filler                  |
+| 3 minutes or less, no episode number, and no accepted TMDB match. A name that could hold an episode number, such as `E01`, `01 - Pilot`, `Ep 1`, or `Part 1`, gets no suggestion from its length. | Commercial              |
+| Season 0, or no episode number inside a series folder                                                                                                                                             | Filler, listed unticked |
 
 Season 0 starts unticked because some specials, such as a Christmas episode,
 are real episodes the owner wants in the rotation. Extras are only

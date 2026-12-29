@@ -4,6 +4,7 @@ import type { ChannelCollectionProgressTable } from "./channel-collection-progre
 import type { ChannelProgrammingSettingsTable } from "./channel-programming-settings-table.js";
 import type { ChannelScheduleStateTable } from "./channel-schedule-state-table.js";
 import type { ChannelTable } from "./channel-table.js";
+import type { ClipTypeSuggestionDecisionTable } from "./clip-type-suggestion-decision-table.js";
 import type { CollectionRecommendationDecisionTable } from "./collection-recommendation-decision-table.js";
 import type { ContentFactsTable } from "./content-facts-table.js";
 import type { DeletedMediaFileTable } from "./deleted-media-file-table.js";
@@ -41,6 +42,7 @@ import type { TagTable } from "./tag-table.js";
 export interface DatabaseSchema {
   media_roots: MediaRootTable;
   media_folder_types: MediaFolderTypeTable;
+  clip_type_suggestion_decisions: ClipTypeSuggestionDecisionTable;
   media_items: MediaItemTable;
   media_item_source_hints: MediaItemSourceHintsTable;
   media_chapters: MediaChapterTable;

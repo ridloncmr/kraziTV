@@ -14,20 +14,13 @@ import {
   type SqlBool,
 } from "kysely";
 
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import {
   jsonIdList,
   parameterChunks,
-} from "../database/writes/parameter-chunks.js";
+} from "../../database/writes/parameter-chunks.js";
+import type { ClipTypeRewrite } from "../contracts.js";
 import { clipTypeResolver, readTypedFolders } from "./typed-folders.js";
-
-/** What a type write changed among cataloged files. */
-export interface ClipTypeRewrite {
-  /** How many now have another effective type. */
-  changedCount: number;
-  /** Those that became a clip or stopped being one, which programming may pass over. */
-  clipChangedIds: string[];
-}
 
 /**
  * Gives each listed file `clipType` as its own type, or its folder's again
