@@ -5,6 +5,7 @@ import {
   keysInUse,
 } from "../../catalog-filter/catalog-filter-dialog.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
+import { lastPageOffset } from "../../controls/pager/last-page-offset.js";
 import { Pager } from "../../controls/pager/pager.js";
 import { holdEnter } from "../../controls/search-field/hold-enter.js";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
@@ -78,7 +79,7 @@ export function CatalogPicker({
   // Adding the last rows of the final page leaves the offset past the end.
   useEffect(() => {
     if (results.data && offset > 0 && offset >= total)
-      setOffset(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE);
+      setOffset(lastPageOffset(total, PAGE_SIZE));
   }, [results.data, offset, total, setOffset]);
   const pagePicked =
     items.length > 0 && items.every((item) => picked.has(item.id));

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   CatalogFilterDialog,
   keysInUse,
@@ -10,6 +10,7 @@ import {
   collectionTypeOf,
   hasCollectionType,
 } from "../collection-types/collection-type.js";
+import { MixedCheckbox } from "../controls/mixed-checkbox/mixed-checkbox.js";
 import { Pager } from "../controls/pager/pager.js";
 import { holdEnter } from "../controls/search-field/hold-enter.js";
 import { RequestFeedback } from "../controls/dialogs/request-feedback.js";
@@ -291,22 +292,16 @@ function SelectAllHeader({
   checked: ReadonlySet<string>;
   onToggle: (found: FoundMember, checked: boolean) => void;
 }) {
-  const box = useRef<HTMLInputElement>(null);
   const count = selectable.filter((result) =>
     checked.has(memberKey(result.member)),
   ).length;
   const all = count > 0 && count === selectable.length;
-  // Mixed is a DOM property with no attribute, so it is set after render.
-  useEffect(() => {
-    if (box.current) box.current.indeterminate = count > 0 && !all;
-  }, [count, all]);
   return (
     <div className="checkbox-list-header">
       <label className="choice">
-        <input
-          ref={box}
-          type="checkbox"
-          checked={all}
+        <MixedCheckbox
+          count={count}
+          total={selectable.length}
           disabled={selectable.length === 0}
           onChange={() => {
             for (const result of selectable) {
