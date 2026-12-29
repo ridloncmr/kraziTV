@@ -294,8 +294,13 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
 
   How long the lead holds was measured in two tunes with a boundary 20 s after
   them, one beside six loops and one beside twelve. Each caught up, then stayed
-  about 1.5 s ahead until its program was all encoded. Load that rises after the
-  process has caught up was not measured, and could put it behind again.
+  about 1.5 s ahead until its program was all encoded.
+
+  **Catching up does not make a process safe for good.** The same film tuned at
+  its start, with a boundary 40 s later beside 24 loops, was traced five times.
+  Each caught up within 8 s, about level with the schedule. Four stayed within
+  half a second of it and lost nothing. The fifth fell behind again, 1.4 s
+  behind 30 s after the tune, and lost 0.7 s.
 
 - **It must stay under the 5 s that marks an airing process as stalled**
   ([ADR 0020](0020-failed-item-stand-in.md)). At 8 s, a program finished so

@@ -47,7 +47,8 @@ const FAST_ENOUGH_FOR_SOON = 3.9;
  * Where a machine slower than its case needs gets its first boundary instead:
  * late enough to encode the backlog and catch up at 1.3 times real time. It
  * hides no lost read-ahead, which FFmpeg never makes up for however late the
- * boundary is.
+ * boundary is. An item joined at its start encodes at a slower preset than the
+ * timing, so beside 24 busy loops it can still fall behind there.
  */
 const CAUGHT_UP_MS = 40_000;
 /** What reaches a viewer in this long arrived with its tune, not at real time. */
@@ -212,22 +213,20 @@ describe("real FFmpeg cold tune", () => {
         }
         // Within a frame of the media each was due to show, and none past it.
         if (lossesMs.every((ms) => Math.abs(ms) <= 50)) return;
-        // Load can arrive after the machine was timed. A tune slower than the
-        // quickest on a quiet machine may show it, and earns one more airing,
-        // timed afresh and held to the same limits.
-        const gotBusier =
-          boundaryMs < CAUGHT_UP_MS && tuneMs > 1_000 + backlogMs / 5;
+        // Load comes and goes, and can put a process that caught up behind
+        // again. A tune slower than the quickest on a quiet machine may show
+        // it, and earns one more airing, timed afresh and held to the same
+        // limits. A lost read-ahead loses the end of every airing.
+        const mayBeBusy = tuneMs > 1_000 + backlogMs / 5;
         const report = `lost ${lossesMs.join(" and ")} ms of the first two programs, with the first boundary ${boundaryMs} ms after a tune that took ${tuneMs} ms, on a machine encoding this film at ${speed.toFixed(1)}x`;
-        if (airing > 1 || !gotBusier) {
+        if (airing > 1 || !mayBeBusy) {
           expect.fail(
-            speed < 1.3
-              ? `${report}: too busy for 1080p to catch up`
-              : `${report}: fast enough to catch up when timed. Either load arrived after that, or FFmpeg read too little ahead, or kraziTV encodes slower than plain x264. A quiet machine rules out the first`,
+            `${report}: ${speed < minSpeed ? "a machine this busy can cause this by itself" : "fast enough when timed, but load may have arrived since"}. If a quiet machine loses it too, FFmpeg read too little ahead or kraziTV encodes slower than plain x264`,
           );
         }
         console.warn(`${report}: the tune was slow, so airing it again`);
       }
     },
-    180_000,
+    240_000,
   );
 });
