@@ -368,6 +368,41 @@ the next batch right away.
   by itself is skipped on the air, though; [Collection
   Properties](Collections#collection-properties) says how to air one.
 
+## Reviewing suggestions
+
+In a folder that mixes shows with ads and extras, kraziTV can tell many of them
+apart. **Review suggestions (n)…**, beside **Review matches**, lists the files it
+thinks are not shows, shortest first, and says why for each group. It never
+changes a type by itself.
+
+| Why kraziTV suggests it                                                                      | Suggested type          | Starts   |
+| -------------------------------------------------------------------------------------------- | ----------------------- | -------- |
+| It is in a folder named for a type, such as `Commercials`, `Ads`, `Bumpers`, or `Station ID` | The type the name means | Ticked   |
+| It is an extra, such as a featurette or a deleted scene                                      | **Filler**              | Ticked   |
+| It is 3 minutes or shorter, with no episode number and no TMDB match                         | **Commercial**          | Ticked   |
+| It is that short, but sits beside a show's episodes                                          | **Commercial**          | Unticked |
+| It is a special (season 0), or it is in a show's folder with no episode number               | **Filler**              | Unticked |
+
+Unticked files may be real episodes, such as a Christmas special, so look
+before you tick them.
+
+1. Tick the files kraziTV has right. The box on a group's heading ticks the
+   whole group, even files on pages you have not opened.
+2. Click **Accept**. The button says how many files it reaches.
+3. Tick any it has wrong and click **Decline**. kraziTV does not suggest a type
+   for those files again.
+
+Whatever you leave unticked waits for next time, and so do groups on pages you
+have not opened. With many files, an answer can take a few seconds.
+
+- Accepting everything in a folder named for a type can set
+  [the folder's type](#saying-what-a-folder-holds) too, so files you add to it
+  later follow. That does not happen if you leave a file out, or if it would
+  change a file you did not accept.
+- To give a file another type than the suggested one, use **Type…**.
+- A file whose type you set, or whose folder you set to anything but **Show**,
+  is never suggested.
+
 ## Deleting media
 
 Select rows and click **Delete…**, or delete a whole root from its row

@@ -29,6 +29,7 @@ export function CatalogedMedia({
   chosen,
   onChosen,
   reviewCount,
+  suggestionCount,
   onDialog,
 }: {
   browsing: ReturnType<typeof useCatalogBrowsing>;
@@ -39,6 +40,8 @@ export function CatalogedMedia({
   onChosen: (chosen: ReadonlySet<string>) => void;
   /** How many Review matches steps wait. */
   reviewCount: number;
+  /** How many files wait with a suggested type. */
+  suggestionCount: number;
   onDialog: (dialog: MediaLibraryDialog) => void;
 }) {
   const { filtersInUse, folder, page, steps } = browsing;
@@ -148,7 +151,9 @@ export function CatalogedMedia({
               <option value="folders">Folders</option>
             </select>
           </label>
+          {/* Takes focus when the last suggestion was answered, which disables the button it needs. */}
           <div
+            tabIndex={-1}
             className="row-actions filter-actions"
             role="group"
             aria-label="Matches"
@@ -161,6 +166,12 @@ export function CatalogedMedia({
               onClick={() => onDialog({ kind: "review" })}
             >
               Review matches ({reviewCount})
+            </button>
+            <button
+              disabled={suggestionCount === 0}
+              onClick={() => onDialog({ kind: "suggestions" })}
+            >
+              Review suggestions ({displayCount(suggestionCount)})…
             </button>
           </div>
           {page && !atRoots && (

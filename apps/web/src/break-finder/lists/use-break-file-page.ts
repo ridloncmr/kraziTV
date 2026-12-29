@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { lastPageOffset } from "../../controls/pager/last-page-offset.js";
 import { useSettledSearch } from "../../controls/search-field/use-settled-search.js";
 import type {
   BreakFileList,
@@ -48,7 +49,7 @@ export function useBreakFilePage(
   const total = read.data?.total;
   useEffect(() => {
     if (total !== undefined && offset > 0 && offset >= total)
-      onOffset(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE);
+      onOffset(lastPageOffset(total, PAGE_SIZE));
   }, [total, offset, onOffset]);
   return {
     page: read.data ?? shown,
