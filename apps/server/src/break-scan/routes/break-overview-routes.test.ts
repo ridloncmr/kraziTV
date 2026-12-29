@@ -46,6 +46,8 @@ describe("break overview routes", () => {
       status: 200,
       body: {
         state: "caught_up",
+        hasStartedUnasked: false,
+        uncheckedShows: { count: 0, channelNumber: null },
         counts: { checking: 0, upNext: 0, checked: 1, failed: 0 },
         waiting: { forRetry: 0, forFile: 0 },
         totalCount: 1,

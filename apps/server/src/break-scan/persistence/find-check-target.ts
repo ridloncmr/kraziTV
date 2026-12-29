@@ -175,6 +175,7 @@ export async function findNextRequested(
     toTarget(row, {
       includesChapterMarks: fromSqliteBoolean(row.includes_chapter_marks),
       runsWhilePaused: fromSqliteBoolean(row.runs_while_paused),
+      isRequested: true,
     })
   );
 }
@@ -198,7 +199,11 @@ export async function findLeft(
   if (row === undefined || !needsCheck(row, now)) return undefined;
   return (await usesChapterMarks(db, mediaItemId))
     ? undefined
-    : toTarget(row, { includesChapterMarks: false, runsWhilePaused: false });
+    : toTarget(row, {
+        includesChapterMarks: false,
+        runsWhilePaused: false,
+        isRequested: false,
+      });
 }
 
 /** Whether one item's own marks are breaks enough, by the rule every list uses. */
@@ -243,7 +248,10 @@ function toTarget(
   row: Awaited<
     ReturnType<ReturnType<typeof selectTargets>["executeTakeFirstOrThrow"]>
   >,
-  asked: Pick<BreakCheckTarget, "includesChapterMarks" | "runsWhilePaused">,
+  asked: Pick<
+    BreakCheckTarget,
+    "includesChapterMarks" | "runsWhilePaused" | "isRequested"
+  >,
 ): BreakCheckTarget {
   return {
     mediaItemId: row.id,

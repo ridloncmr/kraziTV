@@ -14,6 +14,7 @@ import {
 import { MediaRootRepository } from "../../media-roots/media-root-repository.js";
 import { SavedProbeRepository } from "../progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../writer/catalog-scan-writer.js";
+import type { BreakScanService } from "../../break-scan/break-scan-service.js";
 import type { ScanStatus } from "../contracts.js";
 import { CatalogScanner } from "./catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "./concurrency-limited-prober.js";
@@ -100,6 +101,7 @@ async function setup(options: SetupOptions = {}) {
   const refreshChecks: boolean[] = [];
   // Whether any root still read as scanning at each look for breaks.
   const breakLooks: boolean[] = [];
+  const countScanned = vi.fn<BreakScanService["countScanned"]>(async () => 0);
   const collections = new RecordingCollectionMaintenance();
   // No automatic collections or metadata orders are seeded, so a real pass
   // never reaches the schedule service.
@@ -128,6 +130,7 @@ async function setup(options: SetupOptions = {}) {
     removals,
     breakScans: {
       lookAgain: () => void breakLooks.push(scanner.isAnyRootScanning()),
+      countScanned,
     },
     metadataRefresh: {
       checkNow: () =>
@@ -149,6 +152,7 @@ async function setup(options: SetupOptions = {}) {
     log,
     refreshChecks,
     breakLooks,
+    countScanned,
     collections,
     maintenance,
   };
@@ -250,6 +254,7 @@ describe("CatalogScanner", () => {
         ambiguousCount: 0,
         unmatchedCount: 0,
         lookupErrorCount: 0,
+        breakCheckCount: 0,
       },
       error: null,
     });
@@ -721,6 +726,57 @@ describe("CatalogScanner", () => {
     prober.rejectCancelled(path("b"));
 
     await vi.waitFor(() => expect(breakLooks).toEqual([true, false]));
+  });
+
+  it.each(["scan", "new_files"] as const)(
+    "counts the files a %s will have checked for breaks once the collection pass has ended",
+    async (kind) => {
+      const pass = createBarrier();
+      const { scanner, prober, countScanned } = await setup({
+        discover: vi.fn(async () => discoveredFiles("a")),
+        maintenancePass: () => pass.wait(),
+        readState: () =>
+          Promise.resolve({
+            stamp: { fileSize: 700, fileModifiedAt: 0 },
+            changedAt: 0,
+          }),
+      });
+      countScanned.mockResolvedValue(12);
+
+      await start(
+        scanner,
+        rootFixture.id,
+        kind === "scan" ? undefined : "new_files",
+      );
+      await prober.waitForStarted(1);
+      prober.get(path("a")).resolve(PROBE_RESULT);
+      await pass.reached;
+      expect(countScanned).not.toHaveBeenCalled();
+      pass.release();
+
+      const { summary } = await finished(scanner);
+      expect(summary).toMatchObject({ breakCheckCount: 12 });
+      expect(countScanned.mock.calls).toEqual([
+        [{ mediaRootId: rootFixture.id, scannedAt: summary?.completedAt }],
+      ]);
+    },
+  );
+
+  it("completes a scan whose files to check for breaks cannot be counted", async () => {
+    const { scanner, prober, countScanned, log } = await setup({
+      discover: vi.fn(async () => discoveredFiles("a")),
+    });
+    countScanned.mockRejectedValue(new Error("The disk is gone"));
+
+    await start(scanner);
+    await prober.waitForStarted(1);
+    prober.get(path("a")).resolve(PROBE_RESULT);
+
+    expect(await finished(scanner)).toMatchObject({
+      phase: "completed",
+      summary: { discoveredCount: 1, breakCheckCount: 0 },
+    });
+    expect(log.lines.map(({ level }) => level)).toEqual(["warn"]);
   });
 
   it("keeps a completed job committing until the collection pass it asked for ends", async () => {

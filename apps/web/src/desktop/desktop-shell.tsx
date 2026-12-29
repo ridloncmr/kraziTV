@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { DesktopProgramIcon } from "../branding/icons/desktop-program-icon.js";
 import type { AccountProfile } from "../http/contracts/auth.js";
+import type { BreakScanStatus } from "../http/contracts/break-scan.js";
 import type { Recommendation } from "../http/contracts/collections.js";
 import type { MediaRoot } from "../http/contracts/media.js";
 import type { TmdbKeyStatus } from "../http/contracts/metadata.js";
 import { Tooltip } from "../controls/popups/tooltip.js";
 import { RefreshScope } from "../http/resources/refresh-scope.js";
 import { useResource } from "../http/resources/use-resource.js";
-import { CANT_REACH_WORDS } from "../http/api-client.js";
+import { apiRequest, CANT_REACH_WORDS } from "../http/api-client.js";
 import { ProgramContents } from "../program-host/program-contents.js";
 import { useQuickLookFollow } from "../quick-look/use-quick-look-follow.js";
 import { useWaitingFilesRefresh } from "../quick-look/use-waiting-files-refresh.js";
 import { lookUpEveryRoot } from "../scan-jobs/every-root-lookup.js";
 import { anyRootJobRunning } from "../scan-jobs/scan-running.js";
+import { useJobsEnded } from "../scan-jobs/use-jobs-ended.js";
 import { scanWaitingRoots } from "../scan-jobs/waiting-roots-scan.js";
 import {
   filesLeftToLookUp,
@@ -43,7 +45,10 @@ const TASKBAR_HEIGHT_PX = 32;
 /** How often the shell re-reads the media roots while a scan, a lookup, or a followed look runs. */
 const JOB_POLL_MS = 3_000;
 
-/** How often it re-reads them otherwise, so a browser left open hears what the daily look found. */
+/**
+ * How often it re-reads them otherwise, so a browser left open hears what the
+ * daily look found, and how often it reads how finding breaks goes.
+ */
 const IDLE_POLL_MS = 15 * 60 * 1_000;
 
 /** Reads the desktop area above the taskbar from the browser window. */
@@ -73,7 +78,9 @@ function usableViewport(): DesktopViewport {
  * Collections ready reminder, which counts nothing until that read answers,
  * and re-reads them through
  * `onRecommendationDecided` whenever Discover decides one, so the tray
- * counts only what is still to decide.
+ * counts only what is still to decide. How finding breaks goes is read too, for
+ * the last two reminders, and again when a scan or lookup ends and through
+ * `onBreakPauseChanged` when Break Finder pauses or resumes it.
  */
 export function DesktopShell({
   account,
@@ -177,10 +184,26 @@ export function DesktopShell({
       refreshMediaRoots();
     });
   };
+  const breakScan = useResource<BreakScanStatus>(
+    "/break-scan",
+    pageVisible,
+    IDLE_POLL_MS,
+  );
+  const { refresh: refreshBreakScan } = breakScan;
+  // A scan holds finding breaks back and brings it new files, so what the last
+  // two reminders say is only true once it is read after the scan.
+  useJobsEnded(mediaRoots.data, refreshBreakScan);
+  /** Ends the pause from the tray; refused, the icon stays to try again. */
+  const resumeBreaks = () =>
+    void apiRequest("/break-scan/resume", { method: "POST" }).then(
+      refreshBreakScan,
+      refreshBreakScan,
+    );
   // A failed read counts as answered, so it never silences New files found.
   const earlierRemindersSettled =
     lookupStarting === undefined &&
     (tmdbKey.data ?? tmdbKey.error) !== undefined &&
+    (mediaRoots.data ?? mediaRoots.error) !== undefined &&
     (!settled ||
       (currentRecommendations ?? recommendations.error) !== undefined);
   // Counts requests to open Account Settings on the TMDB task, so a repeat
@@ -315,6 +338,7 @@ export function DesktopShell({
                   onQuickLookSaved={quickLook.saved}
                   onMediaRootsChanged={refreshMediaRoots}
                   onRecommendationDecided={recommendations.refresh}
+                  onBreakPauseChanged={refreshBreakScan}
                   openProgram={openProgram}
                   watchRequest={watchRequest}
                   watchChannel={watchChannel}
@@ -341,6 +365,7 @@ export function DesktopShell({
                 tmdbKey: tmdbKey.data,
                 mediaRoots: mediaRoots.data,
                 recommendations: currentRecommendations,
+                breakScan: breakScan.data,
                 earlierSettled: earlierRemindersSettled,
                 setUpTmdb: () => openProgram("account", "set-up-tmdb"),
                 lookUpFiles,
@@ -348,6 +373,8 @@ export function DesktopShell({
                   openProgram("collections", "discover-collections"),
                 scanNewFiles: (roots) =>
                   void scanWaitingRoots(roots, refreshMediaRoots),
+                openBreakFinder: () => openProgram("break-finder"),
+                resumeBreaks,
               })}
               status={lookupsRunning(mediaRoots.data)}
             />
