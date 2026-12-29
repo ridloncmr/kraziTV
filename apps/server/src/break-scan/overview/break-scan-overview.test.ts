@@ -745,6 +745,30 @@ describe("BreakScanOverview.list", () => {
     await expect(ids("up_next")).resolves.toEqual(["a"]);
   });
 
+  it("says a file was replaced only until a media scan has read the new one", async () => {
+    const context = await setUp();
+    const { service, rows, overview, channelIds } = context;
+    await service.edit("a", { kind: "keep_whole", keepWhole: true });
+    context.replaceOnDisk("a");
+    service.lookAgain();
+    (await context.started(1)).resolve(FOUND);
+    await context.listed({ failed: ["a"], checked: ["b"] });
+
+    // Enough marks of its own, or no channel to play it: no check follows.
+    await context.catalogNewVersion();
+    channelIds.length = 0;
+    overview.allChanged();
+    const unchecked = { failureReason: null, isChecked: false };
+    await expect(rows("checked", "edited")).resolves.toMatchObject([
+      { ...unchecked, usesChapterMarks: false },
+    ]);
+    await context.readChapters("a", TWO_MARKS);
+    overview.allChanged();
+    await expect(rows("checked", "uses_chapter_marks")).resolves.toMatchObject([
+      { ...unchecked, usesChapterMarks: true },
+    ]);
+  });
+
   it("goes by the request whether a file with enough marks of its own is waiting", async () => {
     const context = await setUp();
     const { service, ids, overview } = context;

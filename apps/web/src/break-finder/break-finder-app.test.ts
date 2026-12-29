@@ -30,6 +30,7 @@ async function openBreakFinder(status: BreakScanStatus) {
 
 /** Opens Break Finder on a server a test set up itself, and lets it load. */
 async function openOn(api: BrowserApi) {
+  api.reply("/break-scan/files", { items: [], total: 0 });
   vi.stubGlobal("fetch", api.fetch);
   const view = render(createElement(BreakFinderApp, { visible: true }));
   await elapse(0);

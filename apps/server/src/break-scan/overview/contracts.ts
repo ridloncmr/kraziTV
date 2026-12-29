@@ -13,12 +13,7 @@ export interface FileReport
     BreakSummary,
     Pick<
       StoredItemBreaks,
-      | "isRequested"
-      | "isEdited"
-      | "isFileChanged"
-      | "noBreaks"
-      | "finishedAt"
-      | "failureReason"
+      "isRequested" | "isEdited" | "isFileChanged" | "noBreaks" | "finishedAt"
     > {
   mediaItemId: string;
   mediaRootId: string;
@@ -27,6 +22,8 @@ export interface FileReport
   isMovie: boolean;
   /** Whether it is due a check unasked, if a channel with commercials plays it. */
   isDue: boolean;
+  /** Why its last check failed, unless another version was cataloged since. */
+  failureReason: string | null;
   /** Whether it could not be checked and is left alone. */
   isGivenUp: boolean;
   /** Whether it failed once, and one more try is coming that someone may want. */
@@ -112,6 +109,8 @@ export interface ListedFile extends Pick<
   FileReport,
   | "trustedCount"
   | "usesChapterMarks"
+  | "isChecked"
+  | "isRequested"
   | "isEdited"
   | "isFileChanged"
   | "noBreaks"

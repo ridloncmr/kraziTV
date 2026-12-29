@@ -8,6 +8,7 @@ import {
 } from "../../http/api-timestamp.js";
 import { pageQuery } from "../../http/request-schemas.js";
 import { toApiMediaItem } from "../../media-items/routes/api-media-item.js";
+import { failureKindOf } from "../file-check/failure-reasons.js";
 import type { BreakScanOverview } from "../overview/break-scan-overview.js";
 import type { ListedFile } from "../overview/contracts.js";
 
@@ -63,10 +64,13 @@ function toApiListedFile(file: ListedFile) {
     mediaItem: toApiMediaItem(file.item),
     breakCount: file.trustedCount,
     usesChapterMarks: file.usesChapterMarks,
+    isChecked: file.isChecked,
+    isRequested: file.isRequested,
     noBreaks: file.noBreaks,
     isEdited: file.isEdited,
     isFileChanged: file.isFileChanged,
     finishedAt: toApiTimestampOrNull(file.finishedAt),
+    failureKind: failureKindOf(file.failureReason),
     failureReason: file.failureReason,
     runningMs: file.runningMs,
     nextAiring: nextAiring && {

@@ -2,6 +2,7 @@ import { BreakDetectionError } from "@krazitv/media";
 import type { TimerScheduler } from "@krazitv/signal";
 
 import { LONGEST_TIMER_MS } from "../../runtime/longest-timer.js";
+import { TOO_LONG_REASON } from "./failure-reasons.js";
 
 /**
  * What a check may take beyond the file's own length. A check takes a small
@@ -61,9 +62,7 @@ export function startCheckTimeLimit(
       }
       return {
         error: new BreakDetectionError(
-          isOver
-            ? "Looking for breaks took too long"
-            : "The check was cut short",
+          isOver ? TOO_LONG_REASON : "The check was cut short",
         ),
       };
     },
