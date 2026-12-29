@@ -90,6 +90,21 @@ describe("BreakScanService, ending a request", () => {
     expect(await context.requested()).toEqual([]);
   });
 
+  it("counts a failure of a check it was asked for again during as its first", async () => {
+    const context = await setUpRequest();
+    const check = await context.started(1);
+    // Gives back every try, the one under way included.
+    await context.service.request("d");
+    check.reject(failure());
+    await context.left({ state: "failed", tries: 1 });
+    expect(await context.requested()).toEqual(["d"]);
+
+    await context.passAnHour();
+    (await context.started(2)).reject(failure());
+    await context.left({ state: "failed", tries: 2 });
+    expect(await context.requested()).toEqual([]);
+  });
+
   it("ends it once kraziTV has stopped during both checks", async () => {
     const context = await setUpRequest();
     await context.started(1);
