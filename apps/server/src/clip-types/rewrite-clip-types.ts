@@ -2,6 +2,7 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import {
   currentPathPlatform,
+  isClip,
   type ClipType,
   type PathPlatform,
 } from "@krazitv/media";
@@ -20,17 +21,25 @@ import {
 } from "../database/writes/parameter-chunks.js";
 import { clipTypeResolver, readTypedFolders } from "./typed-folders.js";
 
+/** What a type write changed among cataloged files. */
+export interface ClipTypeRewrite {
+  /** How many now have another effective type. */
+  changedCount: number;
+  /** Those that became a clip or stopped being one, which programming may pass over. */
+  clipChangedIds: string[];
+}
+
 /**
  * Gives each listed file `clipType` as its own type, or its folder's again
- * for null, and returns how many cataloged files now have another effective
- * type. Runs in the caller's transaction, which must hold write authority.
+ * for null, and returns what that changed. Runs in the caller's transaction,
+ * which must hold write authority.
  */
 export async function replaceOwnClipTypes(
   trx: Kysely<DatabaseSchema>,
   mediaItemIds: readonly string[],
   clipType: ClipType | null,
   platform: PathPlatform = currentPathPlatform(),
-): Promise<number> {
+): Promise<ClipTypeRewrite> {
   return rewriteClipTypes(
     trx,
     (eb) => eb("media_items.id", "in", jsonIdList(mediaItemIds)),
@@ -41,9 +50,9 @@ export async function replaceOwnClipTypes(
 
 /**
  * Resolves again the type of every file `isAffected` selects, after giving each
- * a new own type if `ownType` is set, and returns how many cataloged files
- * changed effective type. Every type write to cataloged files goes through
- * here, except a scan's commit, which types the files it writes. It must share
+ * a new own type if `ownType` is set, and returns what that changed. Every type
+ * write to cataloged files goes through here, except a scan's commit, which
+ * types the files it writes. It must share
  * the transaction that changed a folder's type, so a stored type never
  * disagrees with what it came from. A removed file is kept right too, since a
  * scan can bring it back.
@@ -63,7 +72,7 @@ export async function rewriteClipTypes(
   ) => Expression<SqlBool>,
   platform: PathPlatform,
   { ownType }: { ownType?: ClipType | null } = {},
-): Promise<number> {
+): Promise<ClipTypeRewrite> {
   const clipTypeOf = clipTypeResolver(await readTypedFolders(trx), platform);
   const affected = await trx
     .selectFrom("media_items")
@@ -73,6 +82,7 @@ export async function rewriteClipTypes(
     .execute();
 
   let changedCount = 0;
+  const clipChangedIds: string[] = [];
   for (const chunk of parameterChunks(affected.map(({ id }) => id))) {
     await yieldToEventLoop();
     const files = await trx
@@ -92,7 +102,12 @@ export async function rewriteClipTypes(
       const own = ownType === undefined ? file.clip_type : ownType;
       const effective = clipTypeOf(file.media_root_id, file.path, own);
       const isRetyped = effective !== file.effective_clip_type;
-      if (isRetyped && file.removed_at === null) changedCount += 1;
+      if (isRetyped && file.removed_at === null) {
+        changedCount += 1;
+        if (isClip(effective) !== isClip(file.effective_clip_type)) {
+          clipChangedIds.push(file.id);
+        }
+      }
       if (!isRetyped && own === file.clip_type) continue;
       const ids = changedIds.get(effective) ?? [];
       ids.push(file.id);
@@ -109,5 +124,5 @@ export async function rewriteClipTypes(
         .execute();
     }
   }
-  return changedCount;
+  return { changedCount, clipChangedIds };
 }

@@ -7,19 +7,34 @@ import {
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
+import { findChannelsPassingOver } from "../media-collections/persistence/passed-over-members.js";
 import type { MediaFolderRef } from "../media-items/contracts.js";
 import { isBelowFolder } from "../media-items/persistence/item-conditions.js";
 import { findMediaFolder } from "../media-items/persistence/media-folders.js";
 import { findUnknownMediaItemIds } from "../media-items/persistence/media-item-repository.js";
-import { replaceOwnClipTypes, rewriteClipTypes } from "./rewrite-clip-types.js";
+import type { ScheduleInputChange } from "../schedules/contracts.js";
+import {
+  replaceOwnClipTypes,
+  rewriteClipTypes,
+  type ClipTypeRewrite,
+} from "./rewrite-clip-types.js";
 import { readTypedFolders } from "./typed-folders.js";
+
+type FolderTypeResult =
+  | { kind: "saved"; changedItemCount: number }
+  | { kind: "root_not_found" }
+  | { kind: "folder_not_found" };
+
+type OwnTypesResult =
+  | { kind: "saved"; changedItemCount: number }
+  | { kind: "media_items_not_found"; mediaItemIds: string[] };
 
 /**
  * Stores what the owner says folders and files are for. Each write also
- * rewrites the effective type of every file it reaches, in one transaction, so
- * a crash leaves both as they were. A type never changes what a collection or
- * an assignment holds.
+ * rewrites the effective type of every file it reaches. A type never changes
+ * what a collection or an assignment holds, but programming passes over a clip
+ * an automatic collection picked up, so a write is a schedule input change: it
+ * commits with the schedules it affects, and a crash leaves all as they were.
  */
 export class ClipTypeRepository {
   readonly #db: Kysely<DatabaseSchema>;
@@ -35,23 +50,22 @@ export class ClipTypeRepository {
   }
 
   /**
-   * Sets a folder's type and returns how many cataloged files changed type. A
-   * folder exists only while it holds a cataloged file, but a media root can be
-   * typed before its first scan, which would otherwise look its files up.
+   * Builds the change that sets a folder's type; its value counts the cataloged
+   * files that changed type. A folder exists only while it holds a cataloged
+   * file, but a media root can be typed before its first scan, which would
+   * otherwise look its files up.
    */
-  setFolderType(
+  folderTypeChange(
     ref: MediaFolderRef,
     clipType: ClipType,
-  ): Promise<
-    | { kind: "saved"; changedItemCount: number }
-    | { kind: "root_not_found" }
-    | { kind: "folder_not_found" }
-  > {
-    return runImmediateTransaction(this.#db, async (trx) => {
+  ): ScheduleInputChange<FolderTypeResult> {
+    return async (trx, now) => {
       const folder = await findMediaFolder(trx, ref, this.#platform);
-      if (folder.kind !== "found") return folder;
+      if (folder.kind !== "found") {
+        return { value: folder, affectedChannelIds: [] };
+      }
       if (!folder.isRoot && !(await holdsCatalogedFile(trx, folder))) {
-        return { kind: "folder_not_found" };
+        return { value: { kind: "folder_not_found" }, affectedChannelIds: [] };
       }
       await trx
         .insertInto("media_folder_types")
@@ -67,39 +81,40 @@ export class ClipTypeRepository {
             .doUpdateSet({ clip_type: clipType }),
         )
         .execute();
-      const changedItemCount = await rewriteClipTypes(
+      const rewrite = await rewriteClipTypes(
         trx,
         (eb) => isBelowFolder(eb, folder),
         this.#platform,
       );
-      return { kind: "saved", changedItemCount };
-    });
+      return savedChange(trx, rewrite, now);
+    };
   }
 
   /**
-   * Sets the own type of every listed file, or clears it for null, and returns
-   * how many files changed type. Writes nothing when any ID is unknown.
+   * Builds the change that sets the own type of every listed file, or clears it
+   * for null; its value counts the files that changed type. Writes nothing when
+   * any ID is unknown.
    */
-  setOwnTypes(
+  ownTypesChange(
     mediaItemIds: readonly string[],
     clipType: ClipType | null,
-  ): Promise<
-    | { kind: "saved"; changedItemCount: number }
-    | { kind: "media_items_not_found"; mediaItemIds: string[] }
-  > {
-    return runImmediateTransaction(this.#db, async (trx) => {
+  ): ScheduleInputChange<OwnTypesResult> {
+    return async (trx, now) => {
       const unknown = await findUnknownMediaItemIds(trx, mediaItemIds);
       if (unknown.length > 0) {
-        return { kind: "media_items_not_found", mediaItemIds: unknown };
+        return {
+          value: { kind: "media_items_not_found", mediaItemIds: unknown },
+          affectedChannelIds: [],
+        };
       }
-      const changedItemCount = await replaceOwnClipTypes(
+      const rewrite = await replaceOwnClipTypes(
         trx,
         mediaItemIds,
         clipType,
         this.#platform,
       );
-      return { kind: "saved", changedItemCount };
-    });
+      return savedChange(trx, rewrite, now);
+    };
   }
 
   /** Every cataloged media root's own type by its ID, for the root list. */
@@ -117,6 +132,18 @@ export class ClipTypeRepository {
       ]),
     );
   }
+}
+
+// Reports a saved type write, naming the channels whose programming it changes.
+async function savedChange(
+  trx: Kysely<DatabaseSchema>,
+  { changedCount, clipChangedIds }: ClipTypeRewrite,
+  now: number,
+) {
+  return {
+    value: { kind: "saved" as const, changedItemCount: changedCount },
+    affectedChannelIds: await findChannelsPassingOver(trx, clipChangedIds, now),
+  };
 }
 
 // True while a file not removed is at any level below the folder.

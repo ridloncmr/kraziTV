@@ -1,7 +1,6 @@
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ClipTypeRepository } from "../../clip-types/clip-type-repository.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
 import {
@@ -10,6 +9,7 @@ import {
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
+import { clipTypeWriter } from "../../testing/clip-type-writer.js";
 import { countQueries } from "../../testing/query-counter.js";
 import {
   cleanUpTestEnvironment,
@@ -103,7 +103,7 @@ describe("removeFromCatalog", () => {
 
   it("gives a removed item its folder's type back, and keeps the rest", async () => {
     const db = await setup();
-    const clipTypes = new ClipTypeRepository(db);
+    const clipTypes = clipTypeWriter(db);
     await clipTypes.setFolderType(
       { mediaRootId: rootFixture.id, path: rootFixture.path },
       "commercial",

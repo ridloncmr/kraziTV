@@ -12,6 +12,7 @@ import {
   itemFixtureAt,
   rootFixture,
 } from "../testing/catalog-fixtures.js";
+import { clipTypeWriter } from "../testing/clip-type-writer.js";
 import {
   THREE_LEVEL_LIBRARY,
   WINDOWS_LIBRARY,
@@ -22,7 +23,6 @@ import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../testing/test-environment.js";
-import { ClipTypeRepository } from "./clip-type-repository.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -40,7 +40,7 @@ async function setup(
   if (items.length > 0) {
     await db.insertInto("media_items").values(items).execute();
   }
-  return { db, clipTypes: new ClipTypeRepository(db, platform) };
+  return { db, clipTypes: clipTypeWriter(db, platform) };
 }
 
 /** A folder of rootFixture by its path below the root. */
@@ -341,12 +341,13 @@ describe("a folder of thousands of files", () => {
   it.each([
     [
       "a folder's",
-      (clipTypes: ClipTypeRepository) =>
+      (clipTypes: ReturnType<typeof clipTypeWriter>) =>
         clipTypes.setFolderType(folder(""), "promo"),
     ],
     [
       "their own",
-      (clipTypes: ClipTypeRepository) => clipTypes.setOwnTypes(IDS, "promo"),
+      (clipTypes: ReturnType<typeof clipTypeWriter>) =>
+        clipTypes.setOwnTypes(IDS, "promo"),
     ],
   ])(
     "lets the server do other work between the chunks of %s type's write",
@@ -365,7 +366,7 @@ describe("a folder of thousands of files", () => {
         }
       });
 
-      await expect(write(new ClipTypeRepository(counter.db))).resolves.toEqual({
+      await expect(write(clipTypeWriter(counter.db))).resolves.toEqual({
         kind: "saved",
         changedItemCount: IDS.length,
       });
