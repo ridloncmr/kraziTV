@@ -2,6 +2,14 @@ import type { PlaybackProgress, ScheduleMedia } from "./contracts.js";
 import { isSchedulableMedia } from "./schedule-policy.js";
 import { hash32 } from "./seeded-hash.js";
 
+// The schedulable members random picks among, by the members they are of.
+// Two days of short programs pick hundreds of times, and filtering a large
+// collection for each pick would block the server for a second.
+const schedulableMembers = new WeakMap<
+  readonly ScheduleMedia[],
+  readonly ScheduleMedia[]
+>();
+
 /** One member chosen to air and the position or index it consumed. */
 interface PlaybackSelection {
   media: ScheduleMedia;
@@ -53,14 +61,17 @@ export function selectOrdered(
  * that index alone, so any index is reproducible without replaying earlier
  * ones. Picks among schedulable members in membership order, so every index
  * airs something; modulo bias is accepted. The caller must pass members with
- * at least one schedulable item.
+ * at least one schedulable item, and the same array must hold the same members
+ * every time, because the schedulable ones are kept.
  */
 export function selectRandom(
   members: readonly ScheduleMedia[],
   collectionSeed: number,
   selectionIndex: number,
 ): PlaybackSelection {
-  const schedulable = members.filter(isSchedulableMedia);
+  const schedulable =
+    schedulableMembers.get(members) ?? members.filter(isSchedulableMedia);
+  schedulableMembers.set(members, schedulable);
   const pick =
     hash32(`select:${collectionSeed}:${selectionIndex}`) % schedulable.length;
   const media = schedulable[pick];

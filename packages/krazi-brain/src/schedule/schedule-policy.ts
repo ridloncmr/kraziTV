@@ -17,12 +17,15 @@ export const MIN_SCHEDULABLE_DURATION_MS = 1000;
 /**
  * A media item is schedulable when it is available and has an integer
  * duration at or above the floor, so every entry built from it has integer,
- * contiguous times.
+ * contiguous times. A collection's member must not be one programming passes
+ * over either; media that belongs to no collection has no such fact to give.
  */
 export function isSchedulableMedia(
-  media: Pick<ScheduleMedia, "status" | "durationMs">,
+  media: Pick<ScheduleMedia, "status" | "durationMs"> &
+    Partial<Pick<ScheduleMedia, "isPassedOver">>,
 ): boolean {
   return (
+    media.isPassedOver !== true &&
     media.status === "available" &&
     Number.isSafeInteger(media.durationMs) &&
     (media.durationMs ?? 0) >= MIN_SCHEDULABLE_DURATION_MS

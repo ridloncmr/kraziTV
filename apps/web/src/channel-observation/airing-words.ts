@@ -22,7 +22,7 @@ export function airingLabel(
 export function offAirWords(reason: ChannelState["reason"]): string {
   switch (reason) {
     case "schedule_gap":
-      return "Nothing is scheduled right now. Check that the channel's shows have media that can air (not missing or too short), and its Lineup and Rules tabs.";
+      return "Nothing is scheduled right now. Check that the channel's shows have media that can air (not missing, too short, or for breaks only), and its Lineup and Rules tabs.";
     case "media_unavailable":
       return "The program scheduled now can't be played. Its file may be missing; check the Media Library.";
     default:

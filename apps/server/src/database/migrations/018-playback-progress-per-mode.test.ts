@@ -92,6 +92,7 @@ function firstPick(progress: PlaybackProgress): string | undefined {
               seasonNumber: null,
               episodeNumber: null,
               releaseDate: null,
+              isPassedOver: false,
             })),
           },
         ],

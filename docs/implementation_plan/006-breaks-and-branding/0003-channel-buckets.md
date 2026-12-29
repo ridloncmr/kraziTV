@@ -291,6 +291,9 @@ passing clips to kraziBrain. Both are spec 0004's.
 - The playable check is `isPlayableMedia` in
   `packages/krazi-brain/src/playout/playout-item.ts`, exported from the
   package index. Reuse it; `GLOSSARY.md` defines **Playable**.
+- Never apply `isPassedOver` or `isSchedulableMedia` here. They keep the clips an
+  automatic collection picked up out of programming (FIX-009), and those clips
+  are just what a bucket takes from it.
 - BRK-023 asks this domain which channels have commercials. Export that only
   when BRK-023 imports it.
 
@@ -298,7 +301,8 @@ passing clips to kraziBrain. Both are spec 0004's.
 and carries both members' hours; that a clip in one member with hours and one
 without airs any time; that a 3-second bumper is kept and a 2-second one is left
 out and not counted; that a missing clip is left out and its collection still
-holds it; that a TV episode put in Commercials counts; that a member holding
+holds it; that a TV episode put in Commercials counts; that commercials in an automatic
+collection count, though programming passes over them; that a member holding
 three items, one of them missing, reports three held, two given, and none too
 short; that a member holding a playable 2-second clip and a missing 2-second one
 reports two held, none given, and one too short; and that the counts on the

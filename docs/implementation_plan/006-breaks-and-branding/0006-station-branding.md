@@ -862,7 +862,11 @@ key.
   BRAND-010's builder exports. A background file's size and modified time
   count, so a replaced file makes new clips.
 - "The series its lineup can air" is every series among the media items of the
-  channel's assignments, rule-only ones included. Read it in one query. A
+  channel's assignments, rule-only ones included, that pass
+  `isSchedulableMedia`. Read it in one query, with each collection member's
+  `isPassedOver` (`apps/server/src/media-collections/persistence/passed-over-members.ts`),
+  so a series present only through clips an automatic collection picked up gets
+  no `{show}` clip of its own. A
   clip's series is the key BRAND-014's function gives.
 - `schedule_break_clips` already allows a generated source (CLOCK-009). Check
   what it stores for one and make `generated_clips` match it; do not change
@@ -873,7 +877,8 @@ key.
 
 **Verification**: Tests of the function: Bumpers with a `{show}` line and
 three series needs one going clip and three coming-back clips, plus one for
-movies when the lineup has any; Station IDs needs one clip; an emptied line
+movies when the lineup has any; a series whose only files are clips in an
+automatic collection needs none; Station IDs needs one clip; an emptied line
 needs none; renaming the channel changes only the fingerprints of clips that
 draw its name; a new logo changes every fingerprint; and the same inputs give
 the same fingerprints. Route tests for the defaults, a round trip, each

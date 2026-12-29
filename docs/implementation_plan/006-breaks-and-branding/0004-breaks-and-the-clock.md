@@ -719,13 +719,16 @@ entry, and goes when the entry goes, except shuffle progress.
 - Migration `055` also rebuilds `schedule_entries` to replace the check
   `ends_at = starts_at + duration_ms` with one that requires `ends_at` to be a safe
   integer, as `safeIntegerAtLeast` in `005-schedules.ts` does, and greater than
-  `starts_at`, following `019-ordered-playback-modes.ts`: SQLite cannot alter a
-  check, so it is a foreign-keys-off table rebuild. Without it the first entry
-  with breaks fails to insert. The check cannot require the entry to outlast its
-  media: a cut written into an entry with breaks can end it sooner and keeps
-  `duration_ms`. The integer test is needed because only the old equality kept
-  `ends_at` from being a fraction, text, or a number too large to read back
-  exactly.
+  `starts_at`. SQLite cannot alter a check, so it rebuilds the table from its
+  stored SQL, as `rebuildTable` in `019-ordered-playback-modes.ts` does. Unlike
+  `019` it opens no transaction and leaves foreign keys on, as
+  [Migration Numbers](README.md#migration-numbers) explains, so it must rebuild
+  `schedule_entries` before it creates the tables that refer to it. Without the
+  rebuild the first entry with breaks fails to insert. The check cannot require
+  the entry to outlast its media: a cut written into an entry with breaks can
+  end it sooner and keeps `duration_ms`. The integer test is needed because only
+  the old equality kept `ends_at` from being a fraction, text, or a number too
+  large to read back exactly.
 - Migration `055`: `schedule_entry_breaks` and `schedule_break_clips`, as the
   spec's **Data Model Impact** lists them, and with each entry the one list of
   what the last break aired. A clip row keeps the media item, kind, and length

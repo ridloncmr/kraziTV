@@ -44,6 +44,12 @@ export interface ScheduleMedia {
   episodeNumber: number | null;
   /** `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`, at the precision it was stored with; an episode's own air date. */
   releaseDate: string | null;
+  /**
+   * True when programming passes over it, as it does a clip that only an
+   * automatic collection picked up. It stays among a collection's members, so
+   * progress keeps its place however many are passed over or taken back.
+   */
+  isPassedOver: boolean;
 }
 
 /** One member of an ordered view, with what the preview flags about it. */
