@@ -24,10 +24,10 @@ import type { FileReport, LibrarySurvey } from "./contracts.js";
 import { findNextAirings } from "./find-next-airings.js";
 
 /**
- * Reads every available file and what the owner asked for. One a scan did not find
- * is left out: it cannot be checked, and waits for a scan to see it again. Only
- * one being checked stays until its check ends, since that goes on regardless.
- * Yields between reads, because every channel on the air shares this thread and
+ * Reads every available show and what the owner asked for. One a scan did not
+ * find is left out: it cannot be checked, and waits for a scan to see it again.
+ * So is a clip or an infomercial, even one checked while it was a show. Only one
+ * being checked stays until its check ends, since that goes on regardless. Yields between reads, because every channel on the air shares this thread and
  * a library holds thousands of files.
  */
 export async function surveyLibrary(
@@ -101,9 +101,10 @@ async function findListedIds(
   return rows.map(({ id }) => id);
 }
 
-/** Keeps the available files, and those being checked whatever a scan found. */
+/** Keeps the available shows, and whatever is still being checked. */
 function isListed(runningIds: readonly string[]) {
-  return sql<SqlBool>`(items.status = 'available'
+  return sql<SqlBool>`((items.status = 'available'
+      and items.effective_clip_type = 'show')
     or items.id in ${jsonIdList(runningIds)})`;
 }
 

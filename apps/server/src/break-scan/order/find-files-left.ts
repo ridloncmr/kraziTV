@@ -17,9 +17,10 @@ import { sortByAirtime } from "./sort-by-airtime.js";
 /**
  * Works out which files kraziTV should check unasked, in the order to check
  * them: the channels' shows that have not been checked since they last changed,
- * or whose retry is due, and that do not use their chapter marks. Nothing on a
- * disabled media root is chosen, nor on one that cannot be read now. A file
- * whose chapters were never read is listed, since only reading them can tell.
+ * or whose retry is due, and that do not use their chapter marks. A clip or an
+ * infomercial a channel plays is not among them. Nothing on a disabled media
+ * root is chosen, nor on one that cannot be read now. A file whose chapters were
+ * never read is listed, since only reading them can tell.
  * Yields as it goes: SQLite answers on this thread, which every channel on the
  * air shares, and a library holds thousands of files. What changes meanwhile is
  * caught when a file's turn comes.
@@ -67,6 +68,7 @@ async function findUnchecked(
     .where("items.id", "in", jsonIdList(mediaItemIds))
     .where("items.media_root_id", "not in", jsonIdList(unreadableRootIds))
     .where("items.status", "=", "available")
+    .where("items.effective_clip_type", "=", "show")
     .where("items.removed_at", "is", null)
     .where("roots.enabled", "=", toSqliteBoolean(true))
     .execute();

@@ -43,14 +43,15 @@ it and then goes on by itself.
 
 You choose what kraziTV looks through:
 
-| To check       | Do this                                                                                                                                  |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Everything     | **Check the whole library…** at the top of Break Finder                                                                                  |
-| One media root | **Find breaks…** in its **…** menu in [Media Library](Media-Library#breaks)                                                              |
-| One collection | **Find breaks…** in [Collection Properties](Collections#collection-properties)                                                           |
-| Certain files  | Select them in [Media Library](Media-Library#breaks) and press **Find breaks**. All of them are checked, whether or not they were before |
+| To check           | Do this                                                                                                                                  |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Everything         | **Check the whole library…** at the top of Break Finder                                                                                  |
+| One media root     | **Find breaks…** in its **…** menu in [Media Library](Media-Library#breaks)                                                              |
+| One folder or show | **Find breaks…** in the folder's **…** menu, with **View** set to **Folders** in [Media Library](Media-Library#browsing-by-folder)       |
+| One collection     | **Find breaks…** in [Collection Properties](Collections#collection-properties)                                                           |
+| Certain files      | Select them in [Media Library](Media-Library#breaks) and press **Find breaks**. All of them are checked, whether or not they were before |
 
-The first three ask you first and say how many files are left to check. Files
+All but the last ask you first and say how many files are left to check. Files
 already checked are not checked again.
 
 They also leave out shows and movies with enough chapter marks of their own,
@@ -59,7 +60,9 @@ them too, tick **Also check shows and movies that have chapter marks**. The box
 says how many files that adds, or "at least" how many while some files' chapter
 marks have not been looked for yet. It starts unticked every time.
 
-Files that the last media scan couldn't find or read are left out. While finding
+Only shows and movies are checked, however you ask: commercials and
+[other files that are not shows](Media-Library#saying-what-a-folder-holds) are
+left out. So are files that the last media scan couldn't find or read. While finding
 breaks is paused, the files wait until you press **Resume**.
 
 ## Files that wait
@@ -164,7 +167,8 @@ and just after it, and where it came from:
 Your changes always win: a later check never moves a break you set or brings
 back one you removed. Breaks closer than a minute apart are too close, so one
 you add takes the place of any that kraziTV or a chapter mark put within a
-minute of it.
+minute of it. If you move yours on to somewhere else, a break it only stood
+near comes back.
 
 If the file itself is replaced after you changed its breaks, your changes stay
 and it says **File changed; check your breaks**, because the new file may be cut

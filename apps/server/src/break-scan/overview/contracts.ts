@@ -33,8 +33,9 @@ export interface FileReport
 }
 
 /**
- * Every available file, and any being checked, as last read, and what was asked for. What kraziTV chose
- * itself is not here: the running service keeps that order.
+ * Every available show, and any file being checked, as last read, and what was
+ * asked for. What kraziTV chose itself is not here: the running service keeps
+ * that order.
  */
 export interface LibrarySurvey {
   /** In the order Media Library lists them. */

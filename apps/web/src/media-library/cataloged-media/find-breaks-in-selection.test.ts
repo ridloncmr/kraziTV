@@ -54,11 +54,11 @@ it("asks for exactly the selected files, with no question first", async () => {
 it.each([
   {
     fileCount: 1,
-    says: "Asked kraziTV to look for breaks in 1 file. 1 file couldn't be found or read by the last media scan, so it is left out. Break Finder shows how far it is, and whether it is paused.",
+    says: "Asked kraziTV to look for breaks in 1 file. 1 file is left out: kraziTV looks for breaks only in shows and movies that the last media scan could find and read. Break Finder shows how far it is, and whether it is paused.",
   },
   {
     fileCount: 0,
-    says: "The last media scan couldn't find or read the files you selected, so they can't be checked for breaks.",
+    says: "None of the files you selected can be checked. kraziTV looks for breaks only in shows and movies that the last media scan could find and read.",
   },
 ])("says which files were left out ($fileCount taken)", async (answer) => {
   const api = await selectBoth();

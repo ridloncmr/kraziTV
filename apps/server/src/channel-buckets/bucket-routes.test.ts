@@ -26,6 +26,7 @@ import {
   cleanUpTestEnvironment,
   startTestServer,
 } from "../testing/test-environment.js";
+import { resolveBuckets } from "./resolve-buckets.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -63,7 +64,7 @@ async function entryIds(db: Kysely<DatabaseSchema>, channelId: string) {
 }
 
 describe("channel bucket routes", () => {
-  it("answers a write with the bucket, and lists it among the six", async () => {
+  it("answers a write with what it saved, and lists the bucket among the six with what it can air", async () => {
     const { server } = await midEpisode();
     const members = [
       itemMember("ads-2"),
@@ -80,12 +81,70 @@ describe("channel bucket routes", () => {
     await expect(send(server, "GET", BUCKETS_URL)).resolves.toEqual({
       status: 200,
       body: [
-        { bucket: "commercial", members },
-        { bucket: "filler", members: [] },
-        { bucket: "promo", members: [] },
-        { bucket: "bumper", members: [] },
-        { bucket: "station_id", members: [] },
-        { bucket: "infomercial", members: [] },
+        {
+          bucket: "commercial",
+          // Both members hold `ads-2`, which counts once.
+          clipCount: 2,
+          totalDurationMs: 60_000,
+          members: [
+            {
+              ...members[0],
+              name: "ads-2",
+              itemCount: 1,
+              clipCount: 1,
+              tooShortCount: 0,
+            },
+            {
+              ...members[1],
+              name: "ads",
+              itemCount: 2,
+              clipCount: 2,
+              tooShortCount: 0,
+            },
+          ],
+        },
+        ...["filler", "promo", "bumper", "station_id", "infomercial"].map(
+          (bucket) => ({
+            bucket,
+            clipCount: 0,
+            totalDurationMs: 0,
+            members: [],
+          }),
+        ),
+      ],
+    });
+  });
+
+  it("counts what the resolver gives, leaving out a file that is missing or too short", async () => {
+    const { server, db } = await midEpisode();
+    await insertCollectionOfItems(db, "mixed", [15_000, 2_000, 45_000]);
+    await db
+      .updateTable("media_items")
+      .set({ status: "missing" })
+      .where("id", "=", "mixed-3")
+      .execute();
+    await send(server, "PUT", COMMERCIALS_URL, {
+      members: [collectionMember(), collectionMember("mixed")],
+    });
+
+    const [resolved] = await db
+      .transaction()
+      .execute((trx) => resolveBuckets(trx, CHANNEL_ID));
+    const lengths = resolved?.clips.map((clip) => clip.durationMs) ?? [];
+    expect(lengths).toEqual([30_000, 30_000, 15_000]);
+
+    await expect(send(server, "GET", BUCKETS_URL)).resolves.toMatchObject({
+      body: [
+        {
+          clipCount: lengths.length,
+          totalDurationMs: 75_000,
+          members: resolved?.members,
+        },
+        {},
+        {},
+        {},
+        {},
+        {},
       ],
     });
   });

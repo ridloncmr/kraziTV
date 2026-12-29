@@ -132,6 +132,7 @@ describe("GET /media-items/clip-type-suggestions", () => {
       durationMs,
     });
     expect(page).toEqual({
+      fingerprint: expect.any(String) as string,
       total: 6,
       groups: [
         {
@@ -552,6 +553,61 @@ describe("POST /media-items/clip-type-suggestions/accept", () => {
     await expect(types(context)).resolves.toMatchObject({
       "Ads/removed.mkv": ["commercial", null],
     });
+  });
+
+  it.each([
+    ["a file joined", ["Ads/new.mkv"], undefined],
+    ["a file left", [], "Ads/b.mkv"],
+    ["one file took another's place", ["Ads/new.mkv"], "Ads/b.mkv"],
+  ])(
+    "settles only listed files, either way, once %s since the list was read",
+    async (_label, added, typed) => {
+      const context = await startServer("Ads/a.mkv", "Ads/b.mkv", "Ads/c.mkv");
+      const { server, db } = context;
+      const { fingerprint } = await listSuggestions(server);
+      for (const path of added) {
+        await db.insertInto("media_items").values(file(path)).execute();
+      }
+      if (typed) await typeFiles(server, [typed], "show");
+      const answer = (kind: string, part = {}) =>
+        send(server, "POST", `/media-items/clip-type-suggestions/${kind}`, {
+          fingerprint,
+          selections: [namedGroup(`${ROOT}/Ads`, part)],
+        });
+      const before = await suggested(server);
+
+      for (const part of [{}, { exceptMediaItemIds: ["Ads/a.mkv"] }]) {
+        await expect(answer("accept", part)).resolves.toEqual({
+          status: 200,
+          body: { acceptedItemCount: 0 },
+        });
+        await expect(answer("decline", part)).resolves.toEqual({
+          status: 200,
+          body: { declinedItemCount: 0 },
+        });
+      }
+      await expect(suggested(server)).resolves.toEqual(before);
+      await expect(folderTypes(context)).resolves.toEqual({});
+
+      await expect(
+        answer("accept", { mediaItemIds: ["Ads/a.mkv"] }),
+      ).resolves.toMatchObject({ body: { acceptedItemCount: 1 } });
+      await expect(
+        answer("decline", { mediaItemIds: ["Ads/c.mkv"] }),
+      ).resolves.toMatchObject({ body: { declinedItemCount: 1 } });
+    },
+  );
+
+  it("refuses an answer that does not say which list it is for", async () => {
+    const { server } = await startServer("Ads/a.mkv");
+    for (const kind of ["accept", "decline"]) {
+      await expect(
+        send(server, "POST", `/media-items/clip-type-suggestions/${kind}`, {
+          selections: [namedGroup(`${ROOT}/Ads`)],
+        }),
+      ).resolves.toMatchObject({ status: 400 });
+    }
+    await expect(suggested(server)).resolves.toEqual(["Ads/a.mkv"]);
   });
 
   it("passes over what is no longer suggested, or not for that reason", async () => {

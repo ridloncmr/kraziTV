@@ -21,6 +21,10 @@ export const SEE_BREAK_FINDER =
 /** Answers a press on **Find breaks** while the one before is still being sent. */
 export const STILL_ASKING = `kraziTV is still taking the files you asked for. Wait a moment, then press ${FIND_BREAKS_LABEL} again for any others.`;
 
+/** Why files that were named may be left out, whichever of the two it was. */
+const WHAT_IS_CHECKED =
+  "kraziTV looks for breaks only in shows and movies that the last media scan could find and read.";
+
 /** Says how many files are left to check while the box is not ticked. */
 export function leftToCheckWords({
   fileCount,
@@ -30,7 +34,7 @@ export function leftToCheckWords({
     return `${filesWords(fileCount)} ${fileCount === 1 ? "is" : "are"} left to check.`;
   return chapterMarkFileCount > 0
     ? "Only files that have chapter marks are left to check."
-    : "Nothing is left to check. Files that the last media scan couldn't find or read are left out.";
+    : `Nothing is left to check. ${WHAT_IS_CHECKED}`;
 }
 
 /**
@@ -67,13 +71,13 @@ export function askedSelectionWords(
   fileCount: number,
 ): string {
   if (fileCount === 0)
-    return "The last media scan couldn't find or read the files you selected, so they can't be checked for breaks.";
+    return `None of the files you selected can be checked. ${WHAT_IS_CHECKED}`;
   const leftOut = selectedCount - fileCount;
   return [
     askedFilesWords(fileCount),
     ...(leftOut > 0
       ? [
-          `${filesWords(leftOut)} couldn't be found or read by the last media scan, so ${leftOut === 1 ? "it is" : "they are"} left out.`,
+          `${filesWords(leftOut)} ${leftOut === 1 ? "is" : "are"} left out: ${WHAT_IS_CHECKED}`,
         ]
       : []),
     SEE_BREAK_FINDER,
@@ -89,6 +93,8 @@ export function askingError(error: Error | undefined): Error | undefined {
   switch (error.code) {
     case "media_root_not_found":
       return new Error("This media root was deleted from kraziTV.");
+    case "folder_not_found":
+      return new Error("This folder has no cataloged files any more.");
     case "media_collection_not_found":
       return new Error("This collection no longer exists.");
     case "media_item_not_found":

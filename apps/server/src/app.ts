@@ -252,11 +252,13 @@ function registerRoutes(
     server,
     dependencies.clipTypes,
     dependencies.schedules,
+    dependencies.breakScans,
   );
   registerClipTypeSuggestionRoutes(
     server,
     dependencies.clipTypeSuggestions,
     dependencies.schedules,
+    dependencies.breakScans,
   );
   registerBreakScanRoutes(server, dependencies.breakScans);
   registerBreakOverviewRoutes(server, dependencies.breakOverview);
@@ -330,12 +332,7 @@ function registerRoutes(
     dependencies.channels,
     dependencies.schedules,
   );
-  registerBucketRoutes(
-    server,
-    dependencies.buckets,
-    dependencies.channels,
-    dependencies.schedules,
-  );
+  registerBucketRoutes(server, dependencies.buckets, dependencies.schedules);
   registerReservationRoutes(
     server,
     dependencies.reservations,

@@ -8,9 +8,13 @@ import { runImmediateTransaction } from "../../database/writes/immediate-transac
 import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import { findChannelsPassingOver } from "../../media-collections/persistence/passed-over-members.js";
 import type { ScheduleInputChange } from "../../schedules/contracts.js";
-import type { SuggestionPage, SuggestionSelection } from "../contracts.js";
+import type { SuggestionAnswer, SuggestionPage } from "../contracts.js";
 import { acceptSuggestions, selectSuggestions } from "./accept-suggestions.js";
-import { groupSuggestions, readCatalogedFiles } from "./read-suggestions.js";
+import {
+  groupSuggestions,
+  readCatalogedFiles,
+  suggestionsFingerprint,
+} from "./read-suggestions.js";
 
 /**
  * Lists the types kraziTV suggests and records what the owner decides about
@@ -42,7 +46,11 @@ export class ClipTypeSuggestionRepository {
   async list(limit: number, offset: number): Promise<SuggestionPage> {
     const files = await this.#db.transaction().execute(readCatalogedFiles);
     const groups = await groupSuggestions(files, this.#platform);
-    const page: SuggestionPage = { groups: [], total: 0 };
+    const page: SuggestionPage = {
+      groups: [],
+      total: 0,
+      fingerprint: suggestionsFingerprint(groups),
+    };
     for (const group of groups.values()) {
       const start = Math.max(0, offset - page.total);
       const end = offset + limit - page.total;
@@ -62,13 +70,11 @@ export class ClipTypeSuggestionRepository {
    * the files accepted. A type write is a schedule input change, as in
    * `ClipTypeRepository`.
    */
-  acceptChange(
-    selections: readonly SuggestionSelection[],
-  ): ScheduleInputChange<number> {
+  acceptChange(answer: SuggestionAnswer): ScheduleInputChange<number> {
     return async (trx, now) => {
       const { acceptedCount, clipChangedIds } = await acceptSuggestions(
         trx,
-        selections,
+        answer,
         this.#platform,
       );
       return {
@@ -86,17 +92,15 @@ export class ClipTypeSuggestionRepository {
    * Remembers the selected suggestions as declined, which holds for as long as
    * each file stays in the catalog, and counts them.
    */
-  async decline(selections: readonly SuggestionSelection[]): Promise<number> {
+  async decline(answer: SuggestionAnswer): Promise<number> {
     return runImmediateTransaction(this.#db, async (trx) => {
       const groups = await groupSuggestions(
         await readCatalogedFiles(trx),
         this.#platform,
       );
-      const files = selectSuggestions(
-        groups,
-        selections,
-        this.#platform,
-      ).flatMap((group) => group.files);
+      const files = selectSuggestions(groups, answer, this.#platform).flatMap(
+        (group) => group.files,
+      );
       const declinedAt = this.#now();
       for (const chunk of parameterChunks(files)) {
         await yieldToEventLoop();

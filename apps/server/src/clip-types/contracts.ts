@@ -34,6 +34,11 @@ export interface SuggestionPage {
   })[];
   /** Every suggested file, so it is also the count shown to the owner. */
   total: number;
+  /**
+   * Changes whenever the files, their order, or a folder's spelling does on any
+   * page; an answer sends it back.
+   */
+  fingerprint: string;
 }
 
 /**
@@ -43,6 +48,13 @@ export interface SuggestionPage {
 export interface SuggestionSelection extends SuggestionGroupRef {
   mediaItemIds?: string[] | undefined;
   exceptMediaItemIds?: string[] | undefined;
+}
+
+/** What an owner accepts or declines, and the list they were looking at. */
+export interface SuggestionAnswer {
+  /** The `SuggestionPage.fingerprint` of the list the selections were made on. */
+  fingerprint: string;
+  selections: SuggestionSelection[];
 }
 
 /** What a type write changed among cataloged files. */
