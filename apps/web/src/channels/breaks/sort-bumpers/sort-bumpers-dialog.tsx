@@ -123,6 +123,9 @@ export function SortBumpersDialog({
           limit={PAGE_SIZE}
           total={page.total}
           list={table}
+          // A save that fails needs its ticks, which turning the page clears.
+          // Not `locked`: after a page could not be read, this is the way back.
+          disabled={change.pending}
           onChange={(next) => {
             setTicked(new Set());
             setOffset(next);

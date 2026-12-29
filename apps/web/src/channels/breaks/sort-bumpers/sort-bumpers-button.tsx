@@ -9,10 +9,16 @@ import { SortBumpersDialog } from "./sort-bumpers-dialog.js";
 export function SortBumpersButton({
   path,
   clipCount,
+  onClosed,
 }: {
   /** The Bumpers bucket's own path. */
   path: string;
   clipCount: number;
+  /**
+   * Reads the buckets again. The dialog may have found fewer bumpers than the
+   * bucket behind it still counts, and sends the owner back there to see why.
+   */
+  onClosed: () => void;
 }) {
   const [sorting, setSorting] = useState(false);
   return (
@@ -25,7 +31,13 @@ export function SortBumpersButton({
         Sort bumpers…
       </button>
       {sorting && (
-        <SortBumpersDialog path={path} onClose={() => setSorting(false)} />
+        <SortBumpersDialog
+          path={path}
+          onClose={() => {
+            setSorting(false);
+            onClosed();
+          }}
+        />
       )}
     </div>
   );

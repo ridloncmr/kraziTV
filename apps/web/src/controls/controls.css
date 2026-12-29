@@ -162,6 +162,10 @@
   width: 1%;
   white-space: nowrap;
 }
+/* A field that fills its cell adds nothing to the column's width, so it would be cut to the heading's. */
+.program-page .narrow-column select {
+  width: auto;
+}
 .row-actions {
   display: flex;
   gap: 4px;

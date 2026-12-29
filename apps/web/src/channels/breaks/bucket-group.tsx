@@ -110,7 +110,11 @@ export function BucketGroup({
         )}
       </div>
       {bucket === "bumper" && (
-        <SortBumpersButton path={path} clipCount={contents.clipCount} />
+        <SortBumpersButton
+          path={path}
+          clipCount={contents.clipCount}
+          onClosed={changed}
+        />
       )}
       <RequestFeedback
         loading={saving.pending}

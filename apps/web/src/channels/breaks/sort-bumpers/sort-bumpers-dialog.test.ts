@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Bumper } from "../../../http/contracts/channel-buckets.js";
+import { applyStylesheet } from "../../../testing/apply-stylesheet.js";
 import { BrowserApi } from "../../../testing/browser-api.js";
 import { bucketCollection, serveBuckets } from "../../../testing/bucket-api.js";
 import {
@@ -18,7 +19,11 @@ import {
 import { openChannelTab } from "../../../testing/channel-tabs.js";
 import { chooseOption, chosenOption } from "../../../testing/choose-option.js";
 import { clickWhenEnabled } from "../../../testing/click-when-enabled.js";
-import { CHECK_THE_LIST, TICKED_FILES_LEFT } from "../breaks-words.js";
+import {
+  CHECK_THE_LIST,
+  NO_BUMPERS,
+  TICKED_FILES_LEFT,
+} from "../breaks-words.js";
 
 afterEach(() => {
   cleanup();
@@ -31,7 +36,7 @@ const CLIPS = "/channels/one/buckets/bumper/clips";
 async function openBreaks(bumpers: readonly Bumper[]) {
   const api = new BrowserApi();
   api.reply("/channels/one/programming-assignments", []);
-  serveBuckets(api, {
+  const buckets = serveBuckets(api, {
     bumper: [
       bucketCollection("bumps", "Bumps", {
         itemCount: 12,
@@ -47,7 +52,7 @@ async function openBreaks(bumpers: readonly Bumper[]) {
   const open = await screen.findByRole<HTMLButtonElement>("button", {
     name: "Sort bumpers…",
   });
-  return { api, library, open };
+  return { api, buckets, library, open };
 }
 
 // Opens the dialog and waits for its first page.
@@ -92,6 +97,31 @@ it("opens each file on its stored direction, Either when it has none, with its l
   ).toEqual(["Going to a break", "Coming back", "Either"]);
   expect(screen.getAllByText("0:30")).toHaveLength(3);
   expect(screen.getByText(/applies on every channel/)).toBeTruthy();
+});
+
+it("sizes the direction field to its words, so its column cannot cut them", async () => {
+  applyStylesheet("controls/controls.css");
+  await openSort([bumper("A", "out")]);
+  expect(getComputedStyle(direction("A")).width).toBe("auto");
+});
+
+it("reads the buckets again on closing, so a bucket emptied meanwhile says why and turns the button off", async () => {
+  const { api, buckets, library, dialog } = await openSort([bumper("A")]);
+  library.delete("A");
+  buckets.set("bumper", []);
+  chooseOption(direction("A"), "Coming back");
+  await within(dialog).findByText(NO_BUMPERS);
+
+  const close = within(dialog).getByRole("button", { name: "Close" });
+  await clickWhenEnabled(close);
+  await waitFor(() =>
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Sort bumpers…" })
+        .disabled,
+    ).toBe(true),
+  );
+  expect(api.readAfterLastWrite("/channels/one/buckets")).toBe(true);
+  expect(screen.queryByRole("table", { name: "Bumpers" })).toBeNull();
 });
 
 it("saves one file's change alone, leaves the ticks, and gives the focus back", async () => {
@@ -208,6 +238,28 @@ it("ticks one page at a time, and turning the page clears them", async () => {
   expect(saves(api)).toEqual([
     { mediaItemIds: ["F51"], bumperDirection: "in" },
   ]);
+});
+
+it("cannot turn the page during a save, so a failed one keeps its ticks", async () => {
+  const titles = Array.from({ length: 51 }, (_, index) => `F${index + 1}`);
+  const { api, dialog } = await openSort(titles.map((t) => bumper(t)));
+  const next = within(dialog).getByRole("button", { name: "Next" });
+  fireEvent.click(box("F1"));
+  api.hold(DIRECTIONS, "POST");
+  fireEvent.click(setTo("Coming back"));
+  expect(next.matches(":disabled")).toBe(true);
+  fireEvent.click(next);
+
+  api.release(
+    DIRECTIONS,
+    { error: { code: "schedule_busy", message: "busy" } },
+    "POST",
+    503,
+  );
+  await within(dialog).findByRole("alert");
+  await readAgain(api, "F1");
+  expect(box("F1").checked).toBe(true);
+  expect(next.matches(":disabled")).toBe(false);
 });
 
 it("steps back to the last page when the list shrinks below the one in view", async () => {
