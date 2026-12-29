@@ -18,8 +18,13 @@ export function BreakFinderApp({
   return (
     <div className="program-page">
       <RequestFeedback
-        // Later reads come every second, and each would flash the word.
-        loading={status.loading && status.data === undefined}
+        // Later reads come every second, and each would flash the word, also
+        // while none has succeeded yet.
+        loading={
+          status.loading &&
+          status.data === undefined &&
+          status.error === undefined
+        }
         error={status.error}
       />
       {status.data && (

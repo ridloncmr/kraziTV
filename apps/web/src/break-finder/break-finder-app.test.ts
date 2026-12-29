@@ -25,6 +25,11 @@ afterEach(() => {
 async function openBreakFinder(status: BreakScanStatus) {
   const api = new BrowserApi();
   api.reply("/break-scan", status);
+  return openOn(api);
+}
+
+/** Opens Break Finder on a server a test set up itself, and lets it load. */
+async function openOn(api: BrowserApi) {
   vi.stubGlobal("fetch", api.fetch);
   const view = render(createElement(BreakFinderApp, { visible: true }));
   await elapse(0);
@@ -119,7 +124,19 @@ it.each([
     state: "paused",
     waiting: { forRetry: 0, forFile: 1 },
     title: "Paused: 12 files checked",
-    line: "1 file can't be found or read right now. kraziTV checks it when it's back.",
+    line: "1 file can't be found or read right now. kraziTV checks it once it's back and you resume.",
+  },
+  {
+    state: "paused",
+    waiting: { forRetry: 0, forFile: 8_000 },
+    title: "Paused: 12 files checked",
+    line: "8,000 files can't be found or read right now. kraziTV checks them once they're back and you resume.",
+  },
+  {
+    state: "paused",
+    waiting: { forRetry: 3, forFile: 0 },
+    title: "Paused: 12 files checked",
+    line: "3 files couldn't be checked the first time and will be tried again after you resume.",
   },
 ] as const)(
   "shows neither progress nor a time left with only waiting files left ($state, $waiting)",
@@ -169,6 +186,51 @@ it("pauses and resumes, and shows each at once", async () => {
   expect(api.requestsTo("/break-scan/resume")).toHaveLength(1);
 });
 
+const CAUGHT_UP = breakScanStatus({
+  state: "caught_up",
+  counts: NOTHING_LEFT,
+  totalCount: 12,
+});
+
+it("keeps focus in the window when Resume goes away once pressed", async () => {
+  const { api } = await openBreakFinder({ ...CAUGHT_UP, state: "paused" });
+  api.handle(
+    "/break-scan/resume",
+    () => {
+      api.reply("/break-scan", CAUGHT_UP);
+      return api.response(null, 204);
+    },
+    "POST",
+  );
+  const resume = screen.getByRole("button", { name: "Resume" });
+  resume.focus();
+  fireEvent.click(resume);
+  await elapse(0);
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByText("All caught up").parentElement,
+  );
+});
+
+it("keeps focus in the window when Pause goes away with the last file", async () => {
+  const { api } = await openBreakFinder(breakScanStatus());
+  screen.getByRole("button", { name: "Pause" }).focus();
+  api.reply("/break-scan", CAUGHT_UP);
+  await elapse(1_000);
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByText("All caught up").parentElement,
+  );
+});
+
+it("leaves focus where it is when Pause goes away without having it", async () => {
+  const { api } = await openBreakFinder(breakScanStatus());
+  api.reply("/break-scan", CAUGHT_UP);
+  await elapse(1_000);
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(document.activeElement).toBe(document.body);
+});
+
 it("does not take a pause back when the window closes before the server answers", async () => {
   const { api, view } = await openBreakFinder(breakScanStatus());
   api.hold("/break-scan/pause", "POST");
@@ -208,6 +270,23 @@ it("keeps the last known progress when a read fails, and recovers with the next"
   api.reply("/break-scan", breakScanStatus());
   await elapse(1_000);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("shows only the error, and no word for each retry, when the first read fails", async () => {
+  const api = new BrowserApi();
+  api.reply(
+    "/break-scan",
+    { error: { code: "internal_error", message: "broken" } },
+    "GET",
+    500,
+  );
+  await openOn(api);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  api.hold("/break-scan");
+  await elapse(1_000);
+  expect(api.requestsTo("/break-scan")).toHaveLength(2);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 it("reads every second while visible, and never while minimized or closed", async () => {

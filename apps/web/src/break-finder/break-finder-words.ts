@@ -56,18 +56,23 @@ export function stateWords(
   }
 }
 
-/** Says how many files wait for something other than their turn, by what it is. */
-export function waitingWords({ waiting }: BreakScanStatus): string[] {
+/**
+ * Says how many files wait for something other than their turn, by what it is,
+ * and what has them checked. While paused, that also takes **Resume**.
+ */
+export function waitingWords({ state, waiting }: BreakScanStatus): string[] {
   const { forRetry, forFile } = waiting;
+  const isPaused = state === "paused";
+  const [them, theyAre] = forFile === 1 ? ["it", "it's"] : ["them", "they're"];
   return [
     ...(forRetry > 0
       ? [
-          `${filesWords(forRetry)} couldn't be checked the first time and will be tried again later.`,
+          `${filesWords(forRetry)} couldn't be checked the first time and will be tried again ${isPaused ? "after you resume" : "later"}.`,
         ]
       : []),
     ...(forFile > 0
       ? [
-          `${filesWords(forFile)} can't be found or read right now. kraziTV checks ${forFile === 1 ? "it when it's" : "them when they're"} back.`,
+          `${filesWords(forFile)} can't be found or read right now. kraziTV checks ${them} ${isPaused ? `once ${theyAre} back and you resume` : `when ${theyAre} back`}.`,
         ]
       : []),
   ];

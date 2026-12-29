@@ -25,14 +25,14 @@ it and then goes on by itself.
 
 ## What the top says
 
-| It says                                | What it means                                                               |
-| -------------------------------------- | --------------------------------------------------------------------------- |
-| **Looking for breaks**                 | kraziTV is checking files. The bar shows how many are done                  |
-| **Waiting for a media scan to finish** | It goes on once the scan is done                                            |
-| **Paused**                             | You paused it. Nothing more is checked until you press **Resume**           |
-| **All caught up**                      | Every file that needed checking has been checked                            |
-| **Nothing can be checked right now**   | The only files left are waiting for something, which the lines below it say |
-| **Nothing to check yet.**              | No file needs checking                                                      |
+| It says                                | What it means                                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **Looking for breaks**                 | kraziTV is checking files. The bar shows how many are done                                        |
+| **Waiting for a media scan to finish** | It goes on once the scan is done                                                                  |
+| **Paused**                             | You paused it. Nothing more is checked until you press **Resume**                                 |
+| **All caught up**                      | Nothing is left to check. A file that failed twice is not tried again by itself unless it changes |
+| **Nothing can be checked right now**   | The only files left are waiting for something, which the lines below it say                       |
+| **Nothing to check yet.**              | No file needs checking                                                                            |
 
 Some files wait for something other than their turn, and Break Finder says how
 many:
@@ -42,6 +42,8 @@ many:
 - **Files that can't be found or read right now** have been moved or deleted,
   or are on a drive that is unplugged. Plug the drive back in, and kraziTV
   checks them.
+
+While finding breaks is paused, both also wait until you press **Resume**.
 
 ## How long it takes
 
