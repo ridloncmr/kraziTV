@@ -34,6 +34,7 @@ import { ChannelRepository } from "../channels/repository/channel-repository.js"
 import { ClipTypeRepository } from "../clip-types/persistence/clip-type-repository.js";
 import { ClipTypeSuggestionRepository } from "../clip-types/suggestions/clip-type-suggestion-repository.js";
 import { SourceHintRepository } from "../source-hints/source-hint-repository.js";
+import { BucketRepository } from "../channel-buckets/bucket-repository.js";
 import { BroadcastProfileRepository } from "../broadcast-profiles/broadcast-profile-repository.js";
 import { VideoEncoderService } from "../video-encoder/video-encoder-service.js";
 import { AssignmentRepository } from "../programming-assignments/persistence/assignment-repository.js";
@@ -293,6 +294,7 @@ export async function startTestServer(
     videoEncoder: new VideoEncoderService(database.db, encoderStateOver()),
     assignments: new AssignmentRepository(database.db),
     rules: new RuleRepository(database.db),
+    buckets: new BucketRepository(database.db),
     reservations: new ReservationRepository(database.db),
     schedules,
     schedulePreview: defaultPreview(schedules),
