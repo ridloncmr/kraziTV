@@ -15,7 +15,10 @@ interface FoundFolder {
   mediaRootId: string;
   rootPath: string;
   path: string;
+  pathKey: string;
   keyPrefix: string;
+  /** Whether it is the media root itself. */
+  isRoot: boolean;
 }
 
 /**
@@ -43,7 +46,9 @@ export async function findMediaFolder(
     mediaRootId: folder.mediaRootId,
     rootPath: root.path,
     path: key.path,
+    pathKey: key.pathKey,
     keyPrefix: key.keyPrefix,
+    isRoot: mediaPathSegments(root.path, key.path, platform) === undefined,
   };
 }
 
@@ -57,7 +62,7 @@ export async function listSubfolders(
   executor: Kysely<DatabaseSchema>,
   folder: FoundFolder,
   platform: PathPlatform,
-): Promise<CatalogFolder[]> {
+): Promise<Omit<CatalogFolder, "clipType">[]> {
   const key = keyBelow(folder);
   const rows = await executor
     .selectFrom("media_items")

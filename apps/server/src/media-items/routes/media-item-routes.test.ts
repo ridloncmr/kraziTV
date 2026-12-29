@@ -326,6 +326,8 @@ describe("GET /media-items/:id", () => {
       lastProbedAt: "2024-01-01T00:00:00.000Z",
       sourceFacts: null,
       sourceHints: null,
+      clipType: "show",
+      ownClipType: null,
       metadata: NO_CONTENT_METADATA,
     });
   });

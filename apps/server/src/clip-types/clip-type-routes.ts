@@ -1,0 +1,66 @@
+import { CLIP_TYPES } from "@krazitv/media";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+
+import {
+  sendFolderNotFound,
+  sendInvalidRequest,
+  sendMediaRootNotFound,
+  sendUnknownMediaItems,
+} from "../http/api-error.js";
+import { uniqueMediaItemIds } from "../http/request-schemas.js";
+import type { ClipTypeRepository } from "./clip-type-repository.js";
+
+const folderBody = z.strictObject({
+  mediaRootId: z.string(),
+  path: z.string(),
+  clipType: z.enum(CLIP_TYPES),
+});
+
+const batchBody = z.strictObject({
+  mediaItemIds: uniqueMediaItemIds.min(1, "mediaItemIds must not be empty"),
+  // Null is Same as folder.
+  clipType: z.enum(CLIP_TYPES).nullable(),
+});
+
+/**
+ * Registers the routes that say what a folder or a list of files is for.
+ * Validation and status mapping live only here. Both answer with how many
+ * files the write gave another type.
+ */
+export function registerClipTypeRoutes(
+  server: FastifyInstance,
+  clipTypes: ClipTypeRepository,
+): void {
+  server.put("/media-items/folder/clip-type", async (request, reply) => {
+    const body = folderBody.safeParse(request.body);
+    if (!body.success) {
+      return sendInvalidRequest(reply, body.error);
+    }
+    const { mediaRootId, path, clipType } = body.data;
+    const result = await clipTypes.setFolderType(
+      { mediaRootId, path },
+      clipType,
+    );
+    switch (result.kind) {
+      case "root_not_found":
+        return sendMediaRootNotFound(reply, mediaRootId);
+      case "folder_not_found":
+        return sendFolderNotFound(reply, { mediaRootId, path });
+      case "saved":
+        return { changedItemCount: result.changedItemCount };
+    }
+  });
+
+  server.post("/media-items/clip-types/batch", async (request, reply) => {
+    const body = batchBody.safeParse(request.body);
+    if (!body.success) {
+      return sendInvalidRequest(reply, body.error);
+    }
+    const { mediaItemIds, clipType } = body.data;
+    const result = await clipTypes.setOwnTypes(mediaItemIds, clipType);
+    return result.kind === "saved"
+      ? { changedItemCount: result.changedItemCount }
+      : sendUnknownMediaItems(reply, result.mediaItemIds);
+  });
+}

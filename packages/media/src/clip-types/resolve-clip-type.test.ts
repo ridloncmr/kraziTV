@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveClipType, type TypedFolder } from "./resolve-clip-type.js";
+import {
+  resolveClipType,
+  resolveFolderClipType,
+  type TypedFolder,
+} from "./resolve-clip-type.js";
 
 const SHOWS: TypedFolder = { path: "/media/TV Shows", clipType: "show" };
 const SPECIALS: TypedFolder = {
@@ -85,5 +89,31 @@ describe("resolveClipType", () => {
         "posix",
       ),
     ).toBe("show");
+  });
+});
+
+describe("resolveFolderClipType", () => {
+  it("takes the folder's own type, else the closest one above it, else show", () => {
+    const typeOf = (path: string, folders: TypedFolder[]) =>
+      resolveFolderClipType(path, folders, "posix");
+    const all = [ROOT, SHOWS, SPECIALS];
+
+    expect(typeOf(SPECIALS.path, all)).toBe("filler");
+    expect(typeOf(`${SPECIALS.path}/Extras`, all)).toBe("filler");
+    expect(typeOf("/media/TV Shows/Weeds", all)).toBe("show");
+    expect(typeOf("/media/Ads", all)).toBe("commercial");
+    expect(typeOf(ROOT.path, all)).toBe("commercial");
+    expect(typeOf(ROOT.path, [SHOWS, SPECIALS])).toBe("show");
+    expect(typeOf("/media/TV Shows/Weeds", [SPECIALS])).toBe("show");
+  });
+
+  it("reads Windows folders without case, a bare drive root included", () => {
+    const drive: TypedFolder = { path: "D:\\", clipType: "promo" };
+    const ads: TypedFolder = { path: "D:\\Ads", clipType: "commercial" };
+
+    expect(resolveFolderClipType("D:\\", [drive, ads], "win32")).toBe("promo");
+    expect(resolveFolderClipType("D:\\ADS", [drive, ads], "win32")).toBe(
+      "commercial",
+    );
   });
 });
