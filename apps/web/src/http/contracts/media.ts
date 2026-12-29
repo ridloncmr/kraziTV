@@ -230,6 +230,10 @@ export interface CatalogFolder {
 export interface MediaFolderPage extends MediaItemPage {
   folders: CatalogFolder[];
 }
+/** What setting a folder's or files' type did: how many files now have another type. */
+export interface ClipTypeChange {
+  changedItemCount: number;
+}
 /** What a catalog removal takes out: one root with its items, or listed items. */
 export type CatalogRemovalTarget =
   { mediaRootId: string } | { mediaItemIds: string[] };

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ClipTypeBadge } from "../../clip-types/clip-type-badge.js";
 import { displayCount } from "../../controls/formatting/display-count.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { withIds } from "../../controls/selection/id-selection.js";
@@ -201,6 +202,7 @@ export function MemberList({
                   <td>{position}</td>
                   <td>
                     {item.title}
+                    <ClipTypeBadge clipType={item.clipType} />
                     {item.status === "missing" && <MissingLabel />}
                     <small className="secondary path-cell" title={item.path}>
                       {memberFileNote(item)}

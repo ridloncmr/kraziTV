@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
+import { filesWords } from "../../controls/formatting/files-words.js";
 import { Pager } from "../../controls/pager/pager.js";
 import { useRowFocus } from "../../controls/selection/use-row-focus.js";
 import { resourcePath } from "../../http/api-client.js";
@@ -16,7 +17,6 @@ import {
   COLUMNS,
   emptyWords,
   FILTER_LABEL,
-  filesWords,
   listNotes,
   SEARCH_LABEL,
   SEARCH_PLACEHOLDER,

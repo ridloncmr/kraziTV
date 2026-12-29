@@ -133,6 +133,7 @@ describe("FakeSignalPackager", () => {
     const discarding = preparation.discard();
     let discardSettled = false;
     void discarding.then(() => (discardSettled = true));
+    expect(() => preparation.commit()).toThrow(/being discarded/i);
 
     await session.stop();
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CheckboxOption } from "../../controls/checkbox-option/checkbox-option.js";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { WindowDialog } from "../../controls/dialogs/window-dialog.js";
-import { displayCount } from "../../controls/formatting/display-count.js";
+import { filesWords } from "../../controls/formatting/files-words.js";
 import { resourcePath } from "../../http/api-client.js";
 import type {
   MediaItem,
@@ -219,6 +219,5 @@ function applyChoices(targets: SourceHintTargets | undefined): ApplyChoice[] {
 
 /** Warns that a group save overwrites, defaults included, before OK does it. */
 function replacesNotice(count: number): string {
-  const files = count === 1 ? "1 file" : `${displayCount(count)} files`;
-  return `OK sets these hints on ${files} and replaces every playback hint they already have. A hint left at its default is cleared.`;
+  return `OK sets these hints on ${filesWords(count)} and replaces every playback hint they already have. A hint left at its default is cleared.`;
 }

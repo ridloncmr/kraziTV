@@ -4,6 +4,7 @@ import {
   displayTime,
   isSameDay,
 } from "../controls/formatting/display-time.js";
+import { filesWords } from "../controls/formatting/files-words.js";
 import { ApiError } from "../http/api-error.js";
 import type {
   BreakFileList,
@@ -352,11 +353,6 @@ export function fileNotes(
         ]
       : []),
   ];
-}
-
-/** Counts files, such as `1 file` or `12,455 files`. */
-export function filesWords(count: number): string {
-  return counted(count, "file");
 }
 
 /** Writes a count with its unit, in the plural unless it is one. */

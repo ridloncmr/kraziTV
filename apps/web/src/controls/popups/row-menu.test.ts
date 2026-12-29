@@ -38,6 +38,7 @@ it("opens on the first enabled command and closes after running one", () => {
 
   expect(enable).toHaveBeenCalledOnce();
   expect(screen.queryByRole("menu")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
 });
 
 it("moves among enabled commands with the arrow keys, skipping a disabled one", () => {
