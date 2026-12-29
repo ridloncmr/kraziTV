@@ -1,7 +1,7 @@
 // Where a show resumes is worked out from its aired programs whenever a
 // channel regenerates, whatever happened to its collection in between: after
-// the latest one still in it, itself or as another file. Every story here airs episodes 1 to 6 of twelve,
-// changes the collection, and expects episode 7 next.
+// the latest one still in it, itself or as another file. Every story here airs
+// episodes 1 to 6 of twelve, changes the collection, and expects episode 7 next.
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
@@ -129,12 +129,13 @@ async function startShow() {
         "DELETE",
         `/media-collections/${collection}/exclusions/${episodeId(episode)}`,
       ),
-    // Catalogs other files of episodes, looked up unless `facts` is false, and
-    // lets the automatic collection take them in.
+    // Catalogs other files of episodes, each holding `parts` of them from its
+    // own on and looked up unless `facts` is false, and lets the automatic
+    // collection take them in.
     addCopies: async (
       episodes: readonly number[],
       copy: string,
-      { facts = true } = {},
+      { facts = true, parts = 1 } = {},
     ) => {
       const ids = episodes.map((episode) => episodeId(episode, copy));
       await db
@@ -145,26 +146,11 @@ async function startShow() {
       await db
         .insertInto("content_facts")
         .values(
-          episodes.map((episode, index) =>
-            episodeFacts(ids[index], 2316, 1, episode),
-          ),
+          episodes.map((episode, index) => ({
+            ...episodeFacts(ids[index], 2316, 1, episode),
+            last_episode_number: episode + parts - 1,
+          })),
         )
-        .execute();
-      await dependencies.collectionMaintenance.request();
-    },
-    // Catalogs one file that holds two episodes.
-    addTwoParter: async (first: number, copy: string) => {
-      const id = episodeId(first, copy);
-      await db
-        .insertInto("media_items")
-        .values(titledItemFixture(id, { duration_ms: HOUR }))
-        .execute();
-      await db
-        .insertInto("content_facts")
-        .values({
-          ...episodeFacts(id, 2316, 1, first),
-          last_episode_number: first + 1,
-        })
         .execute();
       await dependencies.collectionMaintenance.request();
     },
@@ -354,7 +340,7 @@ describe("where a show resumes", () => {
     {
       name: "the last two aired files were swapped for one holding both",
       change: async (show) => {
-        await show.addTwoParter(5, "-both");
+        await show.addCopies([5], "-both", { parts: 2 });
         await show.remove([5, 6]);
       },
     },
@@ -379,7 +365,7 @@ describe("where a show resumes", () => {
 
   it("airs a file holding two episodes when only its first has aired", async () => {
     const show = await startShow();
-    await show.addTwoParter(6, "-both");
+    await show.addCopies([6], "-both", { parts: 2 });
 
     await show.remove([6, 7]);
 

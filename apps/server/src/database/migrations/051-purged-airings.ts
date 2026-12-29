@@ -2,9 +2,10 @@ import { type Kysely, sql } from "kysely";
 import type { Migration } from "kysely/migration";
 
 export const purgedAiringsMigration: Migration = {
-  // Keeps what a purge deletes of a channel's history. Counts on each programming block what a purge deleted of its turn, so a
-  // regeneration after it continues the turn from all it aired. A block
-  // purged before this reads back as having lost nothing, as it did then.
+  // Keeps of a channel's history what later schedules need once a purge has
+  // deleted its entries. Each programming block counts what its turn lost, so
+  // a regeneration continues the turn from all it aired. A block purged before
+  // this reads back as having lost nothing, as it did then.
   async up(db: Kysely<unknown>): Promise<void> {
     await sql`alter table programming_blocks
       add column purged_programs integer not null default 0
