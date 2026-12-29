@@ -796,7 +796,10 @@ are untouched, and bucket progress returns to exactly where it stood, so
 regenerating twice gives the same clips. Purge tests that a removed clip in an
 unended entry is kept and goes once the entry ends. Tests that an entry writes
 progress rows only for the keys it moved, and that a series whose last entry was
-purged still continues its cycle after a regeneration. A migration test that
+purged still continues its cycle after a regeneration. A test that writing a
+held spot is refused and leaves nothing of its chunk. A test that an entry whose
+own list is empty, with shuffle rows from earlier entries, reads back with those
+shuffles and the empty list, not as if no clip had aired. A migration test that
 existing rows, indexes, and block references survive the rebuild, that an entry
 ending after its media now inserts, and that one ending at or before its start,
 at 2500.5, at the text `later`, or at 2^60 is refused. A test that a cut in the

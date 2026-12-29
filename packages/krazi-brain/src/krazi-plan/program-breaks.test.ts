@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { MOST_BREAKS_HELD_BACK } from "../breaks/clips/bumpers-for.js";
 import { CLIPS_START } from "../breaks/clips/fill-break.js";
+import { SHUFFLE_START } from "../breaks/clips/shuffle-cycle.js";
 import type {
   BreakInputs,
   BreakPoint,
@@ -583,6 +584,18 @@ describe("generation with breaks: clips", () => {
       expect(entry.clipProgress).toEqual(progress);
       expect(entry).not.toHaveProperty("breaks");
     }
+  });
+
+  it("keeps the shuffles once every bucket is emptied after a break with only a spot", () => {
+    const progress = {
+      lastBreakMediaItemIds: [],
+      shuffles: { promo: { ...SHUFFLE_START, placeMediaItemId: "promo-1" } },
+    };
+    const { entries } = generate({
+      breaks: breakInputs({ buckets: EMPTY_BUCKETS, progress }),
+    });
+
+    expect(entries.at(-1)?.clipProgress).toEqual(progress);
   });
 
   it("airs one promo between shows, and never lines up, with only promos", () => {
