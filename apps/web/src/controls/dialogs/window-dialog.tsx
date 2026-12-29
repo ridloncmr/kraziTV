@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -11,10 +12,14 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-/** What a window lends its program's dialogs: the layer they render into and a hold that makes the content inert. */
+/**
+ * What a window lends its program's dialogs: the layer they render into, a hold
+ * that makes the content inert, and whether the window is in front.
+ */
 interface DialogLayer {
   element: HTMLElement | null;
   hold: () => () => void;
+  isFront: () => boolean;
 }
 
 /** Absent outside a window frame, where dialogs render in place. */
@@ -40,13 +45,23 @@ function inertHold(
  * dialog neither scrolls with the content nor leaves the window. While any
  * dialog is open the content is inert; the title bar stays usable.
  */
-export function WindowDialogFrame({ children }: { children: ReactNode }) {
+export function WindowDialogFrame({
+  active,
+  children,
+}: {
+  /** Whether the window is in front, where a closing dialog may give focus back. */
+  active: boolean;
+  children: ReactNode;
+}) {
+  const front = useRef(active);
+  front.current = active;
+  const isFront = useCallback(() => front.current, []);
   const content = useRef<HTMLDivElement>(null);
   const holds = useRef(0);
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const layer = useMemo<DialogLayer>(
-    () => ({ element, hold: inertHold(content, holds) }),
-    [element],
+    () => ({ element, hold: inertHold(content, holds), isFront }),
+    [element, isFront],
   );
   return (
     <div className="window-body">
@@ -64,9 +79,11 @@ export function WindowDialogFrame({ children }: { children: ReactNode }) {
  * A dialog owned by the program window it opens in. It covers only that
  * window's content, leaving other windows and the taskbar usable, so it is
  * not marked aria-modal. Escape closes it, and focus returns to its opener, or
- * to the nearest area around it that takes focus once the opener is disabled.
- * Focus the owner moved elsewhere, such as into another window during a slow
- * write, stays there: taking it back would bring this window forward.
+ * to the nearest area around it that takes focus once the opener is disabled
+ * or gone.
+ * Once the owner moved to another window, as during a slow write, focus is not
+ * taken back, even from a click that left it on nothing: that would bring this
+ * window forward.
  * A busy dialog cannot close, because unmounting would abandon a request the
  * server may still commit. A dialog opened from inside another stacks over
  * it in the same layer and makes it inert until it closes.
@@ -88,14 +105,17 @@ export function WindowDialog({
   const holds = useRef(0);
   // Dialogs opened from this one share its window's layer but hold this panel.
   const nested = useMemo<DialogLayer | null>(
-    () => layer && { element: layer.element, hold: inertHold(panel, holds) },
+    () => layer && { ...layer, hold: inertHold(panel, holds) },
     [layer],
   );
   // Declared before the focus effect so its release runs first on close and
   // the opener is focusable again when focus returns to it.
   useEffect(() => layer?.hold(), [layer]);
+  const isFront = layer?.isFront;
   useEffect(() => {
     const opener = document.activeElement;
+    // Found now, since an opener that is gone by then is no longer in it.
+    const around = opener?.parentElement?.closest<HTMLElement>("[tabindex]");
     // Only a field takes initial focus; a confirmation focuses the panel so a
     // stray Enter never presses its destructive button.
     const first = panel.current?.querySelector<HTMLElement>(
@@ -105,14 +125,14 @@ export function WindowDialog({
     return () => {
       // Focus that was in the dialog fell to the body when the dialog left.
       if (document.activeElement !== document.body) return;
+      if (isFront?.() === false) return;
       if (!(opener instanceof HTMLElement)) return;
-      // A write can disable its own opener, as a used-up selection does.
-      const target = opener.matches(":disabled")
-        ? opener.closest<HTMLElement>("[tabindex]")
-        : opener;
-      target?.focus();
+      // A write can disable its own opener, as a used-up selection does, and a
+      // list can take it away.
+      const isUsable = opener.isConnected && !opener.matches(":disabled");
+      (isUsable ? opener : around)?.focus();
     };
-  }, []);
+  }, [isFront]);
   const dialog = (
     <div
       ref={panel}

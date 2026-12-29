@@ -461,15 +461,14 @@ function renderScanLibrary(
       "div",
       null,
       createElement("button", null, "Other window"),
-      createElement(
-        WindowDialogFrame,
-        null,
-        createElement(MediaLibraryApp, {
+      createElement(WindowDialogFrame, {
+        active: true,
+        children: createElement(MediaLibraryApp, {
           visible,
           openProgram: () => {},
           onMediaRootsChanged: jobStarted,
         }),
-      ),
+      }),
     );
   const view = render(tree(true));
   return {
