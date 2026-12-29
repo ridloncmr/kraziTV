@@ -161,18 +161,19 @@ BRK-013 waits for BRK-010 only for this order.
 | 048    | BRK-013   | The paused setting on `server_settings`, and whether a request includes files with enough chapter marks, on `media_break_requests`                                        |
 | 049    | CLIP-005  | `media_folder_types`, and the own and effective clip type on `media_items`                                                                                                |
 | 050    | CLIP-010  | `clip_type_suggestion_decisions`                                                                                                                                          |
-| 051    | BKT-002   | `channel_bucket_members`                                                                                                                                                  |
-| 052    | BKT-005   | `media_items.bumper_direction`                                                                                                                                            |
-| 053    | CLOCK-007 | `channel_break_settings`                                                                                                                                                  |
-| 054    | CLOCK-008 | A measured loudness on `media_items`                                                                                                                                      |
-| 055    | CLOCK-009 | `schedule_entry_breaks`, `schedule_break_clips`, and bucket shuffle progress. Rebuilds `schedule_entries` so an entry may end after its media does, or before it at a cut |
-| 056    | INFO-004  | The infomercial window's columns on `channel_break_settings`                                                                                                              |
-| 057    | INFO-005  | The infomercial window's mark on `programming_blocks`, and a schedule entry's position in the infomercial cycle                                                           |
-| 058    | BRAND-004 | `channel_branding`                                                                                                                                                        |
-| 059    | BRAND-011 | `generated_clip_settings`, `generated_clips`                                                                                                                              |
-| 060    | PROMO-004 | Whether a show may be promoted, on `programming_source_assignments`                                                                                                       |
-| 061    | PROMO-005 | The promo sound's columns on `channel_break_settings`                                                                                                                     |
-| 062    | PROMO-007 | A promo's columns on `schedule_break_clips`                                                                                                                               |
+| 051    | FIX-016   | What a purge deleted of a turn, on `programming_blocks`                                                                                                                   |
+| 052    | BKT-002   | `channel_bucket_members`                                                                                                                                                  |
+| 053    | BKT-005   | `media_items.bumper_direction`                                                                                                                                            |
+| 054    | CLOCK-007 | `channel_break_settings`                                                                                                                                                  |
+| 055    | CLOCK-008 | A measured loudness on `media_items`                                                                                                                                      |
+| 056    | CLOCK-009 | `schedule_entry_breaks`, `schedule_break_clips`, and bucket shuffle progress. Rebuilds `schedule_entries` so an entry may end after its media does, or before it at a cut |
+| 057    | INFO-004  | The infomercial window's columns on `channel_break_settings`                                                                                                              |
+| 058    | INFO-005  | The infomercial window's mark on `programming_blocks`, and a schedule entry's position in the infomercial cycle                                                           |
+| 059    | BRAND-004 | `channel_branding`                                                                                                                                                        |
+| 060    | BRAND-011 | `generated_clip_settings`, `generated_clips`                                                                                                                              |
+| 061    | PROMO-004 | Whether a show may be promoted, on `programming_source_assignments`                                                                                                       |
+| 062    | PROMO-005 | The promo sound's columns on `channel_break_settings`                                                                                                                     |
+| 063    | PROMO-007 | A promo's columns on `schedule_break_clips`                                                                                                                               |
 
 `043` is the latest migration on `main` as of 2026-12-27, and `044` belongs to the
 [quick look](../001-mvp/0013-quick-look.md), which is built first; see
@@ -208,9 +209,9 @@ migration's number:
 owner's data.
 
 `schedule_entries` has a check that an entry ends exactly when its media does
-(`005-schedules.ts`). SQLite cannot alter a check, so `055` rebuilds the table
+(`005-schedules.ts`). SQLite cannot alter a check, so `056` rebuilds the table
 from its stored SQL as `019-ordered-playback-modes.ts` did, but under the rules
-above. It can, because no table refers to `schedule_entries` before `055`: it
+above. It can, because no table refers to `schedule_entries` before `056`: it
 rebuilds first, and only then creates the tables that refer to it.
 
 ## Tickets That Wait For The Quick Look

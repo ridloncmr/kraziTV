@@ -226,6 +226,10 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
     insert into clip_type_suggestion_decisions (media_item_id, declined_at)
     values ('a', 211);`,
 
+  51: `
+    update programming_blocks set purged_programs = 203, purged_ms = 204
+    where id = 'block';`,
+
   52: `
     insert into channel_bucket_members (channel_id, bucket, position,
       source_kind, media_collection_id, media_item_id, start_minute,

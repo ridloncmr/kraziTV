@@ -22,10 +22,10 @@ import { findAiringItem } from "../../playout/persistence/playout-reads.js";
 type Executor = Kysely<DatabaseSchema>;
 
 /**
- * Loads the channel's latest kept block with how much of its turn the kept
- * entries aired, so generation can continue that turn or advance the
- * rotation past it. Undefined before the channel's first turn. Kept means
- * starting before `keptBefore` when a preview passes the boundary it
+ * Loads the channel's latest kept block with how much of its turn aired,
+ * counting programs a purge has since deleted, so generation can continue
+ * that turn or advance the rotation past it. Undefined before the channel's
+ * first turn. Kept means starting before `keptBefore` when a preview passes the boundary it
  * would regenerate from; otherwise every block and entry is kept.
  */
 export async function loadLatestTurn(
@@ -57,7 +57,11 @@ export async function loadLatestTurn(
   return {
     block: toGeneratedBlock(row),
     airedMediaItemIds: aired.map((entry) => entry.media_item_id),
-    airedMs: aired.reduce((total, entry) => total + entry.duration_ms, 0),
+    airedPrograms: row.purged_programs + aired.length,
+    airedMs: aired.reduce(
+      (total, entry) => total + entry.duration_ms,
+      row.purged_ms,
+    ),
   };
 }
 
@@ -147,17 +151,21 @@ export async function insertBlocks(
 }
 
 /**
- * Deletes the channel's blocks that no entry holds any more, after
- * regeneration deleted their entries. The block holding a kept entry stays,
- * so its turn continues and its checkpoint restores the rotation.
+ * Deletes the channel's blocks starting at or after `from` that no entry
+ * holds any more, after regeneration deleted their entries from there. A
+ * block that started earlier took its turn, so it stays even when a purge
+ * has deleted every entry it aired: its checkpoint still restores the
+ * rotation.
  */
 export async function deleteEmptyBlocks(
   trx: Executor,
   channelId: string,
+  from: number,
 ): Promise<void> {
   await trx
     .deleteFrom("programming_blocks")
     .where("channel_id", "=", channelId)
+    .where("starts_at", ">=", from)
     .where((eb) =>
       eb.not(
         eb.exists(

@@ -244,7 +244,9 @@ with `channel_runtime_cleanup_failed`, because nothing needs to be retried.
 A removed item is purgeable when no schedule entry that points at it ends
 after the purge time. Purging an item deletes every schedule entry that points
 at it (all of them have ended) and then the item row. A removed root is purged
-once it has no item rows left.
+once it has no item rows left. The programming block an entry aired in keeps
+its place in the rotation and counts what the purge deleted, so a regeneration
+after a purge schedules what the removal did.
 
 Each purge pass commits under write authority and advances the schedule
 revision of every channel whose entries it deleted. Those entries have ended,

@@ -55,6 +55,7 @@ import { breakEditsMigration } from "./047-break-edits.js";
 import { pauseBreakScanMigration } from "./048-pause-break-scan.js";
 import { clipTypesMigration } from "./049-clip-types.js";
 import { clipTypeSuggestionsMigration } from "./050-clip-type-suggestions.js";
+import { purgedAiringsMigration } from "./051-purged-airings.js";
 import { channelBucketsMigration } from "./052-channel-buckets.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 import {
@@ -114,6 +115,7 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "048_pause_break_scan": pauseBreakScanMigration,
   "049_clip_types": clipTypesMigration,
   "050_clip_type_suggestions": clipTypeSuggestionsMigration,
+  "051_purged_airings": purgedAiringsMigration,
   "052_channel_buckets": channelBucketsMigration,
 });
 
