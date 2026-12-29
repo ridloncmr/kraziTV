@@ -29,13 +29,17 @@ export async function listSuggestions(
   return page;
 }
 
-/** Accepts or declines suggestions through the route and returns its answer. */
-export function answerSuggestions(
+/**
+ * Accepts or declines suggestions through the route, as an owner looking at the
+ * list as it stands now, and returns its answer.
+ */
+export async function answerSuggestions(
   server: FastifyInstance,
   answer: "accept" | "decline",
   ...selections: object[]
 ) {
-  return send(server, "POST", `${URL}/${answer}`, { selections });
+  const { fingerprint } = await listSuggestions(server, "limit=1");
+  return send(server, "POST", `${URL}/${answer}`, { fingerprint, selections });
 }
 
 /** Selects a whole ticked group of the fixture root suggested by its folder's name. */

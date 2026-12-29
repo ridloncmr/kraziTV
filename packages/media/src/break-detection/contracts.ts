@@ -34,9 +34,23 @@ export interface BreakCandidate {
   silenceMs: number | null;
 }
 
+/**
+ * One change the owner makes to a file's break points, in whole milliseconds
+ * from its start. Accepting a possible one is adding one at its instant.
+ */
+export type BreakPointEdit =
+  | { kind: "add"; instantMs: number }
+  | { kind: "move"; fromMs: number; toMs: number }
+  | { kind: "remove"; instantMs: number };
+
 /** What the owner decided about a file's breaks, which wins over any evidence. */
 interface BreakEdits {
+  /** Where the owner has a break now. */
   addedMs: readonly number[];
+  /**
+   * Places where nothing found counts, now or after any check: a break was
+   * removed, moved away, or taken over by one of the owner's.
+   */
   removedMs: readonly number[];
   /** Keeps the file whole, whatever else was found or added. */
   noBreaks: boolean;

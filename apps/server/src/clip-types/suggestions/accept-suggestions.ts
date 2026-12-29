@@ -11,8 +11,8 @@ import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import type {
   ClipTypeRewrite,
   FolderType,
+  SuggestionAnswer,
   SuggestionGroup,
-  SuggestionSelection,
 } from "../contracts.js";
 import {
   replaceOwnClipTypes,
@@ -23,6 +23,7 @@ import {
   groupSuggestions,
   readCatalogedFiles,
   suggestionGroupKeys,
+  suggestionsFingerprint,
   type CatalogedFile,
 } from "./read-suggestions.js";
 
@@ -36,22 +37,25 @@ interface SelectedGroup extends SuggestionGroup {
 }
 
 /**
- * Finds the files the selections name among today's suggestions. One that is no
+ * Finds the files an answer names among today's suggestions. One that is no
  * longer suggested, or now for another reason, is left out: the owner never saw
- * what kraziTV would say about it now.
+ * what kraziTV would say about it now. For the same reason a group not named
+ * file by file is left out once the list has changed, since it may hold files
+ * the owner never saw.
  */
 export function selectSuggestions(
   groups: ReadonlyMap<string, SuggestionGroup>,
-  selections: readonly SuggestionSelection[],
+  { fingerprint, selections }: SuggestionAnswer,
   platform: PathPlatform,
 ): SelectedGroup[] {
+  const isUnchanged = fingerprint === suggestionsFingerprint(groups);
   const keyOf = suggestionGroupKeys(platform);
   const selected = new Map<string, { ids: Set<string>; isWhole: boolean }>();
   for (const selection of selections) {
     const key = keyOf(selection);
     const group = groups.get(key);
-    if (group === undefined) continue;
     const { mediaItemIds, exceptMediaItemIds } = selection;
+    if (group === undefined || (!isUnchanged && !mediaItemIds)) continue;
     const listed = mediaItemIds && new Set(mediaItemIds);
     const excepted = new Set(exceptMediaItemIds);
     const entry = selected.get(key) ?? { ids: new Set(), isWhole: false };
@@ -80,14 +84,14 @@ export function selectSuggestions(
  */
 export async function acceptSuggestions(
   trx: Kysely<DatabaseSchema>,
-  selections: readonly SuggestionSelection[],
+  answer: SuggestionAnswer,
   platform: PathPlatform,
 ): Promise<
   Pick<ClipTypeRewrite, "clipChangedIds"> & { acceptedCount: number }
 > {
   const files = await readCatalogedFiles(trx);
   const groups = await groupSuggestions(files, platform);
-  const selected = selectSuggestions(groups, selections, platform);
+  const selected = selectSuggestions(groups, answer, platform);
   const accepted = new Set(
     selected.flatMap((group) => group.files.map((file) => file.mediaItemId)),
   );

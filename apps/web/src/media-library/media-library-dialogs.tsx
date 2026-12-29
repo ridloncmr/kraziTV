@@ -14,6 +14,7 @@ import { ReviewMatchesDialog } from "./content-metadata/review-matches-dialog.js
 import { TrackMappingDialog } from "./content-metadata/track-mapping-dialog.js";
 import { RemoveMediaDialog } from "./removal/remove-media-dialog.js";
 import type { RemovalSubject } from "./removal/removal-messages.js";
+import { ReviewSuggestionsDialog } from "./review-suggestions/review-suggestions-dialog.js";
 import { SetTypeDialog } from "./set-type/set-type-dialog.js";
 import type { TypeSubject } from "./set-type/set-type-messages.js";
 
@@ -36,7 +37,8 @@ export type MediaLibraryDialog =
   | { kind: "details"; item: MediaItem }
   | { kind: "choose"; item: MediaItem }
   | { kind: "map"; item: MediaItem }
-  | { kind: "review" };
+  | { kind: "review" }
+  | { kind: "suggestions" };
 
 /**
  * Renders the Media Library's open dialog and moves between dialogs, such as
@@ -56,6 +58,7 @@ export function MediaLibraryDialogs({
   onRemoved,
   onFolderTypeSet,
   onFileTypesSet,
+  onSuggestionsAnswered,
   onBreaksAsked,
   onOpenChannels,
   refresh,
@@ -81,6 +84,8 @@ export function MediaLibraryDialogs({
   onFolderTypeSet: (feedback: string) => void;
   /** The selected files got a type; the page reports it and clears its selection. */
   onFileTypesSet: (feedback: string) => void;
+  /** Suggested types were accepted or declined, with the dialog still open; the page reports it. */
+  onSuggestionsAnswered: (feedback: string) => void;
   /** Breaks were asked for in this many of a root's or a folder's files; the page reports it. */
   onBreaksAsked: (fileCount: number) => void;
   /** Opens My Channels, where a reservation blocking a removal is resolved. */
@@ -199,5 +204,12 @@ export function MediaLibraryDialogs({
       );
     case "review":
       return <ReviewMatchesDialog onClose={closeAndRefresh} />;
+    case "suggestions":
+      return (
+        <ReviewSuggestionsDialog
+          onAnswered={onSuggestionsAnswered}
+          onClose={close}
+        />
+      );
   }
 }
