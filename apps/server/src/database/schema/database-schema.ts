@@ -19,6 +19,7 @@ import type { MediaChapterTable } from "./media-chapter-table.js";
 import type { MediaCollectionExclusionTable } from "./media-collection-exclusion-table.js";
 import type { MediaCollectionItemTable } from "./media-collection-item-table.js";
 import type { MediaCollectionTable } from "./media-collection-table.js";
+import type { MediaFolderTypeTable } from "./media-folder-type-table.js";
 import type { MediaItemSourceHintsTable } from "./media-item-source-hints-table.js";
 import type { MediaItemTable } from "./media-item-table.js";
 import type { MediaRootTable } from "./media-root-table.js";
@@ -39,6 +40,7 @@ import type { TagTable } from "./tag-table.js";
 // Maps every table name to its row type so Kysely can type-check all queries.
 export interface DatabaseSchema {
   media_roots: MediaRootTable;
+  media_folder_types: MediaFolderTypeTable;
   media_items: MediaItemTable;
   media_item_source_hints: MediaItemSourceHintsTable;
   media_chapters: MediaChapterTable;

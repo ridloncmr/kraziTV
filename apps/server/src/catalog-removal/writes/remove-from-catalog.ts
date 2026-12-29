@@ -1,21 +1,22 @@
 import { sql, type Kysely, type RawBuilder } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { replaceOwnClipTypes } from "../../clip-types/rewrite-clip-types.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import type { CatalogRemovalTarget } from "../contracts.js";
 import { targetItemIds } from "../removal-target.js";
 
 /**
  * Marks the target removed at `now`, a root together with its items, drops
- * the items' source hints, chapters, and breaks, so a scan that brings a file
- * back starts without them, and takes the items out of every collection, leaving
- * each affected collection's remaining members at contiguous zero-based
- * positions in their previous order. Items removed on their own are
- * remembered as deleted files, since a purge deletes their rows and their
- * root stays to be looked at; a removed root's would go with it. Opens no
- * transaction: removal is a schedule input change, so this runs inside the
- * change's transaction. Every statement is set-based, so the statement count
- * never grows with the number of items.
+ * the items' source hints, own clip types, chapters, and breaks, so a scan
+ * that brings a file back starts without them, and takes the items out of
+ * every collection, leaving each affected collection's remaining members at
+ * contiguous zero-based positions in their previous order. Items removed on
+ * their own are remembered as deleted files, since a purge deletes their rows
+ * and their root stays to be looked at; a removed root's would go with it.
+ * Opens no transaction: removal is a schedule input change, so this runs inside
+ * the change's transaction. The statement count never grows with the number of
+ * items, only with how many had a clip type of their own.
  */
 export async function removeFromCatalog(
   trx: Kysely<DatabaseSchema>,
@@ -69,6 +70,19 @@ export async function removeFromCatalog(
     "media_break_edits",
   ] as const) {
     await trx.deleteFrom(table).where("media_item_id", "in", items).execute();
+  }
+  const ownTyped = await trx
+    .selectFrom("media_items")
+    .select("id")
+    .where("id", "in", items)
+    .where("clip_type", "is not", null)
+    .execute();
+  if (ownTyped.length > 0) {
+    await replaceOwnClipTypes(
+      trx,
+      ownTyped.map(({ id }) => id),
+      null,
+    );
   }
   await trx
     .updateTable("media_collections")

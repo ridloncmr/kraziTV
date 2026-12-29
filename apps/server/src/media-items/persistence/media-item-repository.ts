@@ -1,13 +1,14 @@
-import { currentPathPlatform, type PathPlatform } from "@krazitv/media";
+import {
+  currentPathPlatform,
+  resolveFolderClipType,
+  type PathPlatform,
+} from "@krazitv/media";
 import { sql, type Kysely, type Selectable } from "kysely";
 
 import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaItemTable } from "../../database/schema/media-item-table.js";
-import {
-  jsonIdList,
-  parameterChunks,
-} from "../../database/writes/parameter-chunks.js";
+import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { filterByBreaks } from "../../break-scan/persistence/filter-by-breaks.js";
 import type {
   CatalogDecade,
@@ -18,6 +19,7 @@ import type {
   MediaItemQuery,
   RootMatchCounts,
 } from "../contracts.js";
+import { readTypedFolders } from "../../clip-types/typed-folders.js";
 import { wouldSearch } from "../../catalog-scan/enrichment/group-lookups.js";
 import {
   SOURCE_HINT_COLUMNS,
@@ -133,7 +135,12 @@ export class MediaItemRepository {
     const folder = await findMediaFolder(this.#db, ref, this.#platform);
     if (folder.kind !== "found") return folder;
     const subfolders = await listSubfolders(this.#db, folder, this.#platform);
-    const folders = subfolders.slice(offset, offset + limit);
+    const typedFolders =
+      (await readTypedFolders(this.#db)).get(folder.mediaRootId) ?? [];
+    const folders = subfolders.slice(offset, offset + limit).map((row) => ({
+      ...row,
+      clipType: resolveFolderClipType(row.path, typedFolders, this.#platform),
+    }));
     const files = await readPage(
       selectCataloged(this.#db)
         .where((eb) => isBelowFolder(eb, folder))
@@ -330,23 +337,21 @@ export function selectWithMetadata(executor: Kysely<DatabaseSchema>) {
  * Returns requested IDs absent from the catalog, in request order without
  * repeats. A removed item counts as absent, so nothing can reference it
  * again. Takes the caller's executor so the check commits with the write it
- * guards.
+ * guards. One statement, because one per chunk of 500 held the event loop for
+ * 400 ms at 20,000 IDs.
  */
 export async function findUnknownMediaItemIds(
   executor: Kysely<DatabaseSchema>,
   mediaItemIds: readonly string[],
 ): Promise<string[]> {
   const requested = [...new Set(mediaItemIds)];
-  const known = new Set<string>();
-  for (const chunk of parameterChunks(requested)) {
-    const rows = await executor
-      .selectFrom("media_items")
-      .select("id")
-      .where("id", "in", chunk)
-      .where("removed_at", "is", null)
-      .execute();
-    for (const { id } of rows) known.add(id);
-  }
+  const rows = await executor
+    .selectFrom("media_items")
+    .select("id")
+    .where("id", "in", jsonIdList(requested))
+    .where("removed_at", "is", null)
+    .execute();
+  const known = new Set(rows.map(({ id }) => id));
   return requested.filter((id) => !known.has(id));
 }
 
@@ -407,6 +412,8 @@ function toMediaItem(
     lastProbedAt: row.last_probed_at,
     sourceFacts: toSourceFacts(row),
     sourceHints: toSourceHints(row),
+    clipType: row.effective_clip_type,
+    ownClipType: row.clip_type,
     metadata: effectiveMetadata(row),
   };
 }

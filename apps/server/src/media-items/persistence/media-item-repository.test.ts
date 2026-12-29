@@ -150,6 +150,8 @@ describe("MediaItemRepository.findById", () => {
       lastProbedAt: FIXTURE_TIME,
       sourceFacts: null,
       sourceHints: null,
+      clipType: "show",
+      ownClipType: null,
       metadata: NO_CONTENT_METADATA,
     });
   });

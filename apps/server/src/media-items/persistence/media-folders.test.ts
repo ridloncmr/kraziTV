@@ -8,6 +8,11 @@ import {
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
 import {
+  THREE_LEVEL_LIBRARY,
+  WINDOWS_LIBRARY,
+  windowsRootFixture,
+} from "../../testing/folder-fixtures.js";
+import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
@@ -16,20 +21,6 @@ import { MediaItemRepository } from "./media-item-repository.js";
 afterEach(cleanUpTestEnvironment);
 
 const ROOT = rootFixture.path;
-
-// Files three levels deep, inserted out of order, each its own ID. "TV" and
-// "TV Shows" share a name prefix, and so does the root file "TV.mkv".
-const LIBRARY = [
-  "zoo.mkv",
-  "TV Shows/Weeds/Season 1/s01e02.mkv",
-  "TV/pilot.mkv",
-  "TV Shows/Weeds/Season 1/s01e01.mkv",
-  "TV Shows/Weeds/Specials/christmas.mkv",
-  "TV Shows/Weeds/trailer.mkv",
-  "TV Shows/Firefly/s01e01.mkv",
-  "TV.mkv",
-  "Ads/cola.mp4",
-].map((path) => itemFixtureAt(path, `${ROOT}/${path}`));
 
 async function setup(items: Insertable<MediaItemTable>[]) {
   const { db } = await openTestDatabase();
@@ -84,7 +75,7 @@ async function idsBelow(
 
 describe("MediaItemRepository.listFolder", () => {
   it("lists one level at a time, folders first", async () => {
-    const { repository } = await setup(LIBRARY);
+    const { repository } = await setup(THREE_LEVEL_LIBRARY);
 
     expect(await level(repository, ROOT)).toEqual({
       rows: ["Ads/ 1", "TV/ 1", "TV Shows/ 5", "TV.mkv", "zoo.mkv"],
@@ -105,7 +96,7 @@ describe("MediaItemRepository.listFolder", () => {
   });
 
   it("counts for every folder exactly the files the folder filter keeps below it", async () => {
-    const { repository } = await setup(LIBRARY);
+    const { repository } = await setup(THREE_LEVEL_LIBRARY);
     const open = [ROOT];
     let checked = 0;
 
@@ -118,7 +109,7 @@ describe("MediaItemRepository.listFolder", () => {
       if (result.kind !== "listed") throw new Error(`${path} was not listed`);
       for (const folder of result.page.folders) {
         const prefix = `${folder.path}/`.slice(ROOT.length + 1);
-        const below = LIBRARY.map(({ id }) => id)
+        const below = THREE_LEVEL_LIBRARY.map(({ id }) => id)
           .filter((id) => id.startsWith(prefix))
           .sort();
         expect(await idsBelow(repository, folder.path)).toEqual(below);
@@ -133,7 +124,7 @@ describe("MediaItemRepository.listFolder", () => {
   it.each([1, 2, 3, 4])(
     "pages from folders into files without a repeat or a gap, %i at a time",
     async (limit) => {
-      const { repository } = await setup(LIBRARY);
+      const { repository } = await setup(THREE_LEVEL_LIBRARY);
       const seen: string[] = [];
 
       for (let offset = 0; offset < 5; offset += limit) {
@@ -154,7 +145,7 @@ describe("MediaItemRepository.listFolder", () => {
   );
 
   it("neither counts nor lists removed files, and drops a folder left empty", async () => {
-    const { db, repository } = await setup(LIBRARY);
+    const { db, repository } = await setup(THREE_LEVEL_LIBRARY);
     await db
       .updateTable("media_items")
       .set({ removed_at: 1 })
@@ -190,31 +181,8 @@ describe("MediaItemRepository.listFolder", () => {
 
   it("groups a Windows root's paths that differ only in case, named from the path", async () => {
     const { db } = await setup([]);
-    await db
-      .insertInto("media_roots")
-      .values({
-        ...rootFixture,
-        id: "windows",
-        path: "D:\\Média 📺",
-        path_key: "d:\\média 📺",
-      })
-      .execute();
-    const paths = [
-      "D:\\Média 📺\\TV Shows\\Weeds\\a.mkv",
-      "D:\\Média 📺\\tv shows\\WEEDS\\b.mkv",
-      "D:\\Média 📺\\TV\\c.mkv",
-    ];
-    await db
-      .insertInto("media_items")
-      .values(
-        paths.map((path) =>
-          itemFixtureAt(path, path, {
-            media_root_id: "windows",
-            path_key: path.toLowerCase(),
-          }),
-        ),
-      )
-      .execute();
+    await db.insertInto("media_roots").values(windowsRootFixture).execute();
+    await db.insertInto("media_items").values(WINDOWS_LIBRARY).execute();
     const repository = new MediaItemRepository(db, "win32");
     const open = (path: string) =>
       repository.listFolder({ mediaRootId: "windows", path }, 50, 0);
@@ -238,13 +206,13 @@ describe("MediaItemRepository.listFolder", () => {
     });
     expect(
       await idsBelow(repository, "D:\\MÉDIA 📺\\tv shows", "windows"),
-    ).toEqual(paths.slice(0, 2));
+    ).toEqual(WINDOWS_LIBRARY.slice(0, 2).map(({ id }) => id));
   });
 });
 
 describe("the folder filter", () => {
   it("matches nothing for a folder outside its root or an unknown root", async () => {
-    const { repository } = await setup(LIBRARY);
+    const { repository } = await setup(THREE_LEVEL_LIBRARY);
 
     expect(await idsBelow(repository, "/media/anime")).toEqual([]);
     expect(await idsBelow(repository, "TV Shows")).toEqual([]);

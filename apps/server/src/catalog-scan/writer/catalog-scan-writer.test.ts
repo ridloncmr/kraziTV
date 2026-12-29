@@ -174,6 +174,8 @@ describe("CatalogScanWriter", () => {
         last_seen_at: SCANNED_AT,
         last_probed_at: PROBED_AT,
         removed_at: null,
+        clip_type: null,
+        effective_clip_type: "show",
       },
     ]);
   });
