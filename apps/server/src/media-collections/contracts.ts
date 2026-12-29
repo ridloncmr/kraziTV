@@ -133,6 +133,8 @@ export interface MediaCollectionMember {
   path: string;
   status: MediaItemStatus;
   durationMs: number | null;
+  /** What the file is for, so the owner can tell which members are clips. */
+  clipType: ClipType;
 }
 
 /** What decides whether one member of a collection can air. */
@@ -169,7 +171,10 @@ export type ReplaceMediaCollectionMembersResult =
   | UnknownMediaItemsResult;
 
 /** An item the owner keeps out of an automatic collection, and whether it would match if restored. */
-export interface ExcludedItem extends Omit<MediaCollectionMember, "position"> {
+export interface ExcludedItem extends Omit<
+  MediaCollectionMember,
+  "position" | "clipType"
+> {
   /** Null while expired TMDB data leaves whether it matches unknown. */
   qualifies: boolean | null;
 }
