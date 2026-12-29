@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultBreakSettings } from "../testing/break-settings.js";
+import { DEFAULT_BREAK_SETTINGS } from "./default-break-settings.js";
 import { type AdTimeRequest, planAdTime, planCatchUp } from "./ad-time.js";
 import type {
   AdAmount,
@@ -44,7 +44,7 @@ function adMinutes(
     planAdTime({
       startsAt,
       timeZone: "UTC",
-      settings: { ...defaultBreakSettings, ...settings },
+      settings: { ...DEFAULT_BREAK_SETTINGS, ...settings },
       programs,
       reservationStartsAt: room === undefined ? null : startsAt + room * MINUTE,
       endsBy: null,

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CLIPS_START } from "../../breaks/clips/fill-break.js";
 import { SHUFFLE_START } from "../../breaks/clips/shuffle-cycle.js";
 import type { GeneratedScheduleEntry } from "../../schedule/contracts.js";
-import { defaultBreakSettings } from "../../testing/break-settings.js";
+import { DEFAULT_BREAK_SETTINGS } from "../../breaks/default-break-settings.js";
 import { bucketClips, EMPTY_BUCKETS } from "../../testing/channel-buckets.js";
 import {
   infomercial,
@@ -549,7 +549,7 @@ describe("a channel's window and its shows", () => {
     }),
   ]);
   const breaks = {
-    settings: defaultBreakSettings,
+    settings: DEFAULT_BREAK_SETTINGS,
     buckets: { ...EMPTY_BUCKETS, commercials: bucketClips("ad", 40) },
     progress: CLIPS_START,
     previousProgramEndsAt: null,

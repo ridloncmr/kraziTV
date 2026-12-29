@@ -120,6 +120,8 @@ const GATED_ROUTES = [
   "GET /channels/:id/broadcast-profile",
   "PUT /channels/:id/broadcast-profile",
   "POST /channels/:id/broadcast-restart",
+  "GET /channels/:id/break-settings",
+  "PATCH /channels/:id/break-settings",
   "GET /channels/:id/buckets",
   "PUT /channels/:id/buckets/:bucket",
   "GET /channels/:id/buckets/bumper/clips",

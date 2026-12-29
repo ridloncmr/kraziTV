@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultBreakSettings } from "../testing/break-settings.js";
+import { DEFAULT_BREAK_SETTINGS } from "./default-break-settings.js";
 import { type BreakPlacementRequest, placeBreaks } from "./break-placement.js";
 import type { BreakPoint, BreakSettings, PlannedBreak } from "./contracts.js";
 
@@ -42,7 +42,7 @@ function place({
     program: { durationMs: minutes * MINUTE, isMovie },
     adTimeMs: adMinutes * MINUTE,
     breakPoints: points,
-    settings: { ...defaultBreakSettings, ...settings },
+    settings: { ...DEFAULT_BREAK_SETTINGS, ...settings },
     nextMovieShareMs: nextMovieMinutes * MINUTE,
     isInReservation: false,
     hasCommercials: true,
