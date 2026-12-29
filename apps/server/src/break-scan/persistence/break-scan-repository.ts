@@ -50,7 +50,9 @@ export class BreakScanRepository {
 
   /**
    * Asks for one item to be checked ahead of the rest, even while paused, with
-   * all its tries again. An item already waiting keeps its place among those.
+   * all its tries again. An item already waiting keeps its place among those. One
+   * that failed reads as unchecked from here on, not only once its check starts:
+   * a failed one waits an hour whatever its tries say.
    *
    * `onAccepted` runs only for a request that is stored, and inside its
    * transaction, so a check cannot finish between the two.
@@ -84,6 +86,12 @@ export class BreakScanRepository {
         .updateTable("media_break_scans")
         .set({ tries: 0 })
         .where("media_item_id", "=", mediaItemId)
+        .execute();
+      await trx
+        .updateTable("media_break_scans")
+        .set({ state: "unchecked", failure_reason: null })
+        .where("media_item_id", "=", mediaItemId)
+        .where("state", "=", "failed")
         .execute();
       onAccepted();
       return "requested";
@@ -132,8 +140,6 @@ export class BreakScanRepository {
         eb.or([
           eb("scans.state", "is", null),
           eb("scans.state", "!=", "failed"),
-          // Asked for since it failed.
-          eb("scans.tries", "=", 0),
           eb.and([
             eb("scans.tries", "<", MAX_TRIES),
             eb("scans.finished_at", "<=", now - RETRY_DELAY_MS),

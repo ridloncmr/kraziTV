@@ -43,7 +43,7 @@ async function setUpRequest(item: object = {}) {
     const check = await context.started(count);
     detector.stamp = REPLACED;
     check.resolve(FOUND);
-    await left({ state: "failed", tries: 1 });
+    await left({ state: "failed", tries: 0 });
   };
   /** Stands for a scan that catalogs the replaced file and ends. */
   const catalogReplaced = async () => {
@@ -119,6 +119,94 @@ describe("BreakScanService, ending a request", () => {
   });
 });
 
+describe("BreakScanService, trying a file after a look that counted no try", () => {
+  const UNKNOWN = { probed_file_size: null, probed_file_modified_at: null };
+  /** Has "d" looked at once without a try, then right again an hour later. */
+  const looks: [string, () => ReturnType<typeof setUpRequest>][] = [
+    [
+      "found changed before it was opened, then put back",
+      async () => {
+        const context = await setUpRequest({ status: "missing" });
+        const { detector, service, setItem } = context;
+        const { stamp } = detector;
+        detector.stamp = REPLACED;
+        await setItem("d", { status: "available" });
+        await service.request("d");
+        await context.left({ state: "failed", tries: 0 });
+        detector.stamp = stamp;
+        await context.passAnHour();
+        return context;
+      },
+    ],
+    [
+      "replaced during its check, then put back",
+      async () => {
+        const context = await setUpRequest();
+        const { stamp } = context.detector;
+        await context.replaceDuring(1);
+        context.detector.stamp = stamp;
+        await context.passAnHour();
+        return context;
+      },
+    ],
+    [
+      "given another length by a scan during its check",
+      async () => {
+        const context = await setUpRequest();
+        const check = await context.started(1);
+        await context.setItem("d", { duration_ms: 5_000_000 });
+        check.resolve(FOUND);
+        await context.left({ state: "failed", tries: 0 });
+        await context.passAnHour();
+        return context;
+      },
+    ],
+    [
+      "still being copied during its check, with no state cataloged",
+      async () => {
+        const context = await setUpRequest(UNKNOWN);
+        await context.replaceDuring(1);
+        await context.passAnHour();
+        return context;
+      },
+    ],
+  ];
+
+  it.each(looks)(
+    "gives a file %s its retry after a failure",
+    async (_, look) => {
+      const context = await look();
+      const next = context.detector.started.length + 1;
+      (await context.started(next)).reject(failure());
+      await context.left({ state: "failed", tries: 1 });
+      expect(await context.requested()).toEqual(["d"]);
+
+      await context.passAnHour();
+      (await context.started(next + 1)).reject(failure());
+      await context.left({ state: "failed", tries: 2 });
+      expect(await context.requested()).toEqual([]);
+    },
+  );
+
+  it.each(looks)("gives a file %s its retry after a crash", async (_, look) => {
+    const context = await look();
+    const count = context.detector.started.length + 1;
+    await context.started(count);
+    // The service before never learns how its check ended, as in a crash.
+    const next = new ControlledBreakDetector();
+    next.stamp = context.detector.stamp;
+    const service = context.boot(next);
+    service.lookAgain();
+    await vi.waitFor(() => expect(next.started).toHaveLength(1));
+    expect(await context.requested()).toEqual(["d"]);
+
+    next.started[0]?.reject(failure());
+    await context.left({ state: "failed", tries: 2 });
+    expect(await context.requested()).toEqual([]);
+    await service.shutdown();
+  });
+});
+
 describe("BreakScanService, keeping a request", () => {
   it("keeps it for a file replaced during its first check and cataloged hours later", async () => {
     const context = await setUpRequest();
@@ -131,7 +219,7 @@ describe("BreakScanService, keeping a request", () => {
       await vi.waitFor(() => expect(startTry).toHaveBeenCalledTimes(looks));
       await context.left({
         state: "failed",
-        tries: 1,
+        tries: 0,
         failure_reason: "The file changed since the last media scan",
       });
     }
@@ -187,6 +275,20 @@ describe("BreakScanService, keeping a request", () => {
       await context.isCheckedAtLast(2);
     },
   );
+
+  it("looks at a changed file at once when the owner asks again, then hourly", async () => {
+    const context = await setUpRequest();
+    await context.replaceDuring(1);
+    const startTry = vi.spyOn(context.breaks, "startTry");
+    await context.service.request("d");
+    await context.left({ state: "failed", tries: 0 });
+    await context.passAnHour();
+    await vi.waitFor(() => expect(startTry).toHaveBeenCalledTimes(2));
+    await context.left({ state: "failed", tries: 0 });
+    await vi.waitFor(() => expect(context.timers.delays).toEqual([HOUR]));
+    expect(startTry).toHaveBeenCalledTimes(2);
+    expect(context.checked()).toEqual(["d"]);
+  });
 
   it("keeps it through a shutdown", async () => {
     const context = await setUpRequest();

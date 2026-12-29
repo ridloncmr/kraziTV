@@ -196,6 +196,19 @@ describe("BreakScanService, retrying", () => {
     ).resolves.toEqual([]);
   });
 
+  it("counts no try for a look that finds another file than the cataloged", async () => {
+    const context = await setUp();
+    const { stamp } = context.detector;
+    context.detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    context.service.lookAgain();
+    await context.ended({ state: "failed", tries: 0 });
+    expect(context.detector.started).toEqual([]);
+
+    context.detector.stamp = stamp;
+    await context.passAnHour();
+    await context.failTwice();
+  });
+
   it("gives a file that failed twice both tries again once it changes", async () => {
     const context = await setUp();
     const { service, detector } = context;

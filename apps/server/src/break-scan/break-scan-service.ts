@@ -249,7 +249,7 @@ export class BreakScanService {
     while (this.#mayStart()) {
       // Read first, so a change during any wait below is noticed.
       const fillings = this.#fillings;
-      // Searching reads the whole catalog, so not before every file passed over.
+      // Searching reads every request, so not before every file passed over.
       if (searched?.fillings !== fillings || now() >= searched.nextRetryAt) {
         const at = now();
         const requested = await breaks.findNextRequested({

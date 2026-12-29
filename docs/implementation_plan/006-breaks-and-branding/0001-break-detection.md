@@ -723,8 +723,9 @@ shutdown, a removal, or a media root that cannot be read. A failed file is
 checked once more an hour later, with a timer that wakes an idle service, and
 is then left alone until the owner asks or the file changes. Decided without
 the owner: **Try again** is the existing `POST /media-items/:id/breaks/check`,
-which gives a file both tries again; a request outlives a first failure, so the
-retry is still the owner's, but reads as over meanwhile; a check may take the
+which gives a file both tries again and has a failed one read as unchecked at
+once; a request outlives a first failure, so the retry is still the owner's, but
+reads as over meanwhile; a check may take the
 file's length plus ten minutes; a file that is not on the disk, though its
 media root can be read, counts no try and is looked for again an hour later, or
 once a scan ends, a channel's shows change, or the owner asks for it; one that

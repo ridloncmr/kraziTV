@@ -61,12 +61,7 @@ export async function saveCheck(
   const end =
     outcome.kind === "found"
       ? await saveFound(trx, mediaItemId, outcome.found)
-      : await saveFailure(
-          trx,
-          mediaItemId,
-          stamp,
-          outcome.kind === "failed" ? outcome.reason : FILE_CHANGED_REASON,
-        );
+      : await saveFailure(trx, mediaItemId, stamp, outcome);
   if (end.state === "checked" || end.tries >= MAX_TRIES) {
     await trx
       .deleteFrom("media_break_requests")
@@ -102,16 +97,17 @@ async function saveFailure(
   trx: Kysely<DatabaseSchema>,
   mediaItemId: string,
   stamp: FileState["stamp"],
-  reason: string,
+  outcome: Exclude<StoredOutcome, { kind: "found" }>,
 ) {
   const last = await findLastCheck(trx, mediaItemId);
   const hasFoundNothing =
     last === undefined ||
     last.rules_version === null ||
     !isCheckCurrent(last, stamp);
-  // None counted means it was asked for during this check, or that this one was
-  // given back. It still waits like a first failure, or it would never stop.
-  const tries = Math.max(1, last?.tries ?? 0);
+  const counted = last?.tries ?? 0;
+  // A file that changed was not checked, so it keeps the tries it had. A failure
+  // is one even if a request made during the check gave back every try.
+  const tries = outcome.kind === "failed" ? Math.max(1, counted) : counted;
   const isFoundInOtherFile = hasFoundNothing && tries >= MAX_TRIES;
   if (isFoundInOtherFile) await replaceCandidates(trx, mediaItemId, []);
   return {
@@ -119,7 +115,8 @@ async function saveFailure(
     ...(isFoundInOtherFile && { loudness_lufs: null, took_ms: null }),
     state: "failed" as const,
     tries,
-    failure_reason: reason,
+    failure_reason:
+      outcome.kind === "failed" ? outcome.reason : FILE_CHANGED_REASON,
   };
 }
 
