@@ -10,6 +10,8 @@ export interface MediaRoot {
    * Only `GET /media-roots` carries it; POST and PATCH responses do not.
    */
   scan: ScanStatus | null;
+  /** What a file directly in the root is for, unless it has its own type; only `GET /media-roots` carries it. */
+  clipType: ClipType;
   /** The root's match counts; only `GET /media-roots` carries them. */
   matchCounts: RootMatchCounts;
   /**
@@ -42,6 +44,7 @@ interface RootMatchCounts {
 export type MediaFilterKey =
   | "matchState"
   | "contentType"
+  | "clipType"
   | "detail"
   | "collection"
   | "status"
@@ -73,6 +76,15 @@ export interface FolderListing {
   parent: string | null;
   folders: { name: string; path: string }[];
 }
+/** What a file is for. `show` covers episodes and movies, and any file nobody has typed. */
+export type ClipType =
+  | "show"
+  | "commercial"
+  | "filler"
+  | "promo"
+  | "bumper"
+  | "station_id"
+  | "infomercial";
 export interface MediaItem {
   id: string;
   title: string;
@@ -88,6 +100,8 @@ export interface MediaItem {
   sourceFacts: SourceFacts | null;
   /** Null when the owner has hinted nothing about the file. */
   sourceHints: SourceHints | null;
+  /** The file's own type, else its closest typed folder's. */
+  clipType: ClipType;
   metadata: ContentMetadata;
 }
 /**
@@ -206,6 +220,8 @@ export interface CatalogFolder {
   name: string;
   path: string;
   itemCount: number;
+  /** What a file directly in the folder is for, unless it has its own type. */
+  clipType: ClipType;
 }
 /**
  * `GET /media-items/folder`: one page of what is directly in a folder, its

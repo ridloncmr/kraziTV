@@ -13,6 +13,7 @@ import {
   FIREFLY,
   OUTAGE,
   SOURCE_FACTS,
+  THING,
   itemWith,
 } from "../../testing/admin-fixtures.js";
 import {
@@ -58,6 +59,66 @@ it("labels each item's match state, naming a failed lookup apart from unmatched"
   };
   for (const [title, label] of Object.entries(labels)) {
     expect(within(rowOf(title)).getByText(label)).toBeTruthy();
+  }
+});
+
+it("names the type of anything but a show in place of a match state", async () => {
+  const failed = { ...OUTAGE, clipType: "promo" as const };
+  await showCatalog([
+    { ...itemWith("Slinky", {}), clipType: "commercial" },
+    { ...ALIEN, clipType: "filler" },
+    { ...itemWith("Knives", {}), clipType: "infomercial" },
+    failed,
+    FIREFLY,
+  ]);
+
+  const match = (title: string) =>
+    rowOf(title).querySelector(".match-cell span")?.textContent;
+  expect(match("Slinky")).toBe("Commercial");
+  expect(match(ALIEN.title)).toBe("Filler");
+  expect(match("Knives")).toBe("Infomercial");
+  expect(match(failed.title)).toBe("Promo");
+  expect(match(FIREFLY.title)).toBe("Matched");
+});
+
+it("shows a matched movie typed as filler as Filler, keeping the facts it was matched to", async () => {
+  await showCatalog([{ ...ALIEN, clipType: "filler" }]);
+
+  const dialog = within(openDetails(ALIEN.title));
+
+  expect(dialog.getByText("Type").nextElementSibling?.textContent).toBe(
+    "Filler",
+  );
+  expect(dialog.queryByText("Match")).toBeNull();
+  expect(dialog.queryByText("Matched")).toBeNull();
+  expect(dialog.getByText("Alien Collection")).toBeTruthy();
+});
+
+it("shows no type for a show", async () => {
+  await showCatalog([ALIEN]);
+
+  const dialog = within(openDetails(ALIEN.title));
+
+  expect(dialog.getByText("Match")).toBeTruthy();
+  expect(dialog.queryByText("Type")).toBeNull();
+});
+
+it("offers a clip or infomercial no match choice or lookup of its own, but keeps its folder's", async () => {
+  await showCatalog([
+    { ...THING, clipType: "commercial" },
+    { ...OUTAGE, clipType: "infomercial" },
+  ]);
+
+  for (const title of [THING.title, OUTAGE.title]) {
+    const dialog = within(openDetails(title));
+    expect(dialog.queryByRole("button", { name: "Choose match…" })).toBeNull();
+    expect(dialog.queryByRole("button", { name: "Retry lookup" })).toBeNull();
+    expect(
+      dialog.getByRole("button", { name: "Retry folder lookups" }),
+    ).toBeTruthy();
+    // A failed lookup's sentence promises a retry that never comes.
+    expect(dialog.queryByText(/kraziTV will try again/)).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
   }
 });
 

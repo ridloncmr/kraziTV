@@ -29,14 +29,17 @@ import { audioLine, videoLine } from "./source-fact-lines.js";
  * is offered in every state, and a lookup retry for any available item that
  * is not an extra, which a retry never changes. A file changed since it was
  * matched says so and offers keeping the match; correcting it also clears
- * the flag. A disc-track file with no decision and no corrections offers
- * mapping its folder's tracks to episodes when the server can: it refuses
- * without a TMDB key, and for any file that is no disc track. The file's own
- * picture, sound, and length come after TMDB's notice, which does not cover
- * them, or a prompt to rescan when no scan has recorded them. A track the
- * scan found but could not describe says so; one the file lacks has no line.
- * The owner's playback hints show there even before a scan, and are set from
- * any state.
+ * the flag. A clip or infomercial names its type in place of a match state and
+ * offers no candidate choice, track mapping, or lookup of its own, since it is
+ * never looked up; its folder's lookups stay, for the shows beside it, and so
+ * do the facts of a match it keeps. A disc-track file with no decision and no
+ * corrections offers mapping its folder's tracks to episodes when the server
+ * can: it refuses without a TMDB key, and for any file that is no disc track.
+ * The file's own picture, sound, and length come after TMDB's notice, which
+ * does not cover them, or a prompt to rescan when no scan has recorded them. A
+ * track the scan found but could not describe says so; one the file lacks has
+ * no line. The owner's playback hints show there even before a scan, and are
+ * set from any state.
  */
 export function MediaDetailsDialog({
   item,
@@ -61,6 +64,7 @@ export function MediaDetailsDialog({
   onClose: () => void;
 }) {
   const { metadata, sourceFacts, sourceHints } = item;
+  const isShow = item.clipType === "show";
   const decision = useMutation();
   const rejection = `${resourcePath("metadata/matches", item.id)}/rejection`;
   const keep = `${resourcePath("metadata/matches", item.id)}/keep`;
@@ -76,6 +80,7 @@ export function MediaDetailsDialog({
   const pending = decision.pending || reread.pending;
   // Only a file nothing has decided yet asks; a refusal just hides the offer.
   const unresolved =
+    isShow &&
     metadata.matchState === "not_looked_up" &&
     metadata.correctedFields.length === 0;
   const trackFolder = useResource<TrackFolder>(
@@ -86,11 +91,12 @@ export function MediaDetailsDialog({
   // one owner sentence saying what to do; the stored text stays as its
   // tooltip.
   const facts: Fact[] = [
-    { label: "Match", value: matchStateLabel(metadata) },
+    { label: isShow ? "Match" : "Type", value: matchStateLabel(item) },
     failureFact("Why", item.probeError, "kraziTV could not read this file"),
     failureFact(
       "Lookup error",
-      metadata.lookupError,
+      // Its sentence promises another try, which only a show gets.
+      isShow ? metadata.lookupError : null,
       tmdbFailureWords(metadata.lookupErrorKind),
     ),
     failureFact(
@@ -263,7 +269,7 @@ export function MediaDetailsDialog({
         <button disabled={pending} onClick={() => edit("hints")}>
           Playback hints…
         </button>
-        {metadata.matchState === "ambiguous" && (
+        {isShow && metadata.matchState === "ambiguous" && (
           <button disabled={pending} onClick={onChooseMatch}>
             Choose match…
           </button>
@@ -284,9 +290,11 @@ export function MediaDetailsDialog({
         )}
         {item.status === "available" && metadata.matchState !== "extra" && (
           <>
-            <button disabled={pending} onClick={() => onRetry("item")}>
-              Retry lookup
-            </button>
+            {isShow && (
+              <button disabled={pending} onClick={() => onRetry("item")}>
+                Retry lookup
+              </button>
+            )}
             <button disabled={pending} onClick={() => onRetry("folder")}>
               Retry folder lookups
             </button>

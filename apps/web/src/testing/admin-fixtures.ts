@@ -184,6 +184,7 @@ export const adminFixtures: {
       hasVideo: true,
       sourceFacts: null,
       sourceHints: null,
+      clipType: "show",
       metadata: noMetadata,
     },
     {
@@ -197,6 +198,7 @@ export const adminFixtures: {
       hasVideo: true,
       sourceFacts: null,
       sourceHints: null,
+      clipType: "show",
       metadata: noMetadata,
     },
   ],

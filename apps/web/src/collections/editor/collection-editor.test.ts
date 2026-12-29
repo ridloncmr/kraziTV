@@ -188,10 +188,16 @@ it("narrows the catalog with Media Library's filter, for its pages and Add all",
   click("Filter…");
   const filter = screen.getByRole("dialog", { name: "Filter media" });
   fireEvent.click(within(filter).getByRole("checkbox", { name: "Missing" }));
+  fireEvent.click(
+    within(within(filter).getByRole("group", { name: "Type" })).getByRole(
+      "checkbox",
+      { name: "Commercial" },
+    ),
+  );
   fireEvent.click(within(filter).getByRole("button", { name: "Apply" }));
 
   expect(screen.queryByRole("dialog", { name: "Filter media" })).toBeNull();
-  screen.getByRole("button", { name: "Filter (1)…" });
+  screen.getByRole("button", { name: "Filter (2)…" });
   await waitFor(() =>
     expect(
       api.requests
@@ -200,7 +206,7 @@ it("narrows the catalog with Media Library's filter, for its pages and Add all",
     ).toMatchObject({
       excludeIds: ["z"],
       offset: 0,
-      filter: { status: ["missing"] },
+      filter: { status: ["missing"], clipType: ["commercial"] },
     }),
   );
   api.reply("/media-items/matches", { items: episodes, total: 2 }, "POST");
@@ -210,7 +216,11 @@ it("narrows the catalog with Media Library's filter, for its pages and Add all",
     expect(
       api.requests.find((request) => request.path === "/media-items/matches")
         ?.body,
-    ).toEqual({ q: "", excludeIds: ["z"], filter: { status: ["missing"] } }),
+    ).toEqual({
+      q: "",
+      excludeIds: ["z"],
+      filter: { status: ["missing"], clipType: ["commercial"] },
+    }),
   );
 });
 
