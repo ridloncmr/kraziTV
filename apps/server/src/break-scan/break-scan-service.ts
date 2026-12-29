@@ -23,14 +23,15 @@ import {
   MediaRootReads,
   type MediaRootReadsOptions,
 } from "./file-check/media-root-reads.js";
+import { RestingFiles } from "./file-check/resting-files.js";
 import { FilesLeftOrder, type FilesLeft } from "./order/files-left-order.js";
 import type { BreakScanRepository } from "./persistence/break-scan-repository.js";
 
 /**
- * How long files that are not on the disk are left alone before they are looked
- * for again. Nothing else may notice one that comes back unchanged.
+ * How long after storage failed the service looks again. Not less than a media
+ * root rests, since each look tries the roots that cannot be read again.
  */
-const MISSING_REST_MS = 60 * 60_000;
+const STORAGE_REST_MS = 10 * 60_000;
 
 interface BreakScanOptions
   extends
@@ -48,10 +49,18 @@ interface BreakScanOptions
   log: Pick<FastifyBaseLogger, "warn" | "error">;
 }
 
+/** One filling of the free places. */
+interface Filling {
+  /** Set once a check it started could not be stored; it then starts no more. */
+  isStopped: boolean;
+}
+
 /** One check under way, from before its file is opened until it is saved. */
 interface RunningCheck {
   target: BreakCheckTarget;
   startedAt: number;
+  /** What started it, and stops if it cannot be stored. */
+  filling: Filling;
   /** Aborted when shutdown, a pause or a removal ends it, so it says nothing about the file. */
   calledOff: AbortController;
   /**
@@ -70,23 +79,24 @@ interface RunningCheck {
  * scan runs: first those the owner asked for, then what is left of the shows of
  * channels with commercials, soonest to air first. A failed file gets one retry
  * an hour later. One that is not on the disk, or whose media root cannot be
- * read, waits until it is back. While paused, only the files the owner wants
- * checked even then are. Only requests, tries and the pause are stored. What is
- * left is worked out from the catalog, so a shutdown or a pause loses only the
- * checks under way.
+ * read, waits until it is back. Once a check cannot be stored, no more start
+ * until another one can be or a while has passed. While paused, only the files
+ * the owner wants checked even then are. Only requests, tries and the pause are
+ * stored. What is left is worked out from the catalog, so a shutdown or a pause
+ * loses only the checks under way.
  */
 export class BreakScanService {
   readonly #options: BreakScanOptions;
   readonly #roots: MediaRootReads;
   /** The checks under way, by media item. */
   readonly #running = new Map<string, RunningCheck>();
+  /** Files passed over until their rest ends, a look or a request for them. */
+  readonly #resting: RestingFiles;
   /**
-   * The files a check could not find on the disk, though their media root can be
-   * read. None is looked for again before the timer below, a look or a request.
+   * The files whose check says nothing about them, but whose try is still
+   * counted as giving it back failed too. Two of those would give the file up.
    */
-  readonly #missing = new Set<string>();
-  /** Has every missing file looked for again; active while there are any. */
-  #missingRest: ScheduledTask | undefined;
+  readonly #owedTries = new Set<string>();
   /** What to check unasked, in order; whatever may change it says so here. */
   readonly #left: FilesLeftOrder;
   /**
@@ -95,8 +105,10 @@ export class BreakScanService {
    * start in an idle service either.
    */
   #fillings = 0;
-  /** Whether a check could not be stored since the last filling began. */
-  #hasFailedToSave = false;
+  /** The filling under way, or the last one. */
+  #filling: Filling = { isStopped: false };
+  /** Looks again a while after storage failed. */
+  #storageRest: ScheduledTask | undefined;
   /** Looks again when the next failed file is due its retry; set while idle. */
   #retry: ScheduledTask | undefined;
   /** Once loaded, changes only with a call of `#fillPlaces`, which notices it. */
@@ -113,6 +125,7 @@ export class BreakScanService {
       ...options,
       onRested: () => this.#wake(),
     });
+    this.#resting = new RestingFiles(options.timers, () => this.lookAgain());
     this.#left = new FilesLeftOrder({
       ...options,
       unreadableRootIds: () => this.#roots.restingIds(),
@@ -138,7 +151,7 @@ export class BreakScanService {
       running: new Map(
         [...this.#running].map(([id, { startedAt }]) => [id, startedAt]),
       ),
-      missingIds: this.#missing,
+      missingIds: this.#resting.missingIds(),
       unreadableRootIds: this.#roots.restingIds(),
     };
   }
@@ -203,7 +216,7 @@ export class BreakScanService {
     for (const id of mediaItemIds) {
       const check = this.#running.get(id);
       if (check !== undefined) check.isAskedAgain = true;
-      this.#missing.delete(id);
+      this.#resting.release(id);
     }
     // The owner may have just plugged the drive back in. Its other files have
     // to be listed again too, since the timer that would do so is gone.
@@ -261,19 +274,17 @@ export class BreakScanService {
    * changed or a check may have become possible: at boot, when a catalog scan
    * ends, when a media root is turned on or off, and when a channel's shows
    * change or it is deleted. Nothing from the old list starts after this returns,
-   * and media roots that could not be read and files that were missing are tried
-   * again.
+   * and media roots that could not be read and files that rest are tried again.
    */
   lookAgain(): void {
-    this.#missing.clear();
-    this.#missingRest?.cancel();
+    this.#resting.releaseAll();
     for (const check of this.#running.values()) check.isAskedAgain = true;
     this.#wake();
   }
 
   /**
-   * Looks again when a timer says so. Missing files stay as they are, or a
-   * shorter rest than theirs would have them all looked for again.
+   * Looks again when a timer says so. Resting files stay as they are, or a
+   * shorter rest than theirs would have them all tried again.
    */
   #wake(): void {
     this.#roots.release();
@@ -307,7 +318,8 @@ export class BreakScanService {
     this.#closing = true;
     for (const check of this.#running.values()) check.calledOff.abort();
     this.#roots.close();
-    this.#missingRest?.cancel();
+    this.#resting.releaseAll();
+    this.#storageRest?.cancel();
     // First, since a filling under way still reads the database.
     await this.#filled;
     this.#retry?.cancel();
@@ -326,7 +338,7 @@ export class BreakScanService {
       .then(async () => {
         // A later one waits behind this one and would only do the same again.
         if (filling !== this.#fillings) return;
-        this.#hasFailedToSave = false;
+        this.#filling = { isStopped: false };
         while (this.#mayStart()) {
           const target = await this.#findNext();
           // Asked again after the wait: a scan or shutdown may have begun.
@@ -340,18 +352,19 @@ export class BreakScanService {
       })
       .catch((err: unknown) => {
         // Only storage can fail here. The files stay for the next look.
+        this.#restStorage();
         this.#options.log.error({ err }, "Looking for breaks failed");
       });
   }
 
   /**
    * Whether a check may start now. Once one could not be stored, the filling
-   * under way starts no more: they would most likely fail the same way.
+   * that started it starts no more: they would most likely fail the same way.
    */
   #mayStart(): boolean {
     return (
       !this.#closing &&
-      !this.#hasFailedToSave &&
+      !this.#filling.isStopped &&
       this.#running.size < this.#options.maxRunning &&
       !this.#options.isScanning()
     );
@@ -377,7 +390,7 @@ export class BreakScanService {
         const at = now();
         const requested = await breaks.findNextRequested({
           channelIds: await channelsWithCommercials(),
-          exceptIds: [...this.#running.keys(), ...this.#missing],
+          exceptIds: [...this.#running.keys(), ...this.#resting.ids()],
           unreadableRootIds: this.#roots.restingIds(),
           isPaused: this.#isPaused,
           now: at,
@@ -401,7 +414,7 @@ export class BreakScanService {
       // One being checked stays listed, in case its file changes meanwhile.
       const index = left.files.findIndex(
         ({ mediaItemId: id }) =>
-          !this.#running.has(id) && !this.#missing.has(id),
+          !this.#running.has(id) && !this.#resting.has(id),
       );
       const id = index < 0 ? undefined : left.files[index]?.mediaItemId;
       const target =
@@ -427,13 +440,15 @@ export class BreakScanService {
     return undefined;
   }
 
-  /** Leaves a file that is not on the disk alone for a while, as #missing says. */
-  #setMissing(mediaItemId: string): void {
-    this.#missing.add(mediaItemId);
-    if (this.#missingRest?.active) return;
-    this.#missingRest = this.#options.timers.setTimeout(
-      () => this.lookAgain(),
-      MISSING_REST_MS,
+  /**
+   * Looks again in a while, since nothing else may happen before then. More
+   * failures meanwhile neither add a timer nor put it off.
+   */
+  #restStorage(): void {
+    if (this.#closing || this.#storageRest?.active) return;
+    this.#storageRest = this.#options.timers.setTimeout(
+      () => this.#wake(),
+      STORAGE_REST_MS,
     );
   }
 
@@ -460,6 +475,7 @@ export class BreakScanService {
     const check: RunningCheck = {
       target,
       startedAt: this.#options.now(),
+      filling: this.#filling,
       calledOff: new AbortController(),
       isAskedAgain: false,
       runsWhilePaused: target.runsWhilePaused,
@@ -477,11 +493,15 @@ export class BreakScanService {
       this.#end(mediaItemId);
       this.#fillPlaces();
     } catch (err) {
-      // Only storage can fail here. The place stays empty until the next look,
-      // or a file that cannot be saved would be checked over and over.
-      this.#hasFailedToSave = true;
-      // It left the order as it started, and waits in it again.
-      this.#left.putOutOfDate();
+      // Only storage can fail here. The place stays empty until another check
+      // ends well or the next look, which then passes this file over: taken
+      // first again, it would be decoded over and over and hold up the others.
+      check.filling.isStopped = true;
+      this.#restStorage();
+      // One that was called off was not decoded, and starts over as it should.
+      if (!check.calledOff.signal.aborted) {
+        this.#resting.add(mediaItemId, "not_stored");
+      }
       this.#end(mediaItemId);
       this.#options.log.error({ err, mediaItemId }, "Saving breaks failed");
     }
@@ -502,6 +522,9 @@ export class BreakScanService {
   async #check(check: RunningCheck): Promise<void> {
     const { breaks, now } = this.#options;
     const { target, calledOff } = check;
+    if (this.#owedTries.has(target.mediaItemId)) {
+      await this.#giveBackTry(target.mediaItemId);
+    }
     if (!(await breaks.startTry(target, now()))) return;
     let isSaved = false;
     try {
@@ -519,7 +542,9 @@ export class BreakScanService {
       }
       if (end.kind === "file_missing") {
         // It may be back since, so it is looked for once more first.
-        if (!check.isAskedAgain) this.#setMissing(target.mediaItemId);
+        if (!check.isAskedAgain) {
+          this.#resting.add(target.mediaItemId, "missing");
+        }
         return;
       }
       if (end.kind === "failed") {
@@ -531,7 +556,14 @@ export class BreakScanService {
       await breaks.finish(target, end, now(), () => check.isAskedAgain);
       isSaved = true;
     } finally {
-      if (!isSaved) await breaks.giveBackTry(target.mediaItemId);
+      if (!isSaved) await this.#giveBackTry(target.mediaItemId);
     }
+  }
+
+  /** Gives back a try, which stays owed until that is stored. */
+  async #giveBackTry(mediaItemId: string): Promise<void> {
+    this.#owedTries.add(mediaItemId);
+    await this.#options.breaks.giveBackTry(mediaItemId);
+    this.#owedTries.delete(mediaItemId);
   }
 }

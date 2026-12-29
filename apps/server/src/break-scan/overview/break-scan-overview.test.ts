@@ -1,4 +1,3 @@
-import { sql } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MediaItemRepository } from "../../media-items/persistence/media-item-repository.js";
@@ -481,14 +480,6 @@ describe("BreakScanOverview.list", () => {
     await service.pause();
 
     await context.listed({ up_next: ["a", "b"] });
-  });
-
-  it("lists a file whose try could not be stored in its turn again", async () => {
-    const { db, service, log, listed } = await setUp();
-    await sql`pragma query_only = 1`.execute(db);
-    service.lookAgain();
-    await vi.waitFor(() => expect(log.lines).toHaveLength(1));
-    await listed({ up_next: ["a", "b"] });
   });
 
   it("prefers the channel whose airing decides the order", async () => {

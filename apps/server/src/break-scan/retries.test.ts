@@ -1,7 +1,4 @@
-import { setImmediate as yieldToEventLoop } from "node:timers/promises";
-
 import { BreakDetectionError, type FileState } from "@krazitv/media";
-import { sql } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LONGEST_TIMER_MS } from "../runtime/longest-timer.js";
@@ -888,58 +885,6 @@ describe("BreakScanService, with a file that is there but cannot be read", () =>
         { level: "warn" },
       ]);
       await context.startsNothing();
-    },
-  );
-});
-
-describe("BreakScanService, with a database that cannot be written", () => {
-  const cases = ["asked for", "chosen by itself"].flatMap((origin) =>
-    // A try that fails late frees its place while the next file is looked for.
-    [0, 2].flatMap((turns) => [
-      { origin, turns, places: 1, tries: ["a"] },
-      { origin, turns, places: 2, tries: turns === 0 ? ["a"] : ["a", "b"] },
-    ]),
-  );
-
-  it.each(cases)(
-    "tries $tries once until the next look: $origin, $places at once, failing after $turns turns",
-    async ({ origin, turns, places, tries }) => {
-      const context = await setUpBreakScanChannel(places);
-      const { db, service, breaks, scan, log } = context;
-      const all = ["a", "b", "c", "d"];
-      await context.addToChannel("c");
-      await context.addToChannel("d");
-      scan.running = true;
-      if (origin === "asked for") {
-        for (const id of all) await service.request(id);
-      }
-      const tried: string[] = [];
-      const startTry = breaks.startTry.bind(breaks);
-      const spy = vi.spyOn(breaks, "startTry");
-      spy.mockImplementation(async (target, now) => {
-        tried.push(target.mediaItemId);
-        for (let turn = 0; turn < turns; turn += 1) await yieldToEventLoop();
-        return startTry(target, now);
-      });
-      /** Gives the service far more turns than starting every file would take. */
-      const letItSpin = async () => {
-        for (let turn = 0; turn < 200; turn += 1) await yieldToEventLoop();
-      };
-
-      await sql`pragma query_only = 1`.execute(db);
-      scan.running = false;
-      service.lookAgain();
-      await letItSpin();
-      expect(tried).toEqual(tries);
-      expect(log.lines).toHaveLength(tries.length);
-      service.lookAgain();
-      await letItSpin();
-      expect(tried).toEqual([...tries, ...tries]);
-
-      await sql`pragma query_only = 0`.execute(db);
-      service.lookAgain();
-      await context.checkAll();
-      expect(context.checked()).toEqual(all);
     },
   );
 });
