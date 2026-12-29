@@ -57,9 +57,10 @@ export function editBreakPoints(
     );
     const isAccepted = edit.kind === "add" && breaksMs.includes(toMs);
     // Twice as near as counts, because a later check may find one closer by. The
-    // price: with one 3 to 6 seconds away, a different break first found at the
-    // owner's place comes back when theirs moves on. How far a check really
-    // moves one is not measured, so the margin stays wide.
+    // price: if another break within 6 seconds had already been found, or marked
+    // by a chapter, when the owner put theirs there, one first found there later
+    // comes back when theirs moves on. How far a check really moves one is not
+    // measured, so the margin stays wide.
     const isNearOne = openMs.some((instantMs) =>
       isWithin(2 * NEAR_MS, instantMs, toMs),
     );

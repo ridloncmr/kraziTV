@@ -244,9 +244,9 @@ and stay if the check fails.
 The owner's edits always win. A later scan never changes a point the owner set
 or brings back one they moved or removed. A break already found when the owner
 puts theirs near it is there again once theirs moves on; one first found there
-later counts as the owner's. The exception is one first found at the owner's
-place while another found one stands 3 to 6 seconds away: that one does come
-back. If the file itself
+later counts as the owner's. The exception: if another break within 6 seconds
+had already been found, or marked by a chapter, when the owner put theirs there,
+one first found there later does come back. If the file itself
 changed after the owner edited it, the edits stay, and Break Finder marks the row
 **File changed; check your breaks**, since a different cut may have moved them.
 
