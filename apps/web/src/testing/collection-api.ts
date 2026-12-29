@@ -163,6 +163,7 @@ export function serveCollection(
       tooShortCount: 0,
     }),
   );
+  api.reply(`${path}/conversion`, { newlyAiringCount: 0 });
   api.handle(
     "/media-items/search",
     (request) => {
