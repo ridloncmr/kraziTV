@@ -39,9 +39,9 @@ export function groupFilesWords({
     : filesWords(fileCount);
 }
 
-/** Says why ticks the owner made are gone. */
+/** Says why the ticks are gone. */
 export const LIST_CHANGED_WORDS =
-  "The list has changed since you ticked these files, so nothing is ticked now. Look again before you answer.";
+  "The list has changed since you opened it, so kraziTV cleared every tick. Look again before you answer.";
 
 /** Says what the buttons reach that is out of sight, and what Decline costs. */
 export function declineWords(count: number, onOtherPages: number): string {
@@ -51,8 +51,9 @@ export function declineWords(count: number, onOtherPages: number): string {
 }
 
 /**
- * Reports an answer by the server's count, which leaves out what had changed
- * by the time it arrived, and says so when that is fewer than were `sent`.
+ * Reports an answer by the server's count. Fewer than were `sent` means the list
+ * had changed, but not that those files had: any change makes the server pass
+ * over every group ticked as a whole, so this blames the list alone.
  */
 export function answeredWords(
   answer: "accept" | "decline",
@@ -61,13 +62,14 @@ export function answeredWords(
 ): string {
   if (count === 0)
     return "Nothing changed. The list was no longer the one you saw, so look again before you answer.";
-  const left =
-    count < sent
-      ? ` The other ${filesWords(sent - count)} had changed since the list was shown, so kraziTV left ${sent - count === 1 ? "it" : "them"} alone.`
+  const left = sent - count;
+  const leftAlone =
+    left > 0
+      ? ` The list had changed since it was shown, so kraziTV left the other ${left === 1 ? "file" : filesWords(left)} alone. Look again before you answer for ${left === 1 ? "it" : "them"}.`
       : "";
   const done =
     answer === "accept"
       ? `Accepted the suggested type of ${filesWords(count)}.`
       : `Declined ${filesWords(count)}. kraziTV will not suggest a type for ${count === 1 ? "it" : "them"} again.`;
-  return done + left;
+  return done + leftAlone;
 }

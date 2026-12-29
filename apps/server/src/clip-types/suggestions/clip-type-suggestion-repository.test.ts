@@ -62,6 +62,46 @@ it("knows a Windows folder by any casing of its name", async () => {
   );
 });
 
+it("reaches no whole group from a list read before its Windows folder was respelled", async () => {
+  const { db } = await openTestDatabase();
+  await db.insertInto("media_roots").values(windowsRootFixture).execute();
+  const folder = `${windowsRootFixture.path}\\Ads`;
+  await db
+    .insertInto("media_items")
+    .values(
+      ["kept", "other"].map((id) =>
+        itemFixtureAt(id, `${folder}\\${id}.mkv`, {
+          media_root_id: windowsRootFixture.id,
+          path_key: `${folder}\\${id}.mkv`.toLowerCase(),
+        }),
+      ),
+    )
+    .execute();
+  const suggestions = new ClipTypeSuggestionRepository(db, Date.now, "win32");
+  const { fingerprint } = await suggestions.list(50, 0);
+  // A scan keeps each file's ID and key, and stores the path as it is now.
+  const respelled = `${windowsRootFixture.path}\\ads`;
+  for (const id of ["kept", "other"]) {
+    await db
+      .updateTable("media_items")
+      .set({ path: `${respelled}\\${id}.mkv` })
+      .where("id", "=", id)
+      .execute();
+  }
+
+  // Both spellings name one group, and the second would take the kept file too.
+  const root = { mediaRootId: windowsRootFixture.id };
+  await expect(
+    suggestions.decline({
+      fingerprint,
+      selections: [
+        { ...namedGroup(folder, root), exceptMediaItemIds: ["kept"] },
+        namedGroup(respelled, root),
+      ],
+    }),
+  ).resolves.toBe(0);
+});
+
 it("lists what stood before or after an accept made meanwhile, never between", async () => {
   const { db } = await openTestDatabase();
   await db.insertInto("media_roots").values(rootFixture).execute();

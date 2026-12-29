@@ -279,6 +279,9 @@ it("clears every tick, and says so, when a page shows that the list changed", as
   const { api, dialog } = await openSuggestions(specials);
   for (const n of [1, 2, 3])
     fireEvent.click(tick(dialog, `Select Season 0 ${n}`));
+  const note = dialog
+    .getAllByRole("status")
+    .find((region) => region.textContent === "")!;
   // Another browser types the first, so the pages shift by one.
   serveSuggestions(api, [
     { ...specials, files: specials.files.slice(1) },
@@ -288,9 +291,66 @@ it("clears every tick, and says so, when a page shows that the list changed", as
   press(dialog, "Next");
   await dialog.findByText("Season 0 60");
 
-  expect(dialog.getByText(/^The list has changed/)).toBeTruthy();
+  // In the row that stays in view, in a live region that was there before.
+  expect(note.textContent).toMatch(/^The list has changed/);
+  expect(note.closest(".dialog-actions")).not.toBeNull();
   expect(tick(dialog, "Select all: Commercial, /m/Promos").checked).toBe(false);
   expect(dialog.getByRole("button", { name: "Accept 0 files" })).toBeTruthy();
+
+  // It goes with the next tick, and stays gone when that is taken back.
+  fireEvent.click(tick(dialog, "Select Promos 1"));
+  expect(note.textContent).toBe("");
+  fireEvent.click(tick(dialog, "Select Promos 1"));
+  expect(note.textContent).toBe("");
+});
+
+it("clears every tick when a folder is respelled, so a cleared file is not sent", async () => {
+  const { api, dialog } = await openSuggestions(suggestionGroup("/m/Ads", 60));
+  fireEvent.click(tick(dialog, "Select Ads 7"));
+  // A scan on Windows stores the new spelling; the files stay the same.
+  const { files } = suggestionGroup("/m/Ads", 60);
+  serveSuggestions(api, [suggestionGroup("/m/ads", 60, { files })]);
+
+  press(dialog, "Next");
+  await dialog.findByText("Ads 60");
+
+  expect(dialog.getByRole("button", { name: "Decline 0 files" })).toBeTruthy();
+});
+
+it("takes no tick until the list is read again after an answer", async () => {
+  const { api, dialog } = await openSuggestions(
+    suggestionGroup("/m/Ads", 2),
+    suggestionGroup("/m/Season 0", 2, SPECIALS),
+  );
+  api.hold(LIST);
+  press(dialog, "Accept 2 files");
+  await dialog.findByText(/^Accepted/);
+
+  expect(tick(dialog, "Select Season 0 1").matches(":disabled")).toBe(true);
+  fireEvent.click(dialog.getByText("Season 0 1"));
+  expect(dialog.getByRole("button", { name: "Accept 0 files" })).toBeTruthy();
+
+  const left = suggestionGroup("/m/Season 0", 2, SPECIALS);
+  api.release(LIST, { groups: [left], total: 2, fingerprint: "after" });
+  await waitFor(() => expect(dialog.queryByText("Ads 1")).toBeNull());
+  expect(
+    dialog.getByText("Accepted the suggested type of 2 files."),
+  ).toBeTruthy();
+  expect(dialog.queryByText(/^The list has changed/)).toBeNull();
+  fireEvent.click(tick(dialog, "Select Season 0 1"));
+  expect(dialog.getByRole("button", { name: "Accept 1 file" })).toBeTruthy();
+});
+
+it("unlocks the list when it cannot be read again after an answer", async () => {
+  const { api, dialog } = await openSuggestions(suggestionGroup("/m/Ads", 2));
+  api.reply(LIST, { error: { code: "x", message: "Lost" } }, "GET", 500);
+
+  press(dialog, "Accept 2 files");
+  await dialog.findByRole("alert");
+
+  await waitFor(() =>
+    expect(tick(dialog, "Select Ads 1").matches(":disabled")).toBe(false),
+  );
 });
 
 it("does not count a ticked group that is gone when the list is read again", async () => {
@@ -323,7 +383,7 @@ it("leaves alone a group that changed after it was shown, and says how much", as
   press(dialog, "Decline 3 files");
 
   await dialog.findByText(
-    "Declined 1 file. kraziTV will not suggest a type for it again. The other 2 files had changed since the list was shown, so kraziTV left them alone.",
+    "Declined 1 file. kraziTV will not suggest a type for it again. The list had changed since it was shown, so kraziTV left the other 2 files alone. Look again before you answer for them.",
   );
   expect(await dialog.findByText("Ads 3")).toBeTruthy();
   expect(tick(dialog, "Select all: Commercial, /m/Ads").checked).toBe(false);

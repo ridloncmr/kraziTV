@@ -117,14 +117,18 @@ export function suggestionGroupKeys(
 
 /**
  * Identifies which files are suggested, in which groups and order, so an answer
- * can prove which list its owner was looking at without naming every file.
+ * can prove which list its owner was looking at without naming every file. A
+ * folder counts by its spelling as well as its key: a page names a group by the
+ * spelling, so on Windows a respelled folder is a new group to whoever holds an
+ * older page.
  */
 export function suggestionsFingerprint(
   groups: ReadonlyMap<string, SuggestionGroup>,
 ): string {
   const hash = createHash("sha256");
-  for (const [key, { files }] of groups) {
-    hash.update(JSON.stringify([key, files.map((file) => file.mediaItemId)]));
+  for (const [key, { folder, files }] of groups) {
+    const ids = files.map((file) => file.mediaItemId);
+    hash.update(JSON.stringify([key, folder, ids]));
   }
   return hash.digest("base64url");
 }

@@ -30,7 +30,7 @@ export interface SuggestionGroup extends SuggestionGroupRef {
 export interface SuggestionPage {
   groups: SuggestionGroup[];
   total: number;
-  /** Changes whenever any suggestion on any page does. */
+  /** Changes whenever the files, their order, or a folder's spelling does on any page. */
   fingerprint: string;
 }
 

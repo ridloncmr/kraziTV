@@ -42,7 +42,10 @@ export function serveSuggestions(api: BrowserApi, groups: SuggestionGroup[]) {
     waiting.reduce((sum, group) => sum + group.files.length, 0);
   const fingerprint = () =>
     JSON.stringify(
-      waiting.map((group) => group.files.map((file) => file.mediaItemId)),
+      waiting.map((group) => [
+        group.folder,
+        group.files.map((file) => file.mediaItemId),
+      ]),
     );
   api.handle(ROUTE, ({ query }) => {
     const limit = Number(query.get("limit"));

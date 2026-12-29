@@ -417,22 +417,25 @@ before you tick them.
 
 1. Clear the tick of every file kraziTV has wrong, and tick any others it has
    right. The box on a group's heading ticks or clears the whole group, even its
-   files on other pages.
+   files on other pages, so look through those pages too. The line above the
+   buttons says how many ticked files are on other pages.
 2. Click **Accept**. The button says how many files it reaches. After an answer
    nothing is ticked, on this page or any other.
 3. Tick only the files it has wrong and click **Decline**. Look at the number on
    the button first: declining cannot be undone, and kraziTV never suggests a
    type for those files again.
 
-To decline before you accept anything, clear every other tick first. The line
-above the buttons says how many ticked files are on other pages.
+To decline before you accept anything, clear every other tick first.
 
 Whatever you leave unticked waits for next time, and so do groups on pages you
 have not opened. With many files, an answer can take a few seconds.
 
 If the list changes while you are looking at it, because a scan found files or
-you answered in another window, kraziTV clears your ticks or leaves the changed
-groups alone, and says so. Look again, then answer.
+you answered in another window, kraziTV clears every tick and says so above the
+buttons. If you answer before it notices, it settles only the files you ticked
+one by one that are still in the list. It leaves alone every group that was
+ticked as a whole, by its heading or from the start, even one that did not
+change, and says how many files that was. Look again, then answer for those.
 
 - Accepting a whole group by the box on its heading, in a folder named for a
   type, can set [the folder's type](#saying-what-a-folder-holds) too, so files

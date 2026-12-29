@@ -53,9 +53,13 @@ export function ReviewSuggestionsDialog({
     `/media-items/clip-type-suggestions?limit=${PAGE_SIZE}&offset=${offset}`,
   );
   const answer = useMutation();
-  const [notice, setNotice] = useState("");
+  const [outcome, setOutcome] = useState("");
+  // Kept until the next tick or answer, which is when it stops being true.
+  const [ticksWereCleared, setTicksWereCleared] = useState(false);
   // The last page read stays on screen while another is read.
   const [page, setPage] = useState<SuggestionPage>();
+  // Whether the page is the one an answer settled, not yet read again.
+  const [isOutdated, setIsOutdated] = useState(false);
   const [ticks, setTicks] = useState<SuggestionTicks>(new Map());
   // Groups arrive ticked as the server says only until the first answer or
   // change, so none slips unread into the next answer.
@@ -65,6 +69,7 @@ export function ReviewSuggestionsDialog({
     const changed =
       page !== undefined && page.fingerprint !== list.data.fingerprint;
     setPage(list.data);
+    setIsOutdated(false);
     setTicks(
       withPage(
         changed ? new Map() : ticks,
@@ -74,9 +79,13 @@ export function ReviewSuggestionsDialog({
     );
     if (changed) {
       setOpensTicked(false);
-      if (count > 0) setNotice(LIST_CHANGED_WORDS);
+      if (count > 0) setTicksWereCleared(true);
     }
   }
+  // The read after an answer would clear a tick made before it arrived. A
+  // failed read unlocks the page, or the owner could do nothing but close.
+  const locked =
+    answer.pending || (isOutdated && (list.loading || !list.error));
   const top = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
   // Files answered or scanned elsewhere can leave the offset past the end.
@@ -92,10 +101,14 @@ export function ReviewSuggestionsDialog({
       group.files.map((file) => [file.mediaItemId, groupKey(group)]),
     ),
   );
+  const changeTicks = (next: SuggestionTicks) => {
+    setTicks(next);
+    setTicksWereCleared(false);
+  };
   const isOn = (id: string) => isTicked(ticks, keyOf.get(id) ?? "", id);
   const range = useRangeToggle([...keyOf.keys()], isOn, (ids, on) => {
     // The disabled fieldset stops the ticks, but not a click on a row.
-    if (!answer.pending) setTicks(withFiles(ticks, groups, ids, on));
+    if (!locked) changeTicks(withFiles(ticks, groups, ids, on));
   });
   const shownCount = [...keyOf.keys()].filter(isOn).length;
   const declineNote = useId();
@@ -103,7 +116,8 @@ export function ReviewSuggestionsDialog({
   /** Sends the ticked files, then shows what is left from its first page. */
   function send(kind: "accept" | "decline") {
     if (!page) return;
-    setNotice("");
+    setOutcome("");
+    setTicksWereCleared(false);
     setOpensTicked(false);
     const body: SuggestionAnswer = {
       fingerprint: page.fingerprint,
@@ -123,7 +137,8 @@ export function ReviewSuggestionsDialog({
           count,
         );
         setTicks(withNoTicks);
-        setNotice(words);
+        setIsOutdated(true);
+        setOutcome(words);
         setOffset(0);
         list.refresh();
         onAnswered(words);
@@ -144,7 +159,7 @@ export function ReviewSuggestionsDialog({
           message={
             answer.pending
               ? "Saving your answer. This can take a few seconds when there are many files."
-              : notice
+              : outcome
           }
         />
       </div>
@@ -155,7 +170,7 @@ export function ReviewSuggestionsDialog({
         </p>
       )}
       {page && page.total > 0 && (
-        <fieldset disabled={answer.pending}>
+        <fieldset disabled={locked}>
           <legend>Suggested types</legend>
           <p>
             These files may not be episodes or movies. Leave ticked only the
@@ -196,7 +211,7 @@ export function ReviewSuggestionsDialog({
                     tickedCount={groupTickedCount(ticks, key)}
                     isTicked={isOn}
                     range={range}
-                    onTickGroup={(on) => setTicks(withGroup(ticks, key, on))}
+                    onTickGroup={(on) => changeTicks(withGroup(ticks, key, on))}
                   />
                 );
               })}
@@ -212,6 +227,13 @@ export function ReviewSuggestionsDialog({
         </fieldset>
       )}
       <div className="dialog-actions">
+        {/* Here, where the ticked count was: a page turn scrolls the top away.
+            Always present, so a screen reader hears it fill. */}
+        <div role="status" className="suggestion-note">
+          {ticksWereCleared && (
+            <p className="inline-notice">{LIST_CHANGED_WORDS}</p>
+          )}
+        </div>
         {page && page.total > 0 && (
           <>
             {count > 0 && (

@@ -34,7 +34,10 @@ export interface SuggestionPage {
   })[];
   /** Every suggested file, so it is also the count shown to the owner. */
   total: number;
-  /** Changes whenever any suggestion on any page does; an answer sends it back. */
+  /**
+   * Changes whenever the files, their order, or a folder's spelling does on any
+   * page; an answer sends it back.
+   */
   fingerprint: string;
 }
 
