@@ -1,3 +1,4 @@
+import { CLIP_TYPES } from "@krazitv/media";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
@@ -68,6 +69,7 @@ const filterFields = {
   breaks: repeated(
     z.enum(["has_breaks", "none_found", "uses_chapter_marks", "not_checked"]),
   ),
+  clipType: repeated(z.enum(CLIP_TYPES)),
   folderRootId: z.string().optional(),
   folderPath: z.string().optional(),
 };
@@ -119,6 +121,7 @@ function toCatalogFilter(
     fieldOrders: fields.fieldOrder,
     decades: fields.decade,
     breaks: fields.breaks,
+    clipTypes: fields.clipType,
     folder:
       folderRootId === undefined || folderPath === undefined
         ? undefined

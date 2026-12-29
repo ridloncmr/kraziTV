@@ -24,13 +24,15 @@ export interface MediaRoot {
   } | null;
 }
 /**
- * One root's cataloged items, extras included, and how many are matched,
- * need the owner's choice, were never looked up, or failed a lookup.
+ * One root's cataloged items, extras included, and how many are shows, the
+ * only items ever matched. Of those, how many are matched, need the owner's
+ * choice, were never looked up, or failed a lookup.
  * `notLookedUp` and `failedLookups` together are what the root's
  * outstanding lookup retry looks up.
  */
 interface RootMatchCounts {
   items: number;
+  shows: number;
   matched: number;
   needsChoice: number;
   notLookedUp: number;

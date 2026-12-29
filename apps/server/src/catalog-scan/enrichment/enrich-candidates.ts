@@ -23,8 +23,8 @@ interface EnrichCandidatesOptions {
   items: readonly HintedCandidate[];
   /** The owner's TMDB key; without one nothing is looked up. */
   apiKey: string | undefined;
-  /** Path keys whose decision a scan must leave alone. */
-  settled: ReadonlySet<string>;
+  /** Path keys a scan must not look up or record: settled files, and clips. */
+  skipped: ReadonlySet<string>;
   tmdb: TmdbClient;
   /** The job's signal; cancelling stops lookups not yet sent. */
   signal: AbortSignal;
@@ -34,9 +34,9 @@ interface EnrichCandidatesOptions {
 }
 
 /**
- * Builds the scan's metadata match records. An unsettled extra is recorded
- * without a lookup. With a key, each available file not yet settled is looked
- * up, one search per movie title and year or per series folder, and the job
+ * Builds the scan's metadata match records. An extra not skipped is recorded
+ * without a lookup. With a key, each available file not skipped is looked up,
+ * one search per movie title and year or per series folder, and the job
  * enters `enriching`. The key is checked once first, so a revoked key costs
  * one call rather than one per search. Returns undefined when cancelled, and
  * rethrows an unexpected error, both only after every started lookup has
@@ -45,9 +45,9 @@ interface EnrichCandidatesOptions {
 export async function enrichCandidates(
   options: EnrichCandidatesOptions,
 ): Promise<MetadataMatchRecord[] | undefined> {
-  const { items, apiKey, settled, status } = options;
+  const { items, apiKey, skipped, status } = options;
   const records = new Map<string, MetadataMatchRecord>();
-  const { extras, groups } = groupLookups(items, settled, apiKey !== undefined);
+  const { extras, groups } = groupLookups(items, skipped, apiKey !== undefined);
   for (const extra of extras) records.set(extra.pathKey, extra);
 
   if (apiKey !== undefined && groups.length > 0) {

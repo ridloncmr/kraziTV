@@ -126,7 +126,8 @@ export interface MediaItemQuery {
  * the last lookup failed, though both items report `unmatched`. A matched
  * item whose file changed or whose episode TMDB does not list is also
  * `file_changed` or `episode_unlisted`. An extra is a type, never a match
- * state here, since it is never looked up.
+ * state here, since it is never looked up. A clip or infomercial has no match
+ * state either, even one that keeps a match from when it was a show.
  */
 export type MatchStateFilter =
   | Exclude<MatchState, "extra">
@@ -188,6 +189,8 @@ export interface CatalogFilter {
   /** Each decade by its first year, such as 1990. */
   decades?: readonly number[];
   breaks?: readonly BreaksFilter[];
+  /** What the file is for, whether by its own type or its folder's. */
+  clipTypes?: readonly ClipType[];
 }
 
 /** One decade the catalog holds items from, by its first year. */
@@ -198,13 +201,16 @@ export interface CatalogDecade {
 
 /**
  * One root's match counts over its cataloged items, extras included in
- * `items`. `notLookedUp` and `failedLookups` together count exactly what an
- * outstanding lookup retry of the root would look up, so a never-looked-up
- * file whose path hints give nothing to search for, such as a disc track
- * before mapping, is in `items` only.
+ * `items`. `shows` is what the other counts are out of: `items` without the
+ * clips and infomercials, which are never matched. `notLookedUp` and
+ * `failedLookups` together count exactly what an outstanding lookup retry of
+ * the root would look up, so a never-looked-up file whose path hints give
+ * nothing to search for, such as a disc track before mapping, is in `items`
+ * and `shows` only.
  */
 export interface RootMatchCounts {
   items: number;
+  shows: number;
   matched: number;
   needsChoice: number;
   notLookedUp: number;

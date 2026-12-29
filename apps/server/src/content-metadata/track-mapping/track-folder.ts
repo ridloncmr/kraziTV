@@ -9,7 +9,10 @@ import type { Kysely } from "kysely";
 import { pathHintsBelow } from "../../catalog-scan/scanner/catalog-candidate.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
-import { isBelowFolder } from "../../media-items/persistence/item-conditions.js";
+import {
+  isBelowFolder,
+  isShow,
+} from "../../media-items/persistence/item-conditions.js";
 import { itemTags } from "../../media-items/persistence/media-item-repository.js";
 import type { FolderTrack, MetadataRefusal } from "../contracts.js";
 import { compareTracks } from "./track-proposal.js";
@@ -54,6 +57,7 @@ export async function readTrackStates(
       "media_items.id",
       "media_items.path_key",
       "media_items.duration_ms",
+      "media_items.effective_clip_type",
       "metadata_matches.state",
       "metadata_matches.extra",
       "metadata_matches.looked_up_at",
@@ -80,7 +84,8 @@ export async function readTrackStates(
  * than read from stored evidence, since tracks are never looked up and so
  * have none, but only for items under the series folder, which the root's
  * path-key index finds without reading the rest of the root. Refuses an
- * unknown or removed item, and one that is no disc track.
+ * unknown or removed item, and one that is no disc track. A clip is never
+ * looked up, so it is no track here, whatever its name.
  */
 export async function readTrackFolder(
   db: Kysely<DatabaseSchema>,
@@ -93,6 +98,7 @@ export async function readTrackFolder(
       "media_items.media_root_id as rootId",
       "media_items.path",
       "media_items.path_key as pathKey",
+      "media_items.effective_clip_type as clipType",
       "media_roots.path as rootPath",
       "media_roots.path_key as rootPathKey",
     ])
@@ -102,7 +108,9 @@ export async function readTrackFolder(
   if (anchor === undefined) return { kind: "item_not_found" };
   const hints = pathHintsBelow(anchor.rootPath, anchor.path);
   const place = hints === undefined ? undefined : discTrack(hints);
-  if (place === undefined) return { kind: "not_disc_track" };
+  if (place === undefined || anchor.clipType !== "show") {
+    return { kind: "not_disc_track" };
+  }
 
   const keyPrefix = seriesFolderPrefix(
     anchor.rootPathKey,
@@ -114,6 +122,7 @@ export async function readTrackFolder(
     .select(["id", "path", "path_key", "duration_ms"])
     .where((eb) => isBelowFolder(eb, { mediaRootId: anchor.rootId, keyPrefix }))
     .where("removed_at", "is", null)
+    .where(isShow)
     .execute();
   const tracks = rows.flatMap((row): ReadTrack[] => {
     const rowHints = pathHintsBelow(anchor.rootPath, row.path);

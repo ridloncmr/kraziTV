@@ -22,6 +22,7 @@ import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js
 import { send, waitForScan } from "./api-requests.js";
 import { itemFixtureAt, rootFixture } from "./catalog-fixtures.js";
 import { RecordingCollectionMaintenance } from "./recording-collection-maintenance.js";
+import { PROBE_RESULT } from "./discovery-fixtures.js";
 import { recordingLog } from "./recording-log.js";
 import { IdleMetadataRefresh } from "./idle-metadata-refresh.js";
 import {
@@ -217,7 +218,19 @@ function enrichmentScanner(
   return new CatalogScanner({
     roots: new MediaRootRepository(db),
     prober,
-    findNewFiles: (root, options) => findNewFiles(root, { db, ...options }),
+    findNewFiles: (root, options) =>
+      findNewFiles(root, {
+        db,
+        ...options,
+        // No file is on disk, so each reads as the prober says it is.
+        readState: async () => {
+          const { fileSize, fileModifiedAt } = PROBE_RESULT;
+          return {
+            stamp: { fileSize, fileModifiedAt },
+            changedAt: fileModifiedAt,
+          };
+        },
+      }),
     findStoredDetections: (rootId) => findStoredDetections(db, rootId),
     savedProbes: new SavedProbeRepository(db),
     writer: new CatalogScanWriter(db),
@@ -257,9 +270,13 @@ export function waitForScanEnd(
   });
 }
 
-// Starts a scan of the fixture root and waits for its terminal status.
-export async function scanToEnd(context: EnrichmentScan): Promise<ScanStatus> {
-  const started = await context.scanner.start(rootFixture.id);
+// Starts a scan of the fixture root, a full one by default, and waits for its
+// terminal status.
+export async function scanToEnd(
+  context: EnrichmentScan,
+  kind?: "new_files",
+): Promise<ScanStatus> {
+  const started = await context.scanner.start(rootFixture.id, kind);
   if (started.kind !== "started") throw new Error(started.kind);
   return waitForScanEnd(context);
 }

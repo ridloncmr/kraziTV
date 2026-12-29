@@ -26,6 +26,7 @@ export async function readMatchableItems(
       "media_items.path",
       "media_items.status",
       "media_items.duration_ms",
+      "media_items.effective_clip_type",
     ])
     .select(METADATA_COLUMNS)
     .where("media_items.removed_at", "is", null)
@@ -36,6 +37,7 @@ export async function readMatchableItems(
     path: row.path,
     status: row.status,
     durationMs: row.duration_ms,
+    clipType: row.effective_clip_type,
     metadata: effectiveMetadata(row),
     identity: effectiveContentIdentity(row),
   }));

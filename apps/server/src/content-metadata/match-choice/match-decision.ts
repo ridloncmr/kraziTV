@@ -1,7 +1,8 @@
-import type { EpisodeLookup, MovieLookup } from "@krazitv/media";
+import type { ClipType, EpisodeLookup, MovieLookup } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { isShow } from "../../media-items/persistence/item-conditions.js";
 import type { MetadataMatchRecord } from "../contracts.js";
 import type { MatchEvidence } from "./match-evidence.js";
 
@@ -15,6 +16,7 @@ interface Decision {
   extra: boolean;
   lookedUpAt: number | null;
   evidence: string;
+  clipType: ClipType;
 }
 
 /** An ambiguous item a choice may resolve, with its evidence read. */
@@ -24,7 +26,7 @@ export type Waiting = Decision & MatchEvidence;
  * Starts a read of cataloged items' match decisions through `executor`. A
  * removed item is left out, so no choice can restore one.
  */
-export function selectDecisions(executor: Kysely<DatabaseSchema>) {
+function selectDecisions(executor: Kysely<DatabaseSchema>) {
   return executor
     .selectFrom("metadata_matches")
     .innerJoin(
@@ -41,8 +43,19 @@ export function selectDecisions(executor: Kysely<DatabaseSchema>) {
       "metadata_matches.extra",
       "metadata_matches.looked_up_at as lookedUpAt",
       "metadata_matches.evidence",
+      "media_items.effective_clip_type as clipType",
     ])
     .where("media_items.removed_at", "is", null);
+}
+
+/**
+ * Starts a read of the items that need the owner's choice. A clip never does,
+ * even one that was ambiguous as a show.
+ */
+export function selectWaiting(executor: Kysely<DatabaseSchema>) {
+  return selectDecisions(executor)
+    .where("metadata_matches.state", "=", "ambiguous")
+    .where(isShow);
 }
 
 /** Reads one cataloged item's decision; undefined when it has none or is removed. */

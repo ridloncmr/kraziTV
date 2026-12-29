@@ -11,9 +11,11 @@ export interface TypedFolder {
 
 /**
  * The effective clip type of one file: its own type, else its closest typed
- * folder's, else `show`. The only place that rule lives, so stored types and
- * suggestions never disagree. Takes normalized paths, and the typed folders of
- * the file's media root in any order.
+ * folder's, else `show`. The server writes types for thousands of files at
+ * once, so it applies the own type itself and shares each folder's answer from
+ * `resolveFolderClipType`; which folder wins is decided only here, so stored
+ * types and suggestions never disagree. Takes normalized paths, and the typed
+ * folders of the file's media root in any order.
  */
 export function resolveClipType(
   file: { path: string; ownType: ClipType | null },

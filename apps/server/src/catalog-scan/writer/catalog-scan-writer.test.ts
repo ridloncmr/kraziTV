@@ -737,11 +737,12 @@ describe("CatalogScanWriter", () => {
       });
 
       expect(result).toEqual({ kind: "committed", missingCount: 1 });
-      // Root re-check, existing-row read, one upsert and one chapter deletion
+      // Root re-check, reads of the typed folders, the files with their own type
+      // and the existing rows, one upsert and one chapter deletion
       // per chunk, no chapter insert since no file has any, one missing update,
       // the root's scan time, and the deletion of its saved probes and of the
       // deleted files it listed.
-      expect(counter.count()).toBe(2 + 2 * CHUNK_COUNT + 1 + 1 + 1 + 1);
+      expect(counter.count()).toBe(4 + 2 * CHUNK_COUNT + 1 + 1 + 1 + 1);
     });
 
     it("updates existing rows in place across chunks and keeps metadata when a probe fails", async () => {

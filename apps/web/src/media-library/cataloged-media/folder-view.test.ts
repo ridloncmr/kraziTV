@@ -48,6 +48,7 @@ async function showLibrary() {
     mediaRoot({
       matchCounts: {
         items: 1235,
+        shows: 1235,
         matched: 0,
         needsChoice: 0,
         notLookedUp: 0,
