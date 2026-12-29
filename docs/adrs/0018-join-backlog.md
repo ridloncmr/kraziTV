@@ -302,8 +302,8 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
   **Catching up does not make a process safe for good.** The same film tuned at
   its start, with a boundary 40 s later beside 24 loops, was traced five times.
   Each caught up within 8 s, about level with the schedule. Four stayed within
-  half a second of it and lost nothing. The fifth fell behind again, 1.4 s
-  behind 30 s after the tune, and lost 0.7 s.
+  half a second of it and lost nothing. The fifth fell behind again, by
+  as much as 1.9 s 27 s after the tune, and lost 0.7 s.
 
 - **It must stay under the 5 s that marks an airing process as stalled**
   ([ADR 0020](0020-failed-item-stand-in.md)). At 8 s, a program finished so

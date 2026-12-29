@@ -87,7 +87,8 @@ const INITIAL_HARDWARE_TIMEOUT: ReadinessTimeout = {
   silenceMs: 5_000,
 };
 // A few seconds of 1080p MPEG-TS is a few megabytes; this bounds a
-// preparation held far longer than its lead without ever cutting one short.
+// preparation held far longer than its lead. Passing it ends the session, which
+// a boundary that waits 8 s can do above about 37 Mbps (ADR 0018).
 const DEFAULT_PREPARED_OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
 
 /** Creates one retained FFmpeg session per active channel worker. */
