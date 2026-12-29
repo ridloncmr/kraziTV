@@ -23,7 +23,7 @@ import type { ClipTypeSuggestionRepository } from "./clip-types/suggestions/clip
 import type { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import type { AssignmentRepository } from "./programming-assignments/persistence/assignment-repository.js";
-import type { BucketRepository } from "./channel-buckets/bucket-repository.js";
+import type { BucketRepository } from "./channel-buckets/persistence/bucket-repository.js";
 import type { RuleRepository } from "./programming-rules/rule-repository.js";
 import type { ReservationRepository } from "./reservations/persistence/reservation-repository.js";
 import type { PlayoutService } from "./playout/playout-service.js";

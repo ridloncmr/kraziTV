@@ -1,18 +1,18 @@
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { channelBucketsMigration } from "../database/migrations/052-channel-buckets.js";
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import { loadConfigurationRevision } from "../schedules/persistence/assignment-sources.js";
-import { ScheduleService } from "../schedules/schedule-service.js";
-import { send } from "../testing/api-requests.js";
+import { channelBucketsMigration } from "../../database/migrations/052-channel-buckets.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { loadConfigurationRevision } from "../../schedules/persistence/assignment-sources.js";
+import { ScheduleService } from "../../schedules/schedule-service.js";
+import { send } from "../../testing/api-requests.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
   minutesAfterFixtureTime,
-} from "../testing/catalog-fixtures.js";
-import { channelFixture } from "../testing/channel-fixtures.js";
-import { expectRefusal } from "../testing/refusal-details.js";
+} from "../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
+import { expectRefusal } from "../../testing/refusal-details.js";
 import {
   insertCollectionAssignment,
   insertCollectionOfItems,
@@ -20,13 +20,13 @@ import {
   readScheduleEntries,
   readScheduleShape,
   seedScheduleScenario,
-} from "../testing/schedule-fixtures.js";
-import { startScheduleScenarioServer } from "../testing/schedule-server.js";
+} from "../../testing/schedule-fixtures.js";
+import { startScheduleScenarioServer } from "../../testing/schedule-server.js";
 import {
   cleanUpTestEnvironment,
   startTestServer,
-} from "../testing/test-environment.js";
-import { resolveBuckets } from "./resolve-buckets.js";
+} from "../../testing/test-environment.js";
+import { resolveBuckets } from "../persistence/resolve-buckets.js";
 
 afterEach(cleanUpTestEnvironment);
 
