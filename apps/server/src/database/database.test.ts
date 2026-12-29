@@ -1,10 +1,15 @@
+import { once } from "node:events";
 import { readdir, readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
 
+import SqliteDatabase from "better-sqlite3";
 import { type Insertable, sql } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { resolveDatabasePath } from "../config/data-directory.js";
 import type { KraziDatabase } from "./database.js";
 import { migrateDatabase } from "./migrations/migrate-database.js";
 import type { MediaCollectionItemTable } from "./schema/media-collection-item-table.js";
@@ -31,6 +36,17 @@ import {
 import { insertCollectionAssignment } from "../testing/schedule-fixtures.js";
 
 afterEach(cleanUpTestEnvironment);
+
+/** Holds the write lock from another thread, as a second server would. */
+const HOLD_WRITE_LOCK = `
+  const { parentPort, workerData } = require("node:worker_threads");
+  const SqliteDatabase = require(workerData.driver);
+  const sqlite = new SqliteDatabase(workerData.path);
+  sqlite.pragma("journal_mode = WAL");
+  sqlite.exec("begin immediate");
+  parentPort.postMessage("held");
+  setTimeout(() => { sqlite.exec("commit"); sqlite.close(); }, 500);
+`;
 
 describe("openDatabase", () => {
   it("creates and migrates a fresh database reproducibly", async () => {
@@ -161,6 +177,45 @@ describe("openDatabase", () => {
       database.db,
     );
     expect(busy.rows[0]?.timeout).toBe(25);
+  });
+
+  it("waits for a second server's lock while it migrates, but not afterwards", async () => {
+    const dataDirectory = await createTemporaryDirectory();
+    const second = new Worker(HOLD_WRITE_LOCK, {
+      eval: true,
+      workerData: {
+        path: resolveDatabasePath(dataDirectory),
+        driver: createRequire(import.meta.url).resolve("better-sqlite3"),
+      },
+    });
+    const ended = once(second, "exit");
+    await once(second, "message");
+
+    try {
+      const database = await openTestDatabase(dataDirectory);
+      const busy = await sql<{ timeout: number }>`pragma busy_timeout`.execute(
+        database.db,
+      );
+      expect(busy.rows[0]?.timeout).toBe(0);
+    } finally {
+      await ended;
+    }
+  });
+
+  it("leaves no connection open when a migration fails", async () => {
+    const dataDirectory = await createTemporaryDirectory();
+    const other = new SqliteDatabase(resolveDatabasePath(dataDirectory));
+    other.exec("create table media_roots (id text)");
+
+    await expect(openTestDatabase(dataDirectory)).rejects.toThrow(
+      "already exists",
+    );
+
+    // SQLite leaves WAL only when no other connection has the file open.
+    expect(other.pragma("journal_mode = delete", { simple: true })).toBe(
+      "delete",
+    );
+    other.close();
   });
 
   it("preserves data after closing and reopening the database", async () => {

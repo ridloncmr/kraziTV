@@ -12,10 +12,18 @@ export interface OpenDatabaseOptions {
   /**
    * How long SQLite blocks waiting for another connection's lock. Defaults to
    * 0 because better-sqlite3 waits synchronously, freezing the event loop;
-   * callers retry asynchronously instead.
+   * callers retry asynchronously instead. Applies once the database is open.
    */
   busyTimeoutMs?: number | undefined;
 }
+
+/**
+ * How long opening and migrating waits for a second server's lock. Kysely
+ * records a migration after it commits, and a second server starting at that
+ * moment would otherwise make the record fail, which no later start gets past.
+ * Freezing the event loop is harmless here, since nothing else runs yet.
+ */
+const OPENING_BUSY_TIMEOUT_MS = 5_000;
 
 export interface KraziDatabase {
   readonly db: Kysely<DatabaseSchema>;
@@ -34,7 +42,7 @@ export async function openDatabase(
 
   const databasePath = resolveDatabasePath(dataDirectory);
   const sqlite = new SqliteDatabase(databasePath, {
-    timeout: busyTimeoutMs,
+    timeout: OPENING_BUSY_TIMEOUT_MS,
   });
   try {
     sqlite.pragma("foreign_keys = ON");
@@ -51,6 +59,7 @@ export async function openDatabase(
 
   try {
     await migrateDatabase(db);
+    sqlite.pragma(`busy_timeout = ${busyTimeoutMs}`);
   } catch (error) {
     await db.destroy();
     throw error;
