@@ -73,6 +73,7 @@ export const itemFixture: Insertable<MediaItemTable> = {
   chapters_version: null,
   clip_type: null,
   effective_clip_type: "show",
+  bumper_direction: null,
 };
 
 /**

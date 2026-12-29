@@ -1,12 +1,12 @@
 import type { Kysely, Selectable } from "kysely";
 
-import type { ChannelBucketMemberTable } from "../database/schema/channel-bucket-member-table.js";
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import type { ChannelBucketMemberTable } from "../../database/schema/channel-bucket-member-table.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import {
   toMemberColumns,
   toMemberSource,
-} from "../programming-assignments/persistence/assignment-members.js";
-import type { BucketMember } from "./contracts.js";
+} from "../../programming-assignments/persistence/assignment-members.js";
+import type { BucketMember } from "../contracts.js";
 
 /** Starts a read of a channel's members, in saved order within each bucket. */
 export function selectMembers(

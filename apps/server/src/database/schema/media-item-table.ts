@@ -53,4 +53,6 @@ export interface MediaItemTable {
   clip_type: ClipType | null;
   /** What `resolveClipType` makes of the file's own type and its folders'. */
   effective_clip_type: Generated<ClipType>;
+  /** Whether a bumper leads into a break or back from one; null serves either way. */
+  bumper_direction: "out" | "in" | null;
 }

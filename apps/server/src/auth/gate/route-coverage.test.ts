@@ -122,6 +122,8 @@ const GATED_ROUTES = [
   "POST /channels/:id/broadcast-restart",
   "GET /channels/:id/buckets",
   "PUT /channels/:id/buckets/:bucket",
+  "GET /channels/:id/buckets/bumper/clips",
+  "POST /media-items/bumper-directions/batch",
   "DELETE /channels/:id/programming-assignments/:assignmentId",
   "GET /channels/:id/programming-assignments/:assignmentId/preview",
   "POST /channels/:id/programming-assignments/:assignmentId/progress-reset",

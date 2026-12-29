@@ -407,6 +407,7 @@ function toMediaItem(
     sourceHints: toSourceHints(row),
     clipType: row.effective_clip_type,
     ownClipType: row.clip_type,
+    bumperDirection: row.bumper_direction,
     metadata: effectiveMetadata(row),
   };
 }
