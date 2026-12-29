@@ -340,11 +340,12 @@ conceal it.
 Every dependency call in a transition (following and current lookups,
 preparation, the coordinator commit, and discarding a stale preparation) shares
 one absolute deadline: the scheduled boundary plus the worker's configured
-recovery window, currently `startupTimeoutMs`. A call that has not finished by
-then fails the worker with `transition_failed` and a `deadline_exceeded` reason,
-and a commit callback arriving at or after the deadline is refused. Until the
-deadline, a published worker may be silent and still accepts viewers; after it,
-the worker is unpublished and the next tune request starts a fresh worker.
+recovery window, `recoveryTimeoutMs`, which the server sets to 8 s. A call that
+has not finished by then fails the worker with `transition_failed` and a
+`deadline_exceeded` reason, and a commit callback arriving at or after the
+deadline is refused. Until the deadline, a published worker may be silent and
+still accepts viewers; after it, the worker is unpublished and the next tune
+request starts a fresh worker.
 
 Schedule regeneration uses its transaction's time after acquiring the same
 write authority. If regeneration acquires authority first, it commits its new

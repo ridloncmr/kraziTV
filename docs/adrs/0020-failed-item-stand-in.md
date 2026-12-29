@@ -15,6 +15,13 @@ item, and a stand-in airs only if that one fails too. A failure after the
 commit still airs a stand-in at once. See
 [ADR 0023](0023-software-retry-for-hardware-items.md).
 
+Amended on 2026-12-29: where this ADR says a process that ends at its boundary
+is never replaced, one case is excepted. A transition may now commit up to 8 s
+after its boundary, and while it waits the finished process falls silent and
+the stand-in airs, logged as `output_stalled` though the file is fine. This is
+intended: the card keeps the picture from freezing. See
+[ADR 0018](0018-join-backlog.md#amendment-2026-12-29-eight-seconds-to-cross-a-boundary).
+
 ## Context
 
 A signal session serves one channel from successive FFmpeg processes, one

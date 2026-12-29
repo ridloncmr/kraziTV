@@ -52,7 +52,8 @@ A few things you may see:
   The next program uses the effort you chose.
 - **Showing the Programming offline card.** The program could not be played,
   so viewers see a card until the next one. The reason below it says what
-  went wrong, such as a missing file.
+  went wrong, such as a missing file. A few seconds of it between two programs
+  while a very large scan is being saved is normal.
 - **The graphics chip stopped encoding after repeated errors, so the
   processor is doing it.** Channels keep playing. Choose **Test encoder**
   in [Account Settings](Account-Settings#video-encoder) to try the chip
