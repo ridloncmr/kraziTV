@@ -339,6 +339,8 @@ async function findAffectedChannels(
       ),
     )
     .execute();
+  // Buckets can name the same thousands of files on many channels.
+  await yieldToEventLoop();
   const holding = await trx
     .selectFrom("channel_bucket_members")
     .select("channel_id")
