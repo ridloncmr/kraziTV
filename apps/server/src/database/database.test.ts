@@ -66,6 +66,7 @@ describe("openDatabase", () => {
     expect(tables.rows.map(({ name }) => name)).toEqual(
       expect.arrayContaining([
         "accounts",
+        "channel_break_settings",
         "channel_broadcast_profiles",
         "channel_bucket_members",
         "channel_collection_progress",
@@ -107,7 +108,7 @@ describe("openDatabase", () => {
     const migrations = await sql<{ count: number }>`
       select count(*) as count from kysely_migration
     `.execute(database.db);
-    expect(migrations.rows[0]?.count).toBe(53);
+    expect(migrations.rows[0]?.count).toBe(54);
   });
 
   it("reproduces the same logical schema in independent clean environments", async () => {
