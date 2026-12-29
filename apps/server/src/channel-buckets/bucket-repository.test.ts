@@ -41,10 +41,11 @@ async function setup(itemIds = ["spot", "jingle"]) {
     members: BucketMember[],
     now = FIXTURE_TIME,
   ) => buckets.replace(db, CHANNEL_ID, bucket, members, now);
+  // What is stored of each member, without what it can air.
   const read = async (bucket: Bucket) =>
-    (await buckets.listForChannel(CHANNEL_ID)).find(
-      (contents) => contents.bucket === bucket,
-    )?.members;
+    (await buckets.readForChannel(CHANNEL_ID))
+      ?.find((contents) => contents.bucket === bucket)
+      ?.members.map(({ source, hours }) => ({ source, hours }));
   return { db, buckets, replace, read };
 }
 
@@ -52,7 +53,7 @@ describe("BucketRepository", () => {
   it("lists six empty buckets in the owner's order for a channel with none filled", async () => {
     const { buckets } = await setup();
 
-    await expect(buckets.listForChannel(CHANNEL_ID)).resolves.toEqual(
+    await expect(buckets.readForChannel(CHANNEL_ID)).resolves.toEqual(
       [
         "commercial",
         "filler",
@@ -60,7 +61,7 @@ describe("BucketRepository", () => {
         "bumper",
         "station_id",
         "infomercial",
-      ].map((bucket) => ({ bucket, members: [] })),
+      ].map((bucket) => ({ bucket, members: [], clips: [] })),
     );
   });
 
