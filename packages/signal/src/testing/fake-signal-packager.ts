@@ -38,12 +38,16 @@ export class FakeSignalPreparation implements SignalPreparation {
   }
 
   /**
-   * Refuses a second outcome so a worker that commits twice fails its test.
+   * Refuses a second outcome so a worker that commits twice, or commits what
+   * it has begun to discard, fails its test.
    * The state changes before the session is told, as the real preparation's
    * does, so a commit the stopping session refuses still leaves the handle
    * committed and a later discard changes nothing.
    */
   commit(): void {
+    if (this.discardWasRequested && this.pending) {
+      throw new Error("Preparation is being discarded");
+    }
     if (this.state !== "pending") {
       throw new Error(`Preparation was already ${this.state}`);
     }
@@ -57,7 +61,7 @@ export class FakeSignalPreparation implements SignalPreparation {
     return this.owner.trackDiscard(this.release());
   }
 
-  /** Rechecks state after any arranged pause, since a commit may win meanwhile. */
+  /** Rechecks state after any arranged pause, since another discard may finish meanwhile. */
   private async release(): Promise<void> {
     if (this.state !== "pending") return;
     await this.owner.beforeDiscard();

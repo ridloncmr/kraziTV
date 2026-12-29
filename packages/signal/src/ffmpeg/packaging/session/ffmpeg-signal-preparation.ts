@@ -4,7 +4,7 @@ import type {
 } from "../../../signal-packager/contracts.js";
 import type { FfmpegSignalSession } from "./ffmpeg-signal-session.js";
 
-type PreparationState = "pending" | "committed" | "discarded";
+type PreparationState = "pending" | "discarding" | "committed" | "discarded";
 
 /**
  * The next item's FFmpeg process, started ahead of its boundary with its
@@ -19,13 +19,17 @@ export class FfmpegSignalPreparation implements SignalPreparation {
     readonly item: SignalPlayoutItem,
   ) {}
 
-  /** Irrevocably makes the held process the session's output. */
+  /**
+   * Irrevocably makes the held process the session's output. Refused from the
+   * moment a discard starts, even one that fails, because its process has been
+   * killed and would put nothing on air.
+   */
   commit(): void {
-    if (this.state === "committed") {
-      throw new Error("Preparation was already committed");
+    if (this.state === "discarding") {
+      throw new Error("Preparation is being discarded");
     }
-    if (this.state === "discarded") {
-      throw new Error("Preparation was already discarded");
+    if (this.state !== "pending") {
+      throw new Error(`Preparation was already ${this.state}`);
     }
     this.state = "committed";
     this.owner.commitPreparation(this);
@@ -33,11 +37,12 @@ export class FfmpegSignalPreparation implements SignalPreparation {
 
   /**
    * Stops the held process and drops its output. A failed stop leaves the
-   * preparation pending, so a retry finishes it and nothing else starts
+   * preparation discarding, so a retry finishes it and nothing else starts
    * meanwhile.
    */
   async discard(): Promise<void> {
-    if (this.state !== "pending") return;
+    if (this.state === "committed" || this.state === "discarded") return;
+    this.state = "discarding";
     await this.owner.discardPreparation(this);
     this.state = "discarded";
   }

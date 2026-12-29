@@ -273,6 +273,20 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
   backlog would, but every viewer who tunes in near a program's end would then
   have less in hand, so the backlog stays as it is.
 
+  Traced on 2026-12-29: on a busy machine all of this loss is the encoder's.
+  1080p film at 23.976 fps, tuned 15 s in on the reference machine:
+
+  | Busy loops beside it | Boundary after the tune | Caught up with the schedule | Lost  |
+  | -------------------- | ----------------------- | --------------------------- | ----- |
+  | 6                    | 8 s                     | 6 s after the tune          | None  |
+  | 12                   | 8 s                     | Not before the boundary     | 5.6 s |
+  | 12                   | 20 s                    | 12 s after the tune         | None  |
+
+  FFmpeg started within 25 ms of the tune, kraziTV's event loop was never held
+  for more than 75 ms, and the same command run by itself beside the same loops
+  got no further. Once caught up, the process stays 1.5 s ahead whatever the
+  load, so a later boundary loses nothing.
+
 - **It must stay under the 5 s that marks an airing process as stalled**
   ([ADR 0020](0020-failed-item-stand-in.md)). At 8 s, a program finished so
   early that the offline card aired for its last second and a half.
