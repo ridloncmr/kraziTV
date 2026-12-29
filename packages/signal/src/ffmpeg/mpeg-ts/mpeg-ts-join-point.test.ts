@@ -112,9 +112,7 @@ describe("findMpegTsJoinPoint", () => {
     it("starts on the next program when nothing earlier is retained", () => {
       const cutShort = keyframeRun(frame());
 
-      expect(laterJoin(signal(cutShort, 0, 3))).toBe(
-        cutShort.byteLength,
-      );
+      expect(laterJoin(signal(cutShort, 0, 3))).toBe(cutShort.byteLength);
     });
 
     it("changes nothing for viewers who start before or after it", () => {
