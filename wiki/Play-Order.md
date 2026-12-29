@@ -27,6 +27,13 @@ A show continues from where it left off each turn. Change its play order
 and it starts keeping a separate place for the new order; switch back and
 the old place is still there.
 
+If programs leave the collection, the show goes on after the latest one it
+aired that is still there, or from the beginning if none is. You can swap
+files for better copies and delete the old ones, in either order: the show
+goes on after the new copy of the episode or movie it aired last. For that,
+kraziTV has to know what both files are, from TMDB or, for an episode, your own
+corrections.
+
 **Random** is not truly random: kraziTV draws each pick from a fixed
 sequence for that channel and collection, so the Up Next tab can show you
 the upcoming picks. **Reshuffle…** on that tab swaps in a new fixed

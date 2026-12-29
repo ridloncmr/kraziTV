@@ -1,14 +1,18 @@
 // Where a show resumes is worked out from its aired programs whenever a
 // channel regenerates, whatever happened to its collection in between: after
-// the latest one still in it. Every story here airs episodes 1 to 6 of twelve,
+// the latest one still in it, itself or as another file. Every story here airs episodes 1 to 6 of twelve,
 // changes the collection, and expects episode 7 next.
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
 import { send } from "../testing/api-requests.js";
-import { FIXTURE_TIME, rootFixture } from "../testing/catalog-fixtures.js";
+import {
+  FIXTURE_TIME,
+  rootFixture,
+  titledItemFixture,
+} from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
-import { seedEpisodes } from "../testing/collection-fixtures.js";
+import { episodeFacts, seedEpisodes } from "../testing/collection-fixtures.js";
 import { PROBE_RESULT } from "../testing/discovery-fixtures.js";
 import { recordingLog } from "../testing/recording-log.js";
 import { saveReservation } from "../testing/reservation-fixtures.js";
@@ -27,8 +31,9 @@ const CHANNEL_URL = `/channels/${channelFixture.id}`;
 const EPISODES = Array.from({ length: 12 }, (_, index) => index + 1);
 const NEXT = [7, 8, 9];
 
-const episodeId = (episode: number) =>
-  `episode-${String(episode).padStart(2, "0")}`;
+// An episode's first file, or a later copy of it.
+const episodeId = (episode: number, copy = "") =>
+  `episode-${String(episode).padStart(2, "0")}${copy}`;
 
 // Airs six episodes of an automatic collection, which takes turns with
 // another show, and offers the changes a story is told in.
@@ -94,7 +99,7 @@ async function startShow() {
       (await readShow())
         .filter((entry) => entry.starts_at > clock.now())
         .slice(0, 3)
-        .map((entry) => Number(entry.media_item_id.slice(-2))),
+        .map((entry) => Number(entry.media_item_id.slice(8, 10))),
     // Moves the clock back into the sixth episode, before anything changed.
     airSixth: () => clock.set(sixth.starts_at + HOUR / 2),
     advance: async (ms: number) => {
@@ -104,9 +109,11 @@ async function startShow() {
     // Leaves the show nothing ahead, as a rule that is over does.
     rest: () => setParticipation("rule_only"),
     comeBack: () => setParticipation("default"),
-    remove: (episodes: readonly number[]) =>
+    remove: (episodes: readonly number[], copy = "") =>
       request("POST", "/catalog-removals", {
-        target: { mediaItemIds: episodes.map(episodeId) },
+        target: {
+          mediaItemIds: episodes.map((episode) => episodeId(episode, copy)),
+        },
         airing: "finish",
       }),
     exclude: async (episodes: readonly number[]) => {
@@ -122,11 +129,67 @@ async function startShow() {
         "DELETE",
         `/media-collections/${collection}/exclusions/${episodeId(episode)}`,
       ),
+    // Catalogs other files of episodes, looked up unless `facts` is false, and
+    // lets the automatic collection take them in.
+    addCopies: async (
+      episodes: readonly number[],
+      copy: string,
+      { facts = true } = {},
+    ) => {
+      const ids = episodes.map((episode) => episodeId(episode, copy));
+      await db
+        .insertInto("media_items")
+        .values(ids.map((id) => titledItemFixture(id, { duration_ms: HOUR })))
+        .execute();
+      if (!facts) return;
+      await db
+        .insertInto("content_facts")
+        .values(
+          episodes.map((episode, index) =>
+            episodeFacts(ids[index], 2316, 1, episode),
+          ),
+        )
+        .execute();
+      await dependencies.collectionMaintenance.request();
+    },
+    // Catalogs one file that holds two episodes.
+    addTwoParter: async (first: number, copy: string) => {
+      const id = episodeId(first, copy);
+      await db
+        .insertInto("media_items")
+        .values(titledItemFixture(id, { duration_ms: HOUR }))
+        .execute();
+      await db
+        .insertInto("content_facts")
+        .values({
+          ...episodeFacts(id, 2316, 1, first),
+          last_episode_number: first + 1,
+        })
+        .execute();
+      await dependencies.collectionMaintenance.request();
+    },
+    // The files at these episodes are gone from disk, as a scan records.
+    lose: (episodes: readonly number[]) =>
+      db
+        .updateTable("media_items")
+        .set({ status: "missing" })
+        .where(
+          "id",
+          "in",
+          episodes.map((episode) => episodeId(episode)),
+        )
+        .execute(),
+    restart: () =>
+      request(
+        "POST",
+        `${CHANNEL_URL}/programming-assignments/show/progress-reset`,
+        { mediaCollectionId: collection },
+      ),
     convert: () =>
       request("POST", `/media-collections/${collection}/conversion`),
-    setMembers: (episodes: readonly number[]) =>
+    setMembers: (episodes: readonly number[], copy = "") =>
       request("PUT", `/media-collections/${collection}/items`, {
-        mediaItemIds: episodes.map(episodeId),
+        mediaItemIds: episodes.map((episode) => episodeId(episode, copy)),
       }),
     // Commits a full scan that finds every file, deleted ones included.
     scanEverything: async () => {
@@ -231,6 +294,70 @@ describe("where a show resumes", () => {
         await show.comeBack();
       },
     },
+    {
+      name: "every file was swapped for a copy scanned in before it was deleted",
+      change: async (show) => {
+        await show.lose(EPISODES);
+        await show.addCopies(EPISODES, "-hd");
+        await show.remove(EPISODES);
+      },
+    },
+    {
+      name: "every file was deleted before its copy was scanned in",
+      change: async (show) => {
+        await show.remove(EPISODES);
+        await show.addCopies(EPISODES, "-hd");
+      },
+    },
+    {
+      name: "every file was swapped while the sixth aired",
+      change: async (show) => {
+        show.airSixth();
+        await show.addCopies(EPISODES, "-hd");
+        await show.remove(EPISODES);
+      },
+    },
+    {
+      name: "every file was swapped twice",
+      change: async (show) => {
+        await show.addCopies(EPISODES, "-hd");
+        await show.remove(EPISODES);
+        await show.remove(EPISODES, "-hd");
+        await show.addCopies(EPISODES, "-uhd");
+      },
+    },
+    {
+      name: "every file was swapped while the show rested for days",
+      change: async (show) => {
+        await show.rest();
+        await show.advance(96 * HOUR);
+        await show.remove(EPISODES);
+        await show.addCopies(EPISODES, "-hd");
+        await show.comeBack();
+      },
+    },
+    {
+      name: "the last aired file was deleted and the ones before it swapped",
+      change: async (show) => {
+        await show.remove([1, 2, 3, 4, 5, 6]);
+        await show.addCopies([1, 2, 3, 4, 5], "-hd");
+      },
+    },
+    {
+      name: "the last aired file was excluded for a copy beside it",
+      change: async (show) => {
+        await show.addCopies([6], "-hd");
+        await show.exclude([6]);
+        await show.remove([1, 2, 3, 4, 5]);
+      },
+    },
+    {
+      name: "the last two aired files were swapped for one holding both",
+      change: async (show) => {
+        await show.addTwoParter(5, "-both");
+        await show.remove([5, 6]);
+      },
+    },
   ])("airs episode 7 next after $name", async ({ change }) => {
     const show = await startShow();
 
@@ -250,38 +377,97 @@ describe("where a show resumes", () => {
     await expect(show.ahead()).resolves.toEqual([11, 12, 9]);
   });
 
-  it("previews a Special of a show off the channel as saving it airs it", async () => {
+  it("airs a file holding two episodes when only its first has aired", async () => {
     const show = await startShow();
-    await show.request("DELETE", `${CHANNEL_URL}/programming-assignments/show`);
-    // No channel plays the collection, so neither change regenerates one.
-    await show.exclude([6]);
-    await show.remove([1, 2, 3]);
-    const special = {
-      startsAt: new Date(FIXTURE_TIME + 30 * HOUR).toISOString(),
-      endsAt: new Date(FIXTURE_TIME + 33 * HOUR).toISOString(),
-      source: {
-        kind: "collection",
-        mediaCollectionId: show.collection,
-        playbackMode: "chronological",
-      },
-    };
+    await show.addTwoParter(6, "-both");
 
-    const preview = await show.request(
-      "POST",
-      `${CHANNEL_URL}/reservations/preview`,
-      special,
-    );
-    const saved = await saveReservation(
-      show.server,
-      "POST",
-      `${CHANNEL_URL}/reservations`,
-      special,
-    );
+    await show.remove([6, 7]);
 
-    expect(preview).toMatchObject({
-      programs: NEXT.map((episode) => ({ mediaItemId: episodeId(episode) })),
-    });
-    expect(saved.status).toBe(201);
-    await expect(show.ahead()).resolves.toEqual(NEXT);
+    // The file of 6 and 7, which starts with the one that aired.
+    await expect(show.ahead()).resolves.toEqual([6, 8, 9]);
   });
+
+  it("starts over when nothing says what the new files hold", async () => {
+    const show = await startShow();
+    await show.convert();
+    await show.addCopies(EPISODES, "-hd", { facts: false });
+
+    await show.setMembers(EPISODES, "-hd");
+    await show.remove(EPISODES);
+
+    await expect(show.ahead()).resolves.toEqual([1, 2, 3]);
+  });
+
+  it("keeps a restart when the files aired before it are swapped", async () => {
+    const show = await startShow();
+    await show.restart();
+
+    await show.remove(EPISODES);
+    await show.addCopies(EPISODES, "-hd");
+
+    await expect(show.ahead()).resolves.toEqual([1, 2, 3]);
+  });
+
+  it.each<{
+    name: string;
+    copy: string;
+    change: (show: Show) => Promise<unknown>;
+  }>([
+    {
+      name: "lost aired files",
+      copy: "",
+      change: async (show) => {
+        await show.exclude([6]);
+        await show.remove([1, 2, 3]);
+      },
+    },
+    {
+      name: "had every file swapped",
+      copy: "-hd",
+      change: async (show) => {
+        await show.remove(EPISODES);
+        await show.addCopies(EPISODES, "-hd");
+      },
+    },
+  ])(
+    "previews a Special of a show off the channel that $name as saving it airs it",
+    async ({ copy, change }) => {
+      const show = await startShow();
+      await show.request(
+        "DELETE",
+        `${CHANNEL_URL}/programming-assignments/show`,
+      );
+      // No channel plays the collection, so no change regenerates one.
+      await change(show);
+      const special = {
+        startsAt: new Date(FIXTURE_TIME + 30 * HOUR).toISOString(),
+        endsAt: new Date(FIXTURE_TIME + 33 * HOUR).toISOString(),
+        source: {
+          kind: "collection",
+          mediaCollectionId: show.collection,
+          playbackMode: "chronological",
+        },
+      };
+
+      const preview = await show.request(
+        "POST",
+        `${CHANNEL_URL}/reservations/preview`,
+        special,
+      );
+      const saved = await saveReservation(
+        show.server,
+        "POST",
+        `${CHANNEL_URL}/reservations`,
+        special,
+      );
+
+      expect(preview).toMatchObject({
+        programs: NEXT.map((episode) => ({
+          mediaItemId: episodeId(episode, copy),
+        })),
+      });
+      expect(saved.status).toBe(201);
+      await expect(show.ahead()).resolves.toEqual(NEXT);
+    },
+  );
 });

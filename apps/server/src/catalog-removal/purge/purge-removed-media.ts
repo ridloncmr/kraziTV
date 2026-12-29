@@ -2,12 +2,13 @@ import { sql, type Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { deleteEndedReservations } from "../../reservations/persistence/reservation-rows.js";
+import { recordPurgedAirings } from "../../schedules/persistence/aired-content.js";
 import { advanceScheduleRevision } from "../../schedules/persistence/schedule-repository.js";
 
 /**
  * Deletes every removed item that no schedule entry holds past `now`,
- * together with its entries, all of which have ended and are counted on their
- * programming blocks, and then every removed root left without items. Each
+ * together with its entries, all of which have ended, are counted on their
+ * programming blocks, and are remembered by their content, and then every removed root left without items. Each
  * channel that loses entries advances its schedule revision once, in the
  * caller's transaction, which must hold write authority; a channel in
  * `alreadyAdvanced` was advanced earlier in the same commit and is left alone,
@@ -57,6 +58,7 @@ export async function purgeRemovedMedia(
     }))
     .whereRef("programming_blocks.id", "=", "purged.programming_block_id")
     .execute();
+  await recordPurgedAirings(trx, purgeable);
   await trx
     .deleteFrom("schedule_entries")
     .where("media_item_id", "in", purgeable)

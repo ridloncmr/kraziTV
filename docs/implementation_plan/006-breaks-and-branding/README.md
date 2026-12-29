@@ -161,7 +161,7 @@ BRK-013 waits for BRK-010 only for this order.
 | 048    | BRK-013   | The paused setting on `server_settings`, and whether a request includes files with enough chapter marks, on `media_break_requests`                                        |
 | 049    | CLIP-005  | `media_folder_types`, and the own and effective clip type on `media_items`                                                                                                |
 | 050    | CLIP-010  | `clip_type_suggestion_decisions`                                                                                                                                          |
-| 051    | FIX-016   | What a purge deleted of a turn, on `programming_blocks`                                                                                                                   |
+| 051    | FIX-016   | `purged_airings`, and what a purge deleted of a turn, on `programming_blocks`                                                                                             |
 | 052    | BKT-002   | `channel_bucket_members`                                                                                                                                                  |
 | 053    | BKT-005   | `media_items.bumper_direction`                                                                                                                                            |
 | 054    | CLOCK-007 | `channel_break_settings`                                                                                                                                                  |

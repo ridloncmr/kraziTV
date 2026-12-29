@@ -60,4 +60,43 @@ describe("051_purged_airings", () => {
       db.updateTable("programming_blocks").set(values).execute(),
     ).rejects.toThrow(/CHECK constraint/);
   });
+
+  const airing = {
+    channel_id: channelFixture.id,
+    media_collection_id: collectionFixture.id,
+    playback_mode: "episode",
+    content_key: '["tmdb:1",1,1]',
+    sequence_number: 3,
+    playback_index: 2,
+  } as const;
+
+  it("keeps one airing of a content per show, and drops it with its channel or collection", async () => {
+    for (const table of ["channels", "media_collections"] as const) {
+      const db = await seeded();
+      await db.insertInto("purged_airings").values(airing).execute();
+      await expect(
+        db.insertInto("purged_airings").values(airing).execute(),
+      ).rejects.toThrow(/UNIQUE/);
+
+      await db.deleteFrom(table).execute();
+
+      await expect(
+        db.selectFrom("purged_airings").selectAll().execute(),
+      ).resolves.toEqual([]);
+    }
+  });
+
+  it.each([{ sequence_number: -1 }, { playback_index: 0.5 }])(
+    "refuses an airing with %o",
+    async (values) => {
+      const db = await seeded();
+
+      await expect(
+        db
+          .insertInto("purged_airings")
+          .values({ ...airing, ...values })
+          .execute(),
+      ).rejects.toThrow(/CHECK constraint/);
+    },
+  );
 });

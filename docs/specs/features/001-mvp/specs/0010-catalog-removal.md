@@ -197,9 +197,11 @@ stays a handful of statements.
 
 Removing items from a collection changes membership exactly as a membership
 replacement does today. Each affected channel's regeneration works out where
-its shows resume from their aired programs still in the collection, so a removal
-writes no playback progress itself. A channel the show was taken off works it
-out when the show returns. See the 2026-12-29 amendment of
+its shows resume: after the latest program they aired that is still in the
+collection, as the file that aired or another of the same episode or movie. A
+removal writes no playback progress itself; the purge records what the shows
+aired of the files it deletes, by content, so this holds after their entries are
+gone. A channel the show was taken off works it out when the show returns. See the 2026-12-29 amendment of
 [ADR 0009](../../../../adrs/0009-programming-blocks.md).
 
 ### Interrupting what is airing
@@ -208,8 +210,8 @@ Interrupting a channel is a new `ScheduleService` capability, used here only
 for catalog removal:
 
 1. In the removal transaction, delete the channel's airing entry along with
-   every later entry, and restore playback progress from all of them, the same
-   way regeneration restores progress from the entries it deletes.
+   every later entry, and work out where its shows resume as any regeneration
+   does (above).
 2. Generate new entries starting at the effective time, not at the deleted
    entry's end. The interval from the deleted entry's start to the effective
    time is left empty, in the past.

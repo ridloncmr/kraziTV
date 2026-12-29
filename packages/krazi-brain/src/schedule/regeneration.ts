@@ -23,9 +23,8 @@ export function findRegenerationBoundary(
 /**
  * Works out where a channel resumes in each collection and mode once
  * regeneration has deleted entries, so what it generates continues where the
- * kept schedule ends. An ordered mode resumes after its latest kept program
- * still in the collection, or from the beginning without one since its last
- * reset. That is worked out for every one of them, also those the deletion
+ * kept schedule ends. An ordered mode resumes after its latest program still
+ * in the collection, or from the beginning without one since its last reset. That is worked out for every one of them, also those the deletion
  * took nothing of, because an item can leave a collection or return to it
  * while nothing of the show is ahead. Random names no item: it rewinds to its
  * earliest deleted selection index since its last reset, and is left out when

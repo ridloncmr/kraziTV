@@ -13,19 +13,14 @@ import type { Insertable, Kysely } from "kysely";
 
 import type { ChannelCollectionProgressTable } from "../../database/schema/channel-collection-progress-table.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import type { ProgressScope } from "../contracts.js";
+import { findLatestSwappedProgram } from "./aired-content.js";
 
 // Every function here takes the caller's executor, as the schedule
 // repository's do: progress is written only inside the schedule
 // transaction that writes the entries it describes.
 
 type Executor = Kysely<DatabaseSchema>;
-
-/** One collection a channel plays in one playback mode. */
-interface ProgressScope {
-  channelId: string;
-  mediaCollectionId: string;
-  playbackMode: PlaybackMode;
-}
 
 /**
  * Loads the channel's progress through each collection and mode, leaving
@@ -110,6 +105,8 @@ export async function readRestoredProgress(
  * entry drawn from a collection has a row, since generation writes both
  * together. The search for the latest kept entry walks back through one
  * show's history only as far as its first program still in the collection.
+ * Only what an ordered show aired after that has left the collection, and is
+ * looked for there as another file.
  */
 async function readProgressSources(
   trx: Executor,
@@ -161,26 +158,41 @@ async function readProgressSources(
     ])
     .where("progress.channel_id", "=", channelId)
     .execute();
-  return rows.map((row) => {
+  const sources: ProgressSource[] = [];
+  for (const row of rows) {
     const scope = {
       mediaCollectionId: row.media_collection_id,
       playbackMode: row.playback_mode,
     };
-    return {
+    const latest =
+      row.sequence_number === null || row.media_item_id === null
+        ? undefined
+        : {
+            sequenceNumber: row.sequence_number,
+            mediaItemId: row.media_item_id,
+            playbackIndex: row.playback_index,
+          };
+    const swapped =
+      row.playback_mode === "random"
+        ? undefined
+        : await findLatestSwappedProgram(
+            trx,
+            { channelId, ...scope },
+            Math.max(
+              (latest?.sequenceNumber ?? -1) + 1,
+              row.reset_sequence_number ?? 0,
+            ),
+            keptBefore,
+          );
+    const found = swapped ?? latest;
+    sources.push({
       ...scope,
       resetSequenceNumber: row.reset_sequence_number,
       resetCount: row.reset_count,
-      latestKept:
-        row.sequence_number === null || row.media_item_id === null
-          ? undefined
-          : {
-              ...scope,
-              sequenceNumber: row.sequence_number,
-              mediaItemId: row.media_item_id,
-              playbackIndex: row.playback_index,
-            },
-    };
-  });
+      latestKept: found === undefined ? undefined : { ...scope, ...found },
+    });
+  }
+  return sources;
 }
 
 /**

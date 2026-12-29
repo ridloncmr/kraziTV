@@ -172,8 +172,9 @@ export interface ProgressSource {
   /** How many resets there have been, which restored progress carries. */
   resetCount: number;
   /**
-   * The latest kept entry of it whose item is still in the collection. An item
-   * that left it, or the catalog, has no place in the order to resume after.
+   * The latest program the channel keeps or has aired of it that is still in
+   * the collection, naming the item that holds its place there now: the one
+   * that aired, or another file of the same content once that one left.
    */
   latestKept: RestorableEntry | undefined;
 }

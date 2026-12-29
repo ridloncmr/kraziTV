@@ -67,6 +67,7 @@ export { previousDate, toLocalTime } from "./calendar/local-time.js";
 
 // Schedule generation the server materializes into persisted entries.
 export {
+  buildSeriesKey,
   describeOrderedView,
   orderFingerprint,
 } from "./schedule/ordered-view.js";
