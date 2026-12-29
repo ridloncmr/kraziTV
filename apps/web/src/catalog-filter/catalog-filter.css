@@ -50,10 +50,12 @@
 .filter-section input[type="search"] {
   margin-bottom: 4px;
 }
+/* A root's path or a tag may hold no space; broken, its end still shows. */
 .filter-options {
   flex: 1 1 0;
   min-height: 0;
   overflow: auto;
+  overflow-wrap: anywhere;
 }
 .program-page .filter-options label.choice {
   margin: 2px 0;

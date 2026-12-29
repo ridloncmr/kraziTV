@@ -122,6 +122,30 @@ it("offers a clip or infomercial no match choice or lookup of its own, but keeps
   }
 });
 
+it("lets a clip's match be kept or rejected, but offers neither when it only had candidates", async () => {
+  await showCatalog([
+    {
+      ...ALIEN,
+      clipType: "commercial",
+      metadata: { ...ALIEN.metadata, fileChanged: true },
+    },
+    { ...THING, clipType: "commercial" },
+    { ...THING, id: "show", title: "The Thing, a show" },
+  ]);
+  const offered = (title: string) => {
+    const dialog = within(openDetails(title));
+    const names = ["Keep match", "Reject match"].filter((name) =>
+      dialog.queryByRole("button", { name }),
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    return names;
+  };
+
+  expect(offered(ALIEN.title)).toEqual(["Keep match", "Reject match"]);
+  expect(offered(THING.title)).toEqual([]);
+  expect(offered("The Thing, a show")).toEqual(["Reject match"]);
+});
+
 it("shows a matched movie's facts, its TMDB poster, and TMDB's notice", async () => {
   await showCatalog([ALIEN]);
 

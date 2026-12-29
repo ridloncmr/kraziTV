@@ -279,8 +279,9 @@ export function MediaDetailsDialog({
             Map tracks to episodes…
           </button>
         )}
-        {(metadata.matchState === "ambiguous" ||
-          metadata.matchState === "matched") && (
+        {/* An ambiguous clip shows no candidates, so it has nothing to reject. */}
+        {(metadata.matchState === "matched" ||
+          (isShow && metadata.matchState === "ambiguous")) && (
           <button
             disabled={pending}
             onClick={() => decide(rejection, "POST", onChanged)}
