@@ -91,6 +91,39 @@ export interface ItemBreaks extends Omit<StoredItemBreaks, "isRequested"> {
   request: "waiting" | "checking" | null;
 }
 
+/** One file waiting to be checked, and when it next starts airing, if it does. */
+export interface FileLeft {
+  mediaItemId: string;
+  nextAirsAt: number | null;
+}
+
+/** What only the running service knows of its work. */
+export interface BreakScanProgress {
+  isPaused: boolean;
+  /** Whether a media scan is running, which no check starts beside. */
+  isScanning: boolean;
+  /** How many files may be checked at once. */
+  maxRunning: number;
+  /** When each check under way started, by media item, oldest first. */
+  running: ReadonlyMap<string, number>;
+  /** Files a check did not find on the disk, passed over for up to an hour. */
+  missingIds: ReadonlySet<string>;
+  /** Media roots that could not be read, whose files are passed over too. */
+  unreadableRootIds: readonly string[];
+}
+
+/**
+ * Hears of changes to what there is to check, so that whoever reports on the
+ * whole library need not read it again to notice one. Called as a change is
+ * stored or just after, and must not wait for anything.
+ */
+export interface BreakScanWatcher {
+  /** One item's check ended, or the owner edited its breaks. */
+  itemChanged(mediaItemId: string): void;
+  /** What is to be checked, or its order, may have changed for any item. */
+  allChanged(): void;
+}
+
 /** `unavailable` is a cataloged item whose file the last scan could not read. */
 export type BreakCheckRequest = "requested" | "not_found" | "unavailable";
 

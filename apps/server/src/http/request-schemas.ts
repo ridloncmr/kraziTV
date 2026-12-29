@@ -1,5 +1,17 @@
 import { z } from "zod";
 
+/** Bounds one response so a large catalog never ships in a single read. */
+export const MAX_PAGE_SIZE = 200;
+
+/**
+ * The query of a paged list. Query strings arrive as text, so numbers are
+ * coerced before range checks.
+ */
+export const pageQuery = {
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+};
+
 /** Route parameters for every `/:id` resource route. */
 export const idParams = z.object({ id: z.string() });
 

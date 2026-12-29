@@ -8,13 +8,14 @@ import {
   sendMediaItemNotFound,
   sendMediaRootNotFound,
 } from "../../http/api-error.js";
-import { idParams } from "../../http/request-schemas.js";
+import {
+  idParams,
+  MAX_PAGE_SIZE,
+  pageQuery,
+} from "../../http/request-schemas.js";
 import { toApiMediaItem } from "./api-media-item.js";
 import type { CatalogFilter } from "../contracts.js";
 import type { MediaItemRepository } from "../persistence/media-item-repository.js";
-
-// Bounds one response so a large catalog never ships in a single read.
-const MAX_PAGE_SIZE = 200;
 
 // A key given once arrives as a string and a repeated key as an array, so
 // each filter field takes either and always yields a list.
@@ -84,12 +85,6 @@ const wholeFolder = z.refine<{ folderRootId?: string; folderPath?: string }>(
 );
 
 const catalogFilter = z.strictObject(filterFields).check(wholeFolder);
-
-// Query strings arrive as text, so numbers are coerced before range checks.
-const pageQuery = {
-  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
-};
 
 const listQuery = z
   .strictObject({

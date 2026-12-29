@@ -267,6 +267,20 @@ export class MediaItemRepository {
     return new Map(rows.map((row) => [row.id, toMediaItem(row)]));
   }
 
+  /**
+   * Finds every item a search keeps, by the rule `list` uses, for a list whose
+   * other conditions no SQL can express.
+   */
+  async findIdsMatching(search: string): Promise<Set<string>> {
+    const rows = await this.#db
+      .selectFrom("media_items")
+      .select("id")
+      .where("removed_at", "is", null)
+      .where(matchesSearch(search))
+      .execute();
+    return new Set(rows.map(({ id }) => id));
+  }
+
   /** Loads one item; returns undefined when the ID is unknown or removed. */
   async findById(id: string): Promise<MediaItem | undefined> {
     const row = await selectWithMetadata(this.#db)
