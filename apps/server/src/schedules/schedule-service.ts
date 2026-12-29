@@ -99,8 +99,8 @@ const ENTRIES_PER_TRANSACTION = 500;
  * The only writer of schedule entries, generated programming blocks,
  * schedule state, and collection progress, apart from catalog purge, which
  * deletes only entries that have ended and counts them on their blocks, and
- * two input changes this service runs in its own transaction: the maintenance pass's ordering change, which
- * records an order fingerprint, and a progress reset. Every mutation runs in
+ * two input changes this service runs in its own transaction: the maintenance
+ * pass's ordering change, which records an order fingerprint, and a progress reset. Every mutation runs in
  * an immediate transaction and reads its effective current time only after
  * acquiring write authority. Schedule windows and previews, which never
  * write, are read through `SchedulePreview`.

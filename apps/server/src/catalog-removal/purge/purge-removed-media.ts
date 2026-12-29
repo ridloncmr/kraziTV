@@ -7,10 +7,11 @@ import { advanceScheduleRevision } from "../../schedules/persistence/schedule-re
 /**
  * Deletes every removed item that no schedule entry holds past `now`,
  * together with its entries, all of which have ended and are counted on their
- * programming blocks, and then every removed root left without items. Each channel that loses entries advances its
- * schedule revision once, in the caller's transaction, which must hold write
- * authority; a channel in `alreadyAdvanced` was advanced earlier in the same
- * commit and is left alone, since a commit advances a revision only once.
+ * programming blocks, and then every removed root left without items. Each
+ * channel that loses entries advances its schedule revision once, in the
+ * caller's transaction, which must hold write authority; a channel in
+ * `alreadyAdvanced` was advanced earlier in the same commit and is left alone,
+ * since a commit advances a revision only once.
  * Statements grow with the channels that lose entries, never with the
  * number of items.
  */

@@ -23,9 +23,9 @@ type Executor = Kysely<DatabaseSchema>;
 
 /**
  * Loads the channel's latest kept block with how much of its turn aired,
- * counting programs a purge has since deleted, so generation can continue that turn or advance the
- * rotation past it. Undefined before the channel's first turn. Kept means
- * starting before `keptBefore` when a preview passes the boundary it
+ * counting programs a purge has since deleted, so generation can continue
+ * that turn or advance the rotation past it. Undefined before the channel's
+ * first turn. Kept means starting before `keptBefore` when a preview passes the boundary it
  * would regenerate from; otherwise every block and entry is kept.
  */
 export async function loadLatestTurn(
