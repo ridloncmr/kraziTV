@@ -1,5 +1,5 @@
 /** One file waiting to be checked, and when it next starts airing, if it does. */
-interface FileLeft {
+export interface FileLeft {
   mediaItemId: string;
   nextAirsAt: number | null;
 }

@@ -27,6 +27,15 @@ export function isKnownStamp(stamp: FileStamp): boolean {
   return stamp.fileSize !== null && stamp.fileModifiedAt !== null;
 }
 
+/** What the last check of an item left, as `CheckRow` names it. */
+export const CHECK_COLUMNS = [
+  "scans.state",
+  "scans.tries",
+  "scans.finished_at",
+  "scans.probed_file_size as checked_file_size",
+  "scans.probed_file_modified_at as checked_file_modified_at",
+] as const;
+
 /** The columns that tell whether a check of an item is due. */
 export interface CheckRow {
   /** Null, like the rest of the scan row, for an item with none. */
@@ -85,6 +94,16 @@ export function isGivenUp(
   return row.failure_reason === FILE_CHANGED_REASON
     ? isLastCheckCurrent(row)
     : !needsCheck(row, Infinity);
+}
+
+/**
+ * Whether a file failed once and has its retry coming, which is not due before
+ * an hour has passed. One replaced on the disk has not failed: `isGivenUp` tells.
+ */
+export function hasRetryComing(
+  row: CheckRow & { failure_reason: string | null },
+): boolean {
+  return row.state === "failed" && !isGivenUp(row) && isLastCheckCurrent(row);
 }
 
 /** Whether the last check of an item was of the file the catalog holds. */

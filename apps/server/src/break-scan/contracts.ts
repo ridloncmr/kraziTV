@@ -100,6 +100,10 @@ export interface BreakScanProgress {
   maxRunning: number;
   /** When each check under way started, by media item, oldest first. */
   running: ReadonlyMap<string, number>;
+  /** Files a check did not find on the disk, passed over for up to an hour. */
+  missingIds: ReadonlySet<string>;
+  /** Media roots that could not be read, whose files are passed over too. */
+  unreadableRootIds: readonly string[];
 }
 
 /**

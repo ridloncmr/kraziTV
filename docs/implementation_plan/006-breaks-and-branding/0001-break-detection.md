@@ -915,17 +915,20 @@ checked changes; otherwise only files that changed are read again. Decided
 without the owner: a file is in one list at most, so one asked for again is
 waiting rather than checked; a file replaced since the last media scan is under
 **Couldn't be checked**, with that reason, though it is still looked at every
-hour; one that failed once is in no list until its retry is due, unless an
-earlier check of it succeeded; the total leaves out files that could not be
-checked, so that the progress can reach its end; a pause is reported even with
-nothing left, or it could not be ended; files the last media scan did not find
-are in no list; **Edited by you** also finds edited files that were never
-checked; the time until the next 24 hours are ready includes whatever is checked
-before them; and movies go by the rate of shows until one has finished. On the
-recorded run the estimate is 16% too long after half the files, and 23% after
-half the time. Between there and its first movie it is up to 42% too long,
-because that run has every movie at its end and movies took less time for each
-minute than shows.
+hour; files that wait for something other than their turn are only counted, by
+what they wait for: `waiting.forRetry` for one that failed once, and
+`waiting.forFile` for one that is not on the disk or whose media root cannot be
+read, and with only those left the state is caught up; one of them that was
+checked before stays under **Checked**; the total leaves them out, and files
+that could not be checked, so that the progress can reach its end; a pause is
+reported even with nothing left, or it could not be ended; files the last media
+scan did not find are in no list; **Edited by you** also finds edited files that
+were never checked; the time until the next 24 hours are ready includes whatever
+is checked before them; and movies go by the rate of shows until one has
+finished. On the recorded run the estimate is 16% too long after half the files,
+and 23% after half the time. Between there and its first movie it is up to 44%
+too long, because that run has every movie at its end and movies took less time
+for each minute than shows.
 
 **Goal**: One read gives Break Finder everything it shows, and it agrees with
 the database.
@@ -1112,7 +1115,8 @@ pause it.
 
 - A desktop program **Break Finder**, in Start and on the desktop, with its own
   icon. It never uses the media scan's animation.
-- The five states and their words from the spec's table, the progress bar, both
+- The five states and their words from the spec's table, how many files wait for
+  a retry or for the file itself (BRK-014's `waiting`), the progress bar, both
   estimates or **Working out how long this will take…**, **Pause** and
   **Resume**, and the standing sentence.
 - Until BRK-023, the nothing-to-check state reads **Nothing to check yet.** Pick

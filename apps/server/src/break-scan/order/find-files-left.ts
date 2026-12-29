@@ -8,10 +8,10 @@ import {
   jsonIdList,
   parameterChunks,
 } from "../../database/writes/parameter-chunks.js";
-import { needsCheck } from "../persistence/needs-check.js";
+import { CHECK_COLUMNS, needsCheck } from "../persistence/needs-check.js";
 import { summarizeBreaks } from "../persistence/read-item-breaks.js";
 import { findChannelShows } from "./find-channel-shows.js";
-import { sortByAirtime } from "./sort-by-airtime.js";
+import { sortByAirtime, type FileLeft } from "./sort-by-airtime.js";
 
 /**
  * Works out which files kraziTV should check unasked, in the order to check
@@ -28,7 +28,7 @@ export async function findFilesLeft(
   channelIds: readonly string[],
   now: number,
   unreadableRootIds: readonly string[],
-): Promise<string[]> {
+): Promise<FileLeft[]> {
   const shows = await findChannelShows(db, channelIds, now);
   const left: string[] = [];
   for (const chunk of parameterChunks(shows)) {
@@ -43,7 +43,7 @@ export async function findFilesLeft(
       mediaItemId: id,
       nextAirsAt: airtimes.get(id) ?? null,
     })),
-  ).map(({ mediaItemId }) => mediaItemId);
+  );
 }
 
 /** Keeps the files that need a check, in the order given. */
@@ -61,11 +61,7 @@ async function findUnchecked(
       "items.id",
       "items.probed_file_size",
       "items.probed_file_modified_at",
-      "scans.state",
-      "scans.tries",
-      "scans.finished_at",
-      "scans.probed_file_size as checked_file_size",
-      "scans.probed_file_modified_at as checked_file_modified_at",
+      ...CHECK_COLUMNS,
     ])
     .where("items.id", "in", jsonIdList(mediaItemIds))
     .where("items.media_root_id", "not in", jsonIdList(unreadableRootIds))

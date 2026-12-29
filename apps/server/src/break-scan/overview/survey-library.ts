@@ -2,17 +2,20 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import type { Kysely } from "kysely";
 
+import { fromSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import {
   jsonIdList,
   parameterChunks,
 } from "../../database/writes/parameter-chunks.js";
-import { findFilesLeft } from "../order/find-files-left.js";
+import { findChannelShows } from "../order/find-channel-shows.js";
+import { findRequestedIds } from "../persistence/find-check-target.js";
 import {
   CHECK_COLUMNS,
-  findRequestedIds,
-} from "../persistence/find-check-target.js";
-import { isGivenUp, needsCheck } from "../persistence/needs-check.js";
+  hasRetryComing,
+  isGivenUp,
+  needsCheck,
+} from "../persistence/needs-check.js";
 import {
   countTrusted,
   readItemBreaks,
@@ -21,7 +24,7 @@ import type { FileReport, LibrarySurvey } from "./contracts.js";
 import { findNextAirings } from "./find-next-airings.js";
 
 /**
- * Reads every available file and what is left to check. One a scan did not find
+ * Reads every available file and what the owner asked for. One a scan did not find
  * is left out: it cannot be checked, and waits for a scan to see it again.
  * Yields between reads, because every channel on the air shares this thread and
  * a library holds thousands of files.
@@ -40,16 +43,19 @@ export async function surveyLibrary(
   }
   await yieldToEventLoop();
   const requestedIds = await findRequestedIds(db);
-  // Those on a media root that cannot be read still wait.
-  const leftIds = await findFilesLeft(db, channelIds, now, []);
+  const shows = await findChannelShows(db, channelIds, now);
   await yieldToEventLoop();
   const airings = await findNextAirings(db, channelIds, now);
   return {
     files,
     requestedIds,
-    leftIds,
+    showIds: new Set(shows),
     airings,
-    hasChannels: channelIds.length > 0,
+    decidingChannelIds: new Set(channelIds),
+    changesAt: requestedIds.reduce(
+      (soonest, id) => Math.min(soonest, airings.get(id)?.startsAt ?? Infinity),
+      Infinity,
+    ),
   };
 }
 
@@ -92,16 +98,25 @@ async function reportFiles(
 ): Promise<FileReport[]> {
   const rows = await db
     .selectFrom("media_items as items")
+    .innerJoin("media_roots as roots", "roots.id", "items.media_root_id")
     .leftJoin("content_facts as content", "content.media_item_id", "items.id")
     .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
+    .leftJoin(
+      "media_break_requests as requests",
+      "requests.media_item_id",
+      "items.id",
+    )
     .select([
       "items.id",
+      "items.media_root_id",
       "items.duration_ms",
       "items.probed_file_size",
       "items.probed_file_modified_at",
       "content.content_type",
       "scans.took_ms",
       "scans.failure_reason",
+      "requests.includes_chapter_marks",
+      "roots.enabled",
       ...CHECK_COLUMNS,
     ])
     .where("items.id", "in", jsonIdList(mediaItemIds))
@@ -121,11 +136,16 @@ async function reportFiles(
       {
         ...stored,
         mediaItemId: id,
+        mediaRootId: row.media_root_id,
         durationMs: row.duration_ms,
         isMovie: row.content_type === "movie",
         trustedCount: countTrusted(breakPoints),
-        isDue: needsCheck(row, now),
+        isDue: fromSqliteBoolean(row.enabled) && needsCheck(row, now),
         isGivenUp: isGivenUp(row),
+        // Otherwise it is over: its marks have become breaks enough since.
+        hasRetryComing:
+          hasRetryComing(row) &&
+          (!own.usesChapterMarks || row.includes_chapter_marks === 1),
         tookMs: row.took_ms,
       },
     ];

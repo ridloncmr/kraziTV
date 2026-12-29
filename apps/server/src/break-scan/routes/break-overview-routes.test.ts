@@ -47,6 +47,7 @@ describe("break overview routes", () => {
       body: {
         state: "caught_up",
         counts: { checking: 0, upNext: 0, checked: 1, failed: 0 },
+        waiting: { forRetry: 0, forFile: 0 },
         totalCount: 1,
         lastFinishedAt: "2024-01-01T00:00:00.000Z",
         nextDayMsLeft: null,

@@ -8,7 +8,12 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
 import type { BreakCheckTarget } from "../contracts.js";
-import { MAX_TRIES, needsCheck, RETRY_DELAY_MS } from "./needs-check.js";
+import {
+  CHECK_COLUMNS,
+  MAX_TRIES,
+  needsCheck,
+  RETRY_DELAY_MS,
+} from "./needs-check.js";
 import { summarizeBreaks } from "./read-item-breaks.js";
 import { endNeedlessRequests } from "./store-request.js";
 
@@ -17,14 +22,6 @@ import { endNeedlessRequests } from "./store-request.js";
  * each would take minutes for thousands, and more at once would hold the server.
  */
 const PASSED_OVER_AT_ONCE = 100;
-/** What the last check of an item left, as `CheckRow` names it. */
-export const CHECK_COLUMNS = [
-  "scans.state",
-  "scans.tries",
-  "scans.finished_at",
-  "scans.probed_file_size as checked_file_size",
-  "scans.probed_file_modified_at as checked_file_modified_at",
-] as const;
 
 /**
  * The order requests take their turns in, for a query that names their table

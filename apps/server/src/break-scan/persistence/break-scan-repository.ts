@@ -19,6 +19,7 @@ import type {
 } from "../contracts.js";
 import { findChannelShows } from "../order/find-channel-shows.js";
 import { findFilesLeft } from "../order/find-files-left.js";
+import type { FileLeft } from "../order/sort-by-airtime.js";
 import { applyBreakEdit } from "./apply-break-edit.js";
 import {
   findLeft,
@@ -127,7 +128,7 @@ export class BreakScanRepository {
     channelIds: readonly string[],
     now: number,
     unreadableRootIds: readonly string[],
-  ): Promise<string[]> {
+  ): Promise<FileLeft[]> {
     return findFilesLeft(this.#db, channelIds, now, unreadableRootIds);
   }
 

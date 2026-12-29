@@ -21,28 +21,36 @@ export interface FileReport
       | "failureReason"
     > {
   mediaItemId: string;
+  mediaRootId: string;
   durationMs: number;
   isMovie: boolean;
   /** Whether it is due a check unasked, if a channel with commercials plays it. */
   isDue: boolean;
   /** Whether it could not be checked and is left alone. */
   isGivenUp: boolean;
+  /** Whether it failed once, and one more try is coming that someone may want. */
+  hasRetryComing: boolean;
   /** How long the last check that succeeded took. */
   tookMs: number | null;
 }
 
-/** Every available file as last read, and what decides the order of the work. */
+/**
+ * Every available file as last read, and what was asked for. What kraziTV chose
+ * itself is not here: the running service keeps that order.
+ */
 export interface LibrarySurvey {
   /** In the order Media Library lists them. */
   files: Map<string, FileReport>;
   /** Everything asked for, waiting or not, in the order of its turns. */
   requestedIds: string[];
-  /** What kraziTV chose itself, in the order to check it. */
-  leftIds: string[];
+  /** Everything a channel with commercials can air. */
+  showIds: ReadonlySet<string>;
   /** By media item. */
   airings: Map<string, NextAiring>;
-  /** Whether any channel has its shows checked without the owner asking. */
-  hasChannels: boolean;
+  /** The channels whose airtimes decide what is checked first. */
+  decidingChannelIds: ReadonlySet<string>;
+  /** When a program that someone asked about starts, and airs later next. */
+  changesAt: number;
 }
 
 /** Break Finder's four tabs. No file is in two of them. */
@@ -56,7 +64,8 @@ export type CheckedFilter = Exclude<BreaksFilter, "not_checked"> | "edited";
 
 /**
  * What the work as a whole is doing. A pause outranks everything, or an owner
- * with nothing left to check could not end one.
+ * with nothing left to check could not end one. Files that wait for a retry or
+ * for the disk do not make it running, since nothing is being checked.
  */
 export type OverviewState =
   | "running"
@@ -65,14 +74,27 @@ export type OverviewState =
   | "caught_up"
   | "nothing_to_check";
 
+/** How many files no check can start for now, by what they wait for. */
+export interface WaitingCounts {
+  /** The hour before the retry of a file that failed once. */
+  forRetry: number;
+  /** The file itself: it is not on the disk, or its media root cannot be read. */
+  forFile: number;
+}
+
 /** What Break Finder shows above its lists. */
 export interface BreakScanStatus {
   state: OverviewState;
   /** How many files each list holds, before any search or filter. */
   counts: Record<FileList, number>;
   /**
-   * How many files are to be checked or were. Files that could not be are left
-   * out, so that the rest can come to an end.
+   * How many files wait for something other than their turn, which no list says.
+   * One checked before is still under the checked files too.
+   */
+  waiting: WaitingCounts;
+  /**
+   * How many files are to be checked or were. Files that could not be, or that
+   * wait for something else, are left out, so that the rest can come to an end.
    */
   totalCount: number;
   lastFinishedAt: number | null;

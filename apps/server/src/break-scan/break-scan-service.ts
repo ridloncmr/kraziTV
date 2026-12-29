@@ -20,14 +20,9 @@ import {
   MediaRootReads,
   type MediaRootReadsOptions,
 } from "./file-check/media-root-reads.js";
+import { FilesLeftOrder, type FilesLeft } from "./order/files-left-order.js";
 import type { BreakScanRepository } from "./persistence/break-scan-repository.js";
 
-/**
- * How long the files left stay in the order worked out for them. Long enough
- * not to read a large library's programming before every file, short enough to
- * follow a schedule that grows without a change to programming.
- */
-const ORDER_LIFETIME_MS = 60 * 60_000;
 /**
  * How long files that are not on the disk are left alone before they are looked
  * for again. Nothing else may notice one that comes back unchanged.
@@ -67,16 +62,6 @@ interface RunningCheck {
   done: Promise<void>;
 }
 
-/** The files to check unasked, as last worked out; each leaves as its turn comes. */
-interface FilesLeft {
-  mediaItemIds: string[];
-  workedOutAt: number;
-  /** The look it was worked out for; a later one makes it out of date. */
-  look: number;
-  /** The media roots that could not be read then, whose files it leaves out. */
-  unreadableRootIds: readonly string[];
-}
-
 /**
  * Checks files for breaks, a few at once and never starting one while a catalog
  * scan runs: first those the owner asked for, then what is left of the shows of
@@ -99,9 +84,8 @@ export class BreakScanService {
   readonly #missing = new Set<string>();
   /** Has every missing file looked for again; active while there are any. */
   #missingRest: ScheduledTask | undefined;
-  #left: FilesLeft | undefined;
-  /** Counts what puts the files left out of date. */
-  #look = 0;
+  /** What to check unasked, in order; whatever may change it says so here. */
+  readonly #left: FilesLeftOrder;
   /**
    * Counts the calls of `#fillPlaces`, so a choice under way notices them.
    * Whatever gives a request its turn has to call it, or the request would not
@@ -124,6 +108,10 @@ export class BreakScanService {
       ...options,
       onRested: () => this.#wake(),
     });
+    this.#left = new FilesLeftOrder({
+      ...options,
+      unreadableRootIds: () => this.#roots.restingIds(),
+    });
   }
 
   /** Reads the stored pause; run before the first look or request. */
@@ -145,7 +133,14 @@ export class BreakScanService {
       running: new Map(
         [...this.#running].map(([id, { startedAt }]) => [id, startedAt]),
       ),
+      missingIds: this.#missing,
+      unreadableRootIds: this.#roots.restingIds(),
     };
+  }
+
+  /** The files checked unasked, in the very order the next one is taken from. */
+  filesLeft(): Promise<FilesLeft> {
+    return this.#left.read();
   }
 
   /** The channels whose shows are checked without the owner asking. */
@@ -186,7 +181,7 @@ export class BreakScanService {
     this.#missing.delete(mediaItemId);
     // The owner may have just plugged the drive back in. Its other files have
     // to be listed again too, since the timer that would do so is gone.
-    if (this.#roots.release()) this.#look += 1;
+    if (this.#roots.release()) this.#left.putOutOfDate();
     this.#watcher?.allChanged();
     this.#fillPlaces();
   }
@@ -202,6 +197,8 @@ export class BreakScanService {
     for (const check of this.#running.values()) {
       if (!check.runsWhilePaused) check.calledOff.abort();
     }
+    // Those left the order as they started, and wait in it again.
+    this.#left.putOutOfDate();
     this.#fillPlaces();
   }
 
@@ -253,7 +250,7 @@ export class BreakScanService {
    */
   #wake(): void {
     this.#roots.release();
-    this.#look += 1;
+    this.#left.putOutOfDate();
     this.#watcher?.allChanged();
     this.#fillPlaces();
   }
@@ -367,12 +364,13 @@ export class BreakScanService {
         return undefined;
       }
 
-      const left = await this.#findLeft();
+      const left = await this.#left.read();
       // One being checked stays listed, in case its file changes meanwhile.
-      const index = left.mediaItemIds.findIndex(
-        (id) => !this.#running.has(id) && !this.#missing.has(id),
+      const index = left.files.findIndex(
+        ({ mediaItemId: id }) =>
+          !this.#running.has(id) && !this.#missing.has(id),
       );
-      const id = index < 0 ? undefined : left.mediaItemIds[index];
+      const id = index < 0 ? undefined : left.files[index]?.mediaItemId;
       const target =
         id === undefined ? undefined : await breaks.findLeft(id, now());
       // Chosen only if nothing changed meanwhile: a request may go first now, or
@@ -380,13 +378,13 @@ export class BreakScanService {
       if (
         fillings === this.#fillings &&
         now() < searched.nextRetryAt &&
-        this.#isCurrent(left)
+        this.#left.isCurrent(left)
       ) {
         if (id === undefined) {
           await this.#awaitNextRetry(Math.min(searched.at, left.workedOutAt));
           return undefined;
         }
-        left.mediaItemIds.splice(index, 1);
+        left.files.splice(index, 1);
         if (target !== undefined) return target;
       }
       // Thousands of files in a row may need no check any more, and passing
@@ -394,42 +392,6 @@ export class BreakScanService {
       await yieldToEventLoop();
     }
     return undefined;
-  }
-
-  /** Gives the files left, worked out again once they may be out of date. */
-  async #findLeft(): Promise<FilesLeft> {
-    const { breaks, channelsWithCommercials, now } = this.#options;
-    const current = this.#left;
-    if (
-      current !== undefined &&
-      this.#isCurrent(current) &&
-      now() - current.workedOutAt < ORDER_LIFETIME_MS
-    ) {
-      return current;
-    }
-    // Read first, so a look asked for meanwhile puts this list out of date.
-    const look = this.#look;
-    const unreadableRootIds = this.#roots.restingIds();
-    const workedOutAt = now();
-    const channelIds = await channelsWithCommercials();
-    const mediaItemIds = await breaks.findFilesLeft(
-      channelIds,
-      workedOutAt,
-      unreadableRootIds,
-    );
-    this.#left = { mediaItemIds, workedOutAt, look, unreadableRootIds };
-    return this.#left;
-  }
-
-  /**
-   * Whether nothing has put a list out of date. A media root that has stopped
-   * answering since does: passing over its files one by one could take minutes.
-   */
-  #isCurrent({ look, unreadableRootIds }: FilesLeft): boolean {
-    return (
-      look === this.#look &&
-      this.#roots.restingIds().every((id) => unreadableRootIds.includes(id))
-    );
   }
 
   /** Leaves a file that is not on the disk alone for a while, as #missing says. */

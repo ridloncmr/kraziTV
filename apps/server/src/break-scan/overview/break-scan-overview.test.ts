@@ -5,6 +5,7 @@ import { setUpBreakScanChannel } from "../../testing/break-scan-channel-setup.js
 import {
   failure,
   FOUND,
+  GONE,
   HOUR,
   MINUTE,
   TWO_MARKS,
@@ -14,6 +15,8 @@ import {
   insertTitledItems,
 } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
+import { flushMicrotasks } from "../../testing/flush-microtasks.js";
+import { createBarrier } from "../../testing/test-barrier.js";
 import { countQueries } from "../../testing/query-counter.js";
 import { cleanUpTestEnvironment } from "../../testing/test-environment.js";
 import { BreakScanOverview } from "./break-scan-overview.js";
@@ -122,6 +125,7 @@ describe("BreakScanOverview.status", () => {
     await expect(overview.status()).resolves.toEqual({
       state: "nothing_to_check",
       counts: { checking: 0, up_next: 0, checked: 0, failed: 0 },
+      waiting: { forRetry: 0, forFile: 0 },
       totalCount: 0,
       lastFinishedAt: null,
       nextDayMsLeft: null,
@@ -236,6 +240,59 @@ describe("BreakScanOverview.status", () => {
   });
 });
 
+describe("BreakScanOverview.status, estimating", () => {
+  it("leaves airings on a channel without commercials out of the next day", async () => {
+    const context = await setUp();
+    const { overview, service, db } = context;
+    await db
+      .insertInto("channels")
+      .values({ ...channelFixture, id: "other", number: "7", name: "Other" })
+      .execute();
+    await context.addToChannel("c");
+    await context.finishOthers(TEN);
+    await service.pause();
+    await context.airs("a", 1);
+    // Last in the order, since the channel it airs on plays no commercials.
+    await context.airs("c", 3, "other");
+
+    await expect(overview.status()).resolves.toMatchObject({
+      nextDayMsLeft: MINUTE,
+      allMsLeft: 3 * MINUTE,
+    });
+  });
+
+  it("still estimates while finished files wait to be checked again", async () => {
+    const context = await setUp();
+    const { overview, service } = context;
+    await context.finishOthers(TEN);
+    await service.pause();
+    for (const id of TEN) await context.requestInBulk(id, 1);
+
+    await expect(overview.status()).resolves.toMatchObject({
+      counts: { checked: 0, up_next: 12 },
+      allMsLeft: 12 * MINUTE,
+    });
+  });
+
+  it("does not call a failure the last file finished", async () => {
+    const context = await setUp();
+    const { overview, service, clock } = context;
+    service.lookAgain();
+    await context.checkAll();
+    clock.advance(HOUR);
+    await service.request("a");
+    (await context.started(3)).reject(failure());
+
+    await vi.waitFor(async () =>
+      expect(await overview.status()).toMatchObject({
+        counts: { checking: 0, checked: 2 },
+        waiting: { forRetry: 1 },
+        lastFinishedAt: FIXTURE_TIME,
+      }),
+    );
+  });
+});
+
 describe("BreakScanOverview.list", () => {
   it("lists what waits in the order it runs, with when and where it airs", async () => {
     const context = await setUp();
@@ -264,6 +321,91 @@ describe("BreakScanOverview.list", () => {
     await service.resume();
     await context.checkAll();
     expect(context.checked()).toEqual(["c", "a", "d", "b"]);
+  });
+
+  /** Settles checks one by one, each the one listed first just before. */
+  const expectListedOrder = async (
+    { ids, started, checked }: Awaited<ReturnType<typeof setUp>>,
+    from: number,
+    to: number,
+  ) => {
+    for (let count = from; count < to; count++) {
+      const [next] = await ids("up_next");
+      (await started(count)).resolve(FOUND);
+      await started(count + 1);
+      expect(checked()[count]).toBe(next);
+    }
+  };
+
+  it("lists first what is checked next, whatever was asked for and whenever it airs", async () => {
+    const context = await setUp();
+    const { service, db, clock } = context;
+    await insertTitledItems(db, ["e", "f", "g"]);
+    for (const id of ["c", "e", "f", "g"]) await context.addToChannel(id);
+    // Asked for in an order other than the one they air in.
+    await context.requestInBulk("d", 1);
+    clock.advance(1);
+    await context.requestInBulk("f", 1);
+    clock.advance(1);
+    await context.requestInBulk("e", 1);
+    await context.airs("e", 1);
+    await context.airs("f", 3);
+    await context.airs("g", 2);
+    await service.checkNext("c");
+    service.lookAgain();
+
+    await expectListedOrder(context, 1, 7);
+  });
+
+  it("lists a file whose retry comes due while others are checked in its turn", async () => {
+    const context = await setUp();
+    const { service, clock, ids } = context;
+    for (const id of ["c", "d"]) await context.addToChannel(id);
+    await context.airs("a", 5);
+    service.lookAgain();
+    (await context.started(1)).reject(failure());
+    await context.started(2);
+    clock.advance(30 * MINUTE);
+    // A media scan ended, so the order is worked out half an hour in.
+    service.lookAgain();
+    await expect(ids("up_next")).resolves.toEqual(["c", "d"]);
+
+    clock.advance(30 * MINUTE - 1);
+    await expect(ids("up_next")).resolves.toEqual(["c", "d"]);
+    clock.advance(1);
+
+    await expect(ids("up_next")).resolves.toEqual(["a", "c", "d"]);
+    await expectListedOrder(context, 2, 5);
+  });
+
+  it("moves a file back once the program it was in front for has started", async () => {
+    const context = await setUp();
+    const { service, clock, ids } = context;
+    for (const id of ["c", "d"]) await context.addToChannel(id);
+    await context.airs("a", 0.1);
+    await context.airs("b", 0.2);
+    await context.airs("c", 0.5);
+    await context.airs("d", 2);
+    service.lookAgain();
+    await context.started(1);
+    await expect(ids("up_next")).resolves.toEqual(["b", "c", "d"]);
+
+    clock.advance(35 * MINUTE);
+
+    await expect(ids("up_next")).resolves.toEqual(["d", "b", "c"]);
+    await expectListedOrder(context, 1, 4);
+  });
+
+  it("lists what a pause stopped in its turn again", async () => {
+    const context = await setUp();
+    const { service } = context;
+    service.lookAgain();
+    await context.started(1);
+    await context.listed({ checking: ["a"], up_next: ["b"] });
+
+    await service.pause();
+
+    await context.listed({ up_next: ["a", "b"] });
   });
 
   it("prefers the channel whose airing decides the order", async () => {
@@ -342,6 +484,7 @@ describe("BreakScanOverview.list", () => {
     await context.listed({});
     await expect(overview.status()).resolves.toMatchObject({
       state: "caught_up",
+      waiting: { forRetry: 1, forFile: 0 },
       totalCount: 0,
     });
 
@@ -372,6 +515,75 @@ describe("BreakScanOverview.list", () => {
     await context.passAnHour();
     (await context.started(4)).reject(failure());
     await context.listed({ checked: ["b"], failed: ["a"] });
+  });
+
+  it("lists a file that failed twice under its chapter marks once it has enough", async () => {
+    const context = await setUp();
+    const { service, ids, overview } = context;
+    await context.setItem("b", { status: "missing" });
+    service.lookAgain();
+    await context.failTwice(1);
+    await context.listed({ failed: ["a"] });
+
+    await context.readChapters("a", TWO_MARKS);
+    service.lookAgain();
+
+    await context.listed({});
+    await expect(ids("checked", "uses_chapter_marks")).resolves.toEqual(["a"]);
+    await expect(overview.status()).resolves.toMatchObject({
+      waiting: { forRetry: 0, forFile: 0 },
+      totalCount: 0,
+    });
+  });
+
+  it("counts a file that is not on the disk apart, and is not running for it", async () => {
+    const context = await setUp();
+    const { service, detector, overview, timers } = context;
+    detector.stamps.set("/media/movies/a.mkv", GONE);
+    service.lookAgain();
+    (await context.started(1)).resolve(FOUND);
+
+    await context.listed({ checked: ["b"] });
+    await expect(overview.status()).resolves.toMatchObject({
+      state: "caught_up",
+      waiting: { forRetry: 0, forFile: 1 },
+      totalCount: 1,
+    });
+
+    // It is back when it is next looked for, an hour later.
+    detector.stamps.delete("/media/movies/a.mkv");
+    timers.fire(HOUR);
+    await context.listed({ checking: ["a"], checked: ["b"] });
+    await expect(overview.status()).resolves.toMatchObject({
+      state: "running",
+      waiting: { forFile: 0 },
+    });
+  });
+
+  it("counts files on a media root that cannot be read the same way, asked for or not", async () => {
+    const context = await setUp();
+    const { service, detector, overview, channelIds } = context;
+    detector.isRootListed = false;
+    detector.stamps.set("/media/movies/a.mkv", GONE);
+    await context.requestInBulk("d", 1);
+    await context.requestInBulk("a", 1);
+    service.lookAgain();
+
+    await vi.waitFor(async () =>
+      expect(await overview.status()).toMatchObject({
+        state: "caught_up",
+        counts: { checking: 0, up_next: 0 },
+        waiting: { forRetry: 0, forFile: 3 },
+      }),
+    );
+
+    // Without a channel, nobody wants "b" checked any more.
+    channelIds.length = 0;
+    await service.pause();
+    overview.allChanged();
+    await expect(overview.status()).resolves.toMatchObject({
+      waiting: { forFile: 2 },
+    });
   });
 
   it("lists a file replaced since the last media scan as one that could not be checked", async () => {
@@ -508,6 +720,96 @@ describe("BreakScanOverview, read every second", () => {
     expect(counted.count() - edited).toBeLessThan(wholeLibrary);
   });
 
+  it("notices a resume, and what changed before it, at once", async () => {
+    const context = await setUp();
+    const { overview, service, ids, scan } = context;
+    await service.pause();
+    scan.running = true;
+    await expect(ids("up_next")).resolves.toEqual(["a", "b"]);
+
+    await context.addToChannel("c");
+    await context.setItem("c", { title: "Changed" });
+    await context.catalogNewVersion();
+    await context.setItem("b", { status: "missing" });
+    await service.resume();
+
+    await expect(ids("up_next")).resolves.toEqual(["a", "c"]);
+    await expect(overview.status()).resolves.toMatchObject({
+      counts: { up_next: 2 },
+    });
+  });
+
+  it("notices files removed from the catalog at once", async () => {
+    const context = await setUp();
+    const { overview, service } = context;
+    service.lookAgain();
+    await context.checkAll();
+    await expect(overview.status()).resolves.toMatchObject({
+      counts: { checked: 2 },
+    });
+
+    await context.setItem("a", { removed_at: FIXTURE_TIME });
+    service.stopRemoved({ mediaItemIds: ["a"] });
+
+    await expect(overview.status()).resolves.toMatchObject({
+      counts: { checked: 1 },
+    });
+  });
+
+  it("reads a file again whose check ends while the answer is worked out", async () => {
+    const context = await setUp();
+    const { overview, service, counted } = context;
+    await service.pause();
+    await overview.status();
+    const barrier = createBarrier();
+    const { transaction } = counted.db;
+    // Holds the read of the first change until the second one is made.
+    vi.spyOn(counted.db, "transaction").mockImplementationOnce(() => {
+      const begun = transaction.call(counted.db);
+      const execute = begun.execute.bind(begun);
+      begun.execute = async (run) => {
+        const read = await execute(run);
+        await barrier.wait();
+        return read;
+      };
+      return begun;
+    });
+    await service.edit("a", { kind: "keep_whole", keepWhole: true });
+    const answer = overview.list({
+      list: "up_next",
+      search: "",
+      limit: 50,
+      offset: 0,
+    });
+    await barrier.reached;
+    await service.edit("b", { kind: "keep_whole", keepWhole: true });
+    barrier.release();
+
+    expect((await answer).files.map(({ noBreaks }) => noBreaks)).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it("reads the library once more, not once for each change made meanwhile", async () => {
+    const context = await setUp();
+    const { overview, service } = context;
+    await service.pause();
+    const readings = vi.spyOn(service, "channelsWithCommercials");
+    await overview.status();
+    readings.mockClear();
+
+    const answers = [];
+    for (let change = 0; change < 10; change++) {
+      overview.allChanged();
+      answers.push(overview.status());
+      await flushMicrotasks(20);
+    }
+    await Promise.all(answers);
+
+    expect(readings.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
   it("lets the server do other work between its reads of a large library", async () => {
     const context = await setUp();
     const { overview, service, db } = context;
@@ -545,6 +847,15 @@ describe("BreakScanOverview, read every second", () => {
           isScanning: false,
           maxRunning: 1,
           running: new Map(),
+          missingIds: new Set(),
+          unreadableRootIds: [],
+        }),
+        filesLeft: async () => ({
+          files: [],
+          workedOutAt: FIXTURE_TIME,
+          look: 0,
+          unreadableRootIds: [],
+          nextRetryAt: Infinity,
         }),
         channelsWithCommercials: async () => [],
       },
