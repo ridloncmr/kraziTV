@@ -1229,10 +1229,11 @@ It uses no demo library.
 Complete on 2026-12-29. **Breaks…** opens from Media details and from every Break
 Finder row, with a preview, a timeline, and the list of a file's breaks, which
 can be played, added, moved, removed, accepted, undone, and checked again. A file
-is left only once its changes are stored, `GET /media-items/:id/breaks` also gives
-the file's length, and moving a break off a place the owner had put it gives back
-one found beside that place. Clips and infomercials get no **Breaks…**, since
-nothing airs inside them.
+is left once its changes are stored, or at once on a second press, and
+`GET /media-items/:id/breaks` also gives the file's length. Clips and infomercials
+get no **Breaks…**, since nothing airs inside them. Deferred, for a ticket of its
+own: a break moved to within three seconds of a found one, then moved on, takes the
+found one with it.
 
 **Goal**: The owner can see every break in a file, judge it, and fix it.
 

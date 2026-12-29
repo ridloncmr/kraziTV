@@ -12,6 +12,12 @@ import { breakTime } from "./break-time.js";
 
 export const DIALOG_TITLE = "Breaks";
 export const LOOKING = "Looking for breaks";
+export const LEAVING = {
+  close: "Closing as soon as your changes are saved.",
+  step: "Going on as soon as your changes are saved.",
+};
+export const LEAVE_NOW_HINT =
+  "Press again to leave now. If a change then can't be saved, it is lost and nothing tells you.";
 export const POSITION_LABEL = "Preview position";
 export const TIMELINE_LABEL = "Breaks in this file";
 export const PLAY_FROM_HERE = "Play from here";

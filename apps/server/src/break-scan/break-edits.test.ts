@@ -135,35 +135,17 @@ describe("the owner's break edits", () => {
     await expect(points()).resolves.toContainEqual([OWN, "owner"]);
   });
 
-  it("give back a break found where another was moved to, once that one moves on", async () => {
+  it("leave nothing behind when a break is moved on after a rescan found it beside its place", async () => {
     const { edit, points, check } = await setup();
-    const neighbor = {
-      ...FADE,
-      instantMs: FADE.instantMs + 2 * MINUTE + 1_000,
-    };
-    await check([FADE, neighbor]);
-    const there = neighbor.instantMs - 1_000;
+    await check([FADE]);
+    await edit({ kind: "add", instantMs: FADE.instantMs });
+    await check([shifted(FADE.instantMs)]);
 
-    await edit({ kind: "move", fromMs: FADE.instantMs, toMs: there });
-    await expect(points()).resolves.toEqual([
-      [there, "owner"],
-      [MARK.startMs, "chapter"],
-    ]);
-    await edit({ kind: "move", fromMs: there, toMs: FADE.instantMs });
-
-    await expect(points()).resolves.toEqual([
-      [FADE.instantMs, "owner"],
-      [neighbor.instantMs, "found"],
-      [MARK.startMs, "chapter"],
-    ]);
-    // Back where they were found, so moving on leaves neither behind.
     await edit({ kind: "move", fromMs: FADE.instantMs, toMs: OWN });
-    await edit({ kind: "add", instantMs: MARK.startMs });
-    await edit({ kind: "move", fromMs: MARK.startMs, toMs: 90 * MINUTE });
+
     await expect(points()).resolves.toEqual([
-      [neighbor.instantMs, "found"],
+      [MARK.startMs, "chapter"],
       [OWN, "owner"],
-      [90 * MINUTE, "owner"],
     ]);
   });
 

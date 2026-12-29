@@ -17,8 +17,11 @@ export function BreakTimeDialog({
   title: string;
   initialMs: number;
   durationMs: number;
-  /** Takes the typed time; not called when it was left as it was. */
-  onTime: (ms: number) => void;
+  /**
+   * Takes the time, and whether the owner typed it. A typed one is meant even
+   * when it is the one shown, since the break may be on its way elsewhere.
+   */
+  onTime: (ms: number, isTyped: boolean) => void;
   onClose: () => void;
 }) {
   const initial = breakTime(initialMs);
@@ -27,13 +30,13 @@ export function BreakTimeDialog({
   const [problem, setProblem] = useState<string>();
   /** Uses the time, or says what is wrong with it. */
   function submit() {
-    // The shown time is rounded, so left alone it still means the exact one.
+    // The shown time is rounded, so the same one still means the exact one.
     const ms = text.trim() === initial ? initialMs : parseBreakTime(text);
     const wrong = timeProblem(ms, durationMs);
     setProblem(wrong);
     if (wrong !== undefined || ms === undefined) return;
     onClose();
-    onTime(ms);
+    onTime(ms, typed !== undefined);
   }
   return (
     <WindowDialog title={title} onClose={onClose}>

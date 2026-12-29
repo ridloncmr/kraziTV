@@ -48,10 +48,13 @@ export function FileBreaks({
   ref,
   item,
   visible,
+  isLeaving,
 }: {
   ref: Ref<OpenFile>;
   item: MediaItem;
   visible: boolean;
+  /** Takes nothing more from the owner, who is only waiting to leave. */
+  isLeaving: boolean;
 }) {
   const file = useItemBreaks(item, visible);
   const { breaks, edit, failures, finish } = file;
@@ -61,7 +64,7 @@ export function FileBreaks({
   const readError = failures.length > 0 ? undefined : file.readError;
   const stale = staleRowWords(readError, item.title);
   return (
-    <div className="breaks-dialog">
+    <div className="breaks-dialog" inert={isLeaving}>
       <p>
         {item.title}
         <small className="secondary path-cell">{item.path}</small>
@@ -191,11 +194,12 @@ function BreakEditor({
   /** Adds a break at an instant. */
   const add = (instantMs: number) =>
     void onEdit(() => ({ kind: "add", instantMs }));
-  /** Moves a break from where it is by then; one left where it was is no edit. */
-  async function move(where: () => number, toMs: number) {
-    if (toMs !== where())
-      await onEdit(() => ({ kind: "move", fromMs: where(), toMs }));
-  }
+  /** Moves a break from where it is by then; one there already needs no edit. */
+  const move = (where: () => number, toMs: number) =>
+    onEdit(() => {
+      const fromMs = where();
+      return fromMs === toMs ? undefined : { kind: "move", fromMs, toMs };
+    });
   /** Does what a row's button says, to its break wherever that is on its way to. */
   function act(action: BreakAction, { instantMs }: BreakPoint) {
     const where = onFollow(instantMs);
@@ -293,7 +297,9 @@ function BreakEditor({
           title={BREAK_ACTIONS.retime.replace("…", "")}
           initialMs={asking.where()}
           durationMs={durationMs}
-          onTime={(toMs) => void move(asking.where, toMs)}
+          onTime={(toMs, isTyped) => {
+            if (isTyped) void move(asking.where, toMs);
+          }}
           onClose={closeQuestion}
         />
       )}
