@@ -123,7 +123,8 @@ export interface SignalPreparation {
    * Synchronously and irrevocably makes this item the session's output,
    * starting it and truncating the previous item. If the previous item ended
    * first, output stays open and idle until this commit. A preparation whose
-   * process already failed commits its stand-in.
+   * process already failed commits its stand-in. Throws once a discard has
+   * begun, whether or not it has finished.
    */
   commit(): void;
   /** Releases an uncommitted preparation. This operation is idempotent. */
