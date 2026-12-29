@@ -368,7 +368,9 @@ and 24 movies from the owner's library, with their marks hidden:
 - **It depends on whether the show was made for commercials.** The two kinds
   are nothing alike, so plan from the table below and not from one average. An
   agent told them apart by the kind of channel that first aired each show,
-  after seeing the scores, so the split is approximate.
+  after seeing the scores, so the split is approximate. Streaming services and
+  public broadcasters count as made without commercials. The recorded run
+  names no show, so it alone cannot rebuild the table.
 
 | Episodes of shows    | Files          | Marks found      | Trusted points on a mark | No trusted point |
 | -------------------- | -------------- | ---------------- | ------------------------ | ---------------- |
@@ -388,9 +390,10 @@ Of the 24 movies, 15 (63%) had no trusted point.
   file or show: five by 13.6 to 14.5 s, three by 3.3 s, and three by 3.8 to
   6.9 s. Counting them as right, with the one a hair over 3 s early, gives 133
   of 154 points (86%) and 134 of 548 marks (24.5%).
-- **Some marks could not all be found.** 60 of the 548 are within 60 seconds of
-  an earlier one, and only one trusted point is kept in that time. Counting
-  such marks as one, as the skip rule does, gives 121 of 488 (25%).
+- **Some marks could not all be found.** 86 of the 548 are within 60 seconds of
+  an earlier one, and only one trusted point is kept in that time. Thinning
+  the marks to one per 60 seconds, as the skip rule does, drops 60 of them and
+  gives 121 of 488 (25%).
 - **These files all have marks, so they do get breaks.** Nobody has measured
   the files without marks, which are the ones that depend on finding them.
 - **The fixture**, `scripts/break-accuracy/recorded-run.json`, gives each file
