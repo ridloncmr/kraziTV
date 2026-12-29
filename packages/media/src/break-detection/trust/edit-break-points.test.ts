@@ -32,9 +32,8 @@ function file(
       for (const one of wanted) {
         edits = editBreakPoints({ candidates, chapters, edits }, one);
         // Storage has room for one of the two at an instant.
-        expect(
-          new Set(edits.addedMs).isDisjointFrom(new Set(edits.removedMs)),
-        ).toBe(true);
+        const both = [...edits.addedMs, ...edits.removedMs];
+        expect(new Set(both).size).toBe(both.length);
       }
     },
     check(found: readonly BreakCandidate[]) {
