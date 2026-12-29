@@ -10,13 +10,16 @@ import {
   cleanUpTestEnvironment,
   createTemporaryDirectory,
 } from "../../testing/test-environment.js";
+import {
+  LAST_IN_1_0,
+  ROWS_ADDED_AFTER,
+  ROWS_CHANGED_ON_PURPOSE,
+  type UpgradedRow,
+} from "../../testing/upgrade-rows.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 import { migrateDatabase } from "./migrate-database.js";
 
 afterEach(cleanUpTestEnvironment);
-
-/** The last migration v1.0.0 shipped. Later ones first run on an upgrade. */
-const LAST_IN_1_0 = 37;
 
 /** Kysely's own statement, run after each migration to record it as applied. */
 const RECORDS_A_MIGRATION = /^insert into "kysely_migration" /;
@@ -88,42 +91,68 @@ function readAll(path: string) {
     .filter(({ type }) => type === "table")
     .map(({ name }) => ({
       table: name,
-      rows: sqlite.prepare(`select * from "${name}"`).all() as object[],
+      rows: sqlite.prepare(`select * from "${name}"`).all() as UpgradedRow[],
     }));
   sqlite.close();
   return { schema, rows };
 }
 
-/** The owner's data, by the migration that first has somewhere to put it. */
-const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
-  1: `
-    insert into media_roots (id, path, path_key, enabled, created_at, updated_at)
-    values
-      ('root', '/media', '/media', 1, 0, 0),
-      ('other', '/other', '/other', 1, 0, 0);
-    insert into media_items (id, media_root_id, path, path_key, title,
-      duration_ms, has_audio, status, created_at, updated_at, last_seen_at)
-    values
-      ('a', 'root', '/media/a.mkv', '/media/a.mkv', 'A', 1000, 1,
-        'available', 0, 0, 0),
-      ('b', 'root', '/media/b.mkv', '/media/b.mkv', 'B', 2000, 1,
-        'available', 0, 0, 0);`,
-  [LAST_IN_1_0]: `
-    insert into channels (id, number, name, enabled, created_at, updated_at)
-    values ('channel', '4', 'Four', 1, 0, 0);
-    insert into media_collections (id, name, created_at, updated_at)
-    values ('collection', 'Both', 0, 0);
-    insert into media_collection_items
-      (media_collection_id, media_item_id, position, created_at)
-    values ('collection', 'a', 0, 0), ('collection', 'b', 1, 0);
-    insert into schedule_entries (id, channel_id, media_item_id, title,
-      starts_at, ends_at, duration_ms, sequence_number, media_collection_id,
-      created_at, updated_at)
-    values ('entry', 'channel', 'a', 'A', 0, 1000, 1000, 0, 'collection', 0, 0);`,
-  45: `
-    insert into media_chapters (media_item_id, position, start_ms)
-    values ('a', 0, 500);`,
-};
+/**
+ * Lists what a table rebuild can forget: columns, foreign keys, and indexes.
+ * Its check constraints are left out, since rebuilding one is how they change.
+ */
+function schemaParts(path: string) {
+  const sqlite = new SqliteDatabase(path);
+  const parts = sqlite
+    .prepare(
+      `select 'column ' || t.name || '.' || c.name
+        from sqlite_master t, pragma_table_info(t.name) c
+        where t.type = 'table'
+      union all
+      select 'foreign key ' || t.name || '.' || k."from" || ' to ' || k."table"
+          || ' on delete ' || k.on_delete
+        from sqlite_master t, pragma_foreign_key_list(t.name) k
+        where t.type = 'table'
+      union all
+      select type || ' ' || name || ' ' || coalesce(sql, '')
+        from sqlite_master where type <> 'table'`,
+    )
+    .pluck()
+    .all() as string[];
+  sqlite.close();
+  return parts;
+}
+
+/** Lists the columns that hold nothing but their default in every row. */
+function columnsWithoutData(path: string) {
+  const sqlite = new SqliteDatabase(path);
+  const columns = sqlite
+    .prepare(
+      `select t.name as "table", c.name, coalesce(c.dflt_value, 'null') as preset
+      from sqlite_master t, pragma_table_info(t.name) c
+      where t.type = 'table' and t.name not like 'kysely_%'`,
+    )
+    .all() as { table: string; name: string; preset: string }[];
+  const without = columns.filter(
+    ({ table, name, preset }) =>
+      sqlite
+        .prepare(`select 1 from "${table}" where "${name}" is not (${preset})`)
+        .get() === undefined,
+  );
+  sqlite.close();
+  return without.map(({ table, name }) => `${table}.${name}`);
+}
+
+/** Gives what upgrading must make of a row from one version's database. */
+function upgradedRow(table: string, row: UpgradedRow, version: number) {
+  let upgraded: UpgradedRow | undefined = row;
+  // Numeric keys come in ascending order, as the migrations run.
+  for (const [number, change] of Object.entries(ROWS_CHANGED_ON_PURPOSE)) {
+    if (upgraded === undefined) break;
+    if (Number(number) > version) upgraded = change(table, upgraded);
+  }
+  return upgraded;
+}
 
 /**
  * Adds a version's rows, and dates every migration to a time no test runs at,
@@ -176,18 +205,32 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
       const path = `${next}-${version}`;
       await copyFile(next, path);
       const before = readAll(path);
+      const partsBefore = schemaParts(path);
+      expect(
+        columnsWithoutData(path),
+        `Version ${version} has columns without data. Add rows to upgrade-rows.ts`,
+      ).toEqual([]);
       await migrateFile(path);
 
       const after = readAll(path);
       expect(after.schema).toEqual(schema);
-      // Migrations may add columns, tables, and rows, and never take one away.
+      const parts = new Set(schemaParts(path));
+      expect(
+        partsBefore.filter((part) => !parts.has(part)),
+        `lost from version ${version}`,
+      ).toEqual([]);
+      // Migrations may add columns, tables, and rows, and take one away only on
+      // purpose.
       for (const { table, rows } of before.rows) {
         expect(
-          after.rows.find((other) => other.table === table)?.rows,
+          after.rows.find((other) => other.table === table)?.rows ?? [],
           `${table} from version ${version}`,
         ).toEqual(
           expect.arrayContaining(
-            rows.map((row) => expect.objectContaining(row) as unknown),
+            rows
+              .map((row) => upgradedRow(table, row, version))
+              .filter((row) => row !== undefined)
+              .map((row) => expect.objectContaining(row) as unknown),
           ),
         );
       }
@@ -229,6 +272,55 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
       ).rejects.toThrow("because the disk is full");
       expect(readAll(path), `full at ${statement}`).toEqual(before);
     }
+  });
+
+  it("says the disk is full when SQLite cannot grow its shared memory", async () => {
+    const { copy } = await databaseFrom1_0();
+
+    await expect(
+      migrateFile(await copy("nearly-full"), () => {
+        throw new SqliteDatabase.SqliteError(
+          "disk I/O error",
+          "SQLITE_IOERR_SHMSIZE",
+        );
+      }),
+    ).rejects.toThrow("because the disk is full");
+  });
+
+  // Kysely's own order check compares these times, and would refuse every start
+  // after an upgrade made under a clock that was behind.
+  it("starts again after an upgrade with the clock set back", async () => {
+    const { copy } = await databaseFrom1_0();
+    const path = await copy("clock");
+    changeFile(path, "update kysely_migration set timestamp = '2999-01-01'");
+
+    await migrateFile(path);
+    const upgraded = readAll(path);
+
+    await migrateFile(path);
+    expect(readAll(path)).toEqual(upgraded);
+  });
+
+  it.each([
+    [
+      "a record is missing before a later one",
+      "delete from kysely_migration where name like '038%'",
+      "038_source_facts before it is not",
+    ],
+    [
+      "a newer version made it",
+      "insert into kysely_migration values ('999_future', '2026-01-01')",
+      "999_future is missing",
+    ],
+  ])("refuses a database when %s", async (_, damage, words) => {
+    const { copy } = await databaseFrom1_0();
+    const path = await copy("refused");
+    await migrateFile(path);
+    changeFile(path, damage);
+    const before = readAll(path);
+
+    await expect(migrateFile(path)).rejects.toThrow(words);
+    expect(readAll(path)).toEqual(before);
   });
 
   // Foreign keys stay on inside a transaction, so dropping a table deletes or
@@ -291,7 +383,7 @@ describe("migrateDatabase, on a full disk before v1.0.0", () => {
         if (!statement.startsWith(start)) return;
         // As a full disk can also change the data version by itself.
         if (sqlite.inTransaction) sqlite.exec("rollback");
-        commitFromAnotherConnection(path, "pragma user_version = 1");
+        changeFile(path, "pragma user_version = 1");
         failAsDiskFull(sqlite);
       }),
     ).rejects.toThrow(`${words} the disk is full`);
@@ -299,9 +391,9 @@ describe("migrateDatabase, on a full disk before v1.0.0", () => {
 });
 
 /** Changes a database file from outside, as a second server would. */
-function commitFromAnotherConnection(path: string, change: string) {
+function changeFile(path: string, statement: string) {
   const other = new SqliteDatabase(path);
-  other.exec(change);
+  other.exec(statement);
   other.close();
 }
 
@@ -337,13 +429,27 @@ describe("migrateDatabase, beside a second server", () => {
     expect(readAll(path).schema).toEqual(readAll(alone).schema);
   });
 
+  it("does not wait for a write lock when nothing is pending", async () => {
+    const { copy } = await databaseFrom1_0();
+    const path = await copy("current");
+    await migrateFile(path);
+    const other = new SqliteDatabase(path);
+    other.exec("begin immediate");
+
+    try {
+      await expect(migrateFile(path)).resolves.toBeUndefined();
+    } finally {
+      other.close();
+    }
+  });
+
   it("names the other server when that one made the change first", async () => {
     const path = join(await createTemporaryDirectory(), "shared.sqlite");
 
     await expect(
       migrateFile(path, (statement) => {
         if (!statement.startsWith('create table "media_roots"')) return;
-        commitFromAnotherConnection(path, "create table media_roots (id text)");
+        changeFile(path, "create table media_roots (id text)");
       }),
     ).rejects.toMatchObject({
       message: expect.stringContaining("another kraziTV server"),
@@ -357,7 +463,7 @@ describe("migrateDatabase, beside a second server", () => {
     await expect(
       migrateFile(path, (statement) => {
         if (!statement.startsWith('create table "media_roots"')) return;
-        commitFromAnotherConnection(path, "create table media_roots (id text)");
+        changeFile(path, "create table media_roots (id text)");
         // As 019 and 034 do when the table they rebuild is already rebuilt.
         throw new Error("media_roots does not hold the expected definition");
       }),

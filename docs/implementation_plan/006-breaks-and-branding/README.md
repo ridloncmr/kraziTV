@@ -192,6 +192,17 @@ leaves the database as it was. That sets three rules, which
 - So never drop a table that another table refers to, such as `media_items`:
   that deletes or clears the rows that refer to it.
 
+The test also upgrades a database with data in every column, and refuses a
+migration that loses or changes any of it, or loses a column, a foreign key or
+an index. It does not check that a rebuilt table keeps its check constraints.
+Two things go in `apps/server/src/testing/upgrade-rows.ts`, under the
+migration's number:
+
+- In `ROWS_ADDED_AFTER`, a value other than the default for every table and
+  column it adds. The test names the ones that are missing.
+- In `ROWS_CHANGED_ON_PURPOSE`, only when it is meant to change or delete
+  existing rows, what it makes of each. The test then expects exactly that.
+
 `down` runs only in tests. The server never runs one, since it would delete the
 owner's data.
 
