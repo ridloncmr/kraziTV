@@ -390,7 +390,9 @@ in this spec. The fixture keeps times only, never media.
   how many tries it has had, why it failed, the owner's no-breaks choice, and
   the file's size and modified time when the owner last edited its break points.
 - `media_break_requests`: items the owner asked to have checked, whether they
-  go first, and whether they run while paused. Deleted when the item finishes.
+  go first, whether they run while paused, and whether they are checked even with
+  enough chapter marks. Deleted when the item finishes or turns out to need no
+  check.
 - One server setting: whether the scan is paused.
 - `media_break_candidates`: item, instant, black and silence lengths. This is
   evidence, replaced by each scan.

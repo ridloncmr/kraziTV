@@ -45,7 +45,8 @@ puts typed files in buckets later.
 
 Phase 1 and CLIP-004 can start now, beside break detection. CLIP-002 follows
 CLIP-004, and CLIP-003 waits for the quick look's LOOK-005. CLIP-005 carries
-the first migration and waits for BRK-013, the last break detection migration.
+the first migration and waits for BRK-013. BRK-026 of break detection adds one
+more between CLIP-005's and CLIP-010's.
 
 ### Choices The Spec Leaves Open
 
@@ -537,7 +538,7 @@ itself.
 
 **Scope**:
 
-- Migration `050`: `clip_type_suggestion_decisions`, declined suggestions by
+- Migration `051`: `clip_type_suggestion_decisions`, declined suggestions by
   media item, deleted with the item.
 - Suggestions are computed on request, like collection recommendations. A file
   is asked about only when it has no own type, its effective type is show, its
@@ -559,7 +560,7 @@ itself.
 
 **Out of scope**: The dialog (CLIP-011).
 
-**Blocking dependencies**: CLIP-006, CLIP-009.
+**Blocking dependencies**: CLIP-006, CLIP-009. BRK-026 for migration order.
 
 **Implementation notes**:
 

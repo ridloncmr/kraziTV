@@ -1111,12 +1111,13 @@ channel to need them.
 adds a button and dialog to. BRK-026, for the requests and the count.
 
 **Implementation notes**: Owner: web-engineer. One confirm dialog serves all
-three places; the count comes from BRK-026's bulk request preview. The tick box
-is never remembered, in state or in storage.
+three places; the count comes from BRK-026's bulk request preview. When that
+says some files' chapters were never read, the dialog says the box adds at least
+that many files. The tick box is never remembered, in state or in storage.
 
 **Verification**: Tests that selection sends the item set with no dialog; each
-of the three places opens the dialog unticked, shows the count, and sends the
-flag as ticked; reopening it is unticked again.
+of the three places opens the dialog unticked, shows the count, as "at least"
+when some chapters are unread, and sends the flag as ticked; reopening it is unticked again.
 
 **Docs impact**: `wiki/Break-Finder.md`, `wiki/Media-Library.md`, and
 `wiki/Collections.md`.
@@ -1272,17 +1273,32 @@ the whole library to be checked, and is told how many files that is.
 - Bulk requests: a set of items, a media root, a collection, or the whole
   library, each with an include-chapter-marks flag and a count of how many
   files that flag would add.
+- Migration `050` adds that flag to `media_break_requests`, as
+  `includes_chapter_marks`, not null and 1 by default. **Check now**, **Check
+  again**, **Try again**, and selected files store 1; a media root, a collection,
+  and the whole library store the flag as sent.
+- A request with 0 is for a file only while its own marks are not enough. When
+  its turn comes, one whose marks are enough is deleted with nothing decoded. A
+  file whose chapters were never read is requested like any other, has them read
+  at its turn as BRK-011 does, and then meets the same rule.
+- A request for a file already waiting may raise the flag to 1, never lower it.
+- **Check next** only moves a file: it leaves a waiting request's flag alone, and
+  stores 0 on one it adds. The spec does not list it among the ways of asking for
+  a file that has chapter marks, so this replaces what BRK-013 decided.
 - Selected items ignore the skip and are checked even when already checked. A
   media root, a collection, and the whole library leave out unchanged files
   already checked.
-- A preview of a request returns its counts and writes nothing.
+- A preview of a request returns its counts and writes nothing. Files whose
+  chapters were never read count as ones the request queues, flag or no flag, and
+  the preview also says how many they are: nobody can know yet how many of them
+  the flag adds.
 - Requests are rows in BRK-009's `media_break_requests`, and run ahead of what
   the server chose, in BRK-011's order.
 
 **Out of scope**: A request by folder (BRK-024). The screens (BRK-021).
 
 **Blocking dependencies**: BRK-013, the last ticket that reworks the runner and
-its requests.
+its requests. CLIP-005 for migration order.
 
 **Implementation notes**: Owner: backend-engineer. Use the `tdd` skill. This
 was BRK-011's bulk-request scope, moved out so the runner is reworked by one
@@ -1291,11 +1307,27 @@ from BRK-010's many-items function. Never insert one request per statement for
 a whole library; chunk the writes as `source-hints/` does with
 `parameterChunks`.
 
+- The flag has to be stored. Reading the chapters at a file's turn says whether
+  its marks are enough, not whether the owner ticked the box, and after a restart
+  the row is all that is left of the request. Reading them before the request is
+  accepted would run ffprobe over thousands of files while the owner waits.
+- Put the rule where a request is chosen, as `findLeft` does for the files the
+  server chose. A check that ends as `not_needed` keeps its request, so the next
+  choice deletes it. One place then covers a restart between the two, and a
+  catalog scan that reads the chapters while the request waits.
+- `checkFile` skips by `isRequested` today. Have it go by the flag instead.
+- Yield between requests passed over, as the runner does for the files left.
+
 **Verification**: With a fake detector: the whole-library request with the flag
 off skips files with enough marks and with it on does not; selected items run
 whether they have marks or were already checked; a root, collection, or library
 request leaves out checked files; the preview's counts equal what the request
 then queues, and the preview writes nothing; a request made while paused waits
-for resume.
+for resume. For a file whose chapters were never read and turn out to be enough:
+with the flag off it is never decoded and its request is gone, also when the
+server restarts before its turn or right after its chapters were stored; with the
+flag on, or selected, it is decoded; **Check next** on it does not have it
+decoded; and asking with the flag off after asking with it on still decodes it. A
+migration test that a request stored before it reads 1.
 
 **Docs impact**: None.
