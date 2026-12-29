@@ -681,6 +681,18 @@
   border-top: 1px solid var(--xp-border);
   background: var(--xp-menu-surface);
 }
+/* A note above a dialog's buttons, such as what one of them costs, stays in view with them on a line of its own. */
+.dialog-note {
+  flex: 1 0 100%;
+}
+/* Takes no line while it is empty, yet stays in the accessibility tree, so a screen reader hears it fill. */
+.dialog-note:empty {
+  position: absolute;
+}
+/* Buttons that share a caption in the button row line up with its words. */
+.dialog-actions .row-actions {
+  align-items: center;
+}
 /*
  * The separated blue blocks of every segmented progress bar, the boot
  * screen's included: the gradient shades each block and the mask cuts the

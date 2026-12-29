@@ -18,6 +18,7 @@ import {
   leftOutWords,
   memberKindWords,
 } from "./breaks-words.js";
+import { SortBumpersButton } from "./sort-bumpers/sort-bumpers-button.js";
 
 /**
  * One bucket: what it holds, how much of it can air, and **Remove** on each
@@ -108,6 +109,9 @@ export function BucketGroup({
           </>
         )}
       </div>
+      {bucket === "bumper" && (
+        <SortBumpersButton path={path} clipCount={contents.clipCount} />
+      )}
       <RequestFeedback
         loading={saving.pending}
         error={saving.error}
