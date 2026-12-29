@@ -249,8 +249,14 @@ To have many files checked:
 
 - Select them and press **Find breaks**, beside **Type…**. kraziTV checks exactly
   those files, even ones it checked before, and clears them from the selection.
-- Choose **Find breaks…** in a media root's **…** menu to check the files in it
-  that haven't been checked. It asks first and says how many there are.
+- Choose **Find breaks…** in the **…** menu of a media root, or of a folder in
+  [**Folders**](#browsing-by-folder), such as one show's. It checks the files in
+  it, and in every folder below it, that haven't been checked. It asks first and
+  says how many there are.
+
+Only shows and movies are checked. Commercials and
+[other files that are not shows](#saying-what-a-folder-holds) are left out,
+because nothing plays inside them.
 
 Break Finder shows how far it is, and whether it is paused. While it is, files
 you ask for wait until you press **Resume** there.
@@ -355,8 +361,8 @@ you are; click any part of it to go back to that level.
   below it. Clear both to get the folder back.
 - Files you tick stay ticked as you move between folders, so you can gather
   files from several and delete them or set their type together.
-- The **…** menu on a folder sets
-  [what it holds](#saying-what-a-folder-holds).
+- The **…** menu on a folder [looks for breaks](#breaks) in the shows and movies
+  below it, and sets [what it holds](#saying-what-a-folder-holds).
 - Only folders holding cataloged files are listed. If one is missing, **Scan**
   its root.
 - An unplugged drive can still be browsed, because the folders come from the

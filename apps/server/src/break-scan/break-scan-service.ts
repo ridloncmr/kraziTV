@@ -62,7 +62,10 @@ interface RunningCheck {
   startedAt: number;
   /** What started it, and stops if it cannot be stored. */
   filling: Filling;
-  /** Aborted when shutdown, a pause or a removal ends it, so it says nothing about the file. */
+  /**
+   * Aborted when shutdown, a pause, a removal or a new clip type ends it, so it
+   * says nothing about the file.
+   */
   calledOff: AbortController;
   /**
    * Whether the owner asked for the item, or for another look at every file,
@@ -286,9 +289,11 @@ export class BreakScanService {
   /**
    * Works out what is left again and checks it. Call it whenever that may have
    * changed or a check may have become possible: at boot, when a catalog scan
-   * ends, when a media root is turned on or off, and when a channel's shows
-   * change or it is deleted. Nothing from the old list starts after this returns,
-   * and media roots that could not be read and files that rest are tried again.
+   * ends, when a media root is turned on or off, when files get another clip
+   * type, and when a channel's shows change or it is deleted. Nothing from the
+   * old list starts after this returns, and media roots that could not be read
+   * and files that rest are tried again. A check of a file that is no show any
+   * more is stopped soon after.
    */
   lookAgain(): void {
     this.#resting.releaseAll();
@@ -343,7 +348,8 @@ export class BreakScanService {
   /**
    * Starts checks until every place is taken, once any earlier filling has
    * ended, so two never choose the same file. An earlier one still choosing
-   * looks for requests again first.
+   * looks for requests again first. Checks that must not go on are stopped first,
+   * also when no place is free.
    */
   #fillPlaces(): void {
     this.#fillings += 1;
@@ -353,6 +359,7 @@ export class BreakScanService {
         // A later one waits behind this one and would only do the same again.
         if (filling !== this.#fillings) return;
         this.#filling = { isStopped: false };
+        await this.#stopNonShows();
         while (this.#mayStart()) {
           const target = await this.#findNext();
           // Asked again after the wait: a scan or shutdown may have begun.
@@ -369,6 +376,22 @@ export class BreakScanService {
         this.#restStorage();
         this.#options.log.error({ err }, "Looking for breaks failed");
       });
+  }
+
+  /**
+   * Stops the checks under way of files that are no shows any more, giving their
+   * tries back. Any request for one then ends at its turn.
+   */
+  async #stopNonShows(): Promise<void> {
+    // Taken first: an item's next check, begun during the wait, began as a show.
+    const checks = [...this.#running.values()];
+    if (checks.length === 0) return;
+    const nonShows = await this.#options.breaks.findNonShows(
+      checks.map(({ target }) => target.mediaItemId),
+    );
+    for (const { target, calledOff } of checks) {
+      if (nonShows.has(target.mediaItemId)) calledOff.abort();
+    }
   }
 
   /**
