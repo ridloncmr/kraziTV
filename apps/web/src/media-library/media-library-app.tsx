@@ -1,4 +1,9 @@
 import { useRef, useState } from "react";
+import {
+  askedFilesWords,
+  FIND_BREAKS_LABEL,
+  SEE_BREAK_FINDER,
+} from "../break-finder/find-breaks/find-breaks-words.js";
 import { ClipTypeBadge } from "../clip-types/clip-type-badge.js";
 import { displayTime } from "../controls/formatting/display-time.js";
 import { RequestFeedback } from "../controls/dialogs/request-feedback.js";
@@ -74,7 +79,7 @@ export function MediaLibraryApp({
   const [lastRequest, setLastRequest] = useState<"root" | "scan" | "dialog">(
     "root",
   );
-  // The sentence a finished root toggle, removal, or type change leaves;
+  // The sentence a finished root toggle, removal, type change, or request for breaks leaves;
   // sheets apply silently, but these change what the lists below will show.
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<MediaLibraryDialog>({ kind: "none" });
@@ -110,6 +115,11 @@ export function MediaLibraryApp({
   function selectionDone(feedback: string) {
     setChosen(new Set());
     filesChanged(feedback);
+  }
+  /** Reports how many files are to be checked for breaks, which changes nothing the lists show. */
+  function breaksAsked(fileCount: number) {
+    setLastRequest("dialog");
+    setNotice(`${askedFilesWords(fileCount)} ${SEE_BREAK_FINDER}`);
   }
   /** Enables or disables a root, then says what that means for its files. */
   function toggleRoot(root: MediaRoot) {
@@ -279,6 +289,12 @@ export function MediaLibraryApp({
                                 }),
                             },
                             {
+                              label: `${FIND_BREAKS_LABEL}…`,
+                              disabled: root.matchCounts.items === 0,
+                              onSelect: () =>
+                                setDialog({ kind: "breaks", root }),
+                            },
+                            {
                               label: "What's in this folder…",
                               onSelect: () =>
                                 setDialog({
@@ -333,6 +349,7 @@ export function MediaLibraryApp({
         onFolderTypeSet={filesChanged}
         onFileTypesSet={selectionDone}
         onSuggestionsAnswered={filesChanged}
+        onBreaksAsked={breaksAsked}
         onOpenChannels={() => openProgram("channels")}
         refresh={refresh}
       />

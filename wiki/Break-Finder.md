@@ -37,7 +37,32 @@ it and then goes on by itself.
 | **Paused**                             | You paused it. Only files you ask for one at a time are checked until you press **Resume**                   |
 | **All caught up**                      | Nothing is left to check. A file that failed twice is not tried again by itself unless it changes or you ask |
 | **Nothing can be checked right now**   | The only files left are waiting for something, which the lines below it say                                  |
-| **Nothing to check yet.**              | No file needs checking                                                                                       |
+| **Nothing to check yet.**              | Nothing was checked, and no file is in line. See [Having files checked](#having-files-checked)               |
+
+## Having files checked
+
+You choose what kraziTV looks through:
+
+| To check       | Do this                                                                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Everything     | **Check the whole library…** at the top of Break Finder                                                                                  |
+| One media root | **Find breaks…** in its **…** menu in [Media Library](Media-Library#breaks)                                                              |
+| One collection | **Find breaks…** in [Collection Properties](Collections#collection-properties)                                                           |
+| Certain files  | Select them in [Media Library](Media-Library#breaks) and press **Find breaks**. All of them are checked, whether or not they were before |
+
+The first three ask you first and say how many files are left to check. Files
+already checked are not checked again.
+
+They also leave out shows and movies with enough chapter marks of their own,
+because those marks are already used as breaks. To have kraziTV look through
+them too, tick **Also check shows and movies that have chapter marks**. The box
+says how many files that adds, or "at least" how many while some files' chapter
+marks have not been looked for yet. It starts unticked every time.
+
+Files that the last media scan couldn't find or read are left out. While finding
+breaks is paused, the files wait until you press **Resume**.
+
+## Files that wait
 
 Some files wait for something other than their turn, and Break Finder says how
 many:

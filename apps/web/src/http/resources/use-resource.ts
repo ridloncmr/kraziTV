@@ -217,5 +217,7 @@ export function useMutation({ outlivesClose = false } = {}) {
       if (mounted.current) setPending(false);
     }
   }
-  return { run, pending, error };
+  /** Retires the last failure, once the owner goes on to something it is not about. */
+  const clearError = useCallback(() => setError(undefined), []);
+  return { run, pending, error, clearError };
 }
