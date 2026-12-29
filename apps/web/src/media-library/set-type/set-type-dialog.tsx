@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
+import { SKIPPED_ON_AIR_WORDS } from "../../clip-types/skipped-on-air-words.js";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { WindowDialog } from "../../controls/dialogs/window-dialog.js";
 import type { ClipType, ClipTypeChange } from "../../http/contracts/media.js";
@@ -107,10 +108,7 @@ export function SetTypeDialog({
             {subject.kind === "folder" &&
               " Files kraziTV scans here later get this type too."}
           </p>
-          <p className="secondary">
-            Commercials, filler, and other files made for breaks are skipped on
-            the air when an automatic collection picked them up by itself.
-          </p>
+          <p className="secondary">{SKIPPED_ON_AIR_WORDS}</p>
         </fieldset>
         <RequestFeedback
           loading={mutation.pending}

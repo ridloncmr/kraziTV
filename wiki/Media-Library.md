@@ -403,6 +403,54 @@ the next batch right away.
   by itself is skipped on the air, though; [Collection
   Properties](Collections#collection-properties) says how to air one.
 
+## Reviewing suggestions
+
+In a folder that mixes shows with ads and extras, kraziTV can tell many of them
+apart. **Review suggestions (n)…**, beside **Review matches**, lists the files it
+thinks are not shows, shortest first, and says why for each group. It never
+changes a type by itself.
+
+| Why kraziTV suggests it                                                                      | Suggested type          | Starts   |
+| -------------------------------------------------------------------------------------------- | ----------------------- | -------- |
+| It is in a folder named for a type, such as `Commercials`, `Ads`, `Bumpers`, or `Station ID` | The type the name means | Ticked   |
+| It is an extra, such as a featurette or a deleted scene                                      | **Filler**              | Ticked   |
+| It is 3 minutes or shorter, with no episode number and no TMDB match                         | **Commercial**          | Ticked   |
+| It is that short, but sits beside a show's episodes                                          | **Commercial**          | Unticked |
+| It is a special (season 0), or it is in a show's folder with no episode number               | **Filler**              | Unticked |
+
+Unticked files may be real episodes, such as a Christmas special, so look
+before you tick them.
+
+1. Clear the tick of every file kraziTV has wrong, and tick any others it has
+   right. The box on a group's heading ticks or clears the whole group, even its
+   files on other pages, so look through those pages too. The line above the
+   buttons says how many ticked files are on other pages.
+2. Click **Accept**. The button says how many files it reaches. After an answer
+   nothing is ticked, on this page or any other.
+3. Tick only the files it has wrong and click **Decline**. Look at the number on
+   the button first: declining cannot be undone, and kraziTV never suggests a
+   type for those files again.
+
+To decline before you accept anything, clear every other tick first.
+
+Whatever you leave unticked waits for next time, and so do groups on pages you
+have not opened. With many files, an answer can take a few seconds.
+
+If the list changes while you are looking at it, because a scan found files or
+you answered in another window, kraziTV clears every tick and says so above the
+buttons. If you answer before it notices, it settles only the files you ticked
+one by one that are still in the list. It leaves alone every group that was
+ticked as a whole, by its heading or from the start, even one that did not
+change, and says how many files that was. Look again, then answer for those.
+
+- Accepting a whole group by the box on its heading, in a folder named for a
+  type, can set [the folder's type](#saying-what-a-folder-holds) too, so files
+  you add to it later follow. That does not happen if you tick its files one by
+  one or leave one out, or if it would change a file you did not accept.
+- To give a file another type than the suggested one, use **Type…**.
+- A file whose type you set, or whose folder you set to anything but **Show**,
+  is never suggested.
+
 ## Deleting media
 
 Select rows and click **Delete…**, or delete a whole root from its row
