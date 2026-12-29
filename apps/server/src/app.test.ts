@@ -86,6 +86,7 @@ function createDependencies(
     mediaCollections: {} as MediaCollectionRepository,
     catalogRemovals: {
       purge: async () => undefined,
+      shutdown: async () => undefined,
     } as Partial<CatalogRemovalService> as CatalogRemovalService,
     channels: {} as ChannelRepository,
     channelRuntime: new RecordingChannelRuntime(),

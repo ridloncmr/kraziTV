@@ -1,5 +1,7 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { RootOperationNode } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingCollectionMaintenance } from "../testing/recording-collection-maintenance.js";
 import {
@@ -86,6 +88,58 @@ describe("CatalogRemovalService follow-ups", () => {
     });
     expect(collections.requests).toBe(1);
     expect(stopped).toEqual([{ mediaItemIds: ["item-002"] }]);
+  });
+});
+
+describe("CatalogRemovalService purge after a removal", () => {
+  // Removes an item no channel plays, with the purge due `purgeDelayMs` later.
+  async function removeWithDelay(purgeDelayMs: number | undefined) {
+    const { db } = await openTestDatabase();
+    await seedScheduleScenario(db, {
+      items: [{ durationMs: 60_000 }, { durationMs: 60_000 }],
+      source: "media_item",
+    });
+    const removals = new CatalogRemovalService(db, {
+      schedules: new ScheduleService(db, {
+        now: manualClock(FIXTURE_TIME).now,
+      }),
+      isScanning: () => false,
+      collections: new RecordingCollectionMaintenance(),
+      breakScans: { stopRemoved: () => {} },
+      purgeDelayMs,
+    });
+    const outcome = await removals.remove(
+      {
+        target: { mediaItemIds: ["item-002"] },
+        airing: "finish",
+        allowUnschedulable: false,
+      },
+      recordingLog(),
+    );
+    expect(outcome.kind).toBe("removed");
+    const storedItems = async () =>
+      (
+        await db.selectFrom("media_items").select("id").orderBy("id").execute()
+      ).map(({ id }) => id);
+    return { removals, storedItems };
+  }
+
+  it("answers before the purge, which follows by itself", async () => {
+    const { storedItems } = await removeWithDelay(50);
+
+    await expect(storedItems()).resolves.toEqual(["item-001", "item-002"]);
+    await vi.waitFor(async () =>
+      expect(await storedItems()).toEqual(["item-001"]),
+    );
+  });
+
+  it("starts none once shut down", async () => {
+    const { removals, storedItems } = await removeWithDelay(20);
+    await removals.shutdown();
+
+    await delay(60);
+
+    await expect(storedItems()).resolves.toEqual(["item-001", "item-002"]);
   });
 });
 
@@ -235,6 +289,7 @@ describe("CatalogRemovalService root removal", () => {
       kind: "removed",
       removal: { removedItemCount: count },
     });
+    await removals.purge(recordingLog());
     await expect(
       db
         .selectFrom("media_items")

@@ -186,8 +186,9 @@ order:
 
    A disabled channel loses its future entries and gets no new ones, as today.
 
-After the commit, the server purges whatever is purgeable (below), then stops
-the channel stream worker of every interrupted channel (below).
+After the commit, the server stops the channel stream worker of every
+interrupted channel (below). Ten seconds after a removal, it purges whatever is
+purgeable (below).
 
 The purge is not part of the transaction, because a channel due to change
 programs waits for the database, and deleting a long history would keep it
@@ -265,19 +266,20 @@ rows and removed roots go in a last transaction. Those entries have ended, so no
 guide window or playout read that starts at or after now changes. A purge that
 stops partway leaves every channel whole, and the next one goes on from there.
 
-After an interrupt, nothing holds the removed items, so the removal's own
-purge removes everything. Only **Let it finish** leaves rows waiting.
+After an interrupt, nothing holds the removed items, so that purge removes
+everything. Only **Let it finish** leaves rows waiting.
 
 Purge runs:
 
-- after every removal commits;
+- ten seconds after a removal commits, or after the last of several;
 - after every completed scan commit;
 - at startup, before `ensureAllEnabled`;
 - inside `POST /media-roots` when the new path matches a removed root (below).
 
 Rows waiting for purge are invisible to every user-facing read, so purging
-them late changes nothing anyone can see. There is no purge timer; see
-[Decisions](#decisions).
+them late changes nothing anyone can see, except that an ended reservation that
+played a removed item stays listed until then. No timer waits for a program to
+end; see [Decisions](#decisions).
 
 ### Catalog reads and writes
 
@@ -429,9 +431,18 @@ chose is not silent. ADR 0003 was amended on 2026-10-07 to allow it, and the
 
 ## Decisions
 
+Resolved on 2026-12-29:
+
+- **The purge waits ten seconds after a removal.** Each purge advances the
+  schedule revision of the channels it touches, so a channel stream worker
+  preparing its next program has to prepare again. A worker has eight seconds to
+  change programs, and a big removal can use up most of them, so the purge stays
+  out of the way until they are over. A server that stops first purges at its
+  next start.
+
 Resolved on 2026-10-07:
 
-- **No purge timer.** Purge runs at removal, after scan commits, at startup,
+- **No timer for the last airing program.** Purge runs after a removal, after scan commits, at startup,
   and when a removed root's path is added again. A timer set for the end of
   the last airing program would change nothing a user can see, because rows
   waiting for purge are hidden from every read and re-adding the path purges
@@ -478,7 +489,7 @@ Server:
   writes nothing and returns its refusal; checks run in table order.
 - Purge deletes a removed item's ended entries and row once no entry holding
   it ends after the purge time, and a removed root once it has no items. It
-  runs at removal, after a scan commit, at startup, and on re-add of a removed
+  runs shortly after a removal, after a scan commit, at startup, and on re-add of a removed
   root's path.
 - `POST /media-roots` for a removed root's path succeeds once nothing airs its
   items, and returns `409` `media_root_removal_pending` with `airingUntil`

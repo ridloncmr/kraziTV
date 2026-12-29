@@ -29,14 +29,21 @@ interface CatalogRemovalServiceOptions {
   collections: Pick<CollectionMaintenance, "request">;
   /** Told what left after a removal commits, so no check goes on decoding it. */
   breakScans: Pick<BreakScanService, "stopRemoved">;
+  /** How long after a removal its purge starts; defaults to ten seconds. */
+  purgeDelayMs?: number | undefined;
 }
+
+// Longer than the eight seconds a channel stream worker has to change programs.
+// A big removal can hold one up for most of them, and each purge advances the
+// channel's schedule revision, which makes the worker prepare again.
+const PURGE_DELAY_MS = 10_000;
 
 /**
  * Removes media from the catalog as one schedule input change: the impact
  * check, the catalog writes, and every affected channel's regeneration commit
  * together or not at all, so nothing removed is ever scheduled again. The purge
- * follows on its own, since all it deletes is history nobody is shown, and a
- * long one would keep channels from changing programs. The preview runs the
+ * follows later on its own, since all it deletes is history nobody is shown, and
+ * a long one would keep channels from changing programs. The preview runs the
  * same impact read without writing.
  */
 export class CatalogRemovalService {
@@ -45,6 +52,11 @@ export class CatalogRemovalService {
   readonly #isScanning: (rootId: string) => boolean;
   readonly #collections: Pick<CollectionMaintenance, "request">;
   readonly #breakScans: CatalogRemovalServiceOptions["breakScans"];
+  readonly #purgeDelayMs: number;
+  #purgeTimer: NodeJS.Timeout | undefined;
+  /** The latest purge a removal started, for shutdown to wait on. */
+  #purging: Promise<void> = Promise.resolve();
+  #closed = false;
 
   // The scan check is a function so this domain never depends on how scans run.
   constructor(
@@ -56,6 +68,31 @@ export class CatalogRemovalService {
     this.#isScanning = options.isScanning;
     this.#collections = options.collections;
     this.#breakScans = options.breakScans;
+    this.#purgeDelayMs = options.purgeDelayMs ?? PURGE_DELAY_MS;
+  }
+
+  /**
+   * Starts no purge after a removal any more and lets a running one finish, so
+   * the database can close afterwards. Startup purges what is left.
+   */
+  async shutdown(): Promise<void> {
+    this.#closed = true;
+    clearTimeout(this.#purgeTimer);
+    await this.#purging;
+  }
+
+  /**
+   * Purges once every channel the removal held up has changed programs. Another
+   * removal starts the wait over, and one purge then does for both.
+   */
+  #purgeLater(log: ScheduleLog): void {
+    clearTimeout(this.#purgeTimer);
+    if (this.#closed) return;
+    this.#purgeTimer = setTimeout(() => {
+      this.#purging = this.purge(log);
+    }, this.#purgeDelayMs);
+    // Never keeps the process alive: startup purges what is left.
+    this.#purgeTimer.unref();
   }
 
   /**
@@ -74,8 +111,8 @@ export class CatalogRemovalService {
   }
 
   /**
-   * Purges removed media whose airing has ended: after a removal or a scan
-   * commits, and at startup. Takes write authority
+   * Purges removed media whose airing has ended: a while after a removal, after
+   * a scan commits, and at startup. Takes write authority
    * only when removed rows exist, so a catalog without removals pays one
    * read. Never throws; a failure is logged and the next trigger goes on from
    * where it stopped, as nothing waits on it.
@@ -177,9 +214,7 @@ export class CatalogRemovalService {
         },
       );
     if (outcome.kind === "removed") {
-      // After an interrupt nothing holds the removed items, so this takes them
-      // all at once.
-      await this.purge(log);
+      this.#purgeLater(log);
       void this.#collections.request();
       this.#breakScans.stopRemoved(request.target);
     }

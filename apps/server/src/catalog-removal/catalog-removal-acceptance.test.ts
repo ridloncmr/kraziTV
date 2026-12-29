@@ -1,6 +1,7 @@
 // Spec 0010 acceptance: catalog removal over HTTP against the real
 // composition and a real temporary SQLite file, on a manual clock.
 import type { Kysely } from "kysely";
+import { recordingLog } from "../testing/recording-log.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { expectRefusal } from "../testing/refusal-details.js";
 
@@ -139,7 +140,7 @@ describe("catalog removal of media items", () => {
   });
 
   it("still remembers the removed items' files after their rows are purged", async () => {
-    const { server, db } = await startScheduleScenarioServer({
+    const { server, db, dependencies } = await startScheduleScenarioServer({
       enabled: false,
     });
     const files = await db
@@ -150,6 +151,7 @@ describe("catalog removal of media items", () => {
       .execute();
 
     await removeItems(server, [A, C]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     await expect(
       db.selectFrom("media_items").select("id").execute(),
@@ -207,8 +209,9 @@ describe("catalog removal of media items", () => {
     });
   });
 
-  it("purges a removed item at the first removal after its airing entry ends", async () => {
-    const { server, db, clock } = await startScheduleScenarioServer();
+  it("purges a removed item at the first purge after its airing entry ends", async () => {
+    const { server, db, clock, dependencies } =
+      await startScheduleScenarioServer();
     await db
       .insertInto("media_items")
       .values([
@@ -218,6 +221,7 @@ describe("catalog removal of media items", () => {
       .execute();
     clock.advance(5 * MINUTE);
     await removeItems(server, [A]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     // A still airs, so its row and its entry wait.
     await expect(
@@ -236,6 +240,7 @@ describe("catalog removal of media items", () => {
     clock.set(T0 + 22 * MINUTE);
     const { schedule_revision: before } = await readOnlyScheduleState(db);
     await removeItems(server, ["item-extra-1"]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     // The entry ended exactly now, so A, its entry, and the unscheduled extra are gone.
     await expect(
@@ -304,13 +309,15 @@ describe("catalog removal of media items", () => {
   });
 
   it("advances the revision once for the removal and once for the purge that commits after it", async () => {
-    const { server, db, clock } = await startScheduleScenarioServer();
+    const { server, db, clock, dependencies } =
+      await startScheduleScenarioServer();
     // 150 minutes in, the 69-minute cycle airs A again; C has aired twice
     // (ended entries) and airs again later (future entries).
     clock.set(T0 + 150 * MINUTE);
     const { schedule_revision: before } = await readOnlyScheduleState(db);
 
     await removeItems(server, [C]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     await expect(
       db.selectFrom("media_items").select("id").where("id", "=", C).execute(),
@@ -321,7 +328,7 @@ describe("catalog removal of media items", () => {
   });
 
   it("purges an item that was only scheduled later in the same removal", async () => {
-    const { server, db } = await startScheduleScenarioServer();
+    const { server, db, dependencies } = await startScheduleScenarioServer();
     expect(
       (await readScheduleEntries(db, CHANNEL_ID)).some(
         (entry) => entry.media_item_id === C,
@@ -329,6 +336,7 @@ describe("catalog removal of media items", () => {
     ).toBe(true);
 
     await removeItems(server, [C]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     // Regeneration deleted C's future entries first, so nothing holds it.
     await expect(
