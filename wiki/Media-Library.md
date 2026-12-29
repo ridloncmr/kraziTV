@@ -386,19 +386,29 @@ changes a type by itself.
 Unticked files may be real episodes, such as a Christmas special, so look
 before you tick them.
 
-1. Tick the files kraziTV has right. The box on a group's heading ticks the
-   whole group, even files on pages you have not opened.
-2. Click **Accept**. The button says how many files it reaches.
-3. Tick any it has wrong and click **Decline**. kraziTV does not suggest a type
-   for those files again.
+1. Clear the tick of every file kraziTV has wrong, and tick any others it has
+   right. The box on a group's heading ticks or clears the whole group, even its
+   files on other pages.
+2. Click **Accept**. The button says how many files it reaches. After an answer
+   nothing is ticked, on this page or any other.
+3. Tick only the files it has wrong and click **Decline**. Look at the number on
+   the button first: declining cannot be undone, and kraziTV never suggests a
+   type for those files again.
+
+To decline before you accept anything, clear every other tick first. The line
+above the buttons says how many ticked files are on other pages.
 
 Whatever you leave unticked waits for next time, and so do groups on pages you
 have not opened. With many files, an answer can take a few seconds.
 
-- Accepting everything in a folder named for a type can set
-  [the folder's type](#saying-what-a-folder-holds) too, so files you add to it
-  later follow. That does not happen if you leave a file out, or if it would
-  change a file you did not accept.
+If the list changes while you are looking at it, because a scan found files or
+you answered in another window, kraziTV clears your ticks or leaves the changed
+groups alone, and says so. Look again, then answer.
+
+- Accepting a whole group by the box on its heading, in a folder named for a
+  type, can set [the folder's type](#saying-what-a-folder-holds) too, so files
+  you add to it later follow. That does not happen if you tick its files one by
+  one or leave one out, or if it would change a file you did not accept.
 - To give a file another type than the suggested one, use **Type…**.
 - A file whose type you set, or whose folder you set to anything but **Show**,
   is never suggested.

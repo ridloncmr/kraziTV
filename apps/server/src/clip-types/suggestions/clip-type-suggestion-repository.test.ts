@@ -31,7 +31,8 @@ it("knows a Windows folder by any casing of its name", async () => {
     )
     .execute();
   const suggestions = new ClipTypeSuggestionRepository(db, Date.now, "win32");
-  await expect(suggestions.list(50, 0)).resolves.toMatchObject({
+  const page = await suggestions.list(50, 0);
+  expect(page).toMatchObject({
     total: 2,
     groups: [{ fileCount: 2 }],
   });
@@ -40,11 +41,14 @@ it("knows a Windows folder by any casing of its name", async () => {
     new ScheduleService(db).applyInputChange(
       recordingLog(),
       "clip_types_changed",
-      suggestions.acceptChange([
-        namedGroup(`${windowsRootFixture.path}\\Ads`, {
-          mediaRootId: windowsRootFixture.id,
-        }),
-      ]),
+      suggestions.acceptChange({
+        fingerprint: page.fingerprint,
+        selections: [
+          namedGroup(`${windowsRootFixture.path}\\Ads`, {
+            mediaRootId: windowsRootFixture.id,
+          }),
+        ],
+      }),
     ),
   ).resolves.toBe(2);
 
@@ -68,6 +72,7 @@ it("lists what stood before or after an accept made meanwhile, never between", a
   for (const chunk of parameterChunks(files)) {
     await db.insertInto("media_items").values(chunk).execute();
   }
+  const { fingerprint } = await new ClipTypeSuggestionRepository(db).list(1, 0);
   let accepted: Promise<number> | undefined;
   let pages = 0;
   // Accepts in the other window once the list has read its first page.
@@ -77,9 +82,10 @@ it("lists what stood before or after an accept made meanwhile, never between", a
     accepted ??= new ScheduleService(db).applyInputChange(
       recordingLog(),
       "clip_types_changed",
-      new ClipTypeSuggestionRepository(db).acceptChange([
-        namedGroup(`${rootFixture.path}/Ads`),
-      ]),
+      new ClipTypeSuggestionRepository(db).acceptChange({
+        fingerprint,
+        selections: [namedGroup(`${rootFixture.path}/Ads`)],
+      }),
     );
   });
 
@@ -127,11 +133,14 @@ describe("a library of 20,000 files", () => {
       new ScheduleService(counter.db).applyInputChange(
         recordingLog(),
         "clip_types_changed",
-        suggestions.acceptChange(page.groups),
+        suggestions.acceptChange({
+          fingerprint: page.fingerprint,
+          selections: page.groups,
+        }),
       ),
     ).resolves.toBe(10_000);
 
-    await expect(suggestions.list(1, 0)).resolves.toEqual({
+    await expect(suggestions.list(1, 0)).resolves.toMatchObject({
       groups: [],
       total: 0,
     });

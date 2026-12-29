@@ -7,7 +7,10 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { SuggestionGroup } from "../../http/contracts/clip-type-suggestions.js";
+import type {
+  SuggestionAnswer,
+  SuggestionGroup,
+} from "../../http/contracts/clip-type-suggestions.js";
 import { adminFixtures } from "../../testing/admin-fixtures.js";
 import { showMediaLibrary } from "../../testing/media-library-actions.js";
 import {
@@ -39,6 +42,11 @@ const SPECIALS = {
   clipType: "filler",
 } as const;
 
+const SPECIALS_REF = ref("/m/Season 0", {
+  evidence: "season_zero",
+  startsTicked: false,
+});
+
 const openButton = (count: string) =>
   screen.findByRole<HTMLButtonElement>("button", {
     name: `Review suggestions (${count})…`,
@@ -65,10 +73,14 @@ const tick = (dialog: Dialog, name: string | RegExp) =>
 const press = (dialog: Dialog, name: string) =>
   fireEvent.click(dialog.getByRole("button", { name }));
 
+/** The selections of every answer sent. */
 const sent = (
   api: Awaited<ReturnType<typeof showMediaLibrary>>,
   path: string,
-) => api.requestsTo(path).map((request) => request.body);
+) =>
+  api
+    .requestsTo(path)
+    .map((request) => (request.body as SuggestionAnswer).selections);
 
 it("shows the server's count and is disabled at zero", async () => {
   await showMediaLibrary(
@@ -125,7 +137,7 @@ it("accepts whole groups by name alone, then lists what is left", async () => {
   press(dialog, "Accept 2 files");
 
   await dialog.findByText("Accepted the suggested type of 2 files.");
-  expect(sent(api, ACCEPT)).toEqual([{ selections: [ref("/m/Ads")] }]);
+  expect(sent(api, ACCEPT)).toEqual([[ref("/m/Ads")]]);
   await waitFor(() => expect(dialog.queryByText("Ads 1")).toBeNull());
   expect(dialog.getByText("Season 0 1")).toBeTruthy();
   await screen.findByRole("button", {
@@ -143,7 +155,7 @@ it("sends a group less the file cleared in it, and never ticks that file again",
 
   await waitFor(() => expect(dialog.queryByText("Ads 1")).toBeNull());
   expect(sent(api, ACCEPT)).toEqual([
-    { selections: [{ ...ref("/m/Ads"), exceptMediaItemIds: ["/m/Ads/2"] }] },
+    [{ ...ref("/m/Ads"), exceptMediaItemIds: ["/m/Ads/2"] }],
   ]);
   expect(tick(dialog, "Select Ads 2").checked).toBe(false);
   expect(
@@ -165,33 +177,157 @@ it("declines only the files ticked one by one", async () => {
     "Declined 2 files. kraziTV will not suggest a type for them again.",
   );
   expect(sent(api, DECLINE)).toEqual([
-    {
-      selections: [
-        {
-          ...ref("/m/Weeds/Season 0", {
-            evidence: "season_zero",
-            startsTicked: false,
-          }),
-          mediaItemIds: ["/m/Weeds/Season 0/1", "/m/Weeds/Season 0/3"],
-        },
-      ],
-    },
+    [
+      {
+        ...ref("/m/Weeds/Season 0", {
+          evidence: "season_zero",
+          startsTicked: false,
+        }),
+        mediaItemIds: ["/m/Weeds/Season 0/1", "/m/Weeds/Season 0/3"],
+      },
+    ],
   ]);
   expect(sent(api, ACCEPT)).toEqual([]);
   await openButton("1");
 });
 
-it("answers a group ticked file by file as the whole group it looks like", async () => {
-  const { api, dialog } = await openSuggestions(suggestionGroup("/m/Ads", 2));
+it("sends files ticked one by one as those files, even all of a group's", async () => {
+  const { api, dialog } = await openSuggestions(
+    suggestionGroup("/m/Season 0", 2, SPECIALS),
+  );
 
-  fireEvent.click(tick(dialog, /^Select all/));
-  fireEvent.click(tick(dialog, "Select Ads 1"));
-  fireEvent.click(tick(dialog, "Select Ads 2"));
+  fireEvent.click(tick(dialog, "Select Season 0 1"));
+  fireEvent.click(tick(dialog, "Select Season 0 2"));
   expect(tick(dialog, /^Select all/).checked).toBe(true);
   press(dialog, "Accept 2 files");
 
   await dialog.findByText(/^Accepted/);
-  expect(sent(api, ACCEPT)).toEqual([{ selections: [ref("/m/Ads")] }]);
+  expect(sent(api, ACCEPT)).toEqual([
+    [{ ...SPECIALS_REF, mediaItemIds: ["/m/Season 0/1", "/m/Season 0/2"] }],
+  ]);
+});
+
+it("sends nothing for a group whose every file was cleared", async () => {
+  const { api, dialog } = await openSuggestions(
+    suggestionGroup("/m/Ads", 2),
+    suggestionGroup("/m/Promos", 1),
+  );
+
+  fireEvent.click(tick(dialog, "Select Ads 1"));
+  fireEvent.click(tick(dialog, "Select Ads 2"));
+  expect(tick(dialog, "Select all: Commercial, /m/Ads").checked).toBe(false);
+  press(dialog, "Accept 1 file");
+
+  await dialog.findByText(/^Accepted/);
+  expect(sent(api, ACCEPT)).toEqual([[ref("/m/Promos")]]);
+});
+
+it("declines only the wrong file when the wiki's steps are followed in order", async () => {
+  const { api, dialog } = await openSuggestions(
+    suggestionGroup("/m/Ads", 50),
+    suggestionGroup("/m/Promos", 60),
+  );
+
+  // Step 1: clear what is wrong. Step 2: accept the rest.
+  fireEvent.click(tick(dialog, "Select Ads 7"));
+  press(dialog, "Accept 49 files");
+  await dialog.findByText("Promos 1");
+  // Nothing that arrived is ticked, on this page or the next.
+  expect(tick(dialog, "Select all: Commercial, /m/Promos").checked).toBe(false);
+  expect(dialog.getByRole("button", { name: "Decline 0 files" })).toBeTruthy();
+  expect(dialog.queryByText(/cannot be undone/)).toBeNull();
+  press(dialog, "Next");
+  await dialog.findByText("Promos 60");
+  expect(dialog.getByRole("button", { name: "Decline 0 files" })).toBeTruthy();
+  press(dialog, "Previous");
+  // Step 3: tick what is wrong and decline it.
+  fireEvent.click(await dialog.findByText("Ads 7"));
+  expect(
+    dialog.getByText(
+      "1 file ticked. Decline cannot be undone: kraziTV will not suggest a type for it again.",
+    ),
+  ).toBeTruthy();
+  press(dialog, "Decline 1 file");
+
+  await dialog.findByText(/^Declined 1 file\./);
+  expect(sent(api, DECLINE)).toEqual([
+    [{ ...ref("/m/Ads"), mediaItemIds: ["/m/Ads/7"] }],
+  ]);
+  await openButton("60");
+});
+
+it("ticks nothing on a page opened after a failed answer", async () => {
+  const { api, dialog } = await openSuggestions(
+    suggestionGroup("/m/Ads", 50),
+    suggestionGroup("/m/Promos", 5),
+  );
+  api.reply(DECLINE, { error: { code: "x", message: "Lost" } }, "POST", 500);
+  press(dialog, "Decline 50 files");
+  await dialog.findByRole("alert");
+
+  press(dialog, "Next");
+  await dialog.findByText("Promos 5");
+
+  expect(tick(dialog, /^Select all/).checked).toBe(false);
+  expect(
+    dialog.getByText(/^50 files ticked, 50 on other pages\. Decline cannot/),
+  ).toBeTruthy();
+});
+
+it("clears every tick, and says so, when a page shows that the list changed", async () => {
+  const specials = suggestionGroup("/m/Season 0", 60, SPECIALS);
+  const { api, dialog } = await openSuggestions(specials);
+  for (const n of [1, 2, 3])
+    fireEvent.click(tick(dialog, `Select Season 0 ${n}`));
+  // Another browser types the first, so the pages shift by one.
+  serveSuggestions(api, [
+    { ...specials, files: specials.files.slice(1) },
+    suggestionGroup("/m/Promos", 5),
+  ]);
+
+  press(dialog, "Next");
+  await dialog.findByText("Season 0 60");
+
+  expect(dialog.getByText(/^The list has changed/)).toBeTruthy();
+  expect(tick(dialog, "Select all: Commercial, /m/Promos").checked).toBe(false);
+  expect(dialog.getByRole("button", { name: "Accept 0 files" })).toBeTruthy();
+});
+
+it("does not count a ticked group that is gone when the list is read again", async () => {
+  const promos = suggestionGroup("/m/Promos", 50);
+  const { api, dialog } = await openSuggestions(
+    promos,
+    suggestionGroup("/m/Ads", 20),
+  );
+  press(dialog, "Next");
+  await dialog.findByText("Ads 20");
+  expect(dialog.getByRole("button", { name: "Accept 70 files" })).toBeTruthy();
+  serveSuggestions(api, [promos]);
+
+  press(dialog, "Previous");
+
+  await dialog.findByText(/^The list has changed/);
+  expect(dialog.getByRole("button", { name: "Accept 0 files" })).toBeTruthy();
+});
+
+it("leaves alone a group that changed after it was shown, and says how much", async () => {
+  const specials = suggestionGroup("/m/Season 0", 3, SPECIALS);
+  const { api, dialog } = await openSuggestions(
+    specials,
+    suggestionGroup("/m/Ads", 2),
+  );
+  fireEvent.click(tick(dialog, "Select Season 0 1"));
+  // A scan adds an ad the owner has not seen.
+  serveSuggestions(api, [specials, suggestionGroup("/m/Ads", 3)]);
+
+  press(dialog, "Decline 3 files");
+
+  await dialog.findByText(
+    "Declined 1 file. kraziTV will not suggest a type for it again. The other 2 files had changed since the list was shown, so kraziTV left them alone.",
+  );
+  expect(await dialog.findByText("Ads 3")).toBeTruthy();
+  expect(tick(dialog, "Select all: Commercial, /m/Ads").checked).toBe(false);
+  await openButton("5");
 });
 
 it("ticks a group's files on a page opened later, and leaves unopened groups alone", async () => {
@@ -217,17 +353,15 @@ it("ticks a group's files on a page opened later, and leaves unopened groups alo
 
   await dialog.findByText("Accepted the suggested type of 59 files.");
   expect(sent(api, ACCEPT)).toEqual([
-    {
-      selections: [
-        {
-          ...ref("/m/Season 0", {
-            evidence: "season_zero",
-            startsTicked: false,
-          }),
-          exceptMediaItemIds: ["/m/Season 0/60"],
-        },
-      ],
-    },
+    [
+      {
+        ...ref("/m/Season 0", {
+          evidence: "season_zero",
+          startsTicked: false,
+        }),
+        exceptMediaItemIds: ["/m/Season 0/60"],
+      },
+    ],
   ]);
   // Back on the first page, with the file left out and the untouched Ads.
   await dialog.findByText("Season 0 60");
@@ -255,7 +389,7 @@ it("shows that it works while a slow answer is awaited, and keeps focus", async 
 
   api.release(ACCEPT, { acceptedItemCount: 0 }, "POST");
   await dialog.findByText(
-    "Nothing changed. Those files were no longer suggested.",
+    "Nothing changed. The list was no longer the one you saw, so look again before you answer.",
   );
 });
 
@@ -306,7 +440,6 @@ it("steps back to the last page when the list shrank below the open one", async 
   await waitFor(() =>
     expect(api.requestsTo(LIST).at(-1)?.query.get("offset")).toBe("0"),
   );
-  expect(
-    await dialog.findByRole("button", { name: "Accept 40 files" }),
-  ).toBeTruthy();
+  expect(await dialog.findByText(/^The list has changed/)).toBeTruthy();
+  expect(dialog.getByRole("button", { name: "Accept 0 files" })).toBeTruthy();
 });

@@ -1,4 +1,5 @@
 import type {
+  SuggestionAnswer,
   SuggestionGroup,
   SuggestionSelection,
 } from "../http/contracts/clip-type-suggestions.js";
@@ -32,12 +33,17 @@ export function suggestionGroup(
 /**
  * Serves suggestions as the server does: pages count files across groups, the
  * count equals the list's total, and an answer settles the selected files that
- * are still suggested and says how many those were.
+ * are still suggested and says how many those were. A group not named file by
+ * file is passed over when the list is no longer the one that was answered.
  */
 export function serveSuggestions(api: BrowserApi, groups: SuggestionGroup[]) {
   let waiting = groups;
   const total = () =>
     waiting.reduce((sum, group) => sum + group.files.length, 0);
+  const fingerprint = () =>
+    JSON.stringify(
+      waiting.map((group) => group.files.map((file) => file.mediaItemId)),
+    );
   api.handle(ROUTE, ({ query }) => {
     const limit = Number(query.get("limit"));
     const offset = Number(query.get("offset"));
@@ -52,7 +58,11 @@ export function serveSuggestions(api: BrowserApi, groups: SuggestionGroup[]) {
         ? []
         : [{ ...group, files, fileCount: group.files.length }];
     });
-    return api.response({ groups: page, total: total() });
+    return api.response({
+      groups: page,
+      total: total(),
+      fingerprint: fingerprint(),
+    });
   });
   api.handle(`${ROUTE}/count`, () => api.response({ total: total() }));
   for (const [answer, counted] of [
@@ -62,7 +72,11 @@ export function serveSuggestions(api: BrowserApi, groups: SuggestionGroup[]) {
     api.handle(
       `${ROUTE}/${answer}`,
       ({ body }) => {
-        const { selections } = body as { selections: SuggestionSelection[] };
+        const answered = body as SuggestionAnswer;
+        const isUnchanged = answered.fingerprint === fingerprint();
+        const selections = answered.selections.filter(
+          (selection) => isUnchanged || selection.mediaItemIds,
+        );
         const before = total();
         waiting = waiting
           .map((group) => ({

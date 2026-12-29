@@ -1,3 +1,4 @@
+import { displayCount } from "../../controls/formatting/display-count.js";
 import { fileName } from "../../controls/formatting/file-name.js";
 import { filesWords } from "../../controls/formatting/files-words.js";
 import type {
@@ -38,17 +39,35 @@ export function groupFilesWords({
     : filesWords(fileCount);
 }
 
+/** Says why ticks the owner made are gone. */
+export const LIST_CHANGED_WORDS =
+  "The list has changed since you ticked these files, so nothing is ticked now. Look again before you answer.";
+
+/** Says what the buttons reach that is out of sight, and what Decline costs. */
+export function declineWords(count: number, onOtherPages: number): string {
+  const elsewhere =
+    onOtherPages > 0 ? `, ${displayCount(onOtherPages)} on other pages` : "";
+  return `${filesWords(count)} ticked${elsewhere}. Decline cannot be undone: kraziTV will not suggest a type for ${count === 1 ? "it" : "them"} again.`;
+}
+
 /**
- * Reports an answer by the server's count, which leaves out files whose
- * suggestion had gone by the time it arrived.
+ * Reports an answer by the server's count, which leaves out what had changed
+ * by the time it arrived, and says so when that is fewer than were `sent`.
  */
 export function answeredWords(
   answer: "accept" | "decline",
   count: number,
+  sent: number,
 ): string {
   if (count === 0)
-    return "Nothing changed. Those files were no longer suggested.";
-  return answer === "accept"
-    ? `Accepted the suggested type of ${filesWords(count)}.`
-    : `Declined ${filesWords(count)}. kraziTV will not suggest a type for ${count === 1 ? "it" : "them"} again.`;
+    return "Nothing changed. The list was no longer the one you saw, so look again before you answer.";
+  const left =
+    count < sent
+      ? ` The other ${filesWords(sent - count)} had changed since the list was shown, so kraziTV left ${sent - count === 1 ? "it" : "them"} alone.`
+      : "";
+  const done =
+    answer === "accept"
+      ? `Accepted the suggested type of ${filesWords(count)}.`
+      : `Declined ${filesWords(count)}. kraziTV will not suggest a type for ${count === 1 ? "it" : "them"} again.`;
+  return done + left;
 }

@@ -27,30 +27,25 @@ export function groupKey(group: SuggestionGroupRef): string {
 }
 
 /**
- * Adds a page's groups, a new one starting as the server says and a known one
- * keeping its ticks. A group wholly on the page forgets files that left it,
- * so they never count towards ticking all of it.
+ * Adds a page's groups, a known one keeping its ticks. A new one starts as the
+ * server says, or unticked without `asSuggested`. The page must be of the same
+ * list as the ticks, by its fingerprint, or they would name files that left.
  */
 export function withPage(
   ticks: SuggestionTicks,
   groups: readonly SuggestionGroup[],
+  asSuggested: boolean,
 ): SuggestionTicks {
   const next = new Map(ticks);
-  for (const { files, fileCount, ...group } of groups) {
+  for (const group of groups) {
     const key = groupKey(group);
-    const { mediaRootId, evidence, folder, startsTicked } = group;
-    const known = next.get(key);
-    let flipped = known?.flipped ?? new Set<string>();
-    if (files.length === fileCount) {
-      flipped = new Set(
-        files.map((file) => file.mediaItemId).filter((id) => flipped.has(id)),
-      );
-    }
+    const { mediaRootId, evidence, folder, startsTicked, fileCount } = group;
+    if (next.has(key)) continue;
     next.set(key, {
       ref: { mediaRootId, evidence, folder, startsTicked },
       fileCount,
-      ticked: known?.ticked ?? startsTicked,
-      flipped,
+      ticked: asSuggested && startsTicked,
+      flipped: new Set(),
     });
   }
   return next;
@@ -69,8 +64,7 @@ export function withGroup(
 
 /**
  * Ticks or clears single files, in whichever of a page's groups hold them.
- * Ticking a group's last file ticks the group, and clearing its last clears
- * it: the two look the same on screen, so they must be answered the same.
+ * Ticking every file never ticks the group: only its own tick answers for it.
  */
 export function withFiles(
   ticks: SuggestionTicks,
@@ -87,13 +81,10 @@ export function withFiles(
       .map((file) => file.mediaItemId)
       .filter((id) => wanted.has(id));
     if (!group || inGroup.length === 0) continue;
-    const flipped = withIds(group.flipped, inGroup, on !== group.ticked);
-    next.set(
-      key,
-      flipped.size >= group.fileCount
-        ? { ...group, ticked: !group.ticked, flipped: new Set() }
-        : { ...group, flipped },
-    );
+    next.set(key, {
+      ...group,
+      flipped: withIds(group.flipped, inGroup, on !== group.ticked),
+    });
   }
   return next;
 }
@@ -134,12 +125,16 @@ export function tickedCount(ticks: SuggestionTicks): number {
   return count;
 }
 
-/** Names the ticked files for the server, a wholly ticked group by the group alone. */
+/**
+ * Names the ticked files for the server: a group by its own tick, less the
+ * files cleared in it, and any other file one by one.
+ */
 export function tickedSelections(
   ticks: SuggestionTicks,
 ): SuggestionSelection[] {
-  return [...ticks.values()].flatMap(({ ref, ticked, flipped }) => {
-    if (flipped.size === 0) return ticked ? [ref] : [];
+  return [...ticks].flatMap(([key, { ref, ticked, flipped }]) => {
+    if (groupTickedCount(ticks, key) === 0) return [];
+    if (flipped.size === 0) return [ref];
     const ids = [...flipped];
     return [
       {

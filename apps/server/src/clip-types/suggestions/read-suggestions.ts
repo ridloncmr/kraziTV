@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import {
@@ -112,6 +113,20 @@ export function suggestionGroupKeys(
     folderKeys.set(folder, folderKey);
     return [mediaRootId, evidence, startsTicked, folderKey].join("\u0000");
   };
+}
+
+/**
+ * Identifies which files are suggested, in which groups and order, so an answer
+ * can prove which list its owner was looking at without naming every file.
+ */
+export function suggestionsFingerprint(
+  groups: ReadonlyMap<string, SuggestionGroup>,
+): string {
+  const hash = createHash("sha256");
+  for (const [key, { files }] of groups) {
+    hash.update(JSON.stringify([key, files.map((file) => file.mediaItemId)]));
+  }
+  return hash.digest("base64url");
 }
 
 /**

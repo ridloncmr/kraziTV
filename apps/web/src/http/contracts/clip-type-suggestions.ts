@@ -30,6 +30,8 @@ export interface SuggestionGroup extends SuggestionGroupRef {
 export interface SuggestionPage {
   groups: SuggestionGroup[];
   total: number;
+  /** Changes whenever any suggestion on any page does. */
+  fingerprint: string;
 }
 
 /**
@@ -39,4 +41,13 @@ export interface SuggestionPage {
 export interface SuggestionSelection extends SuggestionGroupRef {
   mediaItemIds?: string[];
   exceptMediaItemIds?: string[];
+}
+
+/**
+ * What the owner accepts or declines. When the list no longer has this
+ * fingerprint, the server settles only files listed one by one.
+ */
+export interface SuggestionAnswer {
+  fingerprint: string;
+  selections: SuggestionSelection[];
 }

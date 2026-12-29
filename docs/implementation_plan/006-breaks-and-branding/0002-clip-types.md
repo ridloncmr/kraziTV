@@ -690,11 +690,13 @@ file leaves the list.
 Complete on 2026-12-29. **Review suggestions (n)…** in Media Library lists the
 suggestions a page of 50 files at a time, with a tick per file and per group,
 and accepts or declines what is ticked. Decided without the owner: the dialog
-stays open after an answer, with nothing ticked in the groups already seen;
+stays open after an answer, and from then on every group arrives unticked;
 groups on pages not yet opened are never sent, although the server would start
-them ticked; ticking a group's files one by one until all are ticked is the same
-as ticking the group, so it can type the folder; and Decline asks for no
-confirmation, since **Type…** still sets a declined file's type.
+them ticked; files ticked one by one are sent as those files, so only a group's
+own tick can type the folder; and Decline asks for no confirmation, but a line
+above it says how many files and that it cannot be undone. An answer carries the
+list's `fingerprint`: once the list has changed, the server settles only files
+listed one by one, and the dialog clears its ticks when it next reads the list.
 
 **Goal**: The owner sorts a mixed folder by ticking a list.
 
