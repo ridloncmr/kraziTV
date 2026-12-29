@@ -40,6 +40,7 @@ export type ScheduleChangeReason =
   | "membership_changed"
   | "collection_converted"
   | "clip_types_changed"
+  | "bumper_directions_changed"
   | "media_removed"
   | "collection_maintained"
   | "ordering_changed"

@@ -1,24 +1,24 @@
 import type { Insertable } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { MediaItemTable } from "../database/schema/media-item-table.js";
-import { insertMembers } from "../media-collections/persistence/collection-rows.js";
-import { loadCollectionMembers } from "../schedules/persistence/assignment-sources.js";
+import type { MediaItemTable } from "../../database/schema/media-item-table.js";
+import { insertMembers } from "../../media-collections/persistence/collection-rows.js";
+import { loadCollectionMembers } from "../../schedules/persistence/assignment-sources.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
   insertTitledItems,
   rootFixture,
-} from "../testing/catalog-fixtures.js";
-import { channelFixture } from "../testing/channel-fixtures.js";
-import { countQueries } from "../testing/query-counter.js";
-import { insertCollectionOfItems } from "../testing/schedule-fixtures.js";
+} from "../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
+import { countQueries } from "../../testing/query-counter.js";
+import { insertCollectionOfItems } from "../../testing/schedule-fixtures.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
-} from "../testing/test-environment.js";
+} from "../../testing/test-environment.js";
 import { BucketRepository } from "./bucket-repository.js";
-import type { Bucket, BucketMember } from "./contracts.js";
+import type { Bucket, BucketMember } from "../contracts.js";
 import { resolveBuckets } from "./resolve-buckets.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -104,9 +104,15 @@ describe("resolveBuckets", () => {
         {
           mediaItemId: "ads-2",
           durationMs: 15_000,
+          direction: null,
           hours: [LATE_NIGHT, MORNING],
         },
-        { mediaItemId: "ads-1", durationMs: 30_000, hours: [MORNING] },
+        {
+          mediaItemId: "ads-1",
+          durationMs: 30_000,
+          direction: null,
+          hours: [MORNING],
+        },
       ],
     });
   });
@@ -227,6 +233,44 @@ describe("resolveBuckets", () => {
       clipCount: 0,
       tooShortCount: 0,
     });
+  });
+
+  it("says which way each bumper faces, the same in every bucket that holds it", async () => {
+    const { db, add, change, fill } = await setup();
+    await add("bumpers", [5_000, 5_000, 5_000]);
+    await change("bumpers-1", { bumper_direction: "out" });
+    await change("bumpers-2", { bumper_direction: "in" });
+    await fill("bumper", [collection("bumpers"), single("bumpers-1")]);
+    await fill("filler", [single("bumpers-2")]);
+
+    const directions = Object.fromEntries(
+      (await resolveBuckets(db, CHANNEL_ID)).map(({ bucket, clips }) => [
+        bucket,
+        clips.map(({ mediaItemId, direction }) => [mediaItemId, direction]),
+      ]),
+    );
+    expect(directions).toMatchObject({
+      bumper: [
+        ["bumpers-1", "out"],
+        ["bumpers-2", "in"],
+        ["bumpers-3", null],
+      ],
+      filler: [["bumpers-2", "in"]],
+    });
+  });
+
+  it("reads only the buckets asked for", async () => {
+    const { db, add, fill } = await setup();
+    await add("ads", [30_000]);
+    await add("bumpers", [5_000]);
+    await fill("commercial", [collection("ads")]);
+    await fill("bumper", [collection("bumpers")]);
+    const all = await resolveBuckets(db, CHANNEL_ID);
+
+    const only = await resolveBuckets(db, CHANNEL_ID, ["bumper"]);
+
+    expect(only).toEqual(all.filter(({ bucket }) => bucket === "bumper"));
+    expect(only[0]?.clips).toHaveLength(1);
   });
 
   it("reads as many statements for many members and files as for one", async () => {
