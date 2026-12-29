@@ -218,11 +218,11 @@ function actAtRandom(seed: number) {
   };
   /** Where a break could be put: on a pause, near one, or far from all. */
   const somewhere = () => {
-    const pause = pick(pauses)!;
+    const pause = pick(pauses);
     const distances = [0, 1, below(2_000), -below(2_000), 90_000 + jitter()];
     // Out of reach now, but the next check may bring it closer.
     if (pause.isKnown) distances.push(3_100, -3_100);
-    return pause.atMs + pick(distances)!;
+    return pause.atMs + pick(distances);
   };
   const shown = () => [
     ...[...owners].map((atMs) => [atMs, "owner"] as const),
