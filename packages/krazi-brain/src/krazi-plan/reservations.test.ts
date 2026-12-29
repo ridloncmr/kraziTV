@@ -482,6 +482,7 @@ describe("generateProgramming: resuming around reservations", () => {
             latestTurn: {
               block,
               airedMediaItemIds: ["a1"],
+              airedPrograms: 1,
               airedMs: 60 * MINUTE_MS,
             },
           },
@@ -509,6 +510,7 @@ describe("generateProgramming: resuming around reservations", () => {
             latestTurn: {
               block,
               airedMediaItemIds: ["a1"],
+              airedPrograms: 1,
               airedMs: 60 * MINUTE_MS,
             },
           },
@@ -531,6 +533,7 @@ describe("generateProgramming: resuming around reservations", () => {
           latestTurn: {
             block,
             airedMediaItemIds: ["a1"],
+            airedPrograms: 1,
             airedMs: 60 * MINUTE_MS,
           },
         }),
@@ -545,6 +548,7 @@ describe("generateProgramming: resuming around reservations", () => {
     const latestTurn = {
       block,
       airedMediaItemIds: ["a1", "b1", "c1"],
+      airedPrograms: 3,
       airedMs: 180 * MINUTE_MS,
     };
     const after = (reservations: readonly Reservation[]) =>

@@ -41,7 +41,7 @@ import {
 } from "./schedule-coverage.js";
 import {
   recordOrderFingerprint,
-  restoreDeletedProgress,
+  restoreProgress,
   upsertProgress,
 } from "./persistence/collection-progress.js";
 import {
@@ -98,12 +98,12 @@ const ENTRIES_PER_TRANSACTION = 500;
 /**
  * The only writer of schedule entries, generated programming blocks,
  * schedule state, and collection progress, apart from catalog purge, which
- * deletes only entries that have ended, and two input changes this service
- * runs in its own transaction: the maintenance pass's ordering change, which
- * records an order fingerprint, and a progress reset. Every mutation runs in
- * an immediate transaction and reads its effective current time only after
- * acquiring write authority. Schedule windows and previews, which never
- * write, are read through `SchedulePreview`.
+ * deletes only entries that have ended and counts them on their blocks, and
+ * two input changes this service runs in its own transaction: the maintenance
+ * pass's ordering change, which records an order fingerprint, and a progress
+ * reset. Every mutation runs in an immediate transaction and reads its
+ * effective current time only after acquiring write authority. Schedule
+ * windows and previews, which never write, are read through `SchedulePreview`.
  */
 export class ScheduleService {
   readonly #db: Kysely<DatabaseSchema>;
@@ -463,7 +463,7 @@ export class ScheduleService {
 
   /**
    * Deletes the channel's entries starting at or after `span.deleteFrom`,
-   * restores progress from them, and generates one chunk from
+   * works out where every collection resumes, and generates one chunk from
    * `span.startsAt` if the channel is enabled and schedulable. State is
    * written, and both revisions advance once, only if an entry was deleted
    * or inserted. Callers choose the positions; this never decides what may
@@ -488,8 +488,8 @@ export class ScheduleService {
       ...(span.alreadyDeleted ?? []),
       ...(await deleteEntriesFrom(trx, channelId, span.deleteFrom)),
     ];
-    await restoreDeletedProgress(trx, channelId, deleted, effectiveNow);
-    await deleteEmptyBlocks(trx, channelId);
+    await restoreProgress(trx, channelId, deleted, effectiveNow);
+    await deleteEmptyBlocks(trx, channelId, span.deleteFrom);
 
     const written = (await findChannelEnabled(trx, channelId))
       ? await this.#writeChunk(

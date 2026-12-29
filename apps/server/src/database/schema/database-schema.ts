@@ -1,5 +1,6 @@
 import type { AccountTable } from "./account-table.js";
 import type { ChannelBroadcastProfileTable } from "./channel-broadcast-profile-table.js";
+import type { ChannelBucketMemberTable } from "./channel-bucket-member-table.js";
 import type { ChannelCollectionProgressTable } from "./channel-collection-progress-table.js";
 import type { ChannelProgrammingSettingsTable } from "./channel-programming-settings-table.js";
 import type { ChannelScheduleStateTable } from "./channel-schedule-state-table.js";
@@ -29,6 +30,7 @@ import type { ProgrammingBlockTable } from "./programming-block-table.js";
 import type { ProgrammingRuleSourceTable } from "./programming-rule-source-table.js";
 import type { ProgrammingRuleTable } from "./programming-rule-table.js";
 import type { ProgrammingSourceAssignmentTable } from "./programming-source-assignment-table.js";
+import type { PurgedAiringTable } from "./purged-airing-table.js";
 import type { ReservationItemTable } from "./reservation-item-table.js";
 import type { ReservationTable } from "./reservation-table.js";
 import type { SavedProbeTable } from "./saved-probe-table.js";
@@ -60,6 +62,7 @@ export interface DatabaseSchema {
   programming_assignment_members: ProgrammingAssignmentMemberTable;
   channel_programming_settings: ChannelProgrammingSettingsTable;
   channel_broadcast_profiles: ChannelBroadcastProfileTable;
+  channel_bucket_members: ChannelBucketMemberTable;
   programming_blocks: ProgrammingBlockTable;
   programming_rules: ProgrammingRuleTable;
   programming_rule_sources: ProgrammingRuleSourceTable;
@@ -68,6 +71,7 @@ export interface DatabaseSchema {
   channel_schedule_states: ChannelScheduleStateTable;
   schedule_entries: ScheduleEntryTable;
   channel_collection_progress: ChannelCollectionProgressTable;
+  purged_airings: PurgedAiringTable;
   accounts: AccountTable;
   sessions: SessionTable;
   server_settings: ServerSettingsTable;

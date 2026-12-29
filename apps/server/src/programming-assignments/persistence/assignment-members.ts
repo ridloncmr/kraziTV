@@ -12,8 +12,10 @@ import type {
 } from "../contracts.js";
 
 // The member rows of programming source assignments: written in saved
-// order, decoded, and checked before an assignment write. Every function
-// takes the caller's executor, the write's immediate transaction.
+// order, decoded, and checked before an assignment write. A channel's buckets
+// hold the same members, so they share the columns and the catalog check.
+// Every function that reads or writes takes the caller's executor, the
+// write's immediate transaction.
 
 type Executor = Kysely<DatabaseSchema>;
 
@@ -34,26 +36,34 @@ export async function writeMembers(
         assignment_id: assignment.id,
         channel_id: assignment.channel_id,
         position,
-        ...(member.kind === "collection"
-          ? {
-              source_kind: "collection" as const,
-              media_collection_id: member.mediaCollectionId,
-              media_item_id: null,
-            }
-          : {
-              source_kind: "media_item" as const,
-              media_collection_id: null,
-              media_item_id: member.mediaItemId,
-            }),
+        ...toMemberColumns(member),
         created_at: now,
       })),
     )
     .execute();
 }
 
-// Decodes one member row; the table check makes a mismatch corruption.
+// Flattens a member into the columns every table of members stores it in.
+export function toMemberColumns(member: MemberSource) {
+  return member.kind === "collection"
+    ? {
+        source_kind: "collection" as const,
+        media_collection_id: member.mediaCollectionId,
+        media_item_id: null,
+      }
+    : {
+        source_kind: "media_item" as const,
+        media_collection_id: null,
+        media_item_id: member.mediaItemId,
+      };
+}
+
+// Decodes a row's member columns; the table's check makes a mismatch corruption.
 export function toMemberSource(
-  row: Selectable<ProgrammingAssignmentMemberTable>,
+  row: Pick<
+    Selectable<ProgrammingAssignmentMemberTable>,
+    "media_collection_id" | "media_item_id"
+  >,
 ): MemberSource {
   if (row.media_collection_id !== null) {
     return { kind: "collection", mediaCollectionId: row.media_collection_id };
@@ -61,7 +71,7 @@ export function toMemberSource(
   if (row.media_item_id !== null) {
     return { kind: "media_item", mediaItemId: row.media_item_id };
   }
-  throw new Error(`Assignment ${row.assignment_id} has a malformed member`);
+  throw new Error("A member row names neither a collection nor a media item");
 }
 
 // Reports the first member another assignment on the channel already
@@ -99,11 +109,21 @@ export async function findMemberAssigned(
   return undefined;
 }
 
-// Reports the first member the catalog does not hold; the foreign keys remain the final guard.
+// Reports the first member the catalog does not hold; the foreign keys remain
+// the final guard. Files are asked about together, because each question reads
+// the whole catalog inside the caller's write, and a bucket can hold thousands.
 export async function findUnknownMember(
   executor: Executor,
   members: readonly MemberSource[],
 ): Promise<UnknownMemberResult | undefined> {
+  const mediaItemIds = members.flatMap((member) =>
+    member.kind === "media_item" ? [member.mediaItemId] : [],
+  );
+  const unknownItemIds = new Set(
+    mediaItemIds.length === 0
+      ? []
+      : await findUnknownMediaItemIds(executor, mediaItemIds),
+  );
   for (const member of members) {
     if (member.kind === "collection") {
       if (!(await collectionExists(executor, member.mediaCollectionId))) {
@@ -112,9 +132,7 @@ export async function findUnknownMember(
           mediaCollectionId: member.mediaCollectionId,
         };
       }
-    } else if (
-      (await findUnknownMediaItemIds(executor, [member.mediaItemId])).length > 0
-    ) {
+    } else if (unknownItemIds.has(member.mediaItemId)) {
       return { kind: "unknown_media_item", mediaItemId: member.mediaItemId };
     }
   }

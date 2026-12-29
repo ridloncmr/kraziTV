@@ -59,6 +59,9 @@ export type {
   StretchSetting,
 } from "./krazi-plan/contracts.js";
 
+// What a channel's bucket can air, resolved by the server.
+export type { BucketClip } from "./breaks/contracts.js";
+
 // Calendar conditions programming rules are evaluated by, in the
 // server-wide programming timezone, and the local dates they are read from.
 export { findCalendarProblem } from "./calendar/calendar-problems.js";
@@ -67,6 +70,7 @@ export { previousDate, toLocalTime } from "./calendar/local-time.js";
 
 // Schedule generation the server materializes into persisted entries.
 export {
+  buildSeriesKey,
   describeOrderedView,
   orderFingerprint,
 } from "./schedule/ordered-view.js";
@@ -95,7 +99,7 @@ export type {
   OrderedMember,
   PlaybackMode,
   PlaybackProgress,
-  ProgressReset,
+  ProgressSource,
   RestorableEntry,
   ScheduleMedia,
 } from "./schedule/contracts.js";

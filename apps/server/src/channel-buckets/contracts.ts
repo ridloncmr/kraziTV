@@ -1,0 +1,53 @@
+import type { BucketClip, CalendarConditions } from "@krazitv/krazi-brain";
+import { CLIP_TYPES, type ClipType } from "@krazitv/media";
+
+import type {
+  MemberSource,
+  UnknownMemberResult,
+} from "../programming-assignments/contracts.js";
+
+/** One of a channel's six buckets, named for the clip type it airs. */
+export type Bucket = Exclude<ClipType, "show">;
+
+/** Every bucket, in the order the owner sees them. */
+export const BUCKETS: readonly Bucket[] = CLIP_TYPES.filter(
+  (type) => type !== "show",
+);
+
+/** One thing a bucket holds, and when it may air. */
+export interface BucketMember {
+  source: MemberSource;
+  /** Local hours in the programming timezone; null means any time. */
+  hours: CalendarConditions["window"];
+}
+
+/** One bucket with its members in saved order; one without any is off. */
+interface BucketContents {
+  bucket: Bucket;
+  members: BucketMember[];
+}
+
+/** A member with its name and how much of what it holds can air. */
+export interface ResolvedMember extends BucketMember {
+  /** The collection's name, or the file's title. */
+  name: string;
+  /** Every item it holds, whether or not it can air. */
+  itemCount: number;
+  /** How many of them it gives the bucket as clips. */
+  clipCount: number;
+  /** How many could be played, and are left out only for being too short. */
+  tooShortCount: number;
+}
+
+/** One bucket with what each member gives it, and the clips that makes. */
+export interface ResolvedBucket {
+  bucket: Bucket;
+  members: ResolvedMember[];
+  /** Each clip once, in the order of the members and what they hold. */
+  clips: BucketClip[];
+}
+
+export type ReplaceBucketResult =
+  | { kind: "replaced" | "unchanged"; contents: BucketContents }
+  | { kind: "channel_not_found" }
+  | UnknownMemberResult;

@@ -13,6 +13,7 @@ import {
   idParams,
   shortNameField,
   stretchField,
+  timeWindowField,
 } from "../http/request-schemas.js";
 import type { ScheduleService } from "../schedules/schedule-service.js";
 import type { RuleSourceRefusal, SavedRule } from "./contracts.js";
@@ -61,10 +62,7 @@ const ruleBody = z
       .nullable()
       .default(null)
       .transform((days) => (days?.length === 0 ? null : days)),
-    window: z
-      .strictObject({ startMinute: z.number(), endMinute: z.number() })
-      .nullable()
-      .default(null),
+    window: timeWindowField.nullable().default(null),
     sources: z
       .array(ruleSource)
       .min(1)
