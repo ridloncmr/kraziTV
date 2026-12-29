@@ -1,4 +1,5 @@
 import { offsetAt } from "../../calendar/local-time.js";
+import { type HeldPromoClip, PROMO_LENGTH_MS } from "../../promos/contracts.js";
 import { hash32 } from "../../schedule/seeded-hash.js";
 import type {
   BreakClip,
@@ -6,6 +7,7 @@ import type {
   ChannelBuckets,
   ClipProgress,
   FilledBreak,
+  GeneratedPromos,
   PlannedBreak,
 } from "../contracts.js";
 import { bumpersFor, MOST_BREAKS_HELD_BACK } from "./bumpers-for.js";
@@ -26,6 +28,22 @@ export const CLIPS_START: ClipProgress = {
   shuffles: {},
 };
 
+/**
+ * Whether a channel has aired any clip its shuffles must remember. The last
+ * break's list cannot say, because a break with only a held spot empties it.
+ */
+export function hasClipProgress({ shuffles }: ClipProgress): boolean {
+  return Object.keys(shuffles).length > 0;
+}
+
+/** The promo clip a break holds until something is chosen for it. */
+const HELD_SPOT: HeldPromoClip = {
+  mediaItemId: null,
+  kind: "promo",
+  durationMs: PROMO_LENGTH_MS,
+  promo: null,
+};
+
 /** Everything the clips of one break are chosen from. */
 export interface FillBreakRequest {
   planned: PlannedBreak;
@@ -37,7 +55,11 @@ export interface FillBreakRequest {
   channelSeed: number;
   /** The series of the program the break belongs to, or null when it has none. */
   programSeriesKey: string | null;
+  /** The program's show, or null when it is not known, and no spot is held. */
+  programShowKey: string | null;
   buckets: ChannelBuckets;
+  /** The channel's generated promos, or null when it makes none. */
+  generatedPromos: GeneratedPromos | null;
   progress: ClipProgress;
   longestBreakMinutes: number;
   /**
@@ -187,7 +209,9 @@ function chooseClips(
    * break: always when it ends by the target, and past it only when that is
    * nearer than `missMs`.
    */
-  function helps(missMs: number): (clip: BucketClip) => boolean {
+  function helps(
+    missMs: number,
+  ): (clip: Pick<BucketClip, "durationMs">) => boolean {
     const [toTargetMs, toLimitMs] = [leftMs(), limitMs - lengthMs];
     return ({ durationMs }) =>
       durationMs <= toLimitMs &&
@@ -265,12 +289,51 @@ function chooseClips(
     );
   }
 
+  /** Holds a spot where a promo for another show may air and one fits. */
+  function holdSpot(): HeldPromoClip[] {
+    const { generatedPromos } = request;
+    if (
+      generatedPromos === null ||
+      !isAllowed(generatedPromos) ||
+      !hasOtherShow(generatedPromos, request.programShowKey) ||
+      !helps(Infinity)(HELD_SPOT)
+    ) {
+      return [];
+    }
+    lengthMs += HELD_SPOT.durationMs;
+    return [HELD_SPOT];
+  }
+
+  /** Places the owner's next promo, unless only one the last break aired can. */
+  function placeUnrepeatedPromo(): BreakClip[] {
+    const judge = takesOne();
+    return place("promo", "promo", buckets.promos, (clip) =>
+      lastBreak.has(clip.mediaItemId) ? "hold" : judge(clip),
+    );
+  }
+
+  /**
+   * Places the break's one promo: a held spot or the owner's next, by the
+   * break's seed, or the other when the one chosen cannot air. An owner's promo
+   * the last break aired gives way to a spot, since no clip airs in two breaks
+   * running while another could. The owner's shuffle moves only when one of
+   * theirs airs.
+   */
+  function placePromo(): FilledBreak["clips"] {
+    const isOwnersTurn =
+      hash32(`promo-spot:${channelSeed}:${startsAt}`) % 2 === 0;
+    const owners = isOwnersTurn ? placeUnrepeatedPromo() : [];
+    if (owners.length > 0) return owners;
+    const spot = holdSpot();
+    return spot.length > 0 ? spot : place("promo", "promo", buckets.promos);
+  }
+
   const isMidShow = planned.offsetMs !== null;
   // Between shows a bumper airs only where nothing else could fill the break.
   const goingOut =
     isMidShow || !hasCommercialsOrFiller(buckets) ? placeBumper("out") : [];
   const comingBack = isMidShow ? placeBumper("in") : [];
-  const promo = place("promo", "promo", buckets.promos);
+  const promo = placePromo();
   const stationId = airsStationId
     ? place("station_id", "station_id", buckets.stationIds)
     : [];
@@ -294,25 +357,34 @@ function chooseClips(
     }
   }
 
+  const chosen = [
+    ...goingOut,
+    ...timeFillers,
+    ...promo,
+    ...comingBack,
+    ...stationId,
+  ];
   return {
-    filled: {
-      offsetMs: planned.offsetMs,
-      clips: [
-        ...goingOut,
-        ...timeFillers,
-        ...promo,
-        ...comingBack,
-        ...stationId,
-      ],
-    },
+    filled: { offsetMs: planned.offsetMs, clips: chosen },
     progress: {
+      // A break with only a held spot names nothing, but it did air.
       lastBreakMediaItemIds:
-        placed.size > 0
+        chosen.length > 0
           ? [...new Set([...earlier, ...placed])]
           : request.progress.lastBreakMediaItemIds,
       shuffles: { ...request.progress.shuffles, ...played },
     },
   };
+}
+
+/** Whether a promo in a program's break could advertise a show besides its own. */
+function hasOtherShow(
+  { promotableShowKeys }: GeneratedPromos,
+  programShowKey: string | null,
+): boolean {
+  if (programShowKey === null) return false;
+  const isOwn = promotableShowKeys.has(programShowKey);
+  return promotableShowKeys.size > (isOwn ? 1 : 0);
 }
 
 /**

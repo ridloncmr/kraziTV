@@ -1,6 +1,9 @@
 import { LOOK_AHEAD_MS, ON_TIME_MS } from "../breaks/ad-amounts.js";
 import { guessAdTime, isReservationNear } from "../breaks/ad-time.js";
-import { hasCommercialsOrFiller } from "../breaks/clips/fill-break.js";
+import {
+  hasClipProgress,
+  hasCommercialsOrFiller,
+} from "../breaks/clips/fill-break.js";
 import type { BreakInputs, UpcomingProgram } from "../breaks/contracts.js";
 import { addBreaks, hasClips, toProgram } from "../breaks/entry-breaks.js";
 import type {
@@ -54,8 +57,7 @@ export function breakTiming(
     breaks === undefined ||
     // Entries still carry what earlier breaks aired after a bucket is emptied,
     // so filling it again does not start its shuffle over.
-    (!hasClips(breaks.buckets) &&
-      breaks.progress.lastBreakMediaItemIds.length === 0)
+    (!hasClips(breaks) && !hasClipProgress(breaks.progress))
   ) {
     return undefined;
   }
@@ -66,7 +68,7 @@ export function breakTiming(
         entry,
         previous: soFar.entries.at(-2),
         ahead:
-          isEntered || !hasClips(breaks.buckets)
+          isEntered || !hasClips(breaks)
             ? []
             : programsAhead(entry, soFar, startsAt, options, breaks, run),
         reservationStartsAt: startsAt,
