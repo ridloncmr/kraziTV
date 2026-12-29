@@ -36,8 +36,9 @@ const SOON_MS = 4_000;
 const TIMED_FILM_MS = BACKLOG_MS + SOON_MS;
 /**
  * The slowest encoding, in times real time, that still meets a case's own
- * boundary. The reference machine measured 3.9 to 4.1 when quiet, and 2.5 to
- * 3.0 beside six busy loops. The nearest boundary was already missed at 3.8.
+ * boundary. The reference machine measured about 6 when quiet, 3.4 to 4.1 with
+ * other work running, and 1.5 to 2.8 beside twelve busy loops. The nearest
+ * boundary was already missed at 3.8.
  */
 const FAST_ENOUGH = 3.2;
 const FAST_ENOUGH_FOR_SOON = 3.9;
@@ -200,7 +201,10 @@ describe("real FFmpeg cold tune", () => {
           prepareLeadMs,
         );
         // The first viewer's tune still answers with the whole backlog.
-        expect(hasBacklogAtOnce).toBe(true);
+        expect(
+          hasBacklogAtOnce,
+          `a tune that took ${tuneMs} ms came without its whole backlog, on a machine encoding this film at ${speed.toFixed(1)}x`,
+        ).toBe(true);
         // Within a frame of the media each was due to show, and none past it.
         if (lossesMs.every((ms) => Math.abs(ms) <= 50)) return;
         // Load can arrive after the machine was timed. A tune slower than the
