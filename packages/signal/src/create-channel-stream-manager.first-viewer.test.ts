@@ -114,6 +114,7 @@ function createHarness(authorization = new ScriptedAuthorization()) {
     packager: new FfmpegSignalPackager({
       isMediaPresent: async () => true,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       clock,
       timers: clock,
@@ -127,22 +128,25 @@ function createHarness(authorization = new ScriptedAuthorization()) {
     recoveryTimeoutMs: 8_000,
     subscriberBufferLimitBytes: 32 * 1024 * 1024,
     retentionLimitBytes: 16 * 1024 * 1024,
-    idleGraceMs: 1_000,
+    idleGraceMs: 5_000,
     logger,
   });
 
-  /** Tunes a viewer in and answers which keyframes it has received so far. */
+  /** Tunes a viewer in; `seconds` answers which keyframes it has so far. */
   const tune = async () => {
     const { stream } = await manager.subscribe(CHANNEL);
     const received: Buffer[] = [];
     stream.on("data", (chunk: Buffer) => received.push(chunk));
-    return () => keyframeSeconds(Buffer.concat(received));
+    return {
+      seconds: () => keyframeSeconds(Buffer.concat(received)),
+      leave: () => stream.destroy(),
+    };
   };
   const write = async (packets: readonly Buffer[]) => {
     child.writeStdout(Buffer.concat(packets));
     await settlePromises(5);
   };
-  return { tune, write };
+  return { clock, tune, write };
 }
 
 describe("a first viewer's backlog", () => {
@@ -163,7 +167,7 @@ describe("a first viewer's backlog", () => {
     const viewers = await tuning;
     await write(rest.slice(read.packets));
 
-    for (const seconds of viewers) {
+    for (const { seconds } of viewers) {
       expect(seconds().slice(0, 11)).toEqual(range(0, 11));
     }
   });
@@ -182,7 +186,7 @@ describe("a first viewer's backlog", () => {
     await write(secondsOfOutput(0, 11));
     await write(secondsOfOutput(11, 14));
     atPublication.resolve({ status: "enabled", channelId: CHANNEL });
-    const seconds = await tuning;
+    const { seconds } = await tuning;
     await settlePromises(5);
 
     // The last second is still held back: its frame has not ended.
@@ -200,6 +204,25 @@ describe("a first viewer's backlog", () => {
     const later = await tune();
     await settlePromises(5);
 
-    expect(later()).toEqual(range(10, 20));
+    expect(later.seconds()).toEqual(range(10, 20));
+  });
+
+  it("leaves a later viewer ten seconds behind when the first left at once", async () => {
+    const { clock, tune, write } = createHarness();
+    const tuning = tune();
+    await settlePromises(20);
+    await write(secondsOfOutput(0, 15));
+    (await tuning).leave();
+    await settlePromises(5);
+    // Inside the idle grace, so the broadcast runs on with nobody watching.
+    for (const second of range(15, 19)) {
+      clock.advanceBy(1_000);
+      await write(secondsOfOutput(second, second + 1));
+    }
+
+    const later = await tune();
+    await settlePromises(5);
+
+    expect(later.seconds()).toEqual(range(9, 19));
   });
 });

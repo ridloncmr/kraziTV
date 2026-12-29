@@ -41,6 +41,8 @@ export class ChannelBroadcaster {
    * not cost them its beginning (ADR 0018).
    */
   private replayReach: ReplayReach = "start";
+  /** Kept after they leave, so the next viewer does not count as a first one. */
+  private hasHadSubscriber = false;
   private sourceFinished = false;
 
   /** Attaches immediately so startup output cannot block or disappear. */
@@ -97,6 +99,7 @@ export class ChannelBroadcaster {
       },
     );
     this.subscribers.add(subscription);
+    this.hasHadSubscriber = true;
     if (replay.byteLength > 0) subscription.enqueue(replay);
     return subscription;
   }
@@ -105,7 +108,7 @@ export class ChannelBroadcaster {
   private acceptChunk(chunk: Buffer): void {
     if (this.sourceFinished || chunk.byteLength === 0) return;
 
-    if (this.subscribers.size > 0) this.replayReach = "backlog";
+    if (this.hasHadSubscriber) this.replayReach = "backlog";
     this.retained.append(chunk);
     for (const subscriber of [...this.subscribers]) {
       subscriber.enqueue(chunk);
