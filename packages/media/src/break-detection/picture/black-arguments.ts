@@ -1,5 +1,6 @@
 import type { TimeSpan } from "../contracts.js";
 import {
+  BLACK_LEVEL,
   BLACK_PICTURE_SHARE,
   MIN_BLACK_MS,
   MIN_KEYFRAME_BLACK_MS,
@@ -44,7 +45,7 @@ function buildBlackArguments(
     ...firstFilters,
     "scale=320:-2",
     "tpad=stop=1:color=white",
-    `blackdetect=d=${minBlackMs / 1_000}:pic_th=${BLACK_PICTURE_SHARE}`,
+    `blackdetect=d=${minBlackMs / 1_000}:pic_th=${BLACK_PICTURE_SHARE}:pix_th=${BLACK_LEVEL}`,
   ];
   return [
     ...["-nostdin", "-nostats", "-v", "info", ...FILE_TIMES],

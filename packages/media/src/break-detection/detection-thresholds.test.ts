@@ -6,8 +6,9 @@ import * as rules from "./detection-thresholds.js";
 it("raises the rules version with every change to a rule's numbers", () => {
   expect(rules).toMatchInlineSnapshot(`
     {
+      "BLACK_LEVEL": 0.05,
       "BLACK_PICTURE_SHARE": 0.98,
-      "BREAK_RULES_VERSION": 5,
+      "BREAK_RULES_VERSION": 7,
       "CROWDED_MS": 60000,
       "DEEPEST_SILENCES": 10,
       "DEEP_SILENCE_DB": -60,
@@ -46,7 +47,7 @@ it("raises the rules version with every change to a rule's numbers", () => {
         },
         "shortBlackWithSilence": {
           "movie": "possible",
-          "show": "trusted",
+          "show": "possible",
         },
         "silenceAlone": {
           "movie": "dropped",

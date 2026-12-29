@@ -369,6 +369,13 @@
     },
     {
       "rule": "unused-package-export",
+      "files": ["packages/media/src/index.ts"],
+      "symbol": "usableChapterMarks",
+      "reason": "scripts/break-accuracy compares the detector with exactly the marks the trust rules count, and the audit reads only workspaces, not scripts.",
+      "source": "docs/implementation_plan/006-breaks-and-branding/0001-break-detection.md (BRK-006: an opt-in script that \"applies BRK-004 with the chapters withheld, and compares\")"
+    },
+    {
+      "rule": "unused-package-export",
       "files": ["packages/krazi-brain/src/index.ts"],
       "symbol": "seriesKey",
       "reason": "kraziBrain names a series before the server has bumpers to name one for: BRAND-011 keys a clip's series with it. Remove this exception then; the audit reports it as stale.",

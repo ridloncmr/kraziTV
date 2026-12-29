@@ -10,7 +10,7 @@ const stretch = (path: string, startMs: number, endMs: number) => {
 };
 
 const FILTERS =
-  "scale=320:-2,tpad=stop=1:color=white,blackdetect=d=0.1:pic_th=0.98";
+  "scale=320:-2,tpad=stop=1:color=white,blackdetect=d=0.1:pic_th=0.98:pix_th=0.05";
 
 describe("buildWindowArguments", () => {
   it.each(["/media/Show.ts", "/media/Show.TS"])(
