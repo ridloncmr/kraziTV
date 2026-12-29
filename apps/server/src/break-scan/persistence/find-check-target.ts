@@ -23,8 +23,47 @@ import { endNeedlessRequests } from "./store-request.js";
  * each would take minutes for thousands, and more at once would hold the server.
  */
 const PASSED_OVER_AT_ONCE = 100;
-/** Later than any program starts. */
-const NEVER_AIRS = Number.MAX_SAFE_INTEGER;
+
+/**
+ * The order requests take their turns in, for a query that names their table
+ * `requests` and joins `selectNextAirtimes` as `airtimes`. Files to check at
+ * once go before those only moved to the front, and those before the rest, asked
+ * for many at a time. The first keep the order they were asked for in; of the
+ * second the last one moved is in front, as the owner just put it there. The
+ * rest go as files left do, what airs soonest on the channels first and what
+ * never airs last, or asking for the whole library would put tonight's shows
+ * days away.
+ */
+const REQUEST_TURN = sql`requests.goes_first desc,
+  requests.runs_while_paused desc,
+  case when requests.goes_first = 0
+    then coalesce(airtimes.startsAt, ${sql.lit(Number.MAX_SAFE_INTEGER)}) end,
+  case when requests.goes_first = 1 and requests.runs_while_paused = 0
+    then -requests.requested_at else requests.requested_at end,
+  requests.media_item_id`;
+
+/**
+ * Lists every item the owner asked to have checked, in the order of their
+ * turns, whether or not one is waiting: `isRequestWaiting` tells.
+ */
+export async function findRequestedIds(
+  db: Kysely<DatabaseSchema>,
+  /** The channels whose shows are checked unasked. */
+  channelIds: readonly string[],
+  now: number,
+): Promise<string[]> {
+  const rows = await db
+    .selectFrom("media_break_requests as requests")
+    .leftJoin(
+      selectNextAirtimes(db, channelIds, now).as("airtimes"),
+      "airtimes.media_item_id",
+      "requests.media_item_id",
+    )
+    .select("requests.media_item_id")
+    .orderBy(REQUEST_TURN)
+    .execute();
+  return rows.map((row) => row.media_item_id);
+}
 
 /**
  * Reads the requested item to check next, passing over the ones given, those
@@ -35,11 +74,7 @@ const NEVER_AIRS = Number.MAX_SAFE_INTEGER;
  * asked for keeps waiting too, and is found once a scan sees the file. While
  * paused, only those the owner wants checked even then are read.
  *
- * Files to check at once go before those only moved to the front, and those
- * before the rest, asked for many at a time. The first keep the order they were
- * asked for in; of the second the last one moved is in front, as the owner just
- * put it there. The rest go as files left do, what airs soonest on the channels
- * first, or asking for the whole library would put tonight's shows days away.
+ * They come in the order `REQUEST_TURN` says.
  *
  * Requests at the front that `endNeedlessRequests` ends make the answer
  * `passed_over`: the caller lets the server do other work and asks again, since
@@ -129,30 +164,7 @@ export async function findNextRequested(
         ]),
       ]),
     )
-    .orderBy("requests.goes_first", "desc")
-    .orderBy("requests.runs_while_paused", "desc")
-    .orderBy((eb) =>
-      eb
-        .case()
-        .when("requests.goes_first", "=", toSqliteBoolean(false))
-        // Those that never air come last.
-        .then(eb.fn.coalesce("airtimes.startsAt", eb.lit(NEVER_AIRS)))
-        .end(),
-    )
-    .orderBy((eb) =>
-      eb
-        .case()
-        .when(
-          eb.and([
-            eb("requests.goes_first", "=", toSqliteBoolean(true)),
-            eb("requests.runs_while_paused", "=", toSqliteBoolean(false)),
-          ]),
-        )
-        .then(eb("requests.requested_at", "*", -1))
-        .else(eb.ref("requests.requested_at"))
-        .end(),
-    )
-    .orderBy("items.id")
+    .orderBy(REQUEST_TURN)
     // Without it every request's row is read out, and there may be thousands.
     .limit(PASSED_OVER_AT_ONCE)
     .execute();

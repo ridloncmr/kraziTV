@@ -6,6 +6,8 @@ type FileStamp = FileState["stamp"];
 export const MAX_TRIES = 2;
 /** How long a failed file waits for its retry, in case the cause passes. */
 export const RETRY_DELAY_MS = 60 * 60_000;
+/** Shown to the owner, who can ask again. */
+export const FILE_CHANGED_REASON = "The file changed since the last media scan";
 
 /**
  * Whether a check made of a file in one state still speaks for the file the
@@ -75,7 +77,38 @@ export function needsCheck(row: CheckRow, now: number): boolean {
     (row.tries ?? 0) < MAX_TRIES &&
     (row.finished_at ?? 0) + RETRY_DELAY_MS <= now;
   if (isRetryDue) return true;
-  return !isCheckCurrent(
+  return !isLastCheckCurrent(row);
+}
+
+/**
+ * Whether a file could not be checked and needs the owner to know: every try
+ * failed, or it was replaced on the disk since the last media scan. The second
+ * counts no try, so it never fails for good. It is looked at again every hour,
+ * but only a media scan or the old file's return can end it. Either is over once
+ * the catalog has another version of the file.
+ */
+export function isGivenUp(
+  row: CheckRow & { failure_reason: string | null },
+): boolean {
+  if (row.state !== "failed") return false;
+  return row.failure_reason === FILE_CHANGED_REASON
+    ? isLastCheckCurrent(row)
+    : !needsCheck(row, Infinity);
+}
+
+/**
+ * Whether a file failed once and has its retry coming, which is not due before
+ * an hour has passed. One replaced on the disk has not failed: `isGivenUp` tells.
+ */
+export function hasRetryComing(
+  row: CheckRow & { failure_reason: string | null },
+): boolean {
+  return row.state === "failed" && !isGivenUp(row) && isLastCheckCurrent(row);
+}
+
+/** Whether the last check of an item was of the file the catalog holds. */
+function isLastCheckCurrent(row: CheckRow): boolean {
+  return isCheckCurrent(
     {
       fileSize: row.checked_file_size,
       fileModifiedAt: row.checked_file_modified_at,
