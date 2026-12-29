@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import {
   FIXTURE_TIME,
@@ -216,4 +217,101 @@ test("answers a button far down a list in view, without moving the page", async 
   )[0];
   await checkNext(refused).click();
   await expectInView(`“${refused}” is no longer in line.`);
+});
+
+/**
+ * Answers every preview without FFmpeg, which the browser test job has not:
+ * clips with one `BreakPreviewer` made, and frames with a plain picture.
+ */
+async function answerPreviews(page: Page) {
+  const clip = await readFile(
+    new URL("fixtures/break-preview.mp4", import.meta.url),
+  );
+  await page.route("**/break-previews/clip?**", (route) =>
+    route.fulfill({ contentType: "video/mp4", body: clip }),
+  );
+  await page.route("**/break-previews/frame?**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="gray"/></svg>',
+    }),
+  );
+}
+
+test("shows a file's breaks, plays one, and adds, moves, and removes them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { server, finder } = await openBreakFinder(page, 2);
+  await answerPreviews(page);
+  await finder.getByRole("tab", { name: "Checked (2)" }).click();
+  await finder.getByRole("button", { name: LONG_NAME, exact: true }).click();
+  const dialog = finder.getByRole("dialog", { name: "Breaks", exact: true });
+  const breakRow = (time: string) =>
+    dialog
+      .getByRole("row")
+      .filter({ has: page.getByRole("button", { name: time, exact: true }) });
+  await expect(breakRow("20:00")).toContainText("Found");
+  await expect(breakRow("20:00").getByRole("img")).toHaveCount(2);
+
+  await dialog.getByRole("button", { name: "Play this break: 20:00" }).click();
+  await expect
+    .poll(() =>
+      dialog
+        .locator("video")
+        .evaluate((video: HTMLVideoElement) => video.currentTime),
+    )
+    .toBeGreaterThan(0.5);
+
+  await dialog.getByRole("button", { name: "Add at time…" }).click();
+  await finder.getByLabel("Time in the file").fill("40:00");
+  await finder.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(breakRow("40:00")).toContainText("Yours");
+
+  const marker = dialog.getByRole("slider", { name: "Break at 40:00, Yours" });
+  await marker.scrollIntoViewIfNeeded();
+  const box = (await marker.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(breakRow("40:00")).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Remove: 20:00" }).click();
+  await expect(breakRow("20:00")).toHaveCount(0);
+  const { body } = await send(
+    server,
+    "GET",
+    `/media-items/${encodeURIComponent(LONG_NAME)}/breaks`,
+  );
+  const { breakPoints } = body as {
+    breakPoints: { instantMs: number; origin: string }[];
+  };
+  expect(breakPoints.map(({ origin }) => origin)).toEqual(["owner"]);
+  expect(breakPoints[0].instantMs).toBeGreaterThan(41 * MINUTE);
+
+  await dialog.getByRole("button", { name: "Next file" }).click();
+  await expect(dialog).toContainText("Episode 1");
+  await expect(dialog).toContainText("No breaks were found.");
+});
+
+// jsdom lays nothing out, so only a real browser shows whether the timeline and
+// the buttons of a row fit a narrow window.
+test("fits the breaks of a file with a long name into a narrow window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 700 });
+  const { finder } = await openBreakFinder(page, 1);
+  await answerPreviews(page);
+  await finder.getByRole("tab", { name: "Checked (1)" }).click();
+  await finder.getByRole("button", { name: LONG_NAME, exact: true }).click();
+  const remove = finder.getByRole("button", { name: "Remove: 20:00" });
+  await remove.scrollIntoViewIfNeeded();
+  const body = finder.locator(".window-dialog-body");
+  const [scrolls, shows] = await body.evaluate((element) => [
+    element.scrollWidth,
+    element.clientWidth,
+  ]);
+  expect(scrolls).toBeLessThanOrEqual(shows);
 });

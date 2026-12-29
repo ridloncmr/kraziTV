@@ -45,6 +45,7 @@ export interface StoredItemBreaks {
   state: "unchecked" | "checked" | "failed";
   /** When the last check ended, whether or not it failed. */
   finishedAt: number | null;
+  /** Why it failed, unless another version of the file was cataloged since. */
   failureReason: string | null;
   /**
    * Whether a check the owner asked for is due; false between a failure and its

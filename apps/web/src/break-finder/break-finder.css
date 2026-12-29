@@ -58,3 +58,137 @@
 .break-file-time {
   font-variant-numeric: tabular-nums;
 }
+/* The Breaks dialog needs room for the picture and a line as long as a film. */
+.window-dialog:has(.breaks-dialog) {
+  width: min(680px, 100%);
+}
+.break-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.break-check > [role="status"] {
+  flex: 1 1 220px;
+}
+.break-check p {
+  margin: 2px 0;
+}
+/* The picture beside what changes the breaks, or above it in a narrow window. */
+.break-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0;
+}
+.break-preview {
+  flex: 1 1 260px;
+  max-width: 400px;
+}
+.break-changes {
+  flex: 1 1 240px;
+}
+/* Keeps its size while a picture is made, so nothing below it jumps. */
+.break-frame {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: var(--xp-shadow);
+  color: var(--xp-window-surface);
+  font-size: 11px;
+  text-align: center;
+}
+.break-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+.break-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.break-timeline {
+  margin: 8px 0;
+  /* Half a marker, so one at either end stays in the dialog. */
+  padding: 0 6px;
+}
+.break-track {
+  position: relative;
+  height: 28px;
+  border: 1px solid var(--xp-menu-border);
+  background: var(--xp-window-surface);
+  box-shadow: inset 1px 1px 2px
+    color-mix(in srgb, var(--xp-shadow) 25%, transparent);
+}
+.break-playhead {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--xp-error);
+}
+/* Raised like a slider's thumb, and wider to the pointer than it looks. */
+.break-marker {
+  position: absolute;
+  inset-block: 2px;
+  width: 9px;
+  margin-left: -5px;
+  border: 1px solid var(--xp-focus);
+  border-radius: 2px;
+  background: var(--xp-title-primary);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.break-marker::before {
+  content: "";
+  position: absolute;
+  inset: -3px -5px;
+}
+.break-marker.possible {
+  border-style: dashed;
+  background: var(--xp-window-surface);
+}
+.break-marker:focus-visible {
+  z-index: 1;
+  outline: 1px dotted var(--xp-text);
+  outline-offset: 2px;
+}
+.program-page .break-timeline input[type="range"] {
+  width: 100%;
+  min-height: 0;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.break-list {
+  container-type: inline-size;
+  margin-top: 8px;
+}
+.break-list:focus-visible {
+  outline: 1px dotted var(--xp-text);
+}
+/* The two pictures stand above each other where the window is too narrow for both and the buttons. */
+.break-frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 196px;
+}
+@container (max-width: 480px) {
+  .break-frames {
+    width: 96px;
+  }
+}
+.break-frames .break-frame {
+  flex: none;
+  width: 96px;
+  height: 54px;
+}
+.break-list .row-actions button {
+  white-space: nowrap;
+}

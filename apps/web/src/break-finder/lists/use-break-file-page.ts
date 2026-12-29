@@ -18,6 +18,22 @@ export interface FileListView {
   offset: number;
 }
 
+/** The path of up to `limit` files of a list, from the view's offset on. */
+export function filesPath(
+  list: BreakFileList,
+  { search, filter, offset }: FileListView,
+  limit: number,
+): string {
+  const params = new URLSearchParams({
+    list,
+    ...(filter !== null && { filter }),
+    q: search.trim(),
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return `/break-scan/files?${params}`;
+}
+
 /**
  * Reads the shown page of one list every second while visible. The last page
  * stays on screen while another is read, so the list never empties under the
@@ -26,20 +42,14 @@ export interface FileListView {
  */
 export function useBreakFilePage(
   list: BreakFileList,
-  { search, filter, offset }: FileListView,
+  view: FileListView,
   visible: boolean,
   onOffset: (offset: number) => void,
 ) {
-  const q = useSettledSearch(search);
-  const params = new URLSearchParams({
-    list,
-    ...(filter !== null && { filter }),
-    q,
-    limit: String(PAGE_SIZE),
-    offset: String(offset),
-  });
+  const { offset } = view;
+  const search = useSettledSearch(view.search);
   const read = useResource<BreakFilePage>(
-    `/break-scan/files?${params}`,
+    filesPath(list, { ...view, search }, PAGE_SIZE),
     visible,
     1_000,
   );

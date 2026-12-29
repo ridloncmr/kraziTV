@@ -53,7 +53,8 @@ export async function applyBreakEdit(
   const { removedMs, addedMs } = pointChanges(edit);
   if (addedMs !== undefined) {
     if (durationMs === null) return { kind: "unavailable" };
-    if (addedMs > durationMs) return { kind: "past_end", durationMs };
+    // The file has no picture left to show at its exact end.
+    if (addedMs >= durationMs) return { kind: "past_end", durationMs };
   }
   // Not bounded: a file replaced by a shorter one may have points past its end.
   if (removedMs !== undefined) {

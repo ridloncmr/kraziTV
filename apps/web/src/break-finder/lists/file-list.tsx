@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { Pager } from "../../controls/pager/pager.js";
+import { useRowFocus } from "../../controls/selection/use-row-focus.js";
 import { resourcePath } from "../../http/api-client.js";
 import type {
   BreakFileList,
@@ -21,12 +22,14 @@ import {
   SEARCH_PLACEHOLDER,
   staleRowWords,
 } from "../break-finder-words.js";
+import { BreaksDialog } from "../breaks-dialog/breaks-dialog.js";
 import { FileRow, type FileAction } from "./file-row.js";
 import {
   PAGE_SIZE,
   useBreakFilePage,
   type FileListView,
 } from "./use-break-file-page.js";
+import { useFileSteps } from "./use-file-steps.js";
 
 /**
  * One of Break Finder's lists: its search, its filter when it is the checked
@@ -69,17 +72,9 @@ export function FileList({
     message?: string;
   }>();
   const table = useRef<HTMLDivElement>(null);
-  const top = useRef<HTMLDivElement>(null);
-  // A file asked for leaves the page it was on. React runs this before it
-  // removes the row, so the focus still in it moves to the list instead of
-  // dropping to the page.
-  const keepFocus = useCallback(
-    (row: HTMLTableRowElement) => () => {
-      if (row.contains(document.activeElement))
-        top.current?.focus({ preventScroll: true });
-    },
-    [],
-  );
+  // A file asked for leaves the page it was on.
+  const focus = useRowFocus();
+  const steps = useFileSteps(list, view);
   const isPaused = status.state === "paused";
   const isNarrowed = view.filter !== null || view.search.trim() !== "";
   // A list can be a poll old, so a file that moved on meanwhile is no error.
@@ -109,7 +104,7 @@ export function FileList({
   }
 
   return (
-    <div ref={top} tabIndex={-1} className="break-files">
+    <div ref={focus.list} tabIndex={-1} className="break-files">
       <div className="list-toolbar">
         <label className="search-field">
           {SEARCH_LABEL}
@@ -191,20 +186,29 @@ export function FileList({
               </tr>
             </thead>
             <tbody>
-              {page.items.map((file) => (
+              {page.items.map((file, index) => (
                 <FileRow
                   key={file.mediaItem.id}
-                  ref={keepFocus}
+                  ref={focus.row}
                   list={list}
                   file={file}
                   isPaused={isPaused}
                   isAsked={file.mediaItem.id === asked?.id}
                   onAsk={(how) => ask(file, how)}
+                  onOpen={() => steps.open(page, index)}
                 />
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {steps.file && (
+        <BreaksDialog
+          item={steps.file}
+          visible={visible}
+          steps={steps}
+          onClose={steps.close}
+        />
       )}
     </div>
   );
