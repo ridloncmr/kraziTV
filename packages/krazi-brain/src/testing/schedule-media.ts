@@ -19,6 +19,7 @@ export function scheduleMedia(
     seasonNumber: null,
     episodeNumber: null,
     releaseDate: null,
+    isPassedOver: false,
     ...overrides,
   };
 }

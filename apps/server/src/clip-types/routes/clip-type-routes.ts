@@ -7,9 +7,10 @@ import {
   sendInvalidRequest,
   sendMediaRootNotFound,
   sendUnknownMediaItems,
-} from "../http/api-error.js";
-import { uniqueMediaItemIds } from "../http/request-schemas.js";
-import type { ClipTypeRepository } from "./clip-type-repository.js";
+} from "../../http/api-error.js";
+import { uniqueMediaItemIds } from "../../http/request-schemas.js";
+import type { ScheduleService } from "../../schedules/schedule-service.js";
+import type { ClipTypeRepository } from "../persistence/clip-type-repository.js";
 
 const folderBody = z.strictObject({
   mediaRootId: z.string(),
@@ -26,11 +27,13 @@ const batchBody = z.strictObject({
 /**
  * Registers the routes that say what a folder or a list of files is for.
  * Validation and status mapping live only here. Both answer with how many
- * files the write gave another type.
+ * files the write gave another type, once the channels whose programming it
+ * changes have regenerated.
  */
 export function registerClipTypeRoutes(
   server: FastifyInstance,
   clipTypes: ClipTypeRepository,
+  schedules: ScheduleService,
 ): void {
   server.put("/media-items/folder/clip-type", async (request, reply) => {
     const body = folderBody.safeParse(request.body);
@@ -38,9 +41,10 @@ export function registerClipTypeRoutes(
       return sendInvalidRequest(reply, body.error);
     }
     const { mediaRootId, path, clipType } = body.data;
-    const result = await clipTypes.setFolderType(
-      { mediaRootId, path },
-      clipType,
+    const result = await schedules.applyInputChange(
+      request.log,
+      "clip_types_changed",
+      clipTypes.folderTypeChange({ mediaRootId, path }, clipType),
     );
     switch (result.kind) {
       case "root_not_found":
@@ -58,7 +62,11 @@ export function registerClipTypeRoutes(
       return sendInvalidRequest(reply, body.error);
     }
     const { mediaItemIds, clipType } = body.data;
-    const result = await clipTypes.setOwnTypes(mediaItemIds, clipType);
+    const result = await schedules.applyInputChange(
+      request.log,
+      "clip_types_changed",
+      clipTypes.ownTypesChange(mediaItemIds, clipType),
+    );
     return result.kind === "saved"
       ? { changedItemCount: result.changedItemCount }
       : sendUnknownMediaItems(reply, result.mediaItemIds);

@@ -29,12 +29,14 @@ const WEEDS = `${TV}/Weeds`;
 // What each folder holds, as the server would answer it.
 const LEVELS: Record<string, unknown> = {
   "/media": {
-    folders: [{ name: "TV Shows", path: TV, itemCount: 1234 }],
+    folders: [
+      { name: "TV Shows", path: TV, itemCount: 1234, clipType: "show" },
+    ],
     items: [ALPHA],
     total: 2,
   },
   [TV]: {
-    folders: [{ name: "Weeds", path: WEEDS, itemCount: 1 }],
+    folders: [{ name: "Weeds", path: WEEDS, itemCount: 1, clipType: "show" }],
     items: [],
     total: 1,
   },
@@ -128,6 +130,34 @@ function search(text: string) {
     target: { value: text },
   });
 }
+
+it("names a folder's type in its row unless it is show", async () => {
+  const api = await showLibrary();
+  api.reply("/media-roots", [
+    mediaRoot({ clipType: "commercial" }),
+    mediaRoot({ id: "shows", path: "/shows" }),
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  const typeOf = async (name: string) =>
+    (await screen.findByRole("button", { name })).closest("tr")!
+      .lastElementChild!.textContent;
+
+  chooseOption(view(), "Folders");
+  expect(await typeOf("/shows")).toBe("");
+  expect(await typeOf("/media")).toBe("Commercial");
+
+  await openFolder("/media");
+  expect(await typeOf("TV Shows")).toBe("");
+  api.reply("/media-items/folder", {
+    folders: [
+      { name: "Idents", path: WEEDS, itemCount: 1, clipType: "station_id" },
+    ],
+    items: [],
+    total: 1,
+  });
+  await openFolder("TV Shows");
+  expect(await typeOf("Idents")).toBe("Station ID");
+});
 
 it("starts at All files, listing every file without reading a folder", async () => {
   const api = await showLibrary();

@@ -1,0 +1,120 @@
+# Break Finder
+
+Break Finder, which the desktop, Start, and its status bar describe as
+**Find places for commercials in your shows**, shows how far kraziTV has
+got with looking inside your shows and movies for the moments where a
+commercial can go. A good moment is one where the picture goes black and the
+sound goes quiet together, as it does where a show was made to pause.
+
+You can close Break Finder, or your browser, at any time. The work is done by
+kraziTV itself and goes on without them.
+
+## This is not a scan
+
+Scanning your media and finding breaks are two different jobs, and you never
+have to repeat one for the other.
+
+|                 | Scanning media                             | Finding breaks                    |
+| --------------- | ------------------------------------------ | --------------------------------- |
+| What it answers | What files do I have?                      | Where can commercials go in them? |
+| How long        | Minutes to an hour or so                   | Hours to days                     |
+| Where it shows  | A dialog in [Media Library](Media-Library) | Break Finder                      |
+
+The two never run together. While a media scan runs, finding breaks waits for
+it and then goes on by itself.
+
+## What the top says
+
+| It says                                | What it means                                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Looking for breaks**                 | kraziTV is checking files. The bar shows how many are done                                                   |
+| **Waiting for a media scan to finish** | It goes on once the scan is done                                                                             |
+| **Paused**                             | You paused it. Nothing more is checked until you press **Resume**                                            |
+| **All caught up**                      | Nothing is left to check. A file that failed twice is not tried again by itself unless it changes or you ask |
+| **Nothing can be checked right now**   | The only files left are waiting for something, which the lines below it say                                  |
+| **Nothing to check yet.**              | No file needs checking                                                                                       |
+
+Some files wait for something other than their turn, and Break Finder says how
+many:
+
+- **Files that couldn't be checked the first time** are tried once more, at
+  least an hour later. You don't need to do anything.
+- **Files that can't be found or read right now** have been moved or deleted,
+  or are on a drive that is unplugged. Plug the drive back in, and kraziTV
+  checks them.
+
+While finding breaks is paused, both also wait until you press **Resume**.
+
+## The four lists
+
+No file is in two lists at once: each is listed by what is happening to it. Each
+tab says how many files its list holds. **Find a file** searches the open list by title
+or path.
+
+| Tab                     | What it lists                                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Checking now**        | The files kraziTV is looking through, and how long each has been going                                |
+| **Up next**             | The files in line, in the order they will be checked, and when and on which channel each next airs    |
+| **Checked**             | The finished files, newest first, with how many breaks each has and when it was checked               |
+| **Couldn't be checked** | The files that failed twice or were replaced since the last media scan, and why they can't be checked |
+
+A file that failed once, or can't be found or read right now, isn't in line. It
+joins **Up next** when it can be checked, so don't worry if a file you just saw
+fail is in none of the lists for an hour or so. The top of the window counts
+these files.
+
+### Finding files in the Checked list
+
+**Show** narrows the **Checked** list:
+
+| Choice                 | What it shows                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Has breaks**         | Files a commercial can go inside                                                                                                                 |
+| **None found**         | Files kraziTV looked through without finding a good place                                                                                        |
+| **Uses chapter marks** | Files with enough chapter marks of their own. Their marks are the breaks, so kraziTV doesn't check them, and the tab doesn't count them          |
+| **Edited by you**      | Files whose breaks you changed. **File changed; check your breaks** means the file was replaced afterward, so your breaks may be in other places |
+
+### Asking for one file
+
+| Button          | Where                                             | What it does                                                                                 |
+| --------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| **Check next**  | **Up next**                                       | Moves the file up in line. While paused, it still waits for **Resume**                       |
+| **Check now**   | Files never checked, and **Up next** while paused | Checks the file before those in line                                                         |
+| **Check again** | **Checked**                                       | Looks through the file once more. The breaks it has stay until that is done, and if it fails |
+| **Try again**   | **Couldn't be checked**                           | Gives a file that failed another try                                                         |
+
+**Check now**, **Check again**, and **Try again** check that one file even while
+finding breaks is paused. The rest stay paused. All of them still wait for a
+media scan to finish.
+
+A file that was replaced since the last media scan has no **Try again**, because
+kraziTV first has to read the new file. [Scan its folder](Media-Library) and
+kraziTV checks it then.
+
+## How long it takes
+
+Looking through a whole library can take days, because kraziTV has to go
+through each file's sound and parts of its picture. A faster computer finishes
+sooner.
+
+Once ten files are done, Break Finder shows how long is left: for everything,
+and for the shows that air in the next 24 hours when any of those are still to
+be checked. These are rough estimates, not promises. They change as kraziTV
+gets through your files, and the work often finishes somewhat sooner than they
+say.
+
+Your processor will be busy the whole time. kraziTV checks several files at
+once but gives way to everything else on the computer, so your channels keep
+playing.
+
+## Pausing
+
+Press **Pause** if you need the computer for something else, and **Resume** to
+go on. A pause lasts until you press **Resume**, even if kraziTV restarts.
+Files that were partway through when you paused start over; finished ones are
+kept. You can still have [one file](#asking-for-one-file) checked while the rest
+are paused.
+
+---
+
+**Next:** [Account Settings](Account-Settings).

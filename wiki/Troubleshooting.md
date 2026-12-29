@@ -31,7 +31,9 @@ The channel has nothing it can play. Open its Properties:
 - **Lineup** empty? Add shows.
 - **Preview** says a show is skipped? Its collection is empty, or its
   files are missing or [too short](Media-Library#scanning). Check them in
-  Media Library.
+  Media Library. Or its files are all for breaks only, such as commercials:
+  the top line of the collection's window says so. See
+  [Collections](Collections#collection-properties).
 - Every show marked **Rules only** and no rule applies right now? Add a
   regular show, or a rule for now.
 
@@ -84,8 +86,13 @@ the stream. Try it in Plex, or in a desktop browser.
 
 The program's file is missing or could not be played. Find it in Media
 Library; **Missing** or **Could not be read** says what is wrong. The
-channel moves on at the next program. See [Off air and other
-screens](Off-Air).
+channel moves on at the next program.
+
+If the card shows for only a few seconds between two programs while kraziTV is
+saving a very large scan, nothing is wrong with either file. The next program
+starts from its beginning once the scan is saved.
+
+See [Off air and other screens](Off-Air).
 
 ## The guide shows "Off air"
 

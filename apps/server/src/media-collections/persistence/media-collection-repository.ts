@@ -27,6 +27,7 @@ import {
   listBlockingReservations,
 } from "../../reservations/persistence/reservation-rows.js";
 import { findChannelsUsingCollection } from "./channels-using-collection.js";
+import { isPassedOver, readMemberAirability } from "./passed-over-members.js";
 import {
   collectionExists,
   findByCriterion,
@@ -53,6 +54,7 @@ import type {
   MediaCollection,
   MediaCollectionMember,
   MediaCollectionSummary,
+  MemberAirability,
   Recommendation,
   RecommendationAcceptance,
 } from "../contracts.js";
@@ -229,7 +231,7 @@ export class MediaCollectionRepository {
         eb.fn
           .count<number>("media_collection_items.media_item_id")
           .as("member_count"),
-        sql<number>`count(case when ${eb.ref("media_items.status")} = 'missing' then 1 end)`.as(
+        sql<number>`count(case when ${eb.ref("media_items.status")} = 'missing' and not ${isPassedOver(eb)} then 1 end)`.as(
           "missing_count",
         ),
       ])
@@ -268,38 +270,6 @@ export class MediaCollectionRepository {
     return row === undefined
       ? undefined
       : (await toMediaCollections(this.#db, [row]))[0];
-  }
-
-  /**
-   * Turns a collection manual, keeping its members and their order: its
-   * criterion, exclusions, and maintenance diagnostics go, so maintenance
-   * never reads it again. Membership is unchanged, so no schedule changes.
-   * Read and written under write authority, so a pass that commits first
-   * has already finished with it and one that commits later skips it.
-   * Converting a manual collection changes nothing.
-   */
-  async convertToManual(id: string): Promise<MediaCollection | undefined> {
-    return runImmediateTransaction(this.#db, async (pinned) => {
-      const row = await pinned
-        .updateTable("media_collections")
-        .set({
-          maintenance_mode: "manual",
-          criterion: null,
-          maintained_at: null,
-          maintenance_error: null,
-          maintenance_incomplete: null,
-        })
-        .where("id", "=", id)
-        .returningAll()
-        .executeTakeFirst();
-      if (row === undefined) return undefined;
-      await pinned
-        .deleteFrom("media_collection_exclusions")
-        .where("media_collection_id", "=", id)
-        .execute();
-      const [collection] = await toMediaCollections(pinned, [row]);
-      return collection;
-    });
   }
 
   /**
@@ -366,6 +336,17 @@ export class MediaCollectionRepository {
     decision: "dismissed" | undefined,
   ): Promise<void> {
     await decideRecommendation(this.#db, criterion, decision, this.#now());
+  }
+
+  /** Reads whether each member can air; undefined for an unknown collection. */
+  async listAirability(id: string): Promise<MemberAirability[] | undefined> {
+    return this.#db
+      .transaction()
+      .execute(async (trx) =>
+        (await collectionExists(trx, id))
+          ? readMemberAirability(trx, id)
+          : undefined,
+      );
   }
 
   /** Lists members in position order; undefined distinguishes an unknown collection from an empty one. */

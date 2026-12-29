@@ -32,7 +32,8 @@ around. Four of them are where you spend your time:
 | [Program Guide](Program-Guide) | See what every channel airs over the next day   |
 
 The others are [TV](TV), [Plex Setup](Connect-Plex),
-[Live Monitor](Live-Monitor), and [Account Settings](Account-Settings).
+[Live Monitor](Live-Monitor), [Break Finder](Break-Finder), and
+[Account Settings](Account-Settings).
 
 ## Going further
 

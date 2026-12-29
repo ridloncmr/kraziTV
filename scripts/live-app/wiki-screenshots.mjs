@@ -379,6 +379,11 @@ try {
   ]);
   await closeWindow("Plex Setup");
 
+  await openProgram("Break Finder");
+  await settle();
+  await shot("break-finder", win("Break Finder"));
+  await closeWindow("Break Finder");
+
   await openProgram("Account Settings");
   await shot("account-settings", win("Account Settings"));
   // Shows what this computer's own encoder check found.

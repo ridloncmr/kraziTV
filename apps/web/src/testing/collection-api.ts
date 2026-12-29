@@ -20,6 +20,7 @@ export const episodes: MediaItem[] = [
     hasVideo: true,
     sourceFacts: null,
     sourceHints: null,
+    clipType: "show",
     metadata: noMetadata,
   },
   {
@@ -33,6 +34,7 @@ export const episodes: MediaItem[] = [
     hasVideo: true,
     sourceFacts: null,
     sourceHints: null,
+    clipType: "show",
     metadata: noMetadata,
   },
 ];
@@ -155,6 +157,7 @@ export function serveCollection(
       schedulable: true,
       memberCount: saved.length,
       schedulableCount: 1,
+      passedOverCount: 0,
       missingCount: 0,
       couldNotReadCount: 0,
       tooShortCount: 0,

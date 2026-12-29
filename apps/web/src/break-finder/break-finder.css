@@ -1,0 +1,60 @@
+.break-overview {
+  padding-top: 8px;
+}
+.break-overview p {
+  margin: 4px 0;
+}
+/* Pause sits beside what it pauses, and wraps under it in a narrow window. */
+.break-overview-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.break-files:focus-visible {
+  outline: 1px dotted var(--xp-text);
+}
+.program-page .break-files > .list-toolbar {
+  align-items: end;
+}
+.break-files > p {
+  margin: 4px 0;
+}
+.break-files .search-field {
+  flex: 1 1 160px;
+  margin-bottom: 0;
+}
+.program-page .break-filter select {
+  width: auto;
+}
+/* The answer to a row's button stays in view over the rows, however far down the button was. */
+.break-answer {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+/* A screen reader only reads out what arrives in a region it already knew, so an empty one stays. */
+.break-answer .request-feedback:empty {
+  display: block;
+}
+.break-answer .request-feedback p {
+  border-bottom: 1px solid var(--xp-border);
+}
+/* A button tabbed back to scrolls clear of that answer. */
+.break-files .row-actions button {
+  scroll-margin-top: 48px;
+}
+/* A browser keeps a row it can see in its place, and would follow this one to the front of the line. */
+.break-file-asked {
+  overflow-anchor: none;
+}
+/* A file name often has no space to wrap at, and would push the buttons out of the window. */
+.break-file-name {
+  min-width: 110px;
+  overflow-wrap: anywhere;
+}
+/* Counts up every second, so its digits keep their places. */
+.break-file-time {
+  font-variant-numeric: tabular-nums;
+}

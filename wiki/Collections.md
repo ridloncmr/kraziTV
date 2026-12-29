@@ -79,7 +79,11 @@ Clicking any collection opens its own window.
 ![An automatic collection's properties](images/collection-properties.png)
 
 The top line tells you how much of it can air. Files that are missing or
-too short stay in the collection but are skipped on the air.
+too short stay in the collection but are skipped on the air. So are
+commercials, filler, and other files made for breaks that an automatic
+collection picked up by itself, such as a gag reel that matches the series. The
+top line counts them as "for breaks only". To air one as a program, put it in a
+manual collection, or add it to a channel as a show of its own.
 
 **Automatic collections** show their members read-only. To keep one file
 out, click **Exclude from this collection** on its row. The exclusion
@@ -90,13 +94,17 @@ other collection.
 - **Change criterion…** switches what the collection matches on and keeps
   your exclusions. A folder collection does not have it.
 - **Convert to manual…** freezes the current members so you can edit them,
-  and clears its exclusions. This cannot be undone.
+  and clears its exclusions. Files counted as "for breaks only" then air like
+  the rest, so kraziTV tells you how many there are before you confirm. Remove
+  any you don't want afterwards. This cannot be undone.
 
 ![A manual collection's editor](images/collection-editor.png)
 
 **Manual collections** have an editor with the catalog on the left and the
 members on the right. Search or filter the catalog, tick files, and click
-**Add selected**, or **Add all** to take every match. If nothing has been
+**Add selected**, or **Add all** to take every match. **Filter…** is the one
+[Media Library has](Media-Library#finding-things), so ticking **Commercial**
+under **Type** lists only your commercials. If nothing has been
 scanned yet, the catalog side offers **Open Media Library** so you can add a
 media root first. Reorder members with
 the up and down buttons, **Move to top**, **Move to bottom**, or **Move to

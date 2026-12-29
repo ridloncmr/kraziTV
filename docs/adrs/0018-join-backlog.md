@@ -21,6 +21,9 @@ one. See [the amendment](#amendment-2026-12-25-three-frames-after-the-sound).
 Amended on 2026-12-27: a process without a full lead also bursts the media its
 own startup would lose. See
 [the amendment](#amendment-2026-12-27-reading-ahead-by-the-startup).
+Amended on 2026-12-29: the transition recovery window and write-authority wait
+are 8 s, not 2 s. See
+[the amendment](#amendment-2026-12-29-eight-seconds-to-cross-a-boundary).
 
 [ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
 limit on holding a first tune when the graphics chip encodes the item.
@@ -316,3 +319,45 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
 - **A black tail still delays its own program.** Its real-time filter undoes a
   burst, so a tuned or late program whose black tail is shorter than the
   startup, about a second, still loses the difference.
+
+## Amendment 2026-12-29: Eight Seconds To Cross A Boundary
+
+**A transition may commit up to 8 s after its boundary, and its wait for write
+authority is as long.** Both were 2 s. A scan's commit holds the server's one
+database connection from start to end, and saving 20,000 new matched files took
+2 to 4 s. When a program ended inside that, the worker gave up and every viewer
+of the channel was disconnected.
+
+The backlog is what makes 8 s safe. Measured through the server with real
+FFmpeg at 320x240, the connection held across a boundary until 3.0, 5.0 or
+7.7 s after it:
+
+| Viewer tuned in                          | Least left in hand | Froze               |
+| ---------------------------------------- | ------------------ | ------------------- |
+| 12 s before the boundary, 11 s in        | 7.2 to 8.2 s       | No                  |
+| 5 s before the boundary                  | 4.6 s              | No                  |
+| First, 1 s into its program (7.7 s only) | None               | 1.0 s               |
+| While the connection was held            | 7.1 to 10.9 s      | No; the tune waited |
+
+- **A wait of more than about 2.4 to 4 s shows the Programming offline card.**
+  The old program's FFmpeg finishes 1.5 to 3.4 s early, and five seconds of
+  silence bring in a stand-in ([ADR 0020](0020-failed-item-stand-in.md)). The
+  viewer sees and hears the old program to its end, then the card in silence
+  for the rest of the wait, then the next program from its beginning. The
+  card is also what keeps the backlog from running out.
+- **The boundary after is on time.** A viewer who saw the card stays that much
+  further behind the schedule.
+- **A viewer with little backlog freezes**, such as the first one on a channel
+  that started near a program's beginning, until the card arrives.
+- **Above about 19 Mbps a wait near 8 s still disconnects every viewer.** The
+  held program arrives at once, about 14 s of it, and passes each viewer's
+  32 MiB queue however fast they read. For a client that reads only as fast as
+  it plays, each wait leaves more of the card queued, so the limit is about
+  17 Mbps for one wait, 14 for a second in a row, and 12 for a third. Above
+  about 37 Mbps the same 14 s passes the 64 MiB limit on prepared output, and
+  the whole session fails. These are worked out, not measured.
+- **A special started now during a wait airs after up to 8 s of the program it
+  replaced.** The waiting transition commits first and releases what its
+  process held, and only then can the special be saved.
+- **A transition that is truly stuck ends the broadcast after 8 s**, with the
+  card on screen, instead of after 2 s.

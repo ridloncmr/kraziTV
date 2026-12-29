@@ -6,12 +6,16 @@ export {
   type NormalizedMediaPath,
   type PathPlatform,
 } from "./paths/media-path.js";
-export { CLIP_TYPES, type ClipType } from "./clip-types/clip-type.js";
+export { CLIP_TYPES, isClip, type ClipType } from "./clip-types/clip-type.js";
 export {
   resolveClipType,
   resolveFolderClipType,
   type TypedFolder,
 } from "./clip-types/resolve-clip-type.js";
+export {
+  suggestClipType,
+  type ClipTypeEvidence,
+} from "./clip-types/suggest-clip-type.js";
 export { derivePathHints } from "./path-hints/derive-path-hints.js";
 export type { PathHints } from "./path-hints/contracts.js";
 export { seriesEpisode } from "./path-hints/series-episode.js";

@@ -7,6 +7,7 @@ export type ProgramId =
   | "tv"
   | "plex"
   | "monitor"
+  | "break-finder"
   | "account";
 
 /**

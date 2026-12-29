@@ -46,6 +46,20 @@ export function orderMembers(
   return order;
 }
 
+/**
+ * Lists the members a playback mode has in its order, leaving out those
+ * programming passes over, which keep a place in `orderMembers` only so that
+ * progress never moves.
+ */
+function orderedPrograms(
+  members: readonly ScheduleMedia[],
+  playbackMode: PlaybackMode,
+): readonly ScheduleMedia[] {
+  return orderMembers(members, playbackMode).filter(
+    (media) => !media.isPassedOver,
+  );
+}
+
 /** Sorts members by the keys that place them, those without one last. */
 function sortByKey(
   members: readonly ScheduleMedia[],
@@ -70,7 +84,8 @@ function sortByKey(
  * preview: which members metadata could not place, where each series group
  * begins in episode order, and which members identify the same episode as
  * another. Duplicates stay selectable; they are flagged in every mode, since
- * they are a fact about the collection. Random has no ordered view.
+ * they are a fact about the collection. Members programming passes over are
+ * left out. Random has no ordered view.
  */
 export function describeOrderedView(
   members: readonly ScheduleMedia[],
@@ -78,15 +93,16 @@ export function describeOrderedView(
 ): OrderedMember[] | null {
   if (playbackMode === "random") return null;
   const keyOf = metadataKeyFor(playbackMode);
+  const programs = orderedPrograms(members, playbackMode);
   const episodeCounts = new Map<string, number>();
-  for (const media of members) {
+  for (const media of programs) {
     const key = episodeKey(media);
     if (key === null) continue;
     const id = JSON.stringify(key);
     episodeCounts.set(id, (episodeCounts.get(id) ?? 0) + 1);
   }
   let previousSeries: string | null = null;
-  return orderMembers(members, playbackMode).map((media) => {
+  return programs.map((media) => {
     const episode = episodeKey(media);
     const unresolved = keyOf !== null && keyOf(media) === null;
     const series =
@@ -176,9 +192,9 @@ function compareKeys(a: SortKey, b: SortKey): number {
 /**
  * Identifies the order a metadata mode plays, so a metadata write can be
  * checked for whether it changed that order. Two hashes of the ordered IDs
- * make an accidental match negligible. Every member counts, schedulable or
- * not, since the ordered view the preview shows lists them all; a reorder
- * among unschedulable members regenerates identical entries, which is safe.
+ * make an accidental match negligible. Every member the ordered view lists
+ * counts, schedulable or not; a reorder among unschedulable members regenerates
+ * identical entries, which is safe.
  * Null for modes that keep saved order, since metadata never changes them.
  */
 export function orderFingerprint(
@@ -187,7 +203,7 @@ export function orderFingerprint(
 ): string | null {
   if (metadataKeyFor(playbackMode) === null) return null;
   const ids = JSON.stringify(
-    orderMembers(members, playbackMode).map((media) => media.id),
+    orderedPrograms(members, playbackMode).map((media) => media.id),
   );
   return [hash32(`order:a:${ids}`), hash32(`order:b:${ids}`)]
     .map((hash) => hash.toString(16).padStart(8, "0"))

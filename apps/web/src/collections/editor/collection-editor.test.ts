@@ -188,10 +188,16 @@ it("narrows the catalog with Media Library's filter, for its pages and Add all",
   click("Filter…");
   const filter = screen.getByRole("dialog", { name: "Filter media" });
   fireEvent.click(within(filter).getByRole("checkbox", { name: "Missing" }));
+  fireEvent.click(
+    within(within(filter).getByRole("group", { name: "Type" })).getByRole(
+      "checkbox",
+      { name: "Commercial" },
+    ),
+  );
   fireEvent.click(within(filter).getByRole("button", { name: "Apply" }));
 
   expect(screen.queryByRole("dialog", { name: "Filter media" })).toBeNull();
-  screen.getByRole("button", { name: "Filter (1)…" });
+  screen.getByRole("button", { name: "Filter (2)…" });
   await waitFor(() =>
     expect(
       api.requests
@@ -200,7 +206,7 @@ it("narrows the catalog with Media Library's filter, for its pages and Add all",
     ).toMatchObject({
       excludeIds: ["z"],
       offset: 0,
-      filter: { status: ["missing"] },
+      filter: { status: ["missing"], clipType: ["commercial"] },
     }),
   );
   api.reply("/media-items/matches", { items: episodes, total: 2 }, "POST");
@@ -210,7 +216,11 @@ it("narrows the catalog with Media Library's filter, for its pages and Add all",
     expect(
       api.requests.find((request) => request.path === "/media-items/matches")
         ?.body,
-    ).toEqual({ q: "", excludeIds: ["z"], filter: { status: ["missing"] } }),
+    ).toEqual({
+      q: "",
+      excludeIds: ["z"],
+      filter: { status: ["missing"], clipType: ["commercial"] },
+    }),
   );
 });
 
@@ -665,14 +675,44 @@ it("points to conversion for edits and converts an automatic collection to manua
   click("Convert to manual…");
   const dialog = screen.getByRole("dialog", { name: "Convert to manual" });
   expect(api.requestsTo(conversion)).toHaveLength(0);
-  fireEvent.click(
+  await clickWhenEnabled(
     within(dialog).getByRole("button", {
       name: "Convert to manual collection",
     }),
   );
+  expect(within(dialog).queryByText(/for breaks only/)).toBeNull();
 
   await waitFor(() => expect(api.requestsTo(conversion)).toHaveLength(1));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("says how many files for breaks a conversion puts on the air, as they are now, before it can be confirmed", async () => {
+  const { api } = renderEditor(["e2", "e10"], officeCollection);
+  await screen.findByText("1 of 2 can air");
+  // One was typed as a clip after the collection's window opened.
+  const status = "/media-collections/office/status";
+  api.hold(status);
+
+  click("Convert to manual…");
+  const dialog = screen.getByRole("dialog", { name: "Convert to manual" });
+  const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
+    name: "Convert to manual collection",
+  });
+  expect(confirm.disabled).toBe(true);
+  api.release(status, {
+    schedulable: true,
+    memberCount: 2,
+    schedulableCount: 1,
+    passedOverCount: 1,
+    missingCount: 0,
+    couldNotReadCount: 0,
+    tooShortCount: 0,
+  });
+
+  await within(dialog).findByText(
+    "1 file here is for breaks only. After converting, it airs as a program like the rest.",
+  );
+  expect(confirm.disabled).toBe(false);
 });
 
 it("changes an automatic collection's criterion after previewing it with the collection's exclusions", async () => {

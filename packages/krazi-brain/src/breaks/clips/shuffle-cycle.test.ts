@@ -312,6 +312,8 @@ describe("the shuffle cycle", () => {
         const set = items(size);
         let progress = SHUFFLE_START;
         const passedOver = new Map<string, number>();
+        // Checked once a run: an `expect` a step costs more than the shuffle.
+        const broken: string[] = [];
         for (let step = 0; step < 80; step += 1) {
           const drawn = hash32(`avoid:${seed}:${step}`) % (size - 1);
           const [due = ""] = play(set, 1, { seed, from: progress }).ids;
@@ -326,17 +328,26 @@ describe("the shuffle cycle", () => {
           const played = next?.item.mediaItemId ?? "";
 
           // It gives way only once an item has waited as often as it may.
-          if (played === `item-${drawn}`) {
-            expect(progress.timesHeldBack?.[played]).toBe(most);
+          if (
+            played === `item-${drawn}` &&
+            progress.timesHeldBack?.[played] !== most
+          ) {
+            broken.push(`step ${step} played ${played} too soon`);
           }
           passedOver.delete(played);
           if (played !== due) {
-            passedOver.set(due, (passedOver.get(due) ?? 0) + 1);
-            expect(passedOver.get(due)).toBeLessThanOrEqual(most);
+            const times = (passedOver.get(due) ?? 0) + 1;
+            passedOver.set(due, times);
+            if (times > most) {
+              broken.push(`step ${step} passed over ${due} again`);
+            }
           }
           progress = next?.progress ?? progress;
-          expect(progress.timesHeldBack?.[played]).toBeUndefined();
+          if (progress.timesHeldBack?.[played] !== undefined) {
+            broken.push(`step ${step} still counts ${played}`);
+          }
         }
+        expect(broken).toEqual([]);
       }
     }
   });
