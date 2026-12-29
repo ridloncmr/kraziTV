@@ -149,6 +149,35 @@ describe("the owner's break edits", () => {
     ]);
   });
 
+  it("give back a found break that another was moved past, with checks in between", async () => {
+    const { edit, points, check } = await setup();
+    const neighbor = { ...FADE, instantMs: FADE.instantMs + 5 * MINUTE };
+    await check([FADE, neighbor]);
+    const near = neighbor.instantMs - 1_000;
+
+    await edit({ kind: "move", fromMs: FADE.instantMs, toMs: near });
+    await check([shifted(FADE.instantMs), shifted(neighbor.instantMs)]);
+    await expect(points()).resolves.toEqual([
+      [near, "owner"],
+      [MARK.startMs, "chapter"],
+    ]);
+    // Back onto its own place, whose removal must outlast it.
+    await edit({ kind: "move", fromMs: near, toMs: FADE.instantMs });
+    await check([FADE, neighbor]);
+    await expect(points()).resolves.toEqual([
+      [FADE.instantMs, "owner"],
+      [neighbor.instantMs, "found"],
+      [MARK.startMs, "chapter"],
+    ]);
+    await edit({ kind: "move", fromMs: FADE.instantMs, toMs: OWN });
+
+    await expect(points()).resolves.toEqual([
+      [neighbor.instantMs, "found"],
+      [MARK.startMs, "chapter"],
+      [OWN, "owner"],
+    ]);
+  });
+
   it("let the owner accept a possible break, take it back, and change their mind", async () => {
     const { service, edit, points, check } = await setup();
     const possible = { ...FADE, silenceMs: null };

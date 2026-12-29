@@ -1,10 +1,13 @@
+import { editBreakPoints } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import { toSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaBreakEditTable } from "../../database/schema/media-break-edit-table.js";
 import type { MediaBreakScanTable } from "../../database/schema/media-break-scan-table.js";
+import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import type { BreakEdit, BreakEditResult } from "../contracts.js";
+import { findPointEvidence } from "./read-item-breaks.js";
 
 /**
  * Stores one owner's edit, inside the caller's write transaction. A removal is
@@ -38,10 +41,7 @@ export async function applyBreakEdit(
     return { kind: "edited" };
   }
   if (edit.kind === "undo_all") {
-    await trx
-      .deleteFrom("media_break_edits")
-      .where("media_item_id", "=", mediaItemId)
-      .execute();
+    await deleteEdits(trx, mediaItemId);
     await updateScan(trx, mediaItemId, {
       no_breaks: toSqliteBoolean(false),
       edited_file_size: null,
@@ -50,49 +50,47 @@ export async function applyBreakEdit(
     return { kind: "edited" };
   }
 
-  const { removedMs, addedMs } = pointChanges(edit);
-  if (addedMs !== undefined) {
+  if (edit.kind !== "remove") {
     if (durationMs === null) return { kind: "unavailable" };
+    const instantMs = edit.kind === "move" ? edit.toMs : edit.instantMs;
     // The file has no picture left to show at its exact end.
-    if (addedMs >= durationMs) return { kind: "past_end", durationMs };
+    if (instantMs >= durationMs) return { kind: "past_end", durationMs };
   }
-  // Not bounded: a file replaced by a shorter one may have points past its end.
-  if (removedMs !== undefined) {
-    await settle(trx, mediaItemId, removedMs, "removed");
-  }
-  // Last, so a point moved to where it already was stays.
-  if (addedMs !== undefined) await settle(trx, mediaItemId, addedMs, "added");
+  // The old place is not bounded: a file replaced by a shorter one may have
+  // points past its end.
+  const evidence = await findPointEvidence(trx, mediaItemId);
+  await replaceEdits(trx, mediaItemId, editBreakPoints(evidence, edit));
   await updateScan(trx, mediaItemId, editedFile);
   return { kind: "edited" };
 }
 
-/** Which instant an edit takes a break point from, and which it puts one at. */
-function pointChanges(
-  edit: Extract<BreakEdit, { kind: "add" | "move" | "remove" }>,
-): { removedMs?: number; addedMs?: number } {
-  switch (edit.kind) {
-    case "add":
-      return { addedMs: edit.instantMs };
-    case "move":
-      return { removedMs: edit.fromMs, addedMs: edit.toMs };
-    case "remove":
-      return { removedMs: edit.instantMs };
+/** Swaps the owner's break points for how one edit left them. */
+async function replaceEdits(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemId: string,
+  { addedMs, removedMs }: ReturnType<typeof editBreakPoints>,
+): Promise<void> {
+  await deleteEdits(trx, mediaItemId);
+  const row =
+    (action: MediaBreakEditTable["action"]) => (instantMs: number) => ({
+      media_item_id: mediaItemId,
+      instant_ms: instantMs,
+      action,
+    });
+  const rows = [...addedMs.map(row("added")), ...removedMs.map(row("removed"))];
+  for (const chunk of parameterChunks(rows)) {
+    await trx.insertInto("media_break_edits").values(chunk).execute();
   }
 }
 
-/** Stores the owner's latest word on one instant, over any earlier one. */
-async function settle(
+/** Forgets every break point the owner added or removed. */
+async function deleteEdits(
   trx: Kysely<DatabaseSchema>,
   mediaItemId: string,
-  instantMs: number,
-  action: MediaBreakEditTable["action"],
 ): Promise<void> {
   await trx
-    .insertInto("media_break_edits")
-    .values({ media_item_id: mediaItemId, instant_ms: instantMs, action })
-    .onConflict((conflict) =>
-      conflict.columns(["media_item_id", "instant_ms"]).doUpdateSet({ action }),
-    )
+    .deleteFrom("media_break_edits")
+    .where("media_item_id", "=", mediaItemId)
     .execute();
 }
 

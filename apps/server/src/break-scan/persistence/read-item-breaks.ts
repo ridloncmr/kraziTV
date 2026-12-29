@@ -4,6 +4,7 @@ import {
   hasEnoughChapterMarks,
   type BreakCandidate,
   type BreakPoint,
+  type editBreakPoints,
 } from "@krazitv/media";
 import { sql, type Kysely } from "kysely";
 
@@ -11,7 +12,10 @@ import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaBreakEditTable } from "../../database/schema/media-break-edit-table.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
-import { findChaptersByItem } from "../../media-items/persistence/media-chapters.js";
+import {
+  findChapters,
+  findChaptersByItem,
+} from "../../media-items/persistence/media-chapters.js";
 import type { BreakSummary, StoredItemBreaks } from "../contracts.js";
 import {
   CHECK_COLUMNS,
@@ -51,6 +55,24 @@ async function findRows(
     candidates: await findCandidates(trx, mediaItemIds),
     chapters: await findChaptersByItem(trx, mediaItemIds),
     edits: await findEdits(trx, mediaItemIds),
+  };
+}
+
+/** Reads one item's evidence and the owner's break points, for an edit of them. */
+export async function findPointEvidence(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemId: string,
+): Promise<Parameters<typeof editBreakPoints>[0]> {
+  const ids = [mediaItemId];
+  const candidates = await findCandidates(trx, ids);
+  const edits = (await findEdits(trx, ids)).get(mediaItemId) ?? [];
+  return {
+    candidates: candidates.get(mediaItemId) ?? [],
+    chapters: await findChapters(trx, mediaItemId),
+    edits: {
+      addedMs: instantsOf(edits, "added"),
+      removedMs: instantsOf(edits, "removed"),
+    },
   };
 }
 

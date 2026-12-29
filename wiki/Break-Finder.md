@@ -164,7 +164,8 @@ and just after it, and where it came from:
 Your changes always win: a later check never moves a break you set or brings
 back one you removed. Breaks closer than a minute apart are too close, so one
 you add takes the place of any that kraziTV or a chapter mark put within a
-minute of it.
+minute of it. If you move yours on to somewhere else, a break it only stood
+near comes back.
 
 If the file itself is replaced after you changed its breaks, your changes stay
 and it says **File changed; check your breaks**, because the new file may be cut

@@ -242,9 +242,10 @@ until it finishes, then the new results. The old breaks stay in use until then,
 and stay if the check fails.
 
 The owner's edits always win. A later scan never changes a point the owner set
-or brings back one they removed. If the file itself changed after the owner
-edited it, the edits stay, and Break Finder marks the row **File changed; check
-your breaks**, since a different cut may have moved them.
+or brings back one they moved or removed. A found break hidden only because the
+owner's stands near it is there again once that one moves on. If the file itself
+changed after the owner edited it, the edits stay, and Break Finder marks the row
+**File changed; check your breaks**, since a different cut may have moved them.
 
 Media Library's filter gains **Breaks**: **Has breaks**, **None found**,
 **Uses chapter marks**, and **Not checked**.

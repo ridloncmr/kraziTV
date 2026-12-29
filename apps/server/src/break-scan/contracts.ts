@@ -2,6 +2,7 @@ import type {
   BreakDetection,
   BreakDetectionFacts,
   BreakPoint,
+  BreakPointEdit,
   FileState,
 } from "@krazitv/media";
 
@@ -178,14 +179,9 @@ export interface AskedFilesCount {
   unreadChapterFileCount: number;
 }
 
-/**
- * One change the owner makes to a file's breaks, in whole milliseconds from its
- * start. Accepting a possible break point is adding one at its instant.
- */
+/** One change the owner makes to a file's breaks. */
 export type BreakEdit =
-  | { kind: "add"; instantMs: number }
-  | { kind: "move"; fromMs: number; toMs: number }
-  | { kind: "remove"; instantMs: number }
+  | BreakPointEdit
   /** Keeps the file whole, or stops doing so; the owner's break points stay stored. */
   | { kind: "keep_whole"; keepWhole: boolean }
   | { kind: "undo_all" };
