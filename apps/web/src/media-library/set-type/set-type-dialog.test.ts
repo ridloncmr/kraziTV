@@ -86,7 +86,7 @@ const ok = (dialog: Dialog) =>
 it("sets a media root's type, starting at the type it has", async () => {
   const { api, onMediaRootsChanged } = await showLibrary();
   api.reply(FOLDER_WRITE, { changedItemCount: 1150 }, "PUT");
-  const row = screen.getByText("/media").closest("tr")!;
+  const row = (await screen.findByText("/media")).closest("tr")!;
   expect(within(row).getByText("Commercial")).toBeTruthy();
 
   const dialog = await openRootType();
@@ -165,9 +165,12 @@ it("sends only the second batch when files are typed in two goes", async () => {
     chooseOption(typeField(dialog), type);
     fireEvent.click(ok(dialog));
     await screen.findByText(`Set 1 file to ${type}. 1 file changed type.`);
-    // Type… cannot take focus back with nothing selected, so its group does.
-    expect(document.activeElement).toBe(
-      screen.getByRole("group", { name: "Selected media" }),
+    // Type… cannot take focus back with nothing selected, so its group does,
+    // which under load is only after the words above are on screen.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("group", { name: "Selected media" }),
+      ),
     );
   }
   expect(api.requestsTo(FILES_WRITE).map((request) => request.body)).toEqual([

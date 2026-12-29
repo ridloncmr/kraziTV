@@ -1,7 +1,6 @@
-import { posix, win32 } from "node:path";
-
 import {
   currentPathPlatform,
+  pathsOf,
   resolveFolderClipType,
   type ClipType,
   type PathPlatform,
@@ -75,7 +74,7 @@ export function clipTypeResolver(
   filePath: string,
   ownType: ClipType | null,
 ) => ClipType {
-  const paths = platform === "win32" ? win32 : posix;
+  const paths = pathsOf(platform);
   const known = new Map<string, Map<string, ClipType>>();
   return (mediaRootId, filePath, ownType) => {
     if (ownType !== null) return ownType;

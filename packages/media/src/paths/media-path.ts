@@ -32,6 +32,14 @@ export function currentPathPlatform(): PathPlatform {
 }
 
 /**
+ * The path rules of the platform the catalog's paths were written on, so they
+ * are taken apart the same way on any host.
+ */
+export function pathsOf(platform: PathPlatform) {
+  return platform === "win32" ? win32 : posix;
+}
+
+/**
  * Lexically normalizes an absolute media path without touching the filesystem, so
  * missing or offline roots can still be registered. Returns undefined for input
  * that is not a fully qualified absolute path on the given platform.
