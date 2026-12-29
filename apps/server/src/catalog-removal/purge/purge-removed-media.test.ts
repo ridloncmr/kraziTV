@@ -1,14 +1,18 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
+import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import { FIXTURE_TIME, rootFixture } from "../../testing/catalog-fixtures.js";
 import {
   channelFixture,
+  programmingBlockFixture,
   scheduleStateFixture,
 } from "../../testing/channel-fixtures.js";
 import { EPISODE_REF } from "../../testing/metadata-match-fixtures.js";
+import { countQueries } from "../../testing/query-counter.js";
 import {
   insertScheduleEntries,
   seedScheduleScenario,
@@ -112,7 +116,7 @@ describe("purgeRemovedMedia", () => {
   it("deletes removed items no entry holds past now, with their ended entries", async () => {
     const { db, channelId } = await setup();
 
-    await runImmediateTransaction(db, (trx) => purgeRemovedMedia(trx, NOW));
+    await purgeRemovedMedia(db, () => NOW);
 
     await expect(
       db.selectFrom("media_items").select("id").orderBy("id").execute(),
@@ -159,46 +163,134 @@ describe("purgeRemovedMedia", () => {
     };
 
     // item-001 aired first and third on the channel, item-002 between.
-    await runImmediateTransaction(db, (trx) => purgeRemovedMedia(trx, NOW));
+    await purgeRemovedMedia(db, () => NOW);
     await expect(airings()).resolves.toEqual([latest]);
 
-    await runImmediateTransaction(db, (trx) =>
-      purgeRemovedMedia(trx, NOW + MINUTE),
-    );
+    await purgeRemovedMedia(db, () => NOW + MINUTE);
     await expect(airings()).resolves.toEqual([
       latest,
       { ...latest, channel_id: OTHER_CHANNEL, sequence_number: 1 },
     ]);
   });
 
-  it("leaves a revision the same commit already advanced", async () => {
+  it("changes nothing when nothing is purgeable", async () => {
+    const { db } = await setup();
+    await purgeRemovedMedia(db, () => NOW);
+    const before = await revisions(db);
+
+    await purgeRemovedMedia(db, () => NOW);
+
+    await expect(revisions(db)).resolves.toEqual(before);
+  });
+});
+
+describe("purgeRemovedMedia with a long history", () => {
+  const LONG = 4_500;
+  const SHORT = 100;
+
+  // Seeds two removed items that aired 4,500 times on one channel and 100 times
+  // on another, each channel's airings in one programming block.
+  async function setupHistory() {
     const { db, channelId } = await setup();
+    await db.deleteFrom("schedule_entries").execute();
+    const channels = [
+      { id: channelId, count: LONG },
+      { id: OTHER_CHANNEL, count: SHORT },
+    ];
+    for (const { id, count } of channels) {
+      await db
+        .insertInto("programming_blocks")
+        .values({
+          ...programmingBlockFixture,
+          id: `${id}-block`,
+          channel_id: id,
+        })
+        .execute();
+      const entries = Array.from({ length: count }, (_, index) => ({
+        channelId: id,
+        mediaItemId: index % 2 === 0 ? "item-001" : "item-004",
+        startsAt: T0 + index,
+        endsAt: T0 + index + 1,
+        sequenceNumber: index,
+      }));
+      for (const chunk of parameterChunks(entries)) {
+        await insertScheduleEntries(db, chunk);
+      }
+      await db
+        .updateTable("schedule_entries")
+        .set({ programming_block_id: `${id}-block` })
+        .where("channel_id", "=", id)
+        .execute();
+    }
+    return { db, channelId };
+  }
 
-    await runImmediateTransaction(db, (trx) =>
-      purgeRemovedMedia(trx, NOW, new Set([channelId])),
-    );
+  it("purges it a part at a time, and counts every program once", async () => {
+    const { db, channelId } = await setupHistory();
+    let turn = 0;
+    const deletedAt: number[] = [];
+    const counted = countQueries(db, (node) => {
+      if (
+        node.kind === "DeleteQueryNode" &&
+        JSON.stringify(node.from).includes('"schedule_entries"')
+      ) {
+        deletedAt.push(turn);
+        setImmediate(() => (turn += 1));
+      }
+    });
 
+    await purgeRemovedMedia(counted.db, () => NOW);
+
+    // 4,000 and 500 on the one channel, 100 on the other, each in its own turn.
+    expect(deletedAt).toEqual([0, 1, 2]);
+    await expect(
+      db.selectFrom("schedule_entries").select("id").execute(),
+    ).resolves.toEqual([]);
+    await expect(
+      db.selectFrom("media_items").select("id").orderBy("id").execute(),
+    ).resolves.toEqual([{ id: "item-003" }]);
     await expect(
       db
-        .selectFrom("schedule_entries")
-        .select("id")
-        .where("id", "=", "entry-0")
+        .selectFrom("programming_blocks")
+        .select(["channel_id", "purged_programs", "purged_ms"])
+        .orderBy("channel_id")
         .execute(),
-    ).resolves.toEqual([]);
+    ).resolves.toEqual([
+      { channel_id: channelId, purged_programs: LONG, purged_ms: LONG },
+      { channel_id: OTHER_CHANNEL, purged_programs: SHORT, purged_ms: SHORT },
+    ]);
     await expect(revisions(db)).resolves.toMatchObject([
-      { channel_id: channelId, schedule_revision: 3 },
-      { channel_id: OTHER_CHANNEL, schedule_revision: 7 },
+      { channel_id: channelId, schedule_revision: 4 },
+      { channel_id: OTHER_CHANNEL, schedule_revision: 8 },
     ]);
   });
 
-  it("changes nothing when nothing is purgeable", async () => {
-    const { db } = await setup();
-    await runImmediateTransaction(db, (trx) => purgeRemovedMedia(trx, NOW));
-    const before = await revisions(db);
+  it("lets other work use the database between two channels", async () => {
+    const { db, channelId } = await setupHistory();
+    let purging = true;
+    const purge = purgeRemovedMedia(db, () => NOW).finally(() => {
+      purging = false;
+    });
+    const seen = new Set<string>();
+    while (purging) {
+      const left = await db
+        .selectFrom("schedule_entries")
+        .select("channel_id")
+        .distinct()
+        .orderBy("channel_id")
+        .execute();
+      seen.add(left.map((row) => row.channel_id).join());
+      // Reads settle without the event loop, which the purge waits for.
+      await yieldToEventLoop();
+    }
+    await purge;
 
-    await runImmediateTransaction(db, (trx) => purgeRemovedMedia(trx, NOW));
-
-    await expect(revisions(db)).resolves.toEqual(before);
+    // One channel is whole or gone, whatever the other is.
+    expect([...seen]).toEqual([
+      [channelId, OTHER_CHANNEL].join(),
+      OTHER_CHANNEL,
+      "",
+    ]);
   });
 });
 
@@ -225,7 +317,7 @@ describe("purgeRemovedMedia for removed roots", () => {
       .where("id", "=", rootFixture.id)
       .execute();
 
-    await runImmediateTransaction(db, (trx) => purgeRemovedMedia(trx, NOW));
+    await purgeRemovedMedia(db, () => NOW);
 
     await expect(
       db.selectFrom("media_roots").select("id").orderBy("id").execute(),

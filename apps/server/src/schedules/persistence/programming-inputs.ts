@@ -1,8 +1,4 @@
-import type {
-  CollectionProgress,
-  ProgrammingAssignment,
-  Reservation,
-} from "@krazitv/krazi-brain";
+import type { ProgrammingAssignment, Reservation } from "@krazitv/krazi-brain";
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
@@ -12,7 +8,11 @@ import {
   loadMarathonSettings,
   loadProgrammingAssignments,
 } from "./assignment-sources.js";
-import { loadProgress, readRestoredProgress } from "./collection-progress.js";
+import {
+  loadProgress,
+  progressKey,
+  readRestoredProgress,
+} from "./collection-progress.js";
 import { loadLatestTurn } from "./generated-blocks.js";
 import { listRestorableEntriesFrom } from "./schedule-repository.js";
 
@@ -58,9 +58,7 @@ export async function loadProgrammingInputs(
           await listRestorableEntriesFrom(trx, channelId, keptBefore),
           keptBefore,
         );
-  const key = (entry: CollectionProgress) =>
-    `${entry.mediaCollectionId}\u0000${entry.playbackMode}`;
-  const restoredKeys = new Set(restored.map(key));
+  const restoredKeys = new Set(restored.map(progressKey));
   return {
     assignments,
     rules: await loadProgrammingRules(trx, channelId),
@@ -69,7 +67,7 @@ export async function loadProgrammingInputs(
     marathons: await loadMarathonSettings(trx, channelId),
     latestTurn,
     progress: [
-      ...stored.filter((entry) => !restoredKeys.has(key(entry))),
+      ...stored.filter((entry) => !restoredKeys.has(progressKey(entry))),
       ...restored,
     ],
   };

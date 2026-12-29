@@ -303,7 +303,7 @@ describe("catalog removal of media items", () => {
     });
   });
 
-  it("advances the revision once when regeneration and purge both change a channel's entries", async () => {
+  it("advances the revision once for the removal and once for the purge that commits after it", async () => {
     const { server, db, clock } = await startScheduleScenarioServer();
     // 150 minutes in, the 69-minute cycle airs A again; C has aired twice
     // (ended entries) and airs again later (future entries).
@@ -316,7 +316,7 @@ describe("catalog removal of media items", () => {
       db.selectFrom("media_items").select("id").where("id", "=", C).execute(),
     ).resolves.toEqual([]);
     await expect(readOnlyScheduleState(db)).resolves.toMatchObject({
-      schedule_revision: before + 1,
+      schedule_revision: before + 2,
     });
   });
 

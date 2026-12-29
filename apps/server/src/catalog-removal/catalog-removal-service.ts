@@ -1,7 +1,6 @@
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
 import type { BreakScanService } from "../break-scan/break-scan-service.js";
 import type { CollectionMaintenance } from "../media-collections/maintenance/collection-maintenance.js";
 import type { ScheduleLog } from "../schedules/contracts.js";
@@ -34,9 +33,11 @@ interface CatalogRemovalServiceOptions {
 
 /**
  * Removes media from the catalog as one schedule input change: the impact
- * check, the catalog writes, every affected channel's regeneration, and the
- * purge commit together or not at all. The preview runs the same impact read
- * without writing.
+ * check, the catalog writes, and every affected channel's regeneration commit
+ * together or not at all, so nothing removed is ever scheduled again. The purge
+ * follows on its own, since all it deletes is history nobody is shown, and a
+ * long one would keep channels from changing programs. The preview runs the
+ * same impact read without writing.
  */
 export class CatalogRemovalService {
   readonly #db: Kysely<DatabaseSchema>;
@@ -73,11 +74,11 @@ export class CatalogRemovalService {
   }
 
   /**
-   * Purges removed media whose airing has ended, for the triggers outside a
-   * removal: after a scan commits and at startup. Takes write authority
+   * Purges removed media whose airing has ended: after a removal or a scan
+   * commits, and at startup. Takes write authority
    * only when removed rows exist, so a catalog without removals pays one
-   * read. Never throws; a failure is logged and the next trigger retries, as
-   * nothing waits on it.
+   * read. Never throws; a failure is logged and the next trigger goes on from
+   * where it stopped, as nothing waits on it.
    */
   async purge(log: Pick<ScheduleLog, "warn">): Promise<void> {
     try {
@@ -94,9 +95,7 @@ export class CatalogRemovalService {
         .limit(1)
         .executeTakeFirst();
       if (waiting === undefined) return;
-      await runImmediateTransaction(this.#db, (trx) =>
-        purgeRemovedMedia(trx, this.#schedules.now()),
-      );
+      await purgeRemovedMedia(this.#db, () => this.#schedules.now());
     } catch (err) {
       log.warn({ err }, "Purging removed media failed");
     }
@@ -109,38 +108,39 @@ export class CatalogRemovalService {
    * busy, because the caller is waiting on the answer.
    */
   async reclaimRemovedPath(pathKey: string): Promise<RemovedPathReclaim> {
-    return runImmediateTransaction(this.#db, async (trx) => {
-      const removedRoot = () =>
-        trx
-          .selectFrom("media_roots")
-          .select("id")
-          .where("path_key", "=", pathKey)
-          .where("removed_at", "is not", null)
-          .executeTakeFirst();
-      if ((await removedRoot()) === undefined) return { kind: "not_removed" };
+    const removedRoot = () =>
+      this.#db
+        .selectFrom("media_roots")
+        .select("id")
+        .where("path_key", "=", pathKey)
+        .where("removed_at", "is not", null)
+        .executeTakeFirst();
+    if ((await removedRoot()) === undefined) return { kind: "not_removed" };
 
-      const now = this.#schedules.now();
-      await purgeRemovedMedia(trx, now);
-      const root = await removedRoot();
-      if (root === undefined) return { kind: "reclaimed" };
-      const { airingUntil } = await trx
-        .selectFrom("schedule_entries")
-        .innerJoin(
-          "media_items",
-          "media_items.id",
-          "schedule_entries.media_item_id",
-        )
-        .select((eb) => eb.fn.max("schedule_entries.ends_at").as("airingUntil"))
-        .where("media_items.media_root_id", "=", root.id)
-        .executeTakeFirstOrThrow();
-      return { kind: "removal_pending", airingUntil: airingUntil ?? now };
-    });
+    await purgeRemovedMedia(this.#db, () => this.#schedules.now());
+    const root = await removedRoot();
+    if (root === undefined) return { kind: "reclaimed" };
+    const { airingUntil } = await this.#db
+      .selectFrom("schedule_entries")
+      .innerJoin(
+        "media_items",
+        "media_items.id",
+        "schedule_entries.media_item_id",
+      )
+      .select((eb) => eb.fn.max("schedule_entries.ends_at").as("airingUntil"))
+      .where("media_items.media_root_id", "=", root.id)
+      .executeTakeFirstOrThrow();
+    return {
+      kind: "removal_pending",
+      airingUntil: airingUntil ?? this.#schedules.now(),
+    };
   }
 
   /**
    * Removes the request's target, or returns the first refusal having written
    * nothing. Runs at the input change's effective time, so the impact, the
-   * removal times, regeneration, and purge all agree on what is airing. With
+   * removal times, and regeneration all agree on what is airing. Once it has
+   * committed the removal stands, whatever becomes of the purge after it. With
    * `interrupt`, each channel airing removed media is rebuilt from now
    * instead of finishing; its worker is the caller's to stop after the commit.
    */
@@ -173,14 +173,13 @@ export class CatalogRemovalService {
             value: { kind: "removed", removal },
             affectedChannelIds: impact.affectedChannelIds,
             interruptedChannelIds: removal.interruptedChannelIds,
-            // After an interrupt nothing holds the removed items, so this
-            // purge takes them at once.
-            afterRegeneration: (trx, advanced) =>
-              purgeRemovedMedia(trx, effectiveNow, advanced),
           };
         },
       );
     if (outcome.kind === "removed") {
+      // After an interrupt nothing holds the removed items, so this takes them
+      // all at once.
+      await this.purge(log);
       void this.#collections.request();
       this.#breakScans.stopRemoved(request.target);
     }

@@ -1,3 +1,4 @@
+import type { RootOperationNode } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { RecordingCollectionMaintenance } from "../testing/recording-collection-maintenance.js";
@@ -172,6 +173,16 @@ describe("CatalogRemovalService preview", () => {
   });
 });
 
+// Whether a statement of `kind` writes the media items themselves.
+function writesItems(
+  node: RootOperationNode,
+  kind: "UpdateQueryNode" | "DeleteQueryNode",
+) {
+  if (node.kind !== kind) return false;
+  const target = node.kind === "UpdateQueryNode" ? node.table : node.from;
+  return JSON.stringify(target).includes('"media_items"');
+}
+
 describe("CatalogRemovalService root removal", () => {
   // Seeds one root of `count` items, all members of one collection, and
   // counts the statements removing the root runs, and the most of them that
@@ -193,7 +204,11 @@ describe("CatalogRemovalService root removal", () => {
       );
     let inOneTurn = 0;
     let mostInOneTurn = 0;
-    const counted = countQueries(db, () => {
+    // How many statements marked the items removed, and how many deleted them.
+    const itemWrites = { marked: 0, deleted: 0 };
+    const counted = countQueries(db, (node) => {
+      if (writesItems(node, "UpdateQueryNode")) itemWrites.marked += 1;
+      if (writesItems(node, "DeleteQueryNode")) itemWrites.deleted += 1;
       if (inOneTurn === 0) setImmediate(() => (inOneTurn = 0));
       inOneTurn += 1;
       mostInOneTurn = Math.max(mostInOneTurn, inOneTurn);
@@ -226,7 +241,7 @@ describe("CatalogRemovalService root removal", () => {
         .select((eb) => eb.fn.countAll().as("n"))
         .executeTakeFirst(),
     ).resolves.toEqual({ n: 0 });
-    return { statements: counted.count(), mostInOneTurn };
+    return { statements: counted.count(), mostInOneTurn, itemWrites };
   }
 
   it("runs the same number of statements for 3,000 items as for 10", async () => {
@@ -243,5 +258,8 @@ describe("CatalogRemovalService root removal", () => {
     expect(large.statements).toBeGreaterThan(small.statements);
     expect(large.statements).toBeLessThan(3 * small.statements);
     expect(large.mostInOneTurn).toBe(small.mostInOneTurn);
+    // 4,000 at a time, so no one statement takes long either.
+    expect(small.itemWrites).toEqual({ marked: 1, deleted: 1 });
+    expect(large.itemWrites).toEqual({ marked: 3, deleted: 3 });
   });
 });

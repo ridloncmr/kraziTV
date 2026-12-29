@@ -72,6 +72,10 @@ steps at that episode and replay everything after it. The limits of the two are:
   from stops the steps, so it airs next, and copies that follow it air again.
   With no aired file left in the list, that can be near the top. A collection
   converted to manual follows this from its next regeneration.
+- In a list arranged by hand that holds the same episode or movie in two files,
+  swapping files can take the show back to replay several programs.
+- In a list arranged by hand whose order was changed after its programs aired,
+  swapping files can take the show back in the same way.
 - An automatic folder collection is in path order. Swapped copies keep the show's
   place there only when their paths sort where the old files' did. Otherwise the
   show goes on from where the copy sorts, and one that sorts last starts it over.

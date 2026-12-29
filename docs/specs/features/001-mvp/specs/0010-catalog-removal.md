@@ -186,10 +186,15 @@ order:
 
    A disabled channel loses its future entries and gets no new ones, as today.
 
-6. Purge whatever is purgeable (below).
+After the commit, the server purges whatever is purgeable (below), then stops
+the channel stream worker of every interrupted channel (below).
 
-After the commit, the server stops the channel stream worker of every
-interrupted channel (below).
+The purge is not part of the transaction, because a channel due to change
+programs waits for the database, and deleting a long history would keep it
+waiting until its viewers are cut off. A failure before the commit changes
+nothing and answers `500`. A failure after it leaves the removal in force: the
+files are gone from every list and no future program plays them, and the next
+purge deletes what is left of their history.
 
 Steps 2 and 3 use set-based statements keyed by root or by a JSON list of item
 IDs, never one statement per item, so removing a root with thousands of items
@@ -254,16 +259,18 @@ once it has no item rows left. The programming block an entry aired in keeps
 its place in the rotation and counts what the purge deleted, so a regeneration
 after a purge schedules what the removal did.
 
-Each purge pass commits under write authority and advances the schedule
-revision of every channel whose entries it deleted. Those entries have ended,
-so no guide window or playout read that starts at or after now changes.
+A purge deletes each channel's entries in a transaction of its own, under write
+authority, and advances that channel's schedule revision once in it. The item
+rows and removed roots go in a last transaction. Those entries have ended, so no
+guide window or playout read that starts at or after now changes. A purge that
+stops partway leaves every channel whole, and the next one goes on from there.
 
 After an interrupt, nothing holds the removed items, so the removal's own
 purge removes everything. Only **Let it finish** leaves rows waiting.
 
 Purge runs:
 
-- at the end of every removal transaction;
+- after every removal commits;
 - after every completed scan commit;
 - at startup, before `ensureAllEnabled`;
 - inside `POST /media-roots` when the new path matches a removed root (below).

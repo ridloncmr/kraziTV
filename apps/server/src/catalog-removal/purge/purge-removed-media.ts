@@ -1,8 +1,9 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import { sql, type Kysely, type RawBuilder } from "kysely";
+import type { Kysely, RawBuilder } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
 import {
   jsonIdList,
   parameterChunks,
@@ -15,48 +16,166 @@ import { advanceScheduleRevision } from "../../schedules/persistence/schedule-re
 const ROWS_PER_TURN = 4_000;
 
 /**
- * Deletes every removed item that no schedule entry holds past `now`,
- * together with its entries, all of which have ended, are counted on their
- * programming blocks, and are remembered by their content, and then every
- * removed root left without items. Each channel that loses entries advances
- * its schedule revision once, in the caller's transaction, which must hold
- * write authority; a channel in `alreadyAdvanced` was advanced earlier in the
- * same commit and is left alone, since a commit advances a revision only once.
- * The event loop gets a turn after each `ROWS_PER_TURN` items and entries, so
- * streams keep writing; statements grow with those turns and the channels that
- * lose entries, never item by item.
+ * Deletes every removed item that no schedule entry holds past `now`, with its
+ * entries, all of which have ended, and then every removed root left without
+ * items. Each channel's entries go in a transaction of their own, and the items
+ * and roots in a last one, so a channel due to change programs waits for one
+ * channel's history, never for them all. Stopping between two leaves every
+ * channel whole and the items still removed, so the next purge goes on from
+ * there. Reads the clock in each transaction, once it holds write authority.
  */
 export async function purgeRemovedMedia(
-  trx: Kysely<DatabaseSchema>,
-  now: number,
-  alreadyAdvanced: ReadonlySet<string> = new Set(),
+  db: Kysely<DatabaseSchema>,
+  now: () => number,
 ): Promise<void> {
-  await yieldToEventLoop();
-  const purgeable = await findPurgeableItems(trx, now);
-  const channelIds = new Set<string>();
-  for (const itemIds of chunkByEntries(purgeable)) {
+  const channels = await db
+    .selectFrom("schedule_entries")
+    .select("channel_id")
+    .distinct()
+    .where("media_item_id", "in", (eb) =>
+      eb
+        .selectFrom("media_items")
+        .select("id")
+        .where("removed_at", "is not", null),
+    )
+    .orderBy("channel_id")
+    .execute();
+  for (const { channel_id: channelId } of channels) {
     await yieldToEventLoop();
-    for (const id of await purgeEntries(trx, jsonIdList(itemIds))) {
-      channelIds.add(id);
-    }
+    await runImmediateTransaction(db, (trx) =>
+      purgeChannelEntries(trx, channelId, now()),
+    );
   }
   await yieldToEventLoop();
-  const purgeableIds = purgeable.map(({ id }) => id);
+  await runImmediateTransaction(db, (trx) => purgeItemsAndRoots(trx, now()));
+}
+
+/**
+ * Deletes one channel's entries of the items to purge, having counted them on
+ * their programming blocks and remembered them by their content. A channel that
+ * loses some advances its schedule revision once.
+ */
+async function purgeChannelEntries(
+  trx: Kysely<DatabaseSchema>,
+  channelId: string,
+  now: number,
+): Promise<void> {
+  const entries = await trx
+    .selectFrom("schedule_entries")
+    .select(["schedule_entries.id", "media_item_id as mediaItemId"])
+    .where("channel_id", "=", channelId)
+    .where((eb) =>
+      // One lookup an entry, where a list of every removed item would be built
+      // again for each channel.
+      eb.exists(
+        eb
+          .selectFrom("media_items")
+          .select("media_items.id")
+          .whereRef("media_items.id", "=", "schedule_entries.media_item_id")
+          .where("removed_at", "is not", null),
+      ),
+    )
+    .where("media_item_id", "not in", (eb) =>
+      // By channel, since SQLite can then find unended entries without reading
+      // the ended ones.
+      eb
+        .selectFrom("schedule_entries as held")
+        .select("held.media_item_id")
+        .where("held.channel_id", "in", (channels) =>
+          channels.selectFrom("channels").select("channels.id"),
+        )
+        .where("held.ends_at", ">", now),
+    )
+    .execute();
+  if (entries.length === 0) return;
+  for (const chunk of parameterChunks(entries, ROWS_PER_TURN)) {
+    await yieldToEventLoop();
+    const entryIds = jsonIdList(chunk.map(({ id }) => id));
+    await countOnBlocks(trx, entryIds);
+    await recordPurgedAirings(trx, chunk);
+    await trx
+      .deleteFrom("schedule_entries")
+      .where("id", "in", entryIds)
+      .execute();
+  }
+  // Only ended entries went, so the planned programming a preview shows is
+  // unchanged.
+  await advanceScheduleRevision(trx, channelId, now, {
+    programmingChanged: false,
+  });
+}
+
+/**
+ * Counts entries about to be deleted on the turns they aired in, which stay as
+ * long as they were, so a later regeneration neither extends nor repeats one.
+ */
+async function countOnBlocks(
+  trx: Kysely<DatabaseSchema>,
+  entryIds: RawBuilder<string>,
+): Promise<void> {
+  await trx
+    .updateTable("programming_blocks")
+    .from(
+      trx
+        .selectFrom("schedule_entries")
+        .select((eb) => [
+          "programming_block_id",
+          eb.fn.countAll<number>().as("programs"),
+          eb.fn.sum<number>("duration_ms").as("aired_ms"),
+        ])
+        .where("id", "in", entryIds)
+        .groupBy("programming_block_id")
+        .as("purged"),
+    )
+    .set((eb) => ({
+      purged_programs: eb("purged_programs", "+", eb.ref("purged.programs")),
+      purged_ms: eb("purged_ms", "+", eb.ref("purged.aired_ms")),
+    }))
+    .whereRef("programming_blocks.id", "=", "purged.programming_block_id")
+    .execute();
+}
+
+/**
+ * Deletes the removed items no entry points at any more, and the removed roots
+ * left without items. An item whose last program ended after its channel was
+ * purged still has entries, and waits for the next purge.
+ */
+async function purgeItemsAndRoots(
+  trx: Kysely<DatabaseSchema>,
+  now: number,
+): Promise<void> {
+  const items = await trx
+    .selectFrom("media_items")
+    .select("id")
+    .where("removed_at", "is not", null)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("schedule_entries")
+            .select("schedule_entries.id")
+            .whereRef("schedule_entries.media_item_id", "=", "media_items.id"),
+        ),
+      ),
+    )
+    .execute();
+  const itemIds = items.map(({ id }) => id);
   // Only ended reservations can still list a removed item, since an
   // unended one refuses its removal; they go with it, after every entry has
   // been counted, since they may shorten one.
   await deleteEndedReservations(
     trx,
-    { mediaItemIds: jsonIdList(purgeableIds) },
+    { mediaItemIds: jsonIdList(itemIds) },
     now,
   );
-  for (const itemIds of parameterChunks(purgeableIds, ROWS_PER_TURN)) {
+  for (const chunk of parameterChunks(itemIds, ROWS_PER_TURN)) {
+    await yieldToEventLoop();
     await trx
       .deleteFrom("media_items")
-      .where("id", "in", jsonIdList(itemIds))
+      .where("id", "in", jsonIdList(chunk))
       .execute();
-    await yieldToEventLoop();
   }
+  await yieldToEventLoop();
   await trx
     .deleteFrom("media_roots")
     .where("removed_at", "is not", null)
@@ -71,113 +190,4 @@ export async function purgeRemovedMedia(
       ),
     )
     .execute();
-
-  for (const channelId of channelIds) {
-    if (alreadyAdvanced.has(channelId)) continue;
-    // Only ended entries went, so the planned programming a preview shows
-    // is unchanged.
-    await advanceScheduleRevision(trx, channelId, now, {
-      programmingChanged: false,
-    });
-  }
-}
-
-/** A removed item with nothing left to air, and how many entries it aired in. */
-interface PurgeableItem {
-  id: string;
-  entryCount: number;
-}
-
-/**
- * Lists every removed item no entry holds past `now`. Asks which items the
- * channels still hold, not when each removed item aired, since SQLite can find
- * a channel's unended entries without reading its history.
- */
-async function findPurgeableItems(
-  trx: Kysely<DatabaseSchema>,
-  now: number,
-): Promise<PurgeableItem[]> {
-  return trx
-    .selectFrom("media_items")
-    .select([
-      "media_items.id",
-      sql<number>`(
-        select count(*) from schedule_entries
-        where schedule_entries.media_item_id = media_items.id
-      )`.as("entryCount"),
-    ])
-    .where("removed_at", "is not", null)
-    .where("media_items.id", "not in", (eb) =>
-      eb
-        .selectFrom("schedule_entries")
-        .select("media_item_id")
-        .where("channel_id", "in", (channels) =>
-          channels.selectFrom("channels").select("channels.id"),
-        )
-        .where("ends_at", ">", now),
-    )
-    .execute();
-}
-
-// Splits items so that no chunk holds more than one turn's rows, counting an
-// item and each of its entries as one, except where a single item does alone.
-function chunkByEntries(items: readonly PurgeableItem[]): string[][] {
-  const chunks: string[][] = [];
-  let chunk: string[] = [];
-  let rows = 0;
-  for (const { id, entryCount } of items) {
-    if (chunk.length > 0 && rows + 1 + entryCount > ROWS_PER_TURN) {
-      chunks.push(chunk);
-      chunk = [];
-      rows = 0;
-    }
-    chunk.push(id);
-    rows += 1 + entryCount;
-  }
-  return chunk.length > 0 ? [...chunks, chunk] : chunks;
-}
-
-/**
- * Deletes the entries of the listed items, having counted them on their
- * programming blocks and remembered them by their content. Returns the
- * channels that lost some.
- */
-async function purgeEntries(
-  trx: Kysely<DatabaseSchema>,
-  items: RawBuilder<string>,
-): Promise<string[]> {
-  const channels = await trx
-    .selectFrom("schedule_entries")
-    .select("channel_id")
-    .distinct()
-    .where("media_item_id", "in", items)
-    .execute();
-  // The turns they aired in stay as long as they were, so a later
-  // regeneration neither extends nor repeats one.
-  await trx
-    .updateTable("programming_blocks")
-    .from(
-      trx
-        .selectFrom("schedule_entries")
-        .select((eb) => [
-          "programming_block_id",
-          eb.fn.countAll<number>().as("programs"),
-          eb.fn.sum<number>("duration_ms").as("aired_ms"),
-        ])
-        .where("media_item_id", "in", items)
-        .groupBy("programming_block_id")
-        .as("purged"),
-    )
-    .set((eb) => ({
-      purged_programs: eb("purged_programs", "+", eb.ref("purged.programs")),
-      purged_ms: eb("purged_ms", "+", eb.ref("purged.aired_ms")),
-    }))
-    .whereRef("programming_blocks.id", "=", "purged.programming_block_id")
-    .execute();
-  await recordPurgedAirings(trx, items);
-  await trx
-    .deleteFrom("schedule_entries")
-    .where("media_item_id", "in", items)
-    .execute();
-  return channels.map((row) => row.channel_id);
 }

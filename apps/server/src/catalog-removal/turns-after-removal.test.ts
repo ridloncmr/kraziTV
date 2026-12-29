@@ -3,7 +3,7 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import SqliteDatabase from "better-sqlite3";
-import type { Updateable } from "kysely";
+import { sql, type Updateable } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { resolveDatabasePath } from "../config/data-directory.js";
@@ -293,6 +293,76 @@ describe("turns after a catalog removal", () => {
     expect(ahead[0]?.media_item_id).toBe("office-4");
     await regenerate();
     await expect(readTurns(db)).resolves.toEqual(scheduled);
+  });
+
+  it("stands when its purge fails partway, and a restart purges the rest", async () => {
+    const started = await startThreeShows();
+    const { server, db, dataDirectory, clock, dependencies } = started;
+    await db
+      .insertInto("channels")
+      .values({ ...channelFixture, id: "second", number: "9", name: "Second" })
+      .execute();
+    await insertCollectionAssignment(db, {
+      id: "second-office",
+      channelId: "second",
+      mediaCollectionId: "office",
+    });
+    await dependencies.schedules.regenerate("second", recordingLog());
+    await airOfficeThrough(started, 3);
+    const mediaItemIds = ["office-1", "office-2", "office-3"];
+    const now = clock.now();
+    // What each channel still has of the removed files, all of it aired.
+    const readRemoved = (from: Started["db"]) =>
+      from
+        .selectFrom("schedule_entries")
+        .select("channel_id")
+        .distinct()
+        .where("media_item_id", "in", mediaItemIds)
+        .execute();
+    const readAhead = async (from: Started["db"]) => {
+      const entries = await from
+        .selectFrom("schedule_entries")
+        .select(["channel_id", "media_item_id", "starts_at"])
+        .where("ends_at", ">", now)
+        .orderBy("channel_id")
+        .orderBy("starts_at")
+        .execute();
+      return entries;
+    };
+    await sql`
+      create trigger fail_purge before delete on schedule_entries
+      when old.channel_id = 'second' and old.ends_at <= ${sql.lit(now)}
+      begin select raise(abort, 'injected failure'); end
+    `.execute(db);
+
+    await remove(server, mediaItemIds);
+
+    await expect(readRemoved(db)).resolves.toEqual([{ channel_id: "second" }]);
+    const listed = await send(server, "GET", "/media-items?limit=100");
+    expect(JSON.stringify(listed.body)).not.toContain('"office-1"');
+    const ahead = await readAhead(db);
+    expect(ahead.length).toBeGreaterThan(0);
+    for (const { media_item_id: id } of ahead) {
+      expect(mediaItemIds).not.toContain(id);
+    }
+    await sql`drop trigger fail_purge`.execute(db);
+    await server.close();
+
+    const restarted = await startScheduleServer(
+      dataDirectory,
+      clock,
+      "restart",
+    );
+    await expect(readRemoved(restarted.db)).resolves.toEqual([]);
+    await expect(
+      restarted.db
+        .selectFrom("media_items")
+        .select("id")
+        .where("id", "in", mediaItemIds)
+        .execute(),
+    ).resolves.toEqual([]);
+    const after = await readAhead(restarted.db);
+    expect(after.slice(0, ahead.length)).toEqual(ahead);
   });
 
   it("leaves nothing of a removal the server is closed in, which a restart can do again", async () => {
