@@ -33,6 +33,7 @@ import { ChannelRepository } from "./channels/repository/channel-repository.js";
 import { ClipTypeRepository } from "./clip-types/persistence/clip-type-repository.js";
 import { ClipTypeSuggestionRepository } from "./clip-types/suggestions/clip-type-suggestion-repository.js";
 import { SourceHintRepository } from "./source-hints/source-hint-repository.js";
+import { BucketRepository } from "./channel-buckets/bucket-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { composeVideoEncoding } from "./video-encoder/video-encoding-composition.js";
 import { composeChannelStreamManager } from "./channels/runtime/channel-stream-composition.js";
@@ -107,6 +108,7 @@ const channels = new ChannelRepository(database.db);
 const broadcastProfiles = new BroadcastProfileRepository(database.db);
 const assignments = new AssignmentRepository(database.db);
 const rules = new RuleRepository(database.db);
+const buckets = new BucketRepository(database.db);
 const reservations = new ReservationRepository(database.db);
 // A change to a channel's shows may leave files to check for breaks; the
 // closure resolves the checks when one is applied.
@@ -307,6 +309,7 @@ const server = buildServer(
     sourceHints,
     assignments,
     rules,
+    buckets,
     reservations,
     schedules,
     schedulePreview,

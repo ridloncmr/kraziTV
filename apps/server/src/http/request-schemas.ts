@@ -90,6 +90,27 @@ export const stretchField = z.discriminatedUnion("kind", [
   }),
 ]);
 
+/**
+ * What an assignment or a channel's bucket holds: a collection, or a single
+ * media item. Strict, so a doubled source or an unknown field is refused.
+ */
+export const memberSourceField = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("collection"),
+    mediaCollectionId: z.string(),
+  }),
+  z.strictObject({ kind: z.literal("media_item"), mediaItemId: z.string() }),
+]);
+
+/**
+ * The shape of a local time-of-day window; kraziBrain's calendar rule
+ * decides which minutes are valid.
+ */
+export const timeWindowField = z.strictObject({
+  startMinute: z.number(),
+  endMinute: z.number(),
+});
+
 /** A season or episode number as content facts store it; season 0 holds specials. */
 export const countField = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
