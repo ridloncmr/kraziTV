@@ -71,6 +71,7 @@ describe("BreakScanService", () => {
       isFileChanged: false,
       usesChapterMarks: false,
       isChecked: true,
+      durationMs: 7_200_000,
       breakPoints: [
         { ...FADE, chapter: null, origin: "found", trust: "trusted" },
       ],

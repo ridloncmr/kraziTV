@@ -273,7 +273,7 @@ export function AppWindow({
         </span>
       </div>
       <WindowStatusSlot.Provider value={statusSlot}>
-        <WindowDialogFrame>
+        <WindowDialogFrame active={active}>
           <CloseWindow.Provider value={closeNow}>
             {children}
           </CloseWindow.Provider>

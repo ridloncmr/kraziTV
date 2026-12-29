@@ -183,15 +183,16 @@ export function useMutation({ outlivesClose = false } = {}) {
   }, [outlivesClose]);
   /**
    * Success callbacks run only while this program still owns the result, or
-   * once the server answers when the write outlives the program.
+   * once the server answers when the write outlives the program. Resolves with
+   * what went wrong, for a caller whose next write would clear `error`.
    */
   async function run<T>(
     path: string,
     method: string,
     body?: unknown,
     onSuccess?: (value: T) => void,
-  ): Promise<void> {
-    if (owner.current) return;
+  ): Promise<Error | undefined> {
+    if (owner.current) return undefined;
     const controller = new AbortController();
     owner.current = controller;
     setPending(true);
@@ -202,16 +203,21 @@ export function useMutation({ outlivesClose = false } = {}) {
         body,
         signal: controller.signal,
       });
-      if (controller.signal.aborted) return;
-      if (!mounted.current && !outlivesClose) return;
+      if (controller.signal.aborted) return undefined;
+      if (!mounted.current && !outlivesClose) return undefined;
       onSuccess?.(value);
+      return undefined;
     } catch (failure) {
-      if (mounted.current && !controller.signal.aborted)
-        setError(toError(failure));
+      if (controller.signal.aborted) return undefined;
+      const wrong = toError(failure);
+      if (mounted.current) setError(wrong);
+      return wrong;
     } finally {
       if (owner.current === controller) owner.current = null;
       if (mounted.current) setPending(false);
     }
   }
-  return { run, pending, error };
+  /** Retires the last failure, once the owner goes on to something it is not about. */
+  const clearError = useCallback(() => setError(undefined), []);
+  return { run, pending, error, clearError };
 }

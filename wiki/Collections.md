@@ -115,6 +115,11 @@ position**,
 or **Sort all by path** for episode order. Nothing changes until you click
 **Save changes**.
 
+**Find breaks…** at the top has kraziTV look for places for commercials in the
+collection's files that haven't been checked yet. It asks first and says how many
+there are. Save your changes before you press it. See
+[Having files checked](Break-Finder#having-files-checked).
+
 **Rename** and **Delete collection** sit at the top. A collection that a
 channel plays, from its lineup or from a special that has not ended, cannot
 be deleted; remove it from the channel first.

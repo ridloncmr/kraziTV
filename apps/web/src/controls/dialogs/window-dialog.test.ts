@@ -1,10 +1,33 @@
 // @vitest-environment jsdom
-import { createElement, useState } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  createElement,
+  Fragment,
+  useReducer,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import type { DesktopWindow, WindowAction } from "../../desktop/contracts.js";
+import { programOf } from "../../desktop/programs.js";
+import { AppWindow } from "../../desktop/windows/app-window.js";
+import { windowReducer } from "../../desktop/windows/window-state.js";
 import { WindowDialog, WindowDialogFrame } from "./window-dialog.js";
 
 afterEach(cleanup);
+
+/** The frame of the window in front, around these. */
+const frame = (...children: ReactNode[]) =>
+  createElement(WindowDialogFrame, {
+    active: true,
+    children: createElement(Fragment, null, ...children),
+  });
 
 // A program page with one opener, rendered inside a window frame.
 function Program({ busy = false }: { busy?: boolean }) {
@@ -24,9 +47,7 @@ function Program({ busy = false }: { busy?: boolean }) {
 }
 
 function renderFramed(busy?: boolean) {
-  const view = render(
-    createElement(WindowDialogFrame, null, createElement(Program, { busy })),
-  );
+  const view = render(frame(createElement(Program, { busy })));
   const content = view.container.querySelector(".window-content")!;
   const layer = view.container.querySelector(".window-dialog-layer")!;
   return { content, layer };
@@ -57,9 +78,7 @@ function renderClosingDialog() {
       "div",
       null,
       createElement("input", { "aria-label": "Other window" }),
-      createElement(
-        WindowDialogFrame,
-        null,
+      frame(
         createElement("button", null, "Open"),
         open &&
           createElement(WindowDialog, {
@@ -147,9 +166,7 @@ function NestingDialog() {
 }
 
 it("stacks a dialog opened from another in the same layer, holding the outer one inert", () => {
-  const view = render(
-    createElement(WindowDialogFrame, null, createElement(NestingDialog)),
-  );
+  const view = render(frame(createElement(NestingDialog)));
   const layer = view.container.querySelector(".window-dialog-layer")!;
   const outer = screen.getByRole("dialog", { name: "Outer" });
   const more = screen.getByRole("button", { name: "More" });
@@ -189,11 +206,95 @@ function OneUse() {
 }
 
 it("returns focus to the area around an opener that was disabled meanwhile", () => {
-  render(createElement(WindowDialogFrame, null, createElement(OneUse)));
+  render(frame(createElement(OneUse)));
   const opener = screen.getByRole("button", { name: "Use" });
   opener.focus();
   fireEvent.click(opener);
 
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(document.activeElement).toBe(screen.getByRole("group"));
+});
+
+it("returns focus to the area around an opener that is gone", () => {
+  const page = (dialog: boolean, opener: boolean) =>
+    frame(
+      createElement(
+        "div",
+        { role: "group", tabIndex: -1 },
+        opener && createElement("button", null, "Open"),
+      ),
+      dialog &&
+        createElement(WindowDialog, {
+          title: "Rename",
+          onClose: () => undefined,
+          children: null,
+        }),
+    );
+  const view = render(page(false, true));
+  screen.getByRole("button", { name: "Open" }).focus();
+  view.rerender(page(true, true));
+  view.rerender(page(true, false));
+
+  view.rerender(page(false, false));
+  expect(document.activeElement).toBe(screen.getByRole("group"));
+});
+
+// My Channels behind Media Library, whose dialog closes by itself, as after a write.
+function TwoWindows({ open }: { open: boolean }) {
+  const [windows, dispatch] = useReducer(
+    (state: DesktopWindow[], action: WindowAction) =>
+      windowReducer(state, action),
+    [],
+    () =>
+      (["channels", "media"] as const).reduce<DesktopWindow[]>(
+        (state, id) => windowReducer(state, { type: "open", id }),
+        [],
+      ),
+  );
+  return windows
+    .toSorted((a, b) => a.openedOrder - b.openedOrder)
+    .map((window) =>
+      createElement(AppWindow, {
+        key: window.id,
+        window,
+        program: programOf(window.id),
+        title: window.id,
+        avatarId: "",
+        active: windows.at(-1) === window,
+        index: windows.indexOf(window),
+        viewport: { width: 1_280, height: 800 },
+        dispatch,
+        children: [
+          createElement("p", { key: "text" }, `About ${window.id}`),
+          createElement("button", { key: "open" }, `Open ${window.id}`),
+          window.id === "media" &&
+            open &&
+            createElement(WindowDialog, {
+              key: "dialog",
+              title: "Saving",
+              busy: true,
+              onClose: () => undefined,
+              children: null,
+            }),
+        ],
+      }),
+    );
+}
+
+it("does not bring its window back when the owner clicked a blank part of another", () => {
+  const view = render(createElement(TwoWindows, { open: false }));
+  screen.getByRole("button", { name: "Open media" }).focus();
+  view.rerender(createElement(TwoWindows, { open: true }));
+
+  fireEvent.pointerDown(screen.getByText("About channels"));
+  const isActive = (name: string) =>
+    screen.getByRole("region", { name }).classList.contains("active");
+  expect(isActive("channels")).toBe(true);
+  // A browser takes the focus off the title bar, since the text takes none.
+  act(() => (document.activeElement as HTMLElement).blur());
+
+  view.rerender(createElement(TwoWindows, { open: false }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(document.body);
+  expect(isActive("channels")).toBe(true);
 });
