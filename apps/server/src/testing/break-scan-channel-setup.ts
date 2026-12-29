@@ -78,6 +78,7 @@ export async function setUpBreakScanChannel(maxRunning = 1) {
           breaks.findNextRequested({
             exceptIds: [],
             unreadableRootIds: [],
+            isPaused: false,
             now: clock.now(),
           }),
         ).resolves.toBeUndefined();

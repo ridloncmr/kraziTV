@@ -23,6 +23,8 @@ export interface BreakCheckTarget {
    * when its chapter marks turn out to be breaks enough.
    */
   isRequested: boolean;
+  /** Whether the owner asked for it in a way that a pause does not hold up. */
+  runsWhilePaused: boolean;
   /** Whether no scan has read its chapters, so they are read before a check. */
   hasUnreadChapters: boolean;
 }
@@ -89,6 +91,9 @@ export interface ItemBreaks extends Omit<StoredItemBreaks, "isRequested"> {
 
 /** `unavailable` is a cataloged item whose file the last scan could not read. */
 export type BreakCheckRequest = "requested" | "not_found" | "unavailable";
+
+/** `not_waiting` is a file no check is due of, so there is nothing to move up. */
+export type CheckNextRequest = BreakCheckRequest | "not_waiting";
 
 /**
  * One change the owner makes to a file's breaks, in whole milliseconds from its

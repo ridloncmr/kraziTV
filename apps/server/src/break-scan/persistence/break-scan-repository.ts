@@ -18,6 +18,7 @@ import type {
   BreakCheckTarget,
   BreakEdit,
   BreakEditResult,
+  CheckNextRequest,
   StoredItemBreaks,
 } from "../contracts.js";
 import { findFilesLeft } from "../order/find-files-left.js";
@@ -31,6 +32,7 @@ import {
 } from "./needs-check.js";
 import { readItemBreaks, summarizeBreaks } from "./read-item-breaks.js";
 import { findLastCheck, saveCheck } from "./save-check.js";
+import { storeCheckNext, storeRequest } from "./store-request.js";
 
 /** Shown to the owner, who can ask again. */
 const NEVER_ENDED_REASON = "kraziTV stopped during the last check of this file";
@@ -48,14 +50,27 @@ export class BreakScanRepository {
     this.#db = db;
   }
 
+  /** Whether the owner has paused the checks, as last stored. */
+  async readPaused(): Promise<boolean> {
+    const row = await this.#db
+      .selectFrom("server_settings")
+      .select("break_scan_paused")
+      .executeTakeFirstOrThrow();
+    return fromSqliteBoolean(row.break_scan_paused);
+  }
+
+  /** Stores the pause or its end, so that it lasts through a restart. */
+  async savePaused(isPaused: boolean): Promise<void> {
+    await this.#db
+      .updateTable("server_settings")
+      .set({ break_scan_paused: toSqliteBoolean(isPaused) })
+      .execute();
+  }
+
   /**
-   * Asks for one item to be checked ahead of the rest, even while paused, with
-   * all its tries again. An item already waiting keeps its place among those. One
-   * that failed reads as unchecked from here on, not only once its check starts:
-   * a failed one waits an hour whatever its tries say.
-   *
-   * `onAccepted` runs only for a request that is stored, and inside its
-   * transaction, so a check cannot finish between the two.
+   * Asks for one item to be checked, as `storeRequest` says. `onAccepted` runs
+   * only for a request that is stored, and inside its transaction, so a check
+   * cannot finish between the two.
    */
   request(
     mediaItemId: string,
@@ -63,38 +78,32 @@ export class BreakScanRepository {
     onAccepted: () => void,
   ): Promise<BreakCheckRequest> {
     return runImmediateTransaction(this.#db, async (trx) => {
-      const item = await trx
-        .selectFrom("media_items")
-        .select("status")
-        .where("id", "=", mediaItemId)
-        .where("removed_at", "is", null)
-        .executeTakeFirst();
-      if (item === undefined) return "not_found";
-      if (item.status !== "available") return "unavailable";
-      const urgency = {
-        goes_first: toSqliteBoolean(true),
-        runs_while_paused: toSqliteBoolean(true),
-      };
-      await trx
-        .insertInto("media_break_requests")
-        .values({ media_item_id: mediaItemId, ...urgency, requested_at: now })
-        .onConflict((conflict) =>
-          conflict.column("media_item_id").doUpdateSet(urgency),
-        )
-        .execute();
-      await trx
-        .updateTable("media_break_scans")
-        .set({ tries: 0 })
-        .where("media_item_id", "=", mediaItemId)
-        .execute();
-      await trx
-        .updateTable("media_break_scans")
-        .set({ state: "unchecked", failure_reason: null })
-        .where("media_item_id", "=", mediaItemId)
-        .where("state", "=", "failed")
-        .execute();
-      onAccepted();
-      return "requested";
+      const answer = await storeRequest(trx, mediaItemId, now);
+      if (answer === "requested") onAccepted();
+      return answer;
+    });
+  }
+
+  /**
+   * Moves one waiting item to the front, as `storeCheckNext` says. `onAccepted`
+   * runs as it does for a request.
+   */
+  async checkNext(
+    mediaItemId: string,
+    now: number,
+    onAccepted: () => void,
+  ): Promise<CheckNextRequest> {
+    // Read first, since that takes a transaction of its own.
+    const usesChapterMarks = await this.#usesChapterMarks(mediaItemId);
+    return runImmediateTransaction(this.#db, async (trx) => {
+      const answer = await storeCheckNext(
+        trx,
+        mediaItemId,
+        usesChapterMarks,
+        now,
+      );
+      if (answer === "requested") onAccepted();
+      return answer;
     });
   }
 
@@ -102,7 +111,12 @@ export class BreakScanRepository {
    * Reads the requested item to check next, passing over the ones given, those
    * on a media root that cannot be read, and those that failed, until their
    * retry is due or the file changes. One a scan marked missing since it was
-   * asked for keeps waiting too, and is found once a scan sees the file.
+   * asked for keeps waiting too, and is found once a scan sees the file. While
+   * paused, only those the owner wants checked even then are read.
+   *
+   * Files to check at once go before those only moved to the front. The first
+   * keep the order they were asked for in; of the others the last one moved is
+   * in front, as the owner just put it there.
    *
    * This runs before every check, so it does nothing more when there is no
    * request, and otherwise starts from those rather than the whole catalog.
@@ -110,15 +124,20 @@ export class BreakScanRepository {
   async findNextRequested({
     exceptIds,
     unreadableRootIds,
+    isPaused,
     now,
   }: {
     exceptIds: readonly string[];
     unreadableRootIds: readonly string[];
+    isPaused: boolean;
     now: number;
   }): Promise<BreakCheckTarget | undefined> {
     const requests = await this.#db
       .selectFrom("media_break_requests")
       .select("media_item_id")
+      .$if(isPaused, (query) =>
+        query.where("runs_while_paused", "=", toSqliteBoolean(true)),
+      )
       .execute();
     if (requests.length === 0) return undefined;
     // Not left to SQLite, which takes milliseconds to read in a list of thousands.
@@ -133,6 +152,7 @@ export class BreakScanRepository {
         "requests.media_item_id",
         "items.id",
       )
+      .select("requests.runs_while_paused")
       .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
       .where("items.id", "in", jsonIdList(waitingIds))
       .where("items.media_root_id", "not in", jsonIdList(unreadableRootIds))
@@ -164,10 +184,31 @@ export class BreakScanRepository {
         ]),
       )
       .orderBy("requests.goes_first", "desc")
-      .orderBy("requests.requested_at")
+      .orderBy("requests.runs_while_paused", "desc")
+      .orderBy((eb) =>
+        eb
+          .case()
+          .when(
+            eb.and([
+              eb("requests.goes_first", "=", toSqliteBoolean(true)),
+              eb("requests.runs_while_paused", "=", toSqliteBoolean(false)),
+            ]),
+          )
+          .then(eb("requests.requested_at", "*", -1))
+          .else(eb.ref("requests.requested_at"))
+          .end(),
+      )
       .orderBy("items.id")
+      // Without it every request's row is read out, and there may be thousands.
+      .limit(1)
       .executeTakeFirst();
-    return row && toTarget(row, { isRequested: true });
+    return (
+      row &&
+      toTarget(row, {
+        isRequested: true,
+        runsWhilePaused: fromSqliteBoolean(row.runs_while_paused),
+      })
+    );
   }
 
   /**
@@ -206,7 +247,7 @@ export class BreakScanRepository {
     if (row === undefined || !needsCheck(row, now)) return undefined;
     return (await this.#usesChapterMarks(mediaItemId))
       ? undefined
-      : toTarget(row, { isRequested: false });
+      : toTarget(row, { isRequested: false, runsWhilePaused: false });
   }
 
   /**
@@ -417,7 +458,7 @@ function toTarget(
   row: Awaited<
     ReturnType<ReturnType<typeof selectTargets>["executeTakeFirstOrThrow"]>
   >,
-  { isRequested }: Pick<BreakCheckTarget, "isRequested">,
+  asked: Pick<BreakCheckTarget, "isRequested" | "runsWhilePaused">,
 ): BreakCheckTarget {
   return {
     mediaItemId: row.id,
@@ -431,7 +472,7 @@ function toTarget(
     },
     fileSize: row.probed_file_size,
     fileModifiedAt: row.probed_file_modified_at,
-    isRequested,
+    ...asked,
     hasUnreadChapters: row.chapters_version !== CHAPTERS_VERSION,
   };
 }

@@ -62,6 +62,7 @@ function createDependencies(
     collectionMaintenance: new RecordingCollectionMaintenance(),
     metadataRefresh: new IdleMetadataRefresh(),
     breakScans: {
+      load: async () => undefined,
       lookAgain: () => undefined,
       shutdown: async () => undefined,
     } as Partial<BreakScanService> as BreakScanService,
@@ -311,12 +312,13 @@ describe("buildServer", () => {
     ]);
   });
 
-  it("starts checks for breaks once ready and stops them before closing the database", async () => {
+  it("reads the pause and starts checks for breaks once ready, and stops them before closing the database", async () => {
     const events: string[] = [];
     const dependencies = createDependencies({
       close: async () => void events.push("database closed"),
     });
     dependencies.breakScans = {
+      load: async () => void events.push("pause read"),
       lookAgain: () => void events.push("breaks started"),
       shutdown: async () => void events.push("breaks stopped"),
     } as Partial<BreakScanService> as BreakScanService;
@@ -329,6 +331,7 @@ describe("buildServer", () => {
     await server.close();
 
     expect(events).toEqual([
+      "pause read",
       "breaks started",
       "breaks stopped",
       "database closed",

@@ -11,6 +11,7 @@ import {
   titledItemFixture,
 } from "../../testing/catalog-fixtures.js";
 import { ControlledBreakDetector } from "../../testing/controlled-break-detector.js";
+import { flushMicrotasks } from "../../testing/flush-microtasks.js";
 import { ManualTimers } from "../../testing/manual-timers.js";
 import { expectRefusal } from "../../testing/refusal-details.js";
 import {
@@ -53,11 +54,11 @@ async function seed(db: Kysely<DatabaseSchema>): Promise<void> {
 }
 
 /** Starts a server whose checks the test settles, and whose scan it holds. */
-async function setup() {
+async function setup(seedDatabase = seed) {
   const detector = new ControlledBreakDetector();
   const scan = { running: false };
   const { server, db } = await startTestServer({
-    seed,
+    seed: seedDatabase,
     overrides: (db) => ({
       breakScans: new BreakScanService({
         breaks: new BreakScanRepository(db),
@@ -159,6 +160,72 @@ describe("break scan routes", () => {
 
     expect(answer.status).toBe(202);
     await vi.waitFor(() => expect(detector.started).toHaveLength(1));
+  });
+
+  it("pauses, moves a file to the front without starting it, and resumes", async () => {
+    const { server, detector } = await setup();
+    const accepted = { status: 202, body: undefined };
+    const done = { status: 204, body: undefined };
+
+    await expect(send(server, "POST", "/break-scan/pause")).resolves.toEqual(
+      done,
+    );
+    await expect(
+      send(server, "POST", `${BREAKS_URL}/check-next`),
+    ).resolves.toEqual(accepted);
+    expect((await send(server, "GET", BREAKS_URL)).body).toMatchObject({
+      request: "waiting",
+    });
+    expect(detector.started).toEqual([]);
+
+    await expect(send(server, "POST", "/break-scan/resume")).resolves.toEqual(
+      done,
+    );
+    await vi.waitFor(() => expect(detector.started).toHaveLength(1));
+  });
+
+  it("stays paused when the server starts on a paused database", async () => {
+    const { server, detector } = await setup(async (db) => {
+      await seed(db);
+      await db
+        .updateTable("server_settings")
+        .set({ break_scan_paused: 1 })
+        .execute();
+    });
+
+    await send(server, "POST", `${BREAKS_URL}/check-next`);
+    await flushMicrotasks(50);
+    expect(detector.started).toEqual([]);
+
+    await send(server, "POST", `${BREAKS_URL}/check`);
+    await vi.waitFor(() => expect(detector.started).toHaveLength(1));
+  });
+
+  it("refuses to move a file that is not waiting, is unknown, or could not be read", async () => {
+    const { server, db } = await setup();
+    await db
+      .insertInto("media_break_scans")
+      .values({
+        media_item_id: itemFixture.id,
+        state: "failed",
+        failure_reason: "FFmpeg exited with code 1",
+        tries: 2,
+        finished_at: FIXTURE_TIME,
+      })
+      .execute();
+    for (const [id, status, code] of [
+      [itemFixture.id, 409, "break_check_not_waiting"],
+      ["unknown", 404, "media_item_not_found"],
+      ["gone", 409, "media_item_unavailable"],
+    ] as const) {
+      const answer = await send(
+        server,
+        "POST",
+        `/media-items/${id}/breaks/check-next`,
+      );
+      expect(answer.status).toBe(status);
+      expectRefusal(answer.body, code, { mediaItemId: id });
+    }
   });
 
   it("answers each edit with the breaks it leaves", async () => {
