@@ -3,6 +3,12 @@
 // a change to the trust rules can be scored again without decoding. Each file's
 // `rulesVersion` is the one its picture was decoded under. A later version that
 // changed how black is found makes that file's evidence out of date.
+//
+// The file now here joins two passes over the same files. Every `tookMs`, and
+// the order the files finished in, are from the first, under version 5, so they
+// are one real run. The second, under version 7, replaced the evidence of the
+// files whose trust it could change. `record.mjs` writes one pass, so the two
+// were joined by hand.
 
 import { readFileSync, writeFileSync } from "node:fs";
 

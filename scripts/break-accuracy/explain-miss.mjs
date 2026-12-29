@@ -1,11 +1,16 @@
 // Reads one FFmpeg report of the seconds around a missed mark, and says what
 // stood in the way. Pure, so it is tested without media.
+//
+// Needs `npm run build:node` first. The limits are the detector's own, read from
+// its build because the package has no reason to export them.
 
-const NEAR_MS = 3_000;
-const CROWDED_MS = 60_000;
-/** The detector's silence: every sample below this level, held for this long. */
-const SILENCE_DB = -45;
-const MIN_SILENCE_MS = 300;
+import {
+  CROWDED_MS,
+  MIN_SILENCE_MS,
+  SILENCE_DB,
+} from "../../packages/media/dist/break-detection/detection-thresholds.js";
+import { FOUND_WITHIN_MS } from "./compare-with-marks.mjs";
+
 /** Quieter than any sound a file can hold. */
 const DIGITAL_SILENCE_DB = -200;
 
@@ -22,7 +27,10 @@ const LEVEL = /Peak_level=(\S+)/;
  * is any; null when there is too little sound to say.
  */
 export function explainMiss(report, markMs, trustedMs) {
-  const near = { startMs: markMs - NEAR_MS, endMs: markMs + NEAR_MS };
+  const near = {
+    startMs: markMs - FOUND_WITHIN_MS,
+    endMs: markMs + FOUND_WITHIN_MS,
+  };
   const black = readBlack(report).filter((stretch) => overlaps(stretch, near));
   const places = black.length > 0 ? black : [near];
   const quietestDb = quietest(readLevels(report), places);

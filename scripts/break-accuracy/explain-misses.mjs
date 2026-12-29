@@ -11,6 +11,11 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import {
+  BLACK_LEVEL,
+  BLACK_PICTURE_SHARE,
+  MIN_BLACK_MS,
+} from "../../packages/media/dist/break-detection/detection-thresholds.js";
 import { explainMiss, LEVEL_MS } from "./explain-miss.mjs";
 import { judgeFile } from "./judge-file.mjs";
 import { openRunFolder } from "./run-folder.mjs";
@@ -62,7 +67,8 @@ function decodeAround(path, markMs) {
       ...["-i", path, "-map", "0:V:0", "-map", "0:a:0"],
       ...[
         "-vf",
-        "scale=320:-2,tpad=stop=1:color=white,blackdetect=d=0.1:pic_th=0.98:pix_th=0.05",
+        "scale=320:-2,tpad=stop=1:color=white," +
+          `blackdetect=d=${MIN_BLACK_MS / 1_000}:pic_th=${BLACK_PICTURE_SHARE}:pix_th=${BLACK_LEVEL}`,
       ],
       "-af",
       `aresample=${SAMPLE_RATE},asetnsamples=${(SAMPLE_RATE * LEVEL_MS) / 1_000},astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.Peak_level`,

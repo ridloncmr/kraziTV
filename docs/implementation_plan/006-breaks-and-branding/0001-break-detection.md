@@ -61,8 +61,9 @@ The plan has three phases:
 **If BRK-006 falls short, tune BRK-004's rules** and run it again, three
 rounds at most. After the third it keeps the rules that trust fewer points,
 records the figures, and completes. Nothing else waits for it: trust is derived
-from stored evidence, so a rules change needs no new decoding and no screen is
-rebuilt.
+from stored evidence, so a change to the trust rules needs no new decoding and
+no screen is rebuilt. A change to how black or silence is found reaches a file
+already checked only through **Check again** or when the file changes.
 
 **Nothing here waits for the owner.** The owner said on 2026-12-27 that every
 watch and approval happens once, at the end of the run, from the run order's
@@ -377,19 +378,20 @@ stop mid-file leaves no FFmpeg process.
 **Status**
 
 Complete on 2026-12-28. **The 70% target was missed, and the cautious rules
-were kept.** Over 110 episodes and 24 movies, version 7 finds 123 of 548
-episode marks (22.4%), and 122 of its 154 trusted points in episodes are on a
-mark (79.2%). Versions 5, 6, and 7 were the three rounds. Of the 425 misses,
-390 have no black near them and 27 (6%) have background noise through the
-fade. 16 files still carry version 5's evidence where it could matter; the
-spec says how much. The scripts are in `scripts/break-accuracy/`, with the
-recorded run beside them. Decided without the owner: shows need 0.5 s of black
-as movies do, and black is under 5% brightness. With their marks hidden, 51 of
-the 110 episodes and 14 of the 24 movies had no trusted point, so many files
-without marks may air whole. Left for the owner: whether to keep these rules
-or try one of the next steps in the spec's
+were kept.** Over 110 episodes and 24 movies, version 7 finds 122 of 548
+episode marks (22.3%), and 121 of its 154 trusted points in episodes are on a
+mark (78.6%). Shows made for commercials do far better than the rest: 53% of
+marks found against 2%. With their marks hidden, a quarter of the first kind
+had no trusted point, and nearly three quarters of the second. Versions 5, 6,
+and 7 were the three rounds. Of the 426 misses, 390 have no black near them
+and 27 (6%) have background noise through the fade. The scripts are in
+`scripts/break-accuracy/`, with the recorded run beside them. Decided without
+the owner: shows need 0.5 s of black as movies do, black is under 5%
+brightness, and a file checked under older rules is not checked again. Left
+for the owner: whether to keep these rules or try one of the next steps in the
+spec's
 [Accuracy](../../specs/features/006-breaks-and-branding/specs/0001-break-detection.md#against-chapter-marks)
-section, which has every figure.
+section, which has every figure and the known limits.
 
 **Goal**: A number for how often the detector finds real marks, with nobody
 watching.

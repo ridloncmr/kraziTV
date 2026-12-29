@@ -21,7 +21,9 @@ type Moment = Omit<BreakPoint, "origin" | "trust">;
 /**
  * Turns the evidence about one file into its break points, in file order.
  * Evidence the rules drop gives no point. Trust is derived here each time and
- * never stored, so new rules apply to every file without decoding it again.
+ * never stored, so new trust rules apply to every file without decoding it
+ * again. A change to how black or silence is found does not: it reaches a file
+ * only when that file is next checked.
  */
 export function deriveBreakPoints(
   { candidates, chapters, edits }: BreakEvidence,

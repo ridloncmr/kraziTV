@@ -357,43 +357,71 @@ and 24 movies from the owner's library, with their marks hidden:
 | ------------- | -------------------------------------------------- | ---------------------- | ---------------------------------- | -------------------------------- |
 | 5             | The starting rules                                 | 128 of 548 (23.4%)     | 127 of 173 (73.4%)                 | 10 of 19 (52.6%)                 |
 | 6             | A show's black must also last 0.5 s                | 127 of 548 (23.2%)     | 126 of 165 (76.4%)                 | 10 of 19 (52.6%)                 |
-| **7, kept**   | Black is under 5% brightness, not FFmpeg's own 10% | **123 of 548 (22.4%)** | **122 of 154 (79.2%)**             | **10 of 19 (52.6%)**             |
+| **7, kept**   | Black is under 5% brightness, not FFmpeg's own 10% | **122 of 548 (22.3%)** | **121 of 154 (78.6%)**             | **10 of 17 (58.8%)**             |
 
-- **What limits it is the shows, not the numbers.** Of the 425 missed marks,
-  390 (92%) have no black within 3 s, so no rule about black can find them. 27
-  (6%) have black with sound through it, 7 have black and silence that was not
-  trusted, and 1 gave way to a better point nearby. Trusting all 35 of those
-  would reach 29%.
-- **It depends on the show.** 33 of the 110 episodes had at least 70% of their
-  marks found, and 60 had none found. Shows made for channels with commercials
-  tend to do well. Shows made without them, such as The Sopranos, have marks
-  at scene changes, where there is no pause to find.
+- **What limits it is the shows, not the numbers.** Of the 426 missed marks,
+  390 (92%) have no black under version 7's limit within 3 s, so no rule about
+  that black can find them there. 27 (6%) have black with sound through it, 7
+  have black and silence that was not trusted, 1 gave way to a better point
+  nearby, and 1 had its fade found a hair over 3 s before it. Counting all 36
+  of those would reach 29%.
+- **It depends on whether the show was made for commercials.** The two kinds
+  are nothing alike, so plan from the table below and not from one average. An
+  agent told them apart by the kind of channel that first aired each show,
+  after seeing the scores, so the split is approximate.
+
+| Episodes of shows    | Files          | Marks found      | Trusted points on a mark | No trusted point |
+| -------------------- | -------------- | ---------------- | ------------------------ | ---------------- |
+| Made for commercials | 60 (38 shows)  | 115 of 216 (53%) | 114 of 135 (84%)         | 15 (25%)         |
+| Made without them    | 50 (30 shows)  | 7 of 332 (2%)    | 7 of 19 (37%)            | 36 (72%)         |
+| All                  | 110 (68 shows) | 122 of 548 (22%) | 121 of 154 (79%)         | 51 (46%)         |
+
+Of the 24 movies, 15 (63%) had no trusted point.
+
 - **A trusted point is usually right.** An agent looked at the frames around
-  all 41 trusted points with no mark near them, 32 in episodes and 9 in
-  movies. Most were real fades between scenes. Five were clear misses, all in
-  dark scenes: two in episodes and three in movies. A separate measurement of
-  the three movie points says version 7 drops two of them. Two more were
+  all 40 trusted points with no mark near them, 33 in episodes and 7 in
+  movies. Most were real fades between scenes. Three were clear misses, all in
+  dark scenes: two in episodes and one in a movie. Two more in episodes were
   unclear.
-- **About half the files get no break.** With their marks hidden, 51 of the
-  110 episodes (46%) and 14 of the 24 movies (58%) had no trusted point at
-  all. These files all have marks, which kraziTV uses, so they do have breaks.
-  Nobody has measured the files without marks, which are the ones that depend
-  on this. If they are alike, about half will air whole.
-- **Mixed evidence.** The fixture, `scripts/break-accuracy/recorded-run.json`,
-  gives each file the version its picture was decoded under. 66 files are
-  under version 7 and 68 under version 5. Of those 68, 52 had no moment both
-  black and silent under version 5's looser limit, so they cannot gain a
-  trusted point. The other 16, 5 episodes and all 11 movies with such a
-  moment, still count black the old way. The separate measurement says version
-  7 changes nothing in the 5 episodes and makes the movies 10 of 17, with 15
-  of the 24 left without a point, not 14. All are judged by version 7's trust
-  rules.
+- **Some points with no mark near them are fades the mark comes after.** 11 of
+  the 33 in episodes sit before a mark by an amount that repeats in the same
+  file or show: five by 13.6 to 14.5 s, three by 3.3 s, and three by 3.8 to
+  6.9 s. Counting them as right, with the one a hair over 3 s early, gives 133
+  of 154 points (86%) and 134 of 548 marks (24.5%).
+- **Some marks could not all be found.** 60 of the 548 are within 60 seconds of
+  an earlier one, and only one trusted point is kept in that time. Counting
+  such marks as one, as the skip rule does, gives 121 of 488 (25%).
+- **These files all have marks, so they do get breaks.** Nobody has measured
+  the files without marks, which are the ones that depend on finding them.
+- **The fixture**, `scripts/break-accuracy/recorded-run.json`, gives each file
+  the version its picture was decoded under. 82 files are under version 7. The
+  other 52 are under version 5: none had a moment both black and silent under
+  its looser limit, so version 7 cannot give them a trusted point.
 - The rules were chosen and measured on the same files, so expect a little
   less on others.
+
+Known limits of version 7:
+
+- **Wrongly flagged files.** A file flagged as full range whose black sits at
+  the limited-range level loses every fade, because its black is brighter than
+  the 5% limit. Versions 5 and 6 found
+  fades to true black in it.
+- **Raised black.** Black near luma 32 of 255, as on some tape captures, is
+  not counted. Neither is slightly raised black under film grain. Both limits
+  were seen on generated clips; how many library files they affect is not
+  known.
+- **Stopping early.** A show's check stops once two of its deepest silences
+  met black of any length. Two too short to trust can therefore end it with
+  nothing trusted and the other silences never looked at. Two episodes in the
+  run have only such short moments, but the run cannot say whether that is
+  why.
 
 What could be tried next, none of it built:
 
 - A season's episodes helping each other, as the open question below says.
+- Judging black against the file's own darkest level, for the first two known
+  limits.
+- Stopping early only after two silences whose black is long enough to trust.
 - A sudden drop in volume during black, for the shows with sound through their
   fades. It can add only a few points of the share.
 - Letting a show with no trusted point use a plain scene change with a long
@@ -412,8 +440,10 @@ What could be tried next, none of it built:
 - Each file is saved as it finishes, with the file's size and modified time and
   the rules' version. An unchanged file is never scanned again
   unless the owner asks.
-- When only the rules change, trust is worked out again from the stored
-  evidence, with no decoding.
+- When only the trust rules change, trust is worked out again from the stored
+  evidence, with no decoding. A change to how black or silence is found, such as
+  the black level, changes the evidence itself. It reaches a file already checked
+  only through **Check again** or when the file changes.
 - **A failed file is tried once more by itself**, at least an hour later, in case
   the cause has passed. Taking longer than a limit based on its length is a
   failure too. After the second failure it is marked **Couldn't be checked**,
@@ -471,7 +501,8 @@ Trust is derived from candidates and edits, never stored.
   with nothing on the air.
 - Can listening get cheaper? It is now most of the scan.
 - Is a sudden drop in volume worth adding for shows with background noise through
-  their fades? The chapter mark test found it behind only 27 of 425 misses.
+  their fades? The chapter mark
+  test found it behind only 27 of 426 misses.
 - Can a season's episodes help each other, since breaks fall at similar times?
   70% is out of reach by tuning alone, so it may be worth trying.
 

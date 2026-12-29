@@ -39,7 +39,11 @@ export const MIN_KEYFRAME_BLACK_MS = 500;
 export const PICTURE_MARGIN_MS = 1_500;
 /** A show's real pauses are its deepest silences, so these are checked first. */
 export const DEEPEST_SILENCES = 10;
-/** A show with this many black ones among its deepest needs no further check. */
+/**
+ * A show with this many black ones among its deepest is not checked further, to
+ * save time. Black of any length counts, so two too short to trust can end the
+ * check with nothing trusted.
+ */
 export const ENOUGH_BLACK_SILENCES = 2;
 
 /** Evidence and chapter marks this close together describe the same pause. */

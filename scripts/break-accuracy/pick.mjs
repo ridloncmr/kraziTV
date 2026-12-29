@@ -2,6 +2,15 @@
 // own chapter marks are good enough for kraziTV to use as breaks. It reads
 // headers with ffprobe, decodes nothing, and never writes to a library.
 //
+// This is the first step of a run. The rest, each explained in its own file:
+//   check-files.mjs      decodes the picks
+//   record.mjs           writes `recorded-run.json`; then `npm run format:write`
+//   score.mjs            prints the figures; update `recorded-run.test.mjs`
+//   explain-misses.mjs   says why marks were missed; decodes media
+//   show-frames.mjs      draws points to look at; decodes media
+// The three that decode follow The FFmpeg Rule, with its lock and memory cap, in
+// `docs/implementation_plan/006-breaks-and-branding/README.md`.
+//
 // Needs `npm run build:node` first. The run folder must stay out of the
 // repository, because it holds the library's paths.
 //
