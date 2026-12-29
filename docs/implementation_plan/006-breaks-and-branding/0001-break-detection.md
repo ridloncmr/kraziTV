@@ -822,15 +822,24 @@ gives `media_break_requests`; **Check next** sets only the first.
 
 BRK-013 builds this for one file, and BRK-026 for many.
 
-| Asked with                                                       | `goes_first` | `runs_while_paused` | `includes_chapter_marks` | Ticket  |
-| ---------------------------------------------------------------- | ------------ | ------------------- | ------------------------ | ------- |
-| **Check now**, **Check again**, **Try again**                    | 1            | 1                   | 1                        | BRK-013 |
-| **Check next**                                                   | 1            | 0                   | 0                        | BRK-013 |
-| Selected files                                                   | 0            | 0                   | 1                        | BRK-026 |
-| A media root, a collection, or the whole library, box ticked     | 0            | 0                   | 1                        | BRK-026 |
-| A media root, a collection, or the whole library, box not ticked | 0            | 0                   | 0                        | BRK-026 |
-| A folder, box ticked or not                                      | 0            | 0                   | As the box               | BRK-024 |
+| Asked with                                                       | `goes_first` | `runs_while_paused` | `includes_chapter_marks` | Gives tries back | Ticket  |
+| ---------------------------------------------------------------- | ------------ | ------------------- | ------------------------ | ---------------- | ------- |
+| **Check now**, **Check again**, **Try again**                    | 1            | 1                   | 1                        | Yes              | BRK-013 |
+| **Check next**                                                   | 1            | 0                   | 0                        | No               | BRK-013 |
+| Selected files                                                   | 0            | 0                   | 1                        | Yes              | BRK-026 |
+| A media root, a collection, or the whole library, box ticked     | 0            | 0                   | 1                        | Yes              | BRK-026 |
+| A media root, a collection, or the whole library, box not ticked | 0            | 0                   | 0                        | Yes              | BRK-026 |
+| A folder, box ticked or not                                      | 0            | 0                   | As the box               | Yes              | BRK-024 |
 
+- **Waiting or not**: a requested file whose own marks are enough is waiting only
+  if its flag is 1. Everything that says what is waiting goes by this rule, since
+  a request with 0 can stay stored for days, or for as long as a pause, before
+  its turn comes and it is deleted. BRK-013 uses it for
+  `GET /media-items/:id/breaks`, and BRK-014 for its lists, counts, and
+  estimates.
+- **Gives tries back**: as `storeRequest` does, a failed file reads as unchecked
+  again with no try counted. Without that, a request for a file that failed twice
+  would never run and never end.
 - **Asked for twice**: a file has one row. Each of the three columns keeps the
   larger of the stored and the new value, so a later request adds to an earlier
   one and never takes anything away. **Check next** on a file from a ticked
@@ -842,9 +851,12 @@ BRK-013 builds this for one file, and BRK-026 for many.
   then goes on to decode by `includes_chapter_marks`, not by whether the file was
   requested.
 - **When its own marks are enough**: a request with 0 is deleted when its turn
-  comes, with nothing decoded, no try counted, and no scan row changed. Do this in
-  one place, where the next request is chosen, by the `summarizeBreaks` rule
-  `findLeft` uses. A check that read the chapters and ended as `not_needed` leaves
+  comes, with nothing decoded, no try counted, and no scan row changed. Do this
+  where the next request is chosen, by the `summarizeBreaks` rule `findLeft` uses.
+  It is the second place that ends a request, beside `saveCheck`, which is never
+  called when no check runs: a catalog scan may have read the marks, or a restart
+  come right after a check did. Correct the comment on `saveCheck`, which says
+  that only it and removal end one. A check that read the chapters and ended as `not_needed` leaves
   its row, and the next choice deletes it. So it cannot loop, since the row is
   gone before a second check, nor stay, since a restart or a catalog scan that
   read the chapters meanwhile leads to the same choice.
@@ -862,7 +874,10 @@ paused. For a file whose chapters were never read and turn out to be enough:
 after **Check next** it is not decoded, its request is gone, and it is not picked
 again, also when the server restarts right after its chapters were stored; after
 **Check now**, before or after a **Check next**, or while its chapters are being
-read, it is decoded. A migration test that a request stored before it reads 1.
+read, it is decoded. After **Check next** while paused, then a catalog scan that
+reads enough marks, the `GET` answers `request: null`; after **Check now** on a
+file with enough marks it answers `waiting`. A migration test that a request
+stored before it reads 1.
 
 **Docs impact**: None.
 
@@ -881,7 +896,10 @@ the database.
   four filters; couldn't be checked with reasons.
 - Files using their chapter marks, as BRK-010's many-items function works them
   out, appear under **Uses chapter marks** and are left out of the counts and
-  estimates. A row's break count and its **Edited by you** and file-changed
+  estimates, unless they are waiting by the rule in
+  [What A Request Stores](#what-a-request-stores): one requested with the flag at
+  1 is under **Up next**, or **Checking now** once it starts, and is counted and
+  estimated like any other. A row's break count and its **Edited by you** and file-changed
   marks come from that function and BRK-010's edits.
 - Time left as the spec's **Running** section defines it: media minutes left
   times recent seconds per minute, by files at once, separate rates for shows
@@ -899,7 +917,9 @@ times-only fixture: media minutes, movie or show, and seconds taken, in finish
 order.
 
 **Verification**: Each state is reported for its condition; counts match
-direct table counts in the same test; the lists page and search; estimates are
+direct table counts in the same test; the lists page and search; a requested file
+with enough marks is under **Up next**, counted, and estimated with the flag at 1,
+and under **Uses chapter marks** and in neither with it at 0; estimates are
 absent before 10 files and present after; on the rows of BRK-006's fixture, the
 estimate at the halfway mark is within 25% of what it took.
 
@@ -1178,11 +1198,14 @@ adds a button and dialog to. BRK-026, for the requests and the count.
 **Implementation notes**: Owner: web-engineer. One confirm dialog serves all
 three places; the count comes from BRK-026's bulk request preview. When that
 says some files' chapters were never read, the dialog says the box adds at least
-that many files. The tick box is never remembered, in state or in storage.
+that many files. When it knows of none yet, it says instead: "kraziTV hasn't
+looked for chapter marks in 340 of these files yet, so it can't say how many this
+adds." The tick box is never remembered, in state or in storage.
 
 **Verification**: Tests that selection sends the item set with no dialog; each
 of the three places opens the dialog unticked, shows the count, as "at least"
-when some chapters are unread, and sends the flag as ticked; reopening it is
+when some chapters are unread, or the sentence for none known yet and never "at
+least 0", and sends the flag as ticked; reopening it is
 unticked again.
 
 **Docs impact**: `wiki/Break-Finder.md`, `wiki/Media-Library.md`, and
@@ -1371,6 +1394,8 @@ then queues, and the preview writes nothing; a request made while paused waits
 for resume. For a file whose chapters were never read and turn out to be enough:
 with the flag off it is never decoded and its request is gone, also after a
 restart before its turn; with the flag on, or selected, it is decoded, also when
-it is asked for again with the flag off.
+it is asked for again with the flag off. A file that failed twice is decoded after
+being selected, and after a whole-library request, and its request then ends,
+also when it fails twice again.
 
 **Docs impact**: None.

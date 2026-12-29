@@ -129,7 +129,9 @@ The owner is told as it happens, in three places:
 - **Find breaks** on a folder or collection, and **Check the whole library**, ask
   first, with a tick box that starts unticked: **Also check shows and movies
   that have chapter marks**. It says how many files that adds, and that
-  they already have breaks.
+  they already have breaks. While some files' chapter marks have not been read
+  yet, it says "at least" that many, or, when it knows of none, that kraziTV can't
+  say yet how many.
 - **Selecting files and picking Find breaks** in Media Library checks exactly
   those files, chapter marks or not, checked before or not. **Check now** in a
   file's **Breaks…** dialog does the same for one.
