@@ -883,11 +883,9 @@ describe("BreakScanService, asked for a file whose own marks are enough", () => 
       probed_file_size: null,
       probed_file_modified_at: null,
     };
-    await endNeedlessRequests(
-      db,
-      [{ id: "b", includes_chapter_marks: 0, ...unchecked }],
-      context.clock.now(),
-    );
+    await endNeedlessRequests(db, [
+      { id: "b", includes_chapter_marks: 0, ...unchecked },
+    ]);
     expect(await context.requested()).toEqual(["b"]);
   });
 
