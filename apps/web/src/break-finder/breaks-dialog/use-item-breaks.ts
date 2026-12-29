@@ -35,7 +35,7 @@ export function useItemBreaks({ id }: MediaItem, visible: boolean) {
   latest.current = read.data;
   const queue = useRef(Promise.resolve());
   const allAsked = useRef<Promise<unknown>>(Promise.resolve());
-  const hasFailed = useRef(false);
+  const failedCount = useRef(0);
   // Set by an edit's answer too, since the next edit may go before a render.
   const shown = useRef<ItemBreaks>(undefined);
   /** The breaks something is still to be done to, and where each is by now. */
@@ -50,13 +50,12 @@ export function useItemBreaks({ id }: MediaItem, visible: boolean) {
     if (underWay.current === 0) {
       setMessage(undefined);
       setFailures([]);
-      hasFailed.current = false;
     }
     underWay.current += 1;
     const done = send().then((failure) => {
       underWay.current -= 1;
       if (!failure) return;
-      hasFailed.current = true;
+      failedCount.current += 1;
       setFailures((earlier) => [...earlier, failure]);
     });
     allAsked.current = Promise.all([allAsked.current, done]);
@@ -64,13 +63,17 @@ export function useItemBreaks({ id }: MediaItem, visible: boolean) {
   }
 
   /**
-   * Waits for all that was asked for, and tells whether it was done. What had
-   * failed before is on screen already, so it holds nobody up.
+   * Waits for what is under way, and tells whether all of it was done; nothing
+   * when nothing is. What had failed before is on screen already, so it holds
+   * nobody up.
    */
-  async function finish(): Promise<boolean> {
-    if (underWay.current === 0) return true;
-    while (underWay.current > 0) await allAsked.current;
-    return !hasFailed.current;
+  function finish(): Promise<boolean> | undefined {
+    if (underWay.current === 0) return undefined;
+    const before = failedCount.current;
+    return (async () => {
+      while (underWay.current > 0) await allAsked.current;
+      return failedCount.current === before;
+    })();
   }
 
   /**
@@ -87,15 +90,17 @@ export function useItemBreaks({ id }: MediaItem, visible: boolean) {
    * Stores one edit after those before it, so a button pressed while a dragged
    * break is still being stored is not lost. It is made only when its turn comes,
    * since those before it may move its break. A break gone by then is not moved,
-   * because the server would store that as a new one. Settles once it is done.
+   * because the server would store that as a new one. Making none sends nothing.
+   * Settles once it is done.
    */
-  function edit(make: () => BreakEdit): Promise<void> {
+  function edit(make: () => BreakEdit | undefined): Promise<void> {
     const before = queue.current;
     // Counted from the press on, not from when its turn comes.
     setEditCount((count) => count + 1);
     queue.current = ask(async () => {
       await before;
       const body = make();
+      if (body === undefined) return undefined;
       if (
         body.kind === "move" &&
         !shown.current?.breakPoints.some(

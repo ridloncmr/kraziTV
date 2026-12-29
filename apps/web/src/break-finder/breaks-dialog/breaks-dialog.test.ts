@@ -8,10 +8,11 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { BreakEdit, ItemBreaks } from "../../http/contracts/break-scan.js";
+import type { ItemBreaks } from "../../http/contracts/break-scan.js";
 import type { MediaItem } from "../../http/contracts/media.js";
 import { itemWith } from "../../testing/admin-fixtures.js";
 import { breakPoint, itemBreaks } from "../../testing/break-scan-fixtures.js";
+import { serveBreaks } from "../../testing/break-server.js";
 import { BrowserApi } from "../../testing/browser-api.js";
 import { FakeIntersectionObserver } from "../../testing/fake-intersection-observer.js";
 import { elapse } from "../../testing/fake-time.js";
@@ -90,9 +91,10 @@ async function press(name: string) {
 
 /** Types a time into the open question and presses OK. */
 async function typeTime(text: string) {
-  fireEvent.change(screen.getByLabelText("Time in the file"), {
-    target: { value: text },
-  });
+  const field = screen.getByLabelText("Time in the file");
+  // Emptied first, as typing over it does; the same text again is no change.
+  fireEvent.change(field, { target: { value: "" } });
+  fireEvent.change(field, { target: { value: text } });
   await press("OK");
 }
 
@@ -591,42 +593,17 @@ const LATE_MS = 300;
 /** Opens the dialog over a server that keeps the breaks and is slow to change them. */
 async function openLive() {
   const opened = await openDialog(THREE);
-  const { api } = opened;
-  let kept = THREE.breakPoints;
-  const server = {
-    /** What the next edit is refused with, when it is. */
-    refuses: false,
-    kept: () => kept.map(({ instantMs }) => instantMs),
-    keep(points: ItemBreaks["breakPoints"]) {
-      kept = points;
+  /** Whether the next edit is refused. */
+  const next = { isRefused: false };
+  const server = serveBreaks(opened.api, BREAKS, THREE.breakPoints, {
+    editMs: () => LATE_MS,
+    refuses() {
+      const { isRefused } = next;
+      next.isRefused = false;
+      return isRefused;
     },
-  };
-  const answer = () => api.response(itemBreaks({ breakPoints: kept }));
-  api.handle(BREAKS, answer);
-  api.handle(
-    EDITS,
-    async ({ body }) => {
-      await new Promise((resolve) => setTimeout(resolve, LATE_MS));
-      if (server.refuses) {
-        server.refuses = false;
-        return api.response(BUSY, 503);
-      }
-      const edit = body as BreakEdit;
-      if (edit.kind === "keep_whole" || edit.kind === "undo_all")
-        throw new Error("Not kept here");
-      const [fromMs, toMs] =
-        edit.kind === "move"
-          ? [edit.fromMs, edit.toMs]
-          : [edit.instantMs, edit.kind === "add" ? edit.instantMs : undefined];
-      kept = kept.filter(({ instantMs }) => instantMs !== fromMs);
-      if (toMs !== undefined)
-        kept = [...kept, breakPoint(toMs, { origin: "owner" })];
-      kept = kept.toSorted((a, b) => a.instantMs - b.instantMs);
-      return answer();
-    },
-    "POST",
-  );
-  return { ...opened, server };
+  });
+  return { ...opened, server, next };
 }
 
 /** Moves the break at 10:00 a second on, and leaves it, as a press elsewhere does. */
@@ -648,8 +625,8 @@ it("removes a break whose move is still being stored from where it went", async 
 });
 
 it("removes a break from where it was when its move was refused", async () => {
-  const { server, edits } = await openLive();
-  server.refuses = true;
+  const { next, edits } = await openLive();
+  next.isRefused = true;
   nudge();
   await press("Remove: 10:00");
   await elapse(5_000);
@@ -717,7 +694,7 @@ it.each(["Close", "Escape"])(
 it.each(["Next file", "Close"])(
   "stays on a file and says so when an edit fails after %s was pressed",
   async (button) => {
-    const { server, view, onClose } = await openLive();
+    const { next, view, onClose } = await openLive();
     const step = vi.fn();
     view.rerender(
       createElement(BreaksDialog, {
@@ -727,7 +704,7 @@ it.each(["Next file", "Close"])(
         onClose,
       }),
     );
-    server.refuses = true;
+    next.isRefused = true;
     await press("Remove: 10:00");
     await press(button);
     await elapse(5_000);
@@ -743,9 +720,105 @@ it.each(["Next file", "Close"])(
   },
 );
 
+it("moves a break back when its old time is typed while its move is being stored", async () => {
+  const { server, text } = await openLive();
+  nudge();
+  await press("Change time…: 10:00");
+  await typeTime("10:00");
+  await elapse(5_000);
+  expect(server.kept()).toEqual([10 * MINUTE, 20 * MINUTE + 500, 30 * MINUTE]);
+  expect(text()).toContain("Moved the break from 10:01 to 10:00.");
+});
+
+it("leaves a break where its move takes it when its time was asked for but not typed", async () => {
+  const { server, edits } = await openLive();
+  nudge();
+  await press("Change time…: 10:00");
+  await press("OK");
+  await elapse(5_000);
+  expect(edits()).toHaveLength(1);
+  expect(server.kept()).toContain(10 * MINUTE + 1_000);
+});
+
+const CLOSING =
+  "Closing as soon as your changes are saved. Press again to leave now. If a change then can't be saved, it is lost and nothing tells you.";
+
+it("says that Close waits, takes nothing else meanwhile, and closes at once when pressed again", async () => {
+  const { server, view, onClose, text } = await openLive();
+  await press("Remove: 10:00");
+  await press("Remove: 30:00");
+  expect(text()).not.toContain(CLOSING);
+  await press("Close");
+  expect(text()).toContain(CLOSING);
+  expect(view.container.querySelector(".breaks-dialog[inert]")).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+  onClose.mockImplementation(() => view.unmount());
+  await press("Close");
+  expect(onClose).toHaveBeenCalledOnce();
+  await elapse(5_000);
+  // Asked for, so stored all the same.
+  expect(server.kept()).toEqual([20 * MINUTE + 500]);
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("takes Escape held down as one press, and keeps the focus for the next", async () => {
+  const { onClose, text } = await openLive();
+  const point = marker(/10:00/);
+  act(() => point.focus());
+  fireEvent.keyDown(point, { key: "ArrowRight" });
+  fireEvent.keyDown(point, { key: "Escape" });
+  await elapse(0);
+  const dialog = screen.getByRole("dialog");
+  expect(document.activeElement).toBe(dialog);
+  fireEvent.keyDown(dialog, { key: "Escape", repeat: true });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(text()).toContain(CLOSING);
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("goes to the next file at once on a second press, and only once", async () => {
+  const { view, onClose, text } = await openLive();
+  const step = vi.fn();
+  view.rerender(
+    createElement(BreaksDialog, {
+      item: itemWith("Pilot", {}),
+      visible: true,
+      steps: { step, hasNext: true, hasPrevious: false },
+      onClose,
+    }),
+  );
+  await press("Remove: 10:00");
+  await press("Close");
+  await press("Next file");
+  expect(step.mock.calls).toEqual([[1]]);
+  await elapse(5_000);
+  expect(step).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
+  await press("Remove: 20:00.5");
+  await press("Next file");
+  expect(text()).toContain("Going on as soon as your changes are saved.");
+  await elapse(5_000);
+  expect(step).toHaveBeenCalledTimes(2);
+  expect(text()).not.toContain("Going on");
+});
+
+it("is not kept open by a failure that was on screen before Close was pressed", async () => {
+  const { next, onClose } = await openLive();
+  next.isRefused = true;
+  await press("Remove: 10:00");
+  await press("Remove: 20:00.5");
+  await elapse(LATE_MS);
+  expect(alerts()).toHaveLength(1);
+  await press("Close");
+  expect(onClose).not.toHaveBeenCalled();
+  await elapse(LATE_MS);
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
 it("keeps a failure on screen when another edit is asked for while one is under way", async () => {
-  const { server } = await openLive();
-  server.refuses = true;
+  const { server, next } = await openLive();
+  next.isRefused = true;
   await press("Remove: 10:00");
   await press("Remove: 20:00.5");
   await elapse(LATE_MS);
@@ -765,6 +838,7 @@ it("begins no move of a break whose removal is being stored", async () => {
   await elapse(5_000);
   expect(edits()).toHaveLength(1);
   expect(server.kept()).toEqual([20 * MINUTE + 500, 30 * MINUTE]);
+  expect(alerts()).toEqual([]);
 });
 
 it("goes by the file's length now, not the one it was listed with", async () => {

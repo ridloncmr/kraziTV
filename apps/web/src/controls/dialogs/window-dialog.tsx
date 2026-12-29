@@ -143,7 +143,8 @@ export function WindowDialog({
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
-        if (!busy) onClose();
+        // One long press closes one dialog, once, not each it uncovers.
+        if (!busy && !event.repeat) onClose();
       }}
     >
       <div className="window-dialog-title">
