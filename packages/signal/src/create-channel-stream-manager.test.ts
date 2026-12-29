@@ -64,6 +64,7 @@ const createHarness = () => {
     packager: new FfmpegSignalPackager({
       isMediaPresent: async () => true,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: clock,
       clock: clock,

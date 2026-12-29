@@ -17,7 +17,10 @@ with the wall-clock schedule, including encoder startup latency?
   the read-rate limit is enforced.
 - `-readrate_catchup` permits a faster ingestion rate after blocking causes the
   input to fall behind the configured primary read rate. Its value must be at
-  least the primary read rate.
+  least the primary read rate. FFmpeg 8.0 added it, and without it catches up at
+  only 1.05 times the read rate; 6 and 7 catch up as fast as they can and refuse
+  the option. kraziTV sets it where it exists
+  ([ADR 0018](../adrs/0018-join-backlog.md#amendment-2026-12-29-letting-ffmpeg-8-catch-up)).
 - The catch-up options describe input ingestion. Their effect on emitted
   MPEG-TS timing, decoder startup, and Plex behavior still requires an
   end-to-end compatibility test.
@@ -28,6 +31,7 @@ with the wall-clock schedule, including encoder startup latency?
 ## Sources
 
 - [FFmpeg documentation: `-readrate`, `-re`, startup burst, catch-up, and progress](https://ffmpeg.org/ffmpeg.html)
+- [FFmpeg 8.0 demuxer source: `readrate_sleep` and its 1.05 default](https://github.com/FFmpeg/FFmpeg/blob/release/8.0/fftools/ffmpeg_demux.c)
 - [FFmpeg demuxer source: read-rate defaults and validation](https://ffmpeg.org/doxygen/trunk/ffmpeg__demux_8c_source.html)
 
 ## Implications for kraziTV

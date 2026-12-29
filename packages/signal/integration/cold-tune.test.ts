@@ -216,12 +216,12 @@ describe("real FFmpeg cold tune", () => {
         // Load comes and goes, and can put a process that caught up behind
         // again. A tune slower than the quickest on a quiet machine may show
         // it, and earns one more airing, timed afresh and held to the same
-        // limits. A lost read-ahead loses the end of every airing.
+        // limits. A read-ahead lost whole loses the end of every airing.
         const mayBeBusy = tuneMs > 1_000 + backlogMs / 5;
         const report = `lost ${lossesMs.join(" and ")} ms of the first two programs, with the first boundary ${boundaryMs} ms after a tune that took ${tuneMs} ms, on a machine encoding this film at ${speed.toFixed(1)}x`;
         if (airing > 1 || !mayBeBusy) {
           expect.fail(
-            `${report}: ${speed < minSpeed ? "a machine this busy can cause this by itself" : "fast enough when timed, but load may have arrived since"}. If a quiet machine loses it too, FFmpeg read too little ahead or kraziTV encodes slower than plain x264`,
+            `${report}: ${speed < minSpeed ? "a machine this slow can cause this by itself" : "fast enough when timed, but load may have arrived since"}. If a machine that stays fast loses it too, the cause is kraziTV's or FFmpeg's: for example too little read ahead, encoding slower than plain x264, or a next item started or committed late`,
           );
         }
         console.warn(`${report}: the tune was slow, so airing it again`);

@@ -32,7 +32,9 @@ const IDLE_GRACE_MS = 5_000;
 // Retention holds the ten-second join backlog (ADR 0018) up to about 12 Mbps;
 // at a higher bitrate a viewer simply joins with less. A joining viewer's
 // queue starts with that whole replay, so it gets room beyond it before a
-// stalled viewer is cut off.
+// stalled viewer is cut off. That room also takes about 14 s of a held program
+// at once after a boundary that waited near the full recovery window, which
+// passes it above about 19 Mbps and cuts off every viewer (ADR 0018).
 const RETENTION_LIMIT_BYTES = 16 * 1024 * 1024;
 const SUBSCRIBER_BUFFER_LIMIT_BYTES = 32 * 1024 * 1024;
 

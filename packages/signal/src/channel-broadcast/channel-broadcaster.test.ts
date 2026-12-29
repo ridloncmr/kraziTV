@@ -116,6 +116,37 @@ describe("ChannelBroadcaster", () => {
     expect(Buffer.concat(received).toString()).toBe("INIT-first-live");
   });
 
+  it("replays from the start until output follows the first viewer", async () => {
+    const source = new PassThrough();
+    const broadcaster = new ChannelBroadcaster(source, {
+      subscriberBufferLimitBytes: 32,
+      retentionLimitBytes: 32,
+      findJoinPoint: (retained, reach) =>
+        reach === "start" ? 0 : retained.byteLength - 4,
+    });
+    const join = (): (() => string) => {
+      const received: Buffer[] = [];
+      const subscription = broadcaster.trySubscribe();
+      subscription?.stream.on("data", (chunk: Buffer) => received.push(chunk));
+      return () => Buffer.concat(received).toString();
+    };
+
+    source.write(Buffer.from("first-"));
+    source.write(Buffer.from("more-"));
+    // Two viewers who waited for the same start join together.
+    const waited = [join(), join()];
+    source.write(Buffer.from("later-"));
+    const late = join();
+    source.end();
+    await settleStreamEvents();
+
+    expect(waited.map((received) => received())).toEqual([
+      "first-more-later-",
+      "first-more-later-",
+    ]);
+    expect(late()).toBe("ter-");
+  });
+
   it("stops advertising a join point after retention evicts it", () => {
     const source = new PassThrough();
     const broadcaster = new ChannelBroadcaster(source, {

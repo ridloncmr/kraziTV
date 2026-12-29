@@ -34,6 +34,15 @@ const ZERO_LATENCY_READ_AHEAD_MS = 1_500;
 // What FFmpeg reads at once under `-re` unless told otherwise.
 const FFMPEG_DEFAULT_BURST_MS = 500;
 
+/**
+ * What a program's process passes so it makes up lost time as fast as it can.
+ * FFmpeg 8 otherwise reads at only 1.05 times real time once it is behind, so
+ * after a slow burst or a stalled read it is still behind at the boundary, which
+ * cuts the program's end (ADR 0018). The value is past any encoder's speed, so
+ * it never limits one. FFmpeg 6 and 7 have no such limit and refuse the option.
+ */
+export const CATCH_UP_ARGUMENTS = ["-readrate_catchup", "1000"] as const;
+
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type OffAirItem = Extract<SignalPlayoutItem, { kind: "off_air" }>;
 
@@ -63,6 +72,8 @@ interface FfmpegArgumentOptions {
    * full lead.
    */
   leadMs?: number;
+  /** Whether this FFmpeg takes `CATCH_UP_ARGUMENTS`; unset leaves them out. */
+  hasCatchUpRate?: boolean | undefined;
 }
 
 /**
@@ -116,7 +127,11 @@ function initialBurstMs(
 function programArguments(
   item: ProgramItem,
   plan: PackagingPlan,
-  { startsSession = false, leadMs = READ_AHEAD_MS }: FfmpegArgumentOptions,
+  {
+    startsSession = false,
+    leadMs = READ_AHEAD_MS,
+    hasCatchUpRate = false,
+  }: FfmpegArgumentOptions,
 ): readonly string[] {
   const invalidField = findInvalidField(item);
   if (invalidField !== undefined) {
@@ -150,6 +165,7 @@ function programArguments(
     "warning",
     ...videoDeviceArguments(plan.video),
     "-re",
+    ...(hasCatchUpRate ? CATCH_UP_ARGUMENTS : []),
     ...(burstMs > FFMPEG_DEFAULT_BURST_MS
       ? ["-readrate_initial_burst", millisecondsToDecimalSeconds(burstMs)]
       : []),
