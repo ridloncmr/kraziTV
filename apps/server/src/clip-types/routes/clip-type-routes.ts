@@ -7,10 +7,10 @@ import {
   sendInvalidRequest,
   sendMediaRootNotFound,
   sendUnknownMediaItems,
-} from "../http/api-error.js";
-import { uniqueMediaItemIds } from "../http/request-schemas.js";
-import type { ScheduleService } from "../schedules/schedule-service.js";
-import type { ClipTypeRepository } from "./clip-type-repository.js";
+} from "../../http/api-error.js";
+import { uniqueMediaItemIds } from "../../http/request-schemas.js";
+import type { ScheduleService } from "../../schedules/schedule-service.js";
+import type { ClipTypeRepository } from "../persistence/clip-type-repository.js";
 
 const folderBody = z.strictObject({
   mediaRootId: z.string(),

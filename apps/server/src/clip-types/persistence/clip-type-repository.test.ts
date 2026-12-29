@@ -2,27 +2,27 @@ import { resolveClipType, type PathPlatform } from "@krazitv/media";
 import { sql, type Insertable, type Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import type { MediaItemTable } from "../database/schema/media-item-table.js";
-import type { MediaRootTable } from "../database/schema/media-root-table.js";
-import { MediaItemRepository } from "../media-items/persistence/media-item-repository.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import type { MediaItemTable } from "../../database/schema/media-item-table.js";
+import type { MediaRootTable } from "../../database/schema/media-root-table.js";
+import { MediaItemRepository } from "../../media-items/persistence/media-item-repository.js";
 import {
   animeRootFixture,
   insertTitledItems,
   itemFixtureAt,
   rootFixture,
-} from "../testing/catalog-fixtures.js";
-import { clipTypeWriter } from "../testing/clip-type-writer.js";
+} from "../../testing/catalog-fixtures.js";
+import { clipTypeWriter } from "../../testing/clip-type-writer.js";
 import {
   THREE_LEVEL_LIBRARY,
   WINDOWS_LIBRARY,
   windowsRootFixture,
-} from "../testing/folder-fixtures.js";
-import { countQueries } from "../testing/query-counter.js";
+} from "../../testing/folder-fixtures.js";
+import { countQueries } from "../../testing/query-counter.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
-} from "../testing/test-environment.js";
+} from "../../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
 

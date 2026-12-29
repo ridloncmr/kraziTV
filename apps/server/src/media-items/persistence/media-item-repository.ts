@@ -19,7 +19,7 @@ import type {
   MediaItemQuery,
   RootMatchCounts,
 } from "../contracts.js";
-import { readTypedFolders } from "../../clip-types/typed-folders.js";
+import { readTypedFolders } from "../../clip-types/persistence/typed-folders.js";
 import { wouldSearch } from "../../catalog-scan/enrichment/group-lookups.js";
 import {
   SOURCE_HINT_COLUMNS,
