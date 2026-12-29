@@ -1,5 +1,5 @@
 import type { DecodeTools } from "../../child-process/contracts.js";
-import type { StopReason } from "../../child-process/run-child-process.js";
+import { withinBudget } from "../../child-process/within-budget.js";
 import { DriveCallLimit } from "../../drive-calls/drive-call-limit.js";
 import { BreakDetectionError } from "../break-detection-error.js";
 import type { TimeSpan } from "../contracts.js";
@@ -76,15 +76,8 @@ export class BreakPreviewer {
   }
 
   /** Runs one FFmpeg within its limits; rejects when it was stopped. */
-  async #run(args: string[], ended: AbortSignal): Promise<Buffer> {
-    const stop = new AbortController();
-    const cancel = () => stop.abort("cancelled" satisfies StopReason);
-    ended.addEventListener("abort", cancel, { once: true });
-    const timer = setTimeout(
-      () => stop.abort("timed_out" satisfies StopReason),
-      PREVIEW_TIMEOUT_MS,
-    );
-    try {
+  #run(args: string[], ended: AbortSignal): Promise<Buffer> {
+    return withinBudget(PREVIEW_TIMEOUT_MS, ended, async (stop) => {
       const preview = await runFfmpegDecode(args, this.#tools, stop, {
         stdoutLimitBytes: PREVIEW_LIMIT_BYTES,
       });
@@ -98,9 +91,6 @@ export class BreakPreviewer {
         throw new BreakDetectionError("The file has no picture there");
       }
       return preview;
-    } finally {
-      clearTimeout(timer);
-      ended.removeEventListener("abort", cancel);
-    }
+    });
   }
 }

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { NodeProcessSpawner, type ProcessSpawner } from "@krazitv/process";
 
-import type { StopReason } from "../child-process/run-child-process.js";
+import { withinBudget } from "../child-process/within-budget.js";
 import { runFfprobe } from "../probe/ffprobe/run-ffprobe.js";
 import { MediaProbeError } from "../probe/media-probe-error.js";
 import { checkPngChunks } from "./check-png-chunks.js";
@@ -42,16 +42,11 @@ export async function checkPngLogo(
 ): Promise<void> {
   await checkPngChunks(await readFile(path));
 
-  const stop = new AbortController();
-  const timer = setTimeout(
-    () => stop.abort("timed_out" satisfies StopReason),
-    options.timeoutMs,
-  );
   try {
-    const { stdout } = await runFfprobe(
-      buildArguments(path),
-      { ...options, spawner },
-      stop,
+    const { stdout } = await withinBudget(
+      options.timeoutMs,
+      undefined,
+      (stop) => runFfprobe(buildArguments(path), { ...options, spawner }, stop),
     );
     const { streams } = JSON.parse(stdout.toString("utf8")) as PngReport;
     const picture = streams?.[0];
@@ -66,8 +61,6 @@ export async function checkPngLogo(
       throw new LogoRefusedError("not_png");
     }
     throw error;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
