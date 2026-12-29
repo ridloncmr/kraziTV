@@ -22,6 +22,7 @@ import {
   type Discover,
 } from "../../testing/discovery-fixtures.js";
 import { flushMicrotasks } from "../../testing/flush-microtasks.js";
+import { idleBreakScans } from "../../testing/idle-break-scans.js";
 import { recordingLog } from "../../testing/recording-log.js";
 import {
   readScheduleEntries,
@@ -103,7 +104,7 @@ async function startServer(options: ServerOptions = {}) {
               ((scheduleLog) => schedules.ensureAllEnabled(scheduleLog)),
           },
           removals: catalogRemovals,
-          breakScans: { lookAgain: () => {} },
+          breakScans: idleBreakScans,
           metadataRefresh: new IdleMetadataRefresh(),
           quickLook,
           collections: new RecordingCollectionMaintenance(),
@@ -258,6 +259,7 @@ describe("POST /media-roots/:id/scan", () => {
         ambiguousCount: 0,
         unmatchedCount: 0,
         lookupErrorCount: 0,
+        breakCheckCount: 0,
         supportedExtensions: [...SUPPORTED_MEDIA_EXTENSIONS],
       },
     });
@@ -734,7 +736,7 @@ describe("scan schedule maintenance", () => {
           discover,
           schedules,
           removals: catalogRemovals,
-          breakScans: { lookAgain: () => {} },
+          breakScans: idleBreakScans,
           metadataRefresh: new IdleMetadataRefresh(),
           quickLook,
           collections: new RecordingCollectionMaintenance(),

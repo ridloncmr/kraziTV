@@ -17,6 +17,7 @@ import type {
   BreakScanWatcher,
   CheckNextRequest,
   ItemBreaks,
+  ScannedFiles,
 } from "./contracts.js";
 import { checkFile, type FileDecoders } from "./file-check/check-file.js";
 import {
@@ -99,6 +100,8 @@ export class BreakScanService {
   #retry: ScheduledTask | undefined;
   /** Once loaded, changes only with a call of `#fillPlaces`, which notices it. */
   #isPaused = false;
+  /** Whether a check the owner did not ask for has started; never unset. */
+  #hasStartedUnasked = false;
   #closing = false;
   #watcher: BreakScanWatcher | undefined;
   /** Settles once every filling of free places so far has; never rejects. */
@@ -131,6 +134,7 @@ export class BreakScanService {
   progress(): BreakScanProgress {
     return {
       isPaused: this.#isPaused,
+      hasStartedUnasked: this.#hasStartedUnasked,
       isScanning: this.#options.isScanning(),
       maxRunning: this.#options.maxRunning,
       running: new Map(
@@ -181,6 +185,16 @@ export class BreakScanService {
   /** Counts what `requestMany` would ask for, writing nothing. */
   countAsked(files: AskedFiles): Promise<AskedFilesCount | AskedFilesRefusal> {
     return this.#options.breaks.countAsked(files);
+  }
+
+  /**
+   * Counts the files a media scan just read that will be checked with nothing
+   * more from the owner, for the scan's results. None are while paused.
+   */
+  async countScanned(scanned: ScannedFiles): Promise<number> {
+    const { breaks, channelsWithCommercials, now } = this.#options;
+    if (this.#isPaused) return 0;
+    return breaks.countScanned(await channelsWithCommercials(), scanned, now());
   }
 
   /** Moves one waiting item to the front, which starts nothing while paused. */
@@ -459,6 +473,7 @@ export class BreakScanService {
       done: Promise.resolve(),
     };
     this.#running.set(target.mediaItemId, check);
+    if (!target.isRequested) this.#hasStartedUnasked = true;
     check.done = this.#run(check);
   }
 

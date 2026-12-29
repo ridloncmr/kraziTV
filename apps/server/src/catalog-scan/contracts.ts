@@ -20,6 +20,11 @@ export interface ScanSummary {
   ambiguousCount: number;
   unmatchedCount: number;
   lookupErrorCount: number;
+  /**
+   * How many of its files kraziTV will look for breaks in next, with nothing
+   * more from the owner; none while that is paused, or for a lookup retry.
+   */
+  breakCheckCount: number;
 }
 
 /** Why a root may not receive a scan: it is gone or switched off. */

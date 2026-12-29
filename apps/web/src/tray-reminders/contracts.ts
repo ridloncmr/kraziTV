@@ -43,6 +43,13 @@ export interface TrayReminder {
   count?: FoundCount;
   /** Whether a reminder with a count also offers **Remind me after** a number of new ones. */
   offersAfterNew?: true;
+  /**
+   * Whether it is news to tell one time: once its balloon has opened, this
+   * browser never shows it again. The balloon then stays until the owner closes
+   * it, whatever `shows` says, unless the reminder leaves the list. It takes the icon only with its balloon, and
+   * offers no **Remind me later** or **Don't remind me**, which would do nothing.
+   */
+  once?: true;
   /** The main action, run after the balloon closes and snoozes. */
   act: () => void;
 }

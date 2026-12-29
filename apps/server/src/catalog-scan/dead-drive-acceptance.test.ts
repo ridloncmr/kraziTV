@@ -11,6 +11,7 @@ import { QuickLookService } from "../quick-look/quick-look-service.js";
 import { send, signIn, waitForScan } from "../testing/api-requests.js";
 import { BlockedDrive } from "../testing/blocked-drive.js";
 import { FIXTURE_TIME, rootFixture } from "../testing/catalog-fixtures.js";
+import { idleBreakScans } from "../testing/idle-break-scans.js";
 import { IdleMetadataRefresh } from "../testing/idle-metadata-refresh.js";
 import { ManualTimers } from "../testing/manual-timers.js";
 import { RecordingCollectionMaintenance } from "../testing/recording-collection-maintenance.js";
@@ -123,7 +124,7 @@ async function setup(roots: string[], probeTimeoutMs = 30_000) {
         writer: new CatalogScanWriter(db),
         schedules,
         removals: catalogRemovals,
-        breakScans: { lookAgain: () => {} },
+        breakScans: idleBreakScans,
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: new RecordingCollectionMaintenance(),

@@ -14,6 +14,7 @@ import {
   animeRootFixture,
   FIXTURE_TIME,
   itemFixtureAt,
+  rootFixture,
 } from "../testing/catalog-fixtures.js";
 import {
   assignmentFixture,
@@ -775,5 +776,45 @@ describe("BreakScanService, unasked", () => {
     await vi.waitFor(async () =>
       expect(await context.scanRows()).toMatchObject([{ media_item_id: "b" }]),
     );
+  });
+});
+
+describe("BreakScanService.countScanned", () => {
+  const SCANNED = { mediaRootId: rootFixture.id, scannedAt: FIXTURE_TIME };
+
+  it("counts the scan's files that wait for a check, chosen or asked for, once each", async () => {
+    const context = await setUpBreakScanChannel();
+    const { service, scan, readChapters } = context;
+    // The scan that asks is still running, so nothing starts meanwhile.
+    scan.running = true;
+    await readChapters("b", TWO_MARKS);
+    await expect(service.countScanned(SCANNED)).resolves.toBe(1);
+
+    await service.request("a");
+    await service.request("d");
+    await expect(service.countScanned(SCANNED)).resolves.toBe(2);
+  });
+
+  it("leaves out files that this scan did not read or that are checked", async () => {
+    const context = await setUpBreakScanChannel();
+    const { service, setItem } = context;
+    await setItem("a", { last_seen_at: FIXTURE_TIME - 1 });
+    await expect(service.countScanned(SCANNED)).resolves.toBe(1);
+    await expect(
+      service.countScanned({ ...SCANNED, mediaRootId: "another" }),
+    ).resolves.toBe(0);
+
+    service.lookAgain();
+    await context.checkAll();
+    await expect(service.countScanned(SCANNED)).resolves.toBe(0);
+  });
+
+  it("counts none while paused, when nothing will be checked by itself", async () => {
+    const { service } = await setUpBreakScanChannel();
+    await service.pause();
+    await expect(service.countScanned(SCANNED)).resolves.toBe(0);
+
+    await service.resume();
+    await expect(service.countScanned(SCANNED)).resolves.toBe(2);
   });
 });

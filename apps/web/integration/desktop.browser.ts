@@ -12,6 +12,7 @@ import {
 } from "../../server/src/testing/catalog-fixtures.js";
 import { createChannel, send } from "../../server/src/testing/api-requests.js";
 import { ControlledProber } from "../../server/src/testing/controlled-prober.js";
+import { idleBreakScans } from "../../server/src/testing/idle-break-scans.js";
 import { IdleMetadataRefresh } from "../../server/src/testing/idle-metadata-refresh.js";
 import { PROBE_RESULT } from "../../server/src/testing/discovery-fixtures.js";
 import { recordingLog } from "../../server/src/testing/recording-log.js";
@@ -107,7 +108,7 @@ async function startScanServer(
           },
         },
         removals: catalogRemovals,
-        breakScans: { lookAgain: () => {} },
+        breakScans: idleBreakScans,
         metadataRefresh: new IdleMetadataRefresh(),
         quickLook,
         collections: collectionMaintenance,
