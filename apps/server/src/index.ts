@@ -33,7 +33,7 @@ import { ChannelRepository } from "./channels/repository/channel-repository.js";
 import { ClipTypeRepository } from "./clip-types/persistence/clip-type-repository.js";
 import { ClipTypeSuggestionRepository } from "./clip-types/suggestions/clip-type-suggestion-repository.js";
 import { SourceHintRepository } from "./source-hints/source-hint-repository.js";
-import { BucketRepository } from "./channel-buckets/bucket-repository.js";
+import { BucketRepository } from "./channel-buckets/persistence/bucket-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { composeVideoEncoding } from "./video-encoder/video-encoding-composition.js";
 import { composeChannelStreamManager } from "./channels/runtime/channel-stream-composition.js";
