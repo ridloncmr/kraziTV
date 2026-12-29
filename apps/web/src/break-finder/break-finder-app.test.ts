@@ -37,6 +37,10 @@ async function openOn(api: BrowserApi) {
   return { api, view, text: () => view.container.textContent };
 }
 
+/** The button that holds the work back or lets it go on, whichever is offered. */
+const pauseButton = () =>
+  screen.queryByRole("button", { name: /^(Pause|Resume)$/ });
+
 it("shows how far it is, how long is left, and what to expect while it runs", async () => {
   const { text } = await openBreakFinder(breakScanStatus());
 
@@ -88,12 +92,12 @@ it("says when the last file finished once all are checked, with nothing to pause
   expect(text()).toContain(
     "All caught up: 12,455 files checked, last one today at 3:12 PM",
   );
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(pauseButton()).toBeNull();
   expect(text()).not.toContain("ready in");
 });
 
-it("says there is nothing to check yet, with nothing to pause", async () => {
-  await openBreakFinder(
+it("says there is nothing to check yet, and how to change that, with nothing to pause", async () => {
+  const { text } = await openBreakFinder(
     breakScanStatus({
       state: "nothing_to_check",
       counts: { ...NOTHING_LEFT, checked: 0 },
@@ -104,7 +108,10 @@ it("says there is nothing to check yet, with nothing to pause", async () => {
     }),
   );
   expect(screen.getByRole("status").textContent).toBe("Nothing to check yet.");
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(text()).toContain(
+    "Pick Check the whole library to look for breaks in your shows.",
+  );
+  expect(pauseButton()).toBeNull();
   expect(screen.queryByRole("progressbar")).toBeNull();
 });
 
@@ -161,7 +168,7 @@ it.each([
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(text()).not.toContain("ready in");
     // Its files are checked once they can be, unless the owner says not to.
-    expect(screen.getByRole("button")).toBeTruthy();
+    expect(pauseButton()).toBeTruthy();
   },
 );
 
@@ -211,7 +218,7 @@ it("keeps focus in the window when Resume goes away once pressed", async () => {
   resume.focus();
   fireEvent.click(resume);
   await elapse(0);
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(pauseButton()).toBeNull();
   expect(document.activeElement).toBe(
     screen.getByText("All caught up").parentElement,
   );
@@ -222,7 +229,7 @@ it("keeps focus in the window when Pause goes away with the last file", async ()
   screen.getByRole("button", { name: "Pause" }).focus();
   api.reply("/break-scan", CAUGHT_UP);
   await elapse(1_000);
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(pauseButton()).toBeNull();
   expect(document.activeElement).toBe(
     screen.getByText("All caught up").parentElement,
   );
@@ -232,7 +239,7 @@ it("leaves focus where it is when Pause goes away without having it", async () =
   const { api } = await openBreakFinder(breakScanStatus());
   api.reply("/break-scan", CAUGHT_UP);
   await elapse(1_000);
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(pauseButton()).toBeNull();
   expect(document.activeElement).toBe(document.body);
 });
 

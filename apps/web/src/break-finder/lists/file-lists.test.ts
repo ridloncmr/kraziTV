@@ -67,7 +67,10 @@ async function openTab(name: RegExp) {
 
 /** The words in each cell of a file's row. */
 function cells(title: string): (string | null)[] {
-  const row = screen.getByText(title, { exact: false, selector: "button" });
+  const row = screen.getByText(title, {
+    exact: false,
+    selector: ".text-button",
+  });
   return within(row.closest("tr")!)
     .getAllByRole("cell")
     .map((cell) => cell.textContent);

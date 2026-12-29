@@ -242,6 +242,18 @@ This is the same window you get by clicking a file in Break Finder, where you ca
 also go from one episode to the next.
 [Correcting breaks](Break-Finder#correcting-breaks) explains everything in it.
 
+To have many files checked:
+
+- Select them and press **Find breaks**, beside **Type…**. kraziTV checks exactly
+  those files, even ones it checked before, and clears them from the selection.
+- Choose **Find breaks…** in a media root's **…** menu to check the files in it
+  that haven't been checked. It asks first and says how many there are.
+
+Break Finder shows how far it is, and whether it is paused. While it is, files
+you ask for wait until you press **Resume** there.
+[Having files checked](Break-Finder#having-files-checked) says which files are
+left out.
+
 ## Playback hints
 
 Sometimes a file says the wrong thing about itself, or nothing at all: a DVD
