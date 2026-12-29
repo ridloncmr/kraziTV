@@ -172,7 +172,24 @@ export function CatalogedMedia({
               onChange={browsing.setOffset}
             />
           )}
-          <div className="row-actions" role="group" aria-label="Selected media">
+          {/* Takes focus when a dialog used up the selection its button needs. */}
+          <div
+            tabIndex={-1}
+            className="row-actions"
+            role="group"
+            aria-label="Selected media"
+          >
+            <button
+              disabled={chosen.size === 0}
+              onClick={() =>
+                onDialog({
+                  kind: "type",
+                  subject: { kind: "items", mediaItemIds: [...chosen] },
+                })
+              }
+            >
+              Type…
+            </button>
             <button
               disabled={chosen.size === 0}
               onClick={() =>
@@ -223,7 +240,16 @@ export function CatalogedMedia({
               )}
             </thead>
             <tbody>
-              <FolderRows folders={folders} onOpen={openBelow} />
+              <FolderRows
+                folders={folders}
+                onOpen={openBelow}
+                onSetType={(folder) =>
+                  onDialog({
+                    kind: "type",
+                    subject: { kind: "folder", ...folder },
+                  })
+                }
+              />
               {items.map((item) => (
                 <tr
                   key={item.id}

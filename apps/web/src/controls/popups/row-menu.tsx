@@ -75,9 +75,14 @@ export function RowMenu({
       right: window.innerWidth - anchor.right,
     });
   }
-  /** Runs a command after closing, so a dialog it opens takes focus last. */
+  /**
+   * Runs a command after closing. The trigger takes focus first, because the
+   * chosen entry is about to go and a dialog the command opens gives focus
+   * back to whatever had it.
+   */
   function select(item: RowMenuItem) {
     close();
+    trigger.current?.focus();
     item.onSelect();
   }
   /** Moves focus among enabled commands as one column of arrow-key entries. */

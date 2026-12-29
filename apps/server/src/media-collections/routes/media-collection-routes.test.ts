@@ -25,7 +25,11 @@ const LATER = FIXTURE_TIME + 60_000;
 afterEach(cleanUpTestEnvironment);
 
 const pilot = titledItemFixture("pilot", { duration_ms: 1_320_000 });
-const finale = titledItemFixture("finale", { status: "missing" });
+const finale = titledItemFixture("finale", {
+  status: "missing",
+  clip_type: "commercial",
+  effective_clip_type: "commercial",
+});
 const broken = titledItemFixture("broken", {
   status: "probe_failed",
   duration_ms: null,
@@ -451,7 +455,7 @@ describe("GET /media-collections/:id/items", () => {
     expect(response.json()).toEqual([]);
   });
 
-  it("summarizes each member so schedulability is visible in one request", async () => {
+  it("summarizes each member so schedulability and type are visible in one request", async () => {
     const server = await startServer();
     await create(server, {
       name: "The Office",
@@ -468,6 +472,7 @@ describe("GET /media-collections/:id/items", () => {
         path: "/media/movies/pilot.mkv",
         status: "available",
         durationMs: 1_320_000,
+        clipType: "show",
       },
       {
         position: 1,
@@ -476,6 +481,7 @@ describe("GET /media-collections/:id/items", () => {
         path: "/media/movies/finale.mkv",
         status: "missing",
         durationMs: 7_200_000,
+        clipType: "commercial",
       },
       {
         position: 2,
@@ -484,6 +490,7 @@ describe("GET /media-collections/:id/items", () => {
         path: "/media/movies/broken.mkv",
         status: "probe_failed",
         durationMs: null,
+        clipType: "show",
       },
     ]);
   });
