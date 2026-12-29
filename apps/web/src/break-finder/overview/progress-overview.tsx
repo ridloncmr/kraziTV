@@ -1,8 +1,8 @@
 import { useCallback, useRef } from "react";
-import { RequestFeedback } from "../controls/dialogs/request-feedback.js";
-import { SegmentedProgressBar } from "../controls/segmented-progress-bar/segmented-progress-bar.js";
-import type { BreakScanStatus } from "../http/contracts/break-scan.js";
-import { useMutation } from "../http/resources/use-resource.js";
+import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
+import { SegmentedProgressBar } from "../../controls/segmented-progress-bar/segmented-progress-bar.js";
+import type { BreakScanStatus } from "../../http/contracts/break-scan.js";
+import { useMutation } from "../../http/resources/use-resource.js";
 import {
   estimateWords,
   PAUSE_LABEL,
@@ -11,7 +11,7 @@ import {
   stateWords,
   waitingWords,
   WHAT_TO_EXPECT,
-} from "./break-finder-words.js";
+} from "../break-finder-words.js";
 import { filesLeft } from "./files-left.js";
 
 /** The top of Break Finder: what is happening, how long is left, and the pause. */
