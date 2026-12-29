@@ -3,6 +3,10 @@ export interface MediaBreakEditTable {
   media_item_id: string;
   /** Whole milliseconds from the start of the file. */
   instant_ms: number;
-  /** A move stores both: its old instant removed and its new one added. */
+  /**
+   * `added` is where the owner has a break now, and `removed` a place where
+   * nothing found counts. An instant holds one row, so where both are true the
+   * removal is stored a millisecond later.
+   */
   action: "added" | "removed";
 }
