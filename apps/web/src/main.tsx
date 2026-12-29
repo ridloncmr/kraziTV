@@ -11,6 +11,7 @@ import "./media-library/media-library.css";
 import "./program-guide/program-guide.css";
 import "./channel-observation/channel-observation.css";
 import "./live-monitor/live-monitor.css";
+import "./break-finder/break-finder.css";
 import "./tv/tv.css";
 import "./tray-reminders/tray-reminders.css";
 

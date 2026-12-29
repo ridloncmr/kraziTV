@@ -22,6 +22,7 @@ import {
 import { exclusionChange } from "../exclusions/exclusion-change.js";
 import { MediaCollectionRepository } from "../persistence/media-collection-repository.js";
 import { CollectionMaintenance } from "./collection-maintenance.js";
+import { conversionChange } from "./conversion-change.js";
 import { insertCollectionAssignment } from "../../testing/schedule-fixtures.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -256,7 +257,11 @@ describe("CollectionMaintenance", () => {
 
     const pass = context.maintenance.request();
     await barrier.reached;
-    await context.collections.convertToManual(context.office);
+    await context.schedules.applyInputChange(
+      context.log,
+      "collection_converted",
+      conversionChange(context.office),
+    );
     barrier.release();
     await pass;
 

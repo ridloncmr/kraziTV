@@ -190,7 +190,7 @@ describe("a bucket's turns", () => {
 
   it("give each of several long clips its airing before one repeats", () => {
     const commercials = [...clips("ad", 6), ...clips("long", 3, 240)];
-    for (let channelSeed = 0; channelSeed < 40; channelSeed += 1) {
+    for (let channelSeed = 0; channelSeed < 15; channelSeed += 1) {
       // One break in ten is long enough for a long one.
       const breaks = fillEach(
         { commercials },

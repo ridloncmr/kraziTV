@@ -50,10 +50,10 @@ episodes airs 66 minutes. That is deliberate: real channels run late too.
 
 ## Shows that cannot air
 
-A show whose collection is empty, or whose files are all missing or
-[too short](Media-Library#scanning), is skipped for that round and checked
-again in the next. The Preview
-tab says which shows are skipped and why. If no show can air, the channel
+A show whose collection is empty, or whose files are all missing,
+[too short](Media-Library#scanning), or
+[for breaks only](Collections#collection-properties), is skipped for that round
+and checked again in the next. The Preview tab says which shows are skipped and why. If no show can air, the channel
 goes dark and My Channels reports that nothing is scheduled.
 
 ## How far ahead

@@ -15,6 +15,7 @@
 - [Program Guide](Program-Guide)
 - [TV](TV)
 - [Live Monitor](Live-Monitor)
+- [Break Finder](Break-Finder)
 - [Account Settings](Account-Settings)
 
 **Programming in depth**

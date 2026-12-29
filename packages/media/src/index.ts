@@ -6,7 +6,7 @@ export {
   type NormalizedMediaPath,
   type PathPlatform,
 } from "./paths/media-path.js";
-export { CLIP_TYPES, type ClipType } from "./clip-types/clip-type.js";
+export { CLIP_TYPES, isClip, type ClipType } from "./clip-types/clip-type.js";
 export {
   resolveClipType,
   resolveFolderClipType,

@@ -31,11 +31,23 @@ export function canAirWords(
         AVAILABILITY_LABELS.probe_failed.toLowerCase(),
       ],
       [status.tooShortCount, "too short"],
+      [status.passedOverCount, "for breaks only"],
     ] as const
   )
     .filter(([count]) => count > 0)
     .map(([count, cause]) => `${displayCount(count)} ${cause}`);
   return causes.length === 0 ? counts : `${counts} (${causes.join(", ")})`;
+}
+
+/**
+ * Warns that converting a collection to manual puts the files it holds for
+ * breaks only on the air, since a manual collection's members are the owner's
+ * own choice.
+ */
+export function clipsWillAirWords(count: number): string {
+  return count === 1
+    ? "1 file here is for breaks only. After converting, it airs as a program like the rest."
+    : `${displayCount(count)} files here are for breaks only. After converting, they air as programs like the rest.`;
 }
 
 /**

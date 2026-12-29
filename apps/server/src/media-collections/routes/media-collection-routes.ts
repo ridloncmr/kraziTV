@@ -26,6 +26,7 @@ import {
 } from "../criteria/collection-criterion.js";
 import type { MediaCollectionRepository } from "../persistence/media-collection-repository.js";
 import { membershipChange } from "../persistence/replace-collection-members.js";
+import { conversionChange } from "../maintenance/conversion-change.js";
 import { criterionChange } from "../maintenance/criterion-change.js";
 import {
   sendCollectionNotFound,
@@ -212,7 +213,11 @@ export function registerMediaCollectionRoutes(
 
   server.post("/media-collections/:id/conversion", async (request, reply) => {
     const { id } = idParams.parse(request.params);
-    const collection = await mediaCollections.convertToManual(id);
+    const collection = await schedules.applyInputChange(
+      request.log,
+      "collection_converted",
+      conversionChange(id),
+    );
     if (collection === undefined) {
       return sendCollectionNotFound(reply, id);
     }
@@ -229,19 +234,22 @@ export function registerMediaCollectionRoutes(
   });
 
   // The browser displays eligibility; kraziBrain alone owns its duration/status
-  // policy. Every cause it can word is counted in the same pass: a missing
-  // file, a file whose probe failed, or an available one below the duration
-  // floor, so the counts always add up to the members that cannot air.
+  // policy. Every cause it can word is counted in the same pass: a clip
+  // programming passes over whatever state its file is in, a missing file, a
+  // file whose probe failed, or an available one below the duration floor, so
+  // the counts always add up to the members that cannot air.
   server.get("/media-collections/:id/status", async (request, reply) => {
     const { id } = idParams.parse(request.params);
-    const members = await mediaCollections.listMembers(id);
+    const members = await mediaCollections.listAirability(id);
     if (members === undefined) return sendCollectionNotFound(reply, id);
     let schedulableCount = 0;
+    let passedOverCount = 0;
     let missingCount = 0;
     let couldNotReadCount = 0;
     let tooShortCount = 0;
     for (const member of members) {
       if (isSchedulableMedia(member)) schedulableCount += 1;
+      else if (member.isPassedOver) passedOverCount += 1;
       else if (member.status === "missing") missingCount += 1;
       else if (member.status === "probe_failed") couldNotReadCount += 1;
       else tooShortCount += 1;
@@ -250,6 +258,7 @@ export function registerMediaCollectionRoutes(
       schedulable: schedulableCount > 0,
       memberCount: members.length,
       schedulableCount,
+      passedOverCount,
       missingCount,
       couldNotReadCount,
       tooShortCount,
