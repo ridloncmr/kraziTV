@@ -19,7 +19,7 @@ import { openTestDatabase } from "./test-environment.js";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
-export const FADE = { instantMs: 20 * MINUTE, blackMs: 400, silenceMs: 900 };
+export const FADE = { instantMs: 20 * MINUTE, blackMs: 600, silenceMs: 900 };
 const LONE_SILENCE = { instantMs: 30 * MINUTE, blackMs: 0, silenceMs: 700 };
 export const SILENCE_BY_MARK = {
   instantMs: 40 * MINUTE + 2_000,
