@@ -2,6 +2,11 @@ import { isUnchanged, type FileState } from "@krazitv/media";
 
 type FileStamp = FileState["stamp"];
 
+/** How often a file is checked before it is left alone: once, and one retry. */
+export const MAX_TRIES = 2;
+/** How long a failed file waits for its retry, in case the cause passes. */
+export const RETRY_DELAY_MS = 60 * 60_000;
+
 /**
  * Whether a check made of a file in one state still speaks for the file the
  * catalog holds. A catalog that knows no state proves no change. But a check
@@ -22,17 +27,28 @@ export function isKnownStamp(stamp: FileStamp): boolean {
 
 /**
  * Whether kraziTV should check a file unasked, chapter marks aside. One whose
- * check failed is left alone until it changes.
+ * check failed gets its one retry a while later, and is then left alone until
+ * it changes.
  */
-export function needsCheck(row: {
-  /** Null, like the checked state, for an item with no scan row. */
-  state: "unchecked" | "checked" | "failed" | null;
-  checked_file_size: number | null;
-  checked_file_modified_at: number | null;
-  probed_file_size: number | null;
-  probed_file_modified_at: number | null;
-}): boolean {
+export function needsCheck(
+  row: {
+    /** Null, like the rest of the scan row, for an item with none. */
+    state: "unchecked" | "checked" | "failed" | null;
+    tries: number | null;
+    finished_at: number | null;
+    checked_file_size: number | null;
+    checked_file_modified_at: number | null;
+    probed_file_size: number | null;
+    probed_file_modified_at: number | null;
+  },
+  now: number,
+): boolean {
   if (row.state === null || row.state === "unchecked") return true;
+  const isRetryDue =
+    row.state === "failed" &&
+    (row.tries ?? 0) < MAX_TRIES &&
+    (row.finished_at ?? 0) + RETRY_DELAY_MS <= now;
+  if (isRetryDue) return true;
   return !isCheckCurrent(
     {
       fileSize: row.checked_file_size,

@@ -29,8 +29,9 @@ const editBody = z.discriminatedUnion("kind", [
 
 /**
  * Registers the routes that read one item's breaks, edit them, and ask for a
- * check of it. A check runs in the background, so its caller reads the breaks
- * again until `request` is null.
+ * check of it, whether its first, another, or one more after it failed for good.
+ * A check runs in the background, so its caller reads the breaks again until
+ * `request` is null.
  */
 export function registerBreakScanRoutes(
   server: FastifyInstance,

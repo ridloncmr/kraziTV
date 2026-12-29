@@ -14,6 +14,11 @@ export interface FileState {
    * the state could not be read.
    */
   changedAt: number | null;
+  /**
+   * Why the state could not be read, as `stat` or a stop said it; only its
+   * code tells a file that is not there from one that cannot be read.
+   */
+  readError?: unknown;
 }
 
 interface ReadFileStateOptions {
@@ -67,8 +72,12 @@ export async function readFileState(
       stamp: { fileSize: size, fileModifiedAt: Math.trunc(mtimeMs) },
       changedAt: ctimeMs === undefined ? null : Math.trunc(ctimeMs),
     };
-  } catch {
-    return { stamp: { fileSize: null, fileModifiedAt: null }, changedAt: null };
+  } catch (readError) {
+    return {
+      stamp: { fileSize: null, fileModifiedAt: null },
+      changedAt: null,
+      readError,
+    };
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
