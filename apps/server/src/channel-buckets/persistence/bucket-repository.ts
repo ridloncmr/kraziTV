@@ -4,10 +4,15 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import { findUnknownMember } from "../../programming-assignments/persistence/assignment-members.js";
 import { findChannelEnabled } from "../../schedules/persistence/schedule-repository.js";
-import { selectMembers, toColumns, toMember } from "./bucket-rows.js";
+import {
+  bucketFingerprint,
+  selectMembers,
+  toColumns,
+  toMember,
+} from "./bucket-rows.js";
 import type {
   Bucket,
-  BucketMember,
+  BucketWrite,
   ReplaceBucketResult,
   ResolvedBucket,
 } from "../contracts.js";
@@ -47,8 +52,10 @@ export class BucketRepository {
   }
 
   /**
-   * Replaces one bucket's members, in the order given. Members already stored
-   * that way write nothing and report `unchanged`, so callers can skip
+   * Replaces one bucket's members, in the order given. A write built on a list
+   * the bucket no longer holds is refused before anything else is checked: it
+   * would bring back what left since and drop what joined. Members already
+   * stored that way write nothing and report `unchanged`, so callers can skip
    * regeneration. The caller has refused a source named twice; the unique
    * indexes remain the final guard.
    */
@@ -56,12 +63,20 @@ export class BucketRepository {
     trx: Executor,
     channelId: string,
     bucket: Bucket,
-    members: BucketMember[],
+    { fingerprint, members }: BucketWrite,
     now: number,
   ): Promise<ReplaceBucketResult> {
     if ((await findChannelEnabled(trx, channelId)) === undefined) {
       return { kind: "channel_not_found" };
     }
+    const current = bucketFingerprint(
+      (
+        await selectMembers(trx, channelId)
+          .where("bucket", "=", bucket)
+          .execute()
+      ).map(toMember),
+    );
+    if (fingerprint !== current) return { kind: "out_of_date" };
     const unknown = await findUnknownMember(
       trx,
       members.map(({ source }) => source),
@@ -69,10 +84,9 @@ export class BucketRepository {
     if (unknown !== undefined) return unknown;
 
     const contents = { bucket, members };
-    const current = (
-      await selectMembers(trx, channelId).where("bucket", "=", bucket).execute()
-    ).map(toMember);
-    if (isSameMembers(current, members)) return { kind: "unchanged", contents };
+    if (bucketFingerprint(members) === current) {
+      return { kind: "unchanged", contents };
+    }
 
     await trx
       .deleteFrom("channel_bucket_members")
@@ -91,15 +105,4 @@ export class BucketRepository {
     }
     return { kind: "replaced", contents };
   }
-}
-
-// Compares members by their stored form, so field order never matters.
-function isSameMembers(
-  current: readonly BucketMember[],
-  next: readonly BucketMember[],
-): boolean {
-  return (
-    JSON.stringify(current.map(toColumns)) ===
-    JSON.stringify(next.map(toColumns))
-  );
 }

@@ -190,6 +190,8 @@ function codeWords(
       return "No file is matched to this series any more. Close this and open it again.";
     case "programming_member_assigned":
       return "Another show on this channel already plays that.";
+    case "bucket_out_of_date":
+      return "This list was changed somewhere else, so nothing was saved.";
     case "internal_error":
       return "kraziTV hit a problem it could not recover from. Try again; if it keeps happening, check the kraziTV log.";
     case "schedule_busy":
