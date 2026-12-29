@@ -17,6 +17,8 @@ import {
 import { toApiTimestamp } from "../../http/api-timestamp.js";
 import {
   idParams,
+  memberSourceField,
+  refuseRepeatedSources,
   shortNameField,
   stretchField,
 } from "../../http/request-schemas.js";
@@ -40,15 +42,6 @@ import {
   sendNotAssigned,
 } from "./assignment-refusals.js";
 
-// Strict members reject a doubled source and unknown fields.
-const member = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: z.literal("collection"),
-    mediaCollectionId: z.string(),
-  }),
-  z.strictObject({ kind: z.literal("media_item"), mediaItemId: z.string() }),
-]);
-
 // Create and PATCH share one body: PATCH replaces the whole assignment,
 // members in saved order. A collection needs a playback mode; single items
 // alone take none. Each member appears once.
@@ -66,14 +59,9 @@ const settingsBody = z
     // Omitted means marathons are disabled for the assignment.
     marathonStretch: stretchField.nullable().default(null),
     members: z
-      .array(member)
+      .array(memberSourceField)
       .min(1)
-      .refine(
-        (members) =>
-          new Set(members.map((entry) => JSON.stringify(entry))).size ===
-          members.length,
-        { message: "members must not repeat a collection or item" },
-      ),
+      .superRefine(refuseRepeatedSources),
   })
   .superRefine((body, context) => {
     const problem = findStretchProblem(

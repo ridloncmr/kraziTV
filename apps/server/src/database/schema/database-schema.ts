@@ -1,5 +1,6 @@
 import type { AccountTable } from "./account-table.js";
 import type { ChannelBroadcastProfileTable } from "./channel-broadcast-profile-table.js";
+import type { ChannelBucketMemberTable } from "./channel-bucket-member-table.js";
 import type { ChannelCollectionProgressTable } from "./channel-collection-progress-table.js";
 import type { ChannelProgrammingSettingsTable } from "./channel-programming-settings-table.js";
 import type { ChannelScheduleStateTable } from "./channel-schedule-state-table.js";
@@ -61,6 +62,7 @@ export interface DatabaseSchema {
   programming_assignment_members: ProgrammingAssignmentMemberTable;
   channel_programming_settings: ChannelProgrammingSettingsTable;
   channel_broadcast_profiles: ChannelBroadcastProfileTable;
+  channel_bucket_members: ChannelBucketMemberTable;
   programming_blocks: ProgrammingBlockTable;
   programming_rules: ProgrammingRuleTable;
   programming_rule_sources: ProgrammingRuleSourceTable;

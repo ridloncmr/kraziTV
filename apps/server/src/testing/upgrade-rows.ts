@@ -232,6 +232,15 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
     insert into purged_airings (channel_id, media_collection_id, playback_mode,
       content_key, sequence_number, playback_index)
     values ('channel', 'manual', 'episode', '["tmdb:52",53,55]', 205, 206);`,
+
+  52: `
+    insert into channel_bucket_members (channel_id, bucket, position,
+      source_kind, media_collection_id, media_item_id, start_minute,
+      end_minute, created_at)
+    values
+      ('channel', 'commercial', 0, 'collection', 'manual', null, 1320, 240,
+        221),
+      ('channel', 'commercial', 1, 'media_item', null, 'a', null, null, 222);`,
 };
 
 /** One row of any table, by column name. */
