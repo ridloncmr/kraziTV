@@ -12,8 +12,10 @@ it("says scan only of the media scan it waits for", () => {
   expect(strings).toContain("Looking for breaks");
   expect(strings).toContain("ready in about ");
   expect(strings.filter((text) => /scan/i.test(text))).toEqual([
+    "This file was replaced since the last media scan. Scan its folder in Media Library, and kraziTV checks it then.",
     "waiting_for_media_scan",
     "Waiting for a media scan to finish",
+    "” couldn't be found or read by the last media scan, so it can't be checked.",
   ]);
 });
 

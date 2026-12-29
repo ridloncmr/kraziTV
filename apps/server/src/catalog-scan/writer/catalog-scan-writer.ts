@@ -7,7 +7,7 @@ import {
   fromSqliteBoolean,
   toSqliteBoolean,
 } from "../../database/columns/sqlite-boolean.js";
-import { readScannedClipTypes } from "../../clip-types/typed-folders.js";
+import { readScannedClipTypes } from "../../clip-types/persistence/typed-folders.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";

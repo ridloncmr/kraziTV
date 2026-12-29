@@ -5,9 +5,8 @@ import type {
   MediaFolderRef,
   MediaItemPage,
 } from "../http/contracts/media.js";
+import { useSettledSearch } from "../controls/search-field/use-settled-search.js";
 import { useResource } from "../http/resources/use-resource.js";
-
-const SEARCH_DELAY_MS = 250;
 
 /**
  * What a page leaves out: every item a list filter does not keep, and either
@@ -68,26 +67,12 @@ export function useMediaItemPage(
   const kept = [filtered, folder && folderParams(folder)]
     .filter(Boolean)
     .join("&");
-  const [query, setQuery] = useState({
-    q: search.trim(),
-    offset: 0,
-    kept,
-  });
-  // Set during render, so the request after a filter change is already for page one.
-  if (query.kept !== kept) {
-    setQuery({ ...query, offset: 0, kept });
+  const q = useSettledSearch(search);
+  const [query, setQuery] = useState({ q, offset: 0, kept });
+  // Set during render, so the request after a change is already for page one.
+  if (query.kept !== kept || query.q !== q) {
+    setQuery({ q, offset: 0, kept });
   }
-  useEffect(() => {
-    const q = search.trim();
-    const timer = setTimeout(
-      () =>
-        setQuery((current) =>
-          current.q === q ? current : { ...current, q, offset: 0 },
-        ),
-      SEARCH_DELAY_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [search]);
   const level = folder && query.q === "" && filtered === "";
   const params = new URLSearchParams(
     level ? { mediaRootId: folder.mediaRootId, path: folder.path } : query.kept,

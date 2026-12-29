@@ -1,4 +1,4 @@
-import type { BreakScanStatus } from "../http/contracts/break-scan.js";
+import type { BreakScanStatus } from "../../http/contracts/break-scan.js";
 
 /**
  * How many files are being checked or in line for it. Those that wait for a
