@@ -108,6 +108,9 @@ it("says there is nothing to check yet, with nothing to pause", async () => {
   expect(screen.queryByRole("progressbar")).toBeNull();
 });
 
+const CHECKED_WHILE_PAUSED =
+  "A file you ask to have checked by itself doesn't wait until you resume.";
+
 it.each([
   {
     state: "caught_up",
@@ -154,6 +157,7 @@ it.each([
     );
     expect(text()).toContain(title);
     expect(text()).toContain(line);
+    expect(text().includes(CHECKED_WHILE_PAUSED)).toBe(state === "paused");
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(text()).not.toContain("ready in");
     // Its files are checked once they can be, unless the owner says not to.

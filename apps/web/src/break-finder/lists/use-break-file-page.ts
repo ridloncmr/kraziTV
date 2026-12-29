@@ -19,6 +19,28 @@ export interface FileListView {
   offset: number;
 }
 
+/** A page of a list, with what it was asked for by. */
+export interface ReadPage {
+  page: BreakFilePage;
+  view: FileListView;
+}
+
+/** The path of up to `limit` files of a list, from the view's offset on. */
+export function filesPath(
+  list: BreakFileList,
+  { search, filter, offset }: FileListView,
+  limit: number,
+): string {
+  const params = new URLSearchParams({
+    list,
+    ...(filter !== null && { filter }),
+    q: search.trim(),
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return `/break-scan/files?${params}`;
+}
+
 /**
  * Reads the shown page of one list every second while visible. The last page
  * stays on screen while another is read, so the list never empties under the
@@ -27,33 +49,29 @@ export interface FileListView {
  */
 export function useBreakFilePage(
   list: BreakFileList,
-  { search, filter, offset }: FileListView,
+  view: FileListView,
   visible: boolean,
   onOffset: (offset: number) => void,
 ) {
-  const q = useSettledSearch(search);
-  const params = new URLSearchParams({
-    list,
-    ...(filter !== null && { filter }),
-    q,
-    limit: String(PAGE_SIZE),
-    offset: String(offset),
-  });
+  const { offset } = view;
+  const search = useSettledSearch(view.search);
+  const wanted = { ...view, search };
   const read = useResource<BreakFilePage>(
-    `/break-scan/files?${params}`,
+    filesPath(list, wanted, PAGE_SIZE),
     visible,
     1_000,
   );
-  const [shown, setShown] = useState<BreakFilePage>();
-  if (read.data && read.data !== shown) setShown(read.data);
+  const [last, setLast] = useState<ReadPage>();
+  if (read.data && read.data !== last?.page)
+    setLast({ page: read.data, view: wanted });
   const total = read.data?.total;
   useEffect(() => {
     if (total !== undefined && offset > 0 && offset >= total)
       onOffset(lastPageOffset(total, PAGE_SIZE));
   }, [total, offset, onOffset]);
   return {
-    page: read.data ?? shown,
-    /** Whether `page` is the one asked for, not the one it replaces. */
+    shown: read.data ? { page: read.data, view: wanted } : last,
+    /** Whether `shown` is the one asked for, not the one it replaces. */
     isCurrent: read.data !== undefined,
     error: read.error,
     refresh: read.refresh,

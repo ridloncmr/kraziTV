@@ -15,6 +15,7 @@ import { findChaptersByItem } from "../../media-items/persistence/media-chapters
 import type { BreakSummary, StoredItemBreaks } from "../contracts.js";
 import {
   CHECK_COLUMNS,
+  currentFailure,
   isCheckCurrent,
   isRequestWaiting,
 } from "./needs-check.js";
@@ -77,8 +78,9 @@ function describeItems(
       const stored = {
         state: item.state ?? "unchecked",
         finishedAt: item.finished_at,
-        failureReason: item.failure_reason,
+        failureReason: currentFailure(item),
         noBreaks,
+        durationMs: item.duration_ms,
         isEdited: noBreaks || own.length > 0,
         // A file kept whole has no break point that could have moved.
         isFileChanged:

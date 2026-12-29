@@ -22,6 +22,8 @@ import {
   showMediaLibrary as showCatalog,
   typeCorrection as type,
 } from "../../testing/media-library-actions.js";
+import { breakPoint, itemBreaks } from "../../testing/break-scan-fixtures.js";
+import { FakeIntersectionObserver } from "../../testing/fake-intersection-observer.js";
 import { scanStatus } from "../../testing/scan-fixtures.js";
 
 afterEach(() => {
@@ -545,4 +547,38 @@ it("clears a changed file's flag when the owner saves a correction", async () =>
   expect(api.requestsTo(correction)).toMatchObject([
     { method: "PATCH", body: { title: "Aliens" } },
   ]);
+});
+
+it("opens a show's breaks and comes back to its details", async () => {
+  vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+  const api = await showCatalog([ALIEN]);
+  api.reply(
+    `/media-items/${encodeURIComponent(ALIEN.id)}/breaks`,
+    itemBreaks({ breakPoints: [breakPoint(600_000)] }),
+  );
+
+  const details = within(openDetails(ALIEN.title));
+  fireEvent.click(details.getByRole("button", { name: "Breaks…" }));
+
+  const breaks = within(await screen.findByRole("dialog", { name: "Breaks" }));
+  expect(await breaks.findByRole("button", { name: "10:00" })).toBeTruthy();
+  // Opened on one file, so there is no list to step through.
+  expect(breaks.queryByRole("button", { name: "Next file" })).toBeNull();
+  fireEvent.click(breaks.getByRole("button", { name: "Close" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Media details" }),
+  ).toBeTruthy();
+});
+
+it("offers no breaks for a clip or infomercial, which nothing airs inside", async () => {
+  await showCatalog([
+    { ...THING, clipType: "commercial" },
+    { ...OUTAGE, clipType: "infomercial" },
+  ]);
+
+  for (const title of [THING.title, OUTAGE.title]) {
+    const dialog = within(openDetails(title));
+    expect(dialog.queryByRole("button", { name: "Breaks…" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  }
 });

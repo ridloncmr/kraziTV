@@ -208,6 +208,8 @@ From here you can:
   field empty to go back to TMDB's value.
 - **Playback hints…** when the file is wrong about its own picture or
   misbehaves on the air. See [Playback hints](#playback-hints).
+- **Breaks…** to see where commercials can go inside the show or movie. See
+  [Breaks](#breaks).
 - **Choose match…** when the file needs your choice.
 - **Reject match** when TMDB got it wrong. Scans will not match it again
   until you **Clear rejection**.
@@ -220,13 +222,25 @@ From here you can:
 A commercial, filler, or any other file that is not a show or movie shows its
 **Type** at the top of its details in place of its match. **Choose match…**,
 **Retry lookup**, and **Map tracks to episodes…** are not there, because
-kraziTV never looks these files up. **Retry folder lookups** still looks up the
+kraziTV never looks these files up, and neither is **Breaks…**, because nothing
+plays inside them. **Retry folder lookups** still looks up the
 shows and movies beside it.
 
 ![Correct details](images/correct-details.png)
 
 Corrections apply to one file and stop it being looked up again. Choosing
 a match applies to the whole show folder.
+
+## Breaks
+
+**Breaks…** in a file's details shows the places inside it where a commercial can
+go. You can play each one, move it, remove it, or add your own, and have kraziTV
+look through the file once more with **Check again**. It works on a file kraziTV
+hasn't checked yet, too: press **Check now**.
+
+This is the same window you get by clicking a file in Break Finder, where you can
+also go from one episode to the next.
+[Correcting breaks](Break-Finder#correcting-breaks) explains everything in it.
 
 ## Playback hints
 

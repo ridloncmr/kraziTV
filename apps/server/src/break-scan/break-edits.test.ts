@@ -135,6 +135,20 @@ describe("the owner's break edits", () => {
     await expect(points()).resolves.toContainEqual([OWN, "owner"]);
   });
 
+  it("leave nothing behind when a break is moved on after a rescan found it beside its place", async () => {
+    const { edit, points, check } = await setup();
+    await check([FADE]);
+    await edit({ kind: "add", instantMs: FADE.instantMs });
+    await check([shifted(FADE.instantMs)]);
+
+    await edit({ kind: "move", fromMs: FADE.instantMs, toMs: OWN });
+
+    await expect(points()).resolves.toEqual([
+      [MARK.startMs, "chapter"],
+      [OWN, "owner"],
+    ]);
+  });
+
   it("let the owner accept a possible break, take it back, and change their mind", async () => {
     const { service, edit, points, check } = await setup();
     const possible = { ...FADE, silenceMs: null };
