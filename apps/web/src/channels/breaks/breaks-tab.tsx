@@ -1,9 +1,10 @@
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
+import type { ProgramId } from "../../desktop/contracts.js";
 import { resourcePath } from "../../http/api-client.js";
 import type { ChannelBucket } from "../../http/contracts/channel-buckets.js";
 import { useResource } from "../../http/resources/use-resource.js";
 import { BREAKS_INTRO } from "./breaks-words.js";
-import { BucketGroup } from "./bucket-group.js";
+import { BucketGroup } from "./bucket/bucket-group.js";
 
 /**
  * The Breaks tab: a channel's six buckets, in the order the server lists
@@ -14,9 +15,12 @@ import { BucketGroup } from "./bucket-group.js";
 export function BreaksTab({
   channelId,
   visible,
+  openProgram,
 }: {
   channelId: string;
   visible: boolean;
+  /** Opens another program, which the picker needs for Media Library. */
+  openProgram: (id: ProgramId) => void;
 }) {
   const path = `${resourcePath("channels", channelId)}/buckets`;
   const buckets = useResource<ChannelBucket[]>(path, visible);
@@ -32,7 +36,9 @@ export function BreaksTab({
           // The server refuses a write built on an old list, so none is
           // offered while the list is read again, or when it could not be.
           stale={buckets.loading || buckets.error !== undefined}
+          visible={visible}
           changed={buckets.refresh}
+          openProgram={openProgram}
         />
       ))}
     </section>

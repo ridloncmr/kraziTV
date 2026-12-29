@@ -206,6 +206,7 @@ export const adminFixtures: {
     collectionWith("favorites", "Favorites", {
       memberCount: 2,
       missingCount: 1,
+      clipTypes: ["show"],
     }),
   ],
   now: {
@@ -251,6 +252,7 @@ export function collectionWith(
     maintenanceIncomplete: null,
     memberCount: 0,
     missingCount: 0,
+    clipTypes: [],
     ...overrides,
   };
 }

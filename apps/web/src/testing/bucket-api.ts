@@ -54,15 +54,18 @@ export function bucketFile(
 /**
  * Serves channel `one`'s buckets, empty but for `filled`. As the server does,
  * a write replaces its bucket, answers only what it saved, without counts, and
- * is refused when a member carries any field but its source and hours, or when
- * the bucket no longer holds what the write was built from; the next read lists
- * what is left with its counts. No two members of a bucket share a file here,
- * so a bucket's count is its members' sum. Returns what each bucket holds, for
- * a test to change as another browser would.
+ * is refused when a member carries any field but its source and hours, when one
+ * source is sent twice or is not in the library, or when the bucket no longer
+ * holds what the write was built from; the next read lists what it holds now
+ * with its counts. `library` is what else can be added, as a bucket would list
+ * it. No two members of a bucket share a file here, so a bucket's count is its
+ * members' sum. Returns what each bucket holds, for a test to change as another
+ * browser would.
  */
 export function serveBuckets(
   api: BrowserApi,
   filled: Partial<Record<Bucket, ListedBucketMember[]>>,
+  library: readonly ListedBucketMember[] = [],
 ): Map<Bucket, ListedBucketMember[]> {
   const held = new Map(BUCKETS.map((bucket) => [bucket, filled[bucket] ?? []]));
   const fingerprintOf = (bucket: Bucket) =>
@@ -97,9 +100,10 @@ export function serveBuckets(
             (key) => key !== "source" && key !== "hours",
           ),
         );
-        if (isRefused) {
+        const keys = members.map(({ source }) => memberKey(source));
+        if (isRefused || new Set(keys).size < keys.length) {
           return api.response(
-            { error: { code: "invalid_request", message: "Unknown field" } },
+            { error: { code: "invalid_request", message: "Invalid request" } },
             400,
           );
         }
@@ -109,15 +113,20 @@ export function serveBuckets(
             409,
           );
         }
-        const known = held.get(bucket) ?? [];
-        held.set(
-          bucket,
-          members.flatMap(({ source }) =>
-            known.filter(
-              (each) => memberKey(each.source) === memberKey(source),
-            ),
-          ),
-        );
+        const known = [...(held.get(bucket) ?? []), ...library];
+        const kept = members.flatMap(({ source, hours }) => {
+          const found = known.find(
+            (each) => memberKey(each.source) === memberKey(source),
+          );
+          return found ? [{ ...found, hours }] : [];
+        });
+        if (kept.length < members.length) {
+          return api.response(
+            { error: { code: "media_item_not_found", message: "Not found" } },
+            400,
+          );
+        }
+        held.set(bucket, kept);
         return api.response({ bucket, members });
       },
       "PUT",

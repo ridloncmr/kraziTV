@@ -61,7 +61,7 @@ export function ChannelPropertySheet({
   changed: () => void;
   /** Reports whether a tab holds unsaved edits, so closing the window asks first. */
   onDirtyChange: (dirty: boolean) => void;
-  /** Opens another program, which the lineup's show picker needs for Media Library. */
+  /** Opens another program, which the pickers need for Media Library. */
   openProgram: (id: ProgramId) => void;
   /** Opens TV on a channel, as My Channels' Watch does. */
   onWatch: (channelId: string) => void;
@@ -142,7 +142,11 @@ export function ChannelPropertySheet({
           />
         )}
         {shown === "breaks" && (
-          <BreaksTab channelId={channel.id} visible={visible} />
+          <BreaksTab
+            channelId={channel.id}
+            visible={visible}
+            openProgram={openProgram}
+          />
         )}
         {shown === "preview" && (
           <PreviewTab

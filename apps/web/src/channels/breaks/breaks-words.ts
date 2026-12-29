@@ -2,6 +2,7 @@ import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
 import { displayCount } from "../../controls/formatting/display-count.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { filesWords } from "../../controls/formatting/files-words.js";
+import { ApiError } from "../../http/api-error.js";
 import type {
   Bucket,
   ChannelBucket,
@@ -21,6 +22,26 @@ export const EMPTY_BUCKET = "Nothing yet";
  */
 export const CHECK_THE_LIST =
   "This list is read again after a change fails. Check it before you try again.";
+
+/** The same for adding, where the picker is in sight rather than the bucket's own list. */
+export const CHECK_WHAT_WAS_ADDED =
+  "Your picks are kept. Anything that was already added can't be checked above.";
+
+/**
+ * Words a refused addition. The server names a pick deleted since it was
+ * listed in its own terms, and sending it again can never work, so the owner
+ * reads what to do instead; any other failure keeps its shared words.
+ */
+export function addFailure(error: Error | undefined): Error | undefined {
+  const isGone =
+    error instanceof ApiError &&
+    ["media_item_not_found", "media_collection_not_found"].includes(error.code);
+  return isGone
+    ? new Error(
+        "Something you picked is no longer in your library, so nothing was saved. Remove it under Selected, then add the rest.",
+      )
+    : error;
+}
 
 /** Names a bucket for everything it holds, from the type words every screen shares. */
 export function bucketName(bucket: Bucket): string {

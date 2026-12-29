@@ -312,12 +312,13 @@ export function registerMediaCollectionRoutes(
   });
 }
 
-// Adds the listing-only member counts to the shared collection shape.
+// Adds the listing-only member counts and types to the shared collection shape.
 function toApiMediaCollectionSummary(collection: MediaCollectionSummary) {
   return {
     ...toApiMediaCollection(collection),
     memberCount: collection.memberCount,
     missingCount: collection.missingCount,
+    clipTypes: collection.clipTypes,
   };
 }
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { resourcePath } from "../http/api-client.js";
 import type { ChannelState } from "../http/contracts/channels.js";
-import type { MediaCollection } from "../http/contracts/collections.js";
+import type { MediaCollectionSummary } from "../http/contracts/collections.js";
 import type {
   ProgrammingRule,
   SourceAssignment,
@@ -38,7 +38,7 @@ export function useChannelProgramming(channelId: string, visible: boolean) {
     now.data?.currentItem?.type === "program"
       ? now.data.currentItem.title
       : undefined;
-  const collections = useResource<MediaCollection[]>(
+  const collections = useResource<MediaCollectionSummary[]>(
     "/media-collections",
     visible,
   );

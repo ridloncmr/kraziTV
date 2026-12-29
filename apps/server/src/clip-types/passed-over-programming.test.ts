@@ -308,7 +308,9 @@ describe("what the owner is told", () => {
       couldNotReadCount: 0,
       tooShortCount: 0,
     });
-    expect(list.body).toMatchObject([{ memberCount: 6, missingCount: 1 }]);
+    expect(list.body).toMatchObject([
+      { memberCount: 6, missingCount: 1, clipTypes: ["show", "filler"] },
+    ]);
   });
 
   it("leaves it out of the order a show's preview lists", async () => {

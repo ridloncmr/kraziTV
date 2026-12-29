@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { MediaCollection } from "../http/contracts/collections.js";
+import type { MediaCollectionSummary } from "../http/contracts/collections.js";
 import type { MediaItem } from "../http/contracts/media.js";
 import { adminFixtures, collectionWith } from "../testing/admin-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
@@ -311,7 +311,7 @@ it("opens Media Library when no collection exists yet, but not when a search mis
   // Still loading is not empty.
   expect(screen.queryByText("There are no collections yet.")).toBeNull();
 
-  rerender({ collections: [] satisfies MediaCollection[] });
+  rerender({ collections: [] satisfies MediaCollectionSummary[] });
   expect(screen.getByText("There are no collections yet.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Open Media Library" }));
   expect(openProgram).toHaveBeenCalledExactlyOnceWith("media");
@@ -357,4 +357,32 @@ it("opens Media Library when the catalog is empty, but not when a search or filt
   expect(
     screen.queryByRole("button", { name: "Open Media Library" }),
   ).toBeNull();
+});
+
+it("starts on one type, and lets Type in the Filter dialog replace it", async () => {
+  const api = new BrowserApi();
+  api.reply("/media-items", { items: [ALPHA], total: 1 });
+  api.reply("/media-roots", []);
+  const ads = collectionWith("ads", "Ads", { clipTypes: ["commercial"] });
+  renderSearch(api, { collections: [FAVORITES, ads], clipType: "commercial" });
+  expect(resultNames()).toEqual(["Ads"]);
+
+  searchItems();
+  fireEvent.click(await screen.findByRole("button", { name: "Filter (1)…" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+  // Two types are no longer only the one, so the box clears for both views.
+  const only = () =>
+    screen.getByRole<HTMLInputElement>("checkbox", { name: /^Only/ });
+  expect(only().checked).toBe(false);
+  fireEvent.click(screen.getByRole("radio", { name: "Collections" }));
+  expect(resultNames()).toEqual(["Favorites", "Ads"]);
+  fireEvent.click(only());
+  expect(resultNames()).toEqual(["Ads"]);
+});
+
+it("offers no type to narrow to unless its caller names one", () => {
+  renderSearch(new BrowserApi());
+  expect(screen.queryByRole("checkbox", { name: /^Only/ })).toBeNull();
 });

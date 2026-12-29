@@ -126,6 +126,7 @@ export const officeCollection = collectionWith("office", "The Office", {
   maintainedAt: "2026-10-13T12:00:00.000Z",
   maintenanceIncomplete: false,
   memberCount: 2,
+  clipTypes: ["show"],
 });
 
 /**

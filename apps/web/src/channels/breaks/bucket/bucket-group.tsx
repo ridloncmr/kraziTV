@@ -1,0 +1,125 @@
+import { useState } from "react";
+import { RequestFeedback } from "../../../controls/dialogs/request-feedback.js";
+import { useRowFocus } from "../../../controls/selection/use-row-focus.js";
+import type { ProgramId } from "../../../desktop/contracts.js";
+import type {
+  ChannelBucket,
+  ListedBucketMember,
+} from "../../../http/contracts/channel-buckets.js";
+import { useMutation } from "../../../http/resources/use-resource.js";
+import { memberKey } from "../../../media-search/collection-or-item-search.js";
+import { AddToBucketDialog } from "../adding/add-to-bucket-dialog.js";
+import {
+  bucketCountWords,
+  bucketName,
+  CHECK_THE_LIST,
+  EMPTY_BUCKET,
+} from "../breaks-words.js";
+import { BucketRow } from "./bucket-row.js";
+import { toBucketWrite } from "./bucket-write.js";
+
+/**
+ * One bucket: what it holds, how much of it can air, **Remove** on each
+ * member, and **Add…**. Removing the last one is how a bucket is turned off, so
+ * there is no switch. A refused removal is told here, beside the member it kept.
+ */
+export function BucketGroup({
+  path,
+  contents,
+  stale,
+  visible,
+  changed,
+  openProgram,
+}: {
+  /** Where this bucket is saved. */
+  path: string;
+  contents: ChannelBucket;
+  /** Whether `contents` may be out of date, when nothing may be written from it. */
+  stale: boolean;
+  visible: boolean;
+  /** Reads the buckets again after a write, whatever came of it. */
+  changed: () => void;
+  /** Opens another program, which the picker needs for Media Library. */
+  openProgram: (id: ProgramId) => void;
+}) {
+  const { bucket, members } = contents;
+  const name = bucketName(bucket);
+  const removal = useMutation();
+  const [adding, setAdding] = useState(false);
+  const focus = useRowFocus();
+  const locked = removal.pending || stale;
+  // Saves the bucket without one of its members; the rest keep their order.
+  const remove = async (gone: ListedBucketMember) => {
+    const kept = members.filter((member) => member !== gone);
+    await removal.run(path, "PUT", toBucketWrite(contents, kept));
+    changed();
+  };
+  return (
+    <fieldset>
+      <legend>{name}</legend>
+      <div ref={focus.list} tabIndex={-1} className="bucket-contents">
+        {members.length === 0 ? (
+          <p className="secondary">{EMPTY_BUCKET}</p>
+        ) : (
+          <>
+            <div className="table-scroll">
+              <table aria-label={name}>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th className="narrow-column">Kind</th>
+                    <th className="narrow-column">Can air</th>
+                    <th className="narrow-column" aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {members.map((member) => (
+                    <BucketRow
+                      key={memberKey(member.source)}
+                      ref={focus.row}
+                      member={member}
+                      bucketLabel={name}
+                      locked={locked}
+                      onRemove={() => void remove(member)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="secondary">{bucketCountWords(contents)}</p>
+          </>
+        )}
+      </div>
+      <RequestFeedback
+        loading={removal.pending}
+        error={removal.error}
+        message={removal.error && CHECK_THE_LIST}
+      />
+      <div className="row-actions">
+        {/* Never disabled over an old list: the dialog holds its own Add back,
+            and gives this button the focus when it closes. */}
+        <button
+          type="button"
+          onClick={() => {
+            // A failed removal is behind the owner once they go on to add.
+            removal.clearError();
+            setAdding(true);
+          }}
+        >
+          Add…
+        </button>
+      </div>
+      {adding && (
+        <AddToBucketDialog
+          path={path}
+          contents={contents}
+          locked={locked}
+          visible={visible}
+          changed={changed}
+          onClose={() => setAdding(false)}
+          openProgram={openProgram}
+        />
+      )}
+    </fieldset>
+  );
+}
