@@ -95,6 +95,8 @@ export class BreakScanService {
    * start in an idle service either.
    */
   #fillings = 0;
+  /** Whether a check could not be stored since the last filling began. */
+  #hasFailedToSave = false;
   /** Looks again when the next failed file is due its retry; set while idle. */
   #retry: ScheduledTask | undefined;
   /** Once loaded, changes only with a call of `#fillPlaces`, which notices it. */
@@ -324,6 +326,7 @@ export class BreakScanService {
       .then(async () => {
         // A later one waits behind this one and would only do the same again.
         if (filling !== this.#fillings) return;
+        this.#hasFailedToSave = false;
         while (this.#mayStart()) {
           const target = await this.#findNext();
           // Asked again after the wait: a scan or shutdown may have begun.
@@ -341,10 +344,14 @@ export class BreakScanService {
       });
   }
 
-  /** Whether a check may start now. */
+  /**
+   * Whether a check may start now. Once one could not be stored, the filling
+   * under way starts no more: they would most likely fail the same way.
+   */
   #mayStart(): boolean {
     return (
       !this.#closing &&
+      !this.#hasFailedToSave &&
       this.#running.size < this.#options.maxRunning &&
       !this.#options.isScanning()
     );
@@ -472,6 +479,9 @@ export class BreakScanService {
     } catch (err) {
       // Only storage can fail here. The place stays empty until the next look,
       // or a file that cannot be saved would be checked over and over.
+      this.#hasFailedToSave = true;
+      // It left the order as it started, and waits in it again.
+      this.#left.putOutOfDate();
       this.#end(mediaItemId);
       this.#options.log.error({ err, mediaItemId }, "Saving breaks failed");
     }
