@@ -54,7 +54,8 @@ added; see [New files](#new-files). The row menu holds the rest:
 
 A root's path cannot be edited. To move one, delete it and add the new path.
 Shows keep their place where kraziTV knows what the files are (see
-[Play order](Play-Order#where-a-show-is-up-to)); others start over.
+[Play order](Play-Order#where-a-show-is-up-to)); others start over. A manual
+collection loses the deleted files, so add the new ones to it yourself.
 A folder deleted while a channel was still airing from it can be added again
 once that program ends; until then the dialog says when.
 

@@ -198,11 +198,14 @@ stays a handful of statements.
 Removing items from a collection changes membership exactly as a membership
 replacement does today. Each affected channel's regeneration works out where
 its shows resume: after the latest program they aired that is still in the
-collection, as the file that aired or another of the same episode or movie. A
-removal writes no playback progress itself; the purge records what the shows
-aired of the files it deletes, by content, so this holds after their entries are
-gone. A channel the show was taken off works it out when the show returns. See the 2026-12-29 amendment of
-[ADR 0009](../../../../adrs/0009-programming-blocks.md).
+collection, as the file that aired or another of the same episode or movie. In a
+manual collection played in its saved order, another file counts only where it is
+next in line. A removal writes no playback progress itself; the purge records
+what the shows aired of the files it deletes, by content, so this holds after
+their entries are gone. A channel the show was taken off works it out when the
+show returns. The 2026-12-29 amendment of
+[ADR 0009](../../../../adrs/0009-programming-blocks.md) has the rule and its
+limits.
 
 ### Interrupting what is airing
 

@@ -18,10 +18,10 @@ const ROWS_PER_TURN = 4_000;
  * Deletes every removed item that no schedule entry holds past `now`,
  * together with its entries, all of which have ended, are counted on their
  * programming blocks, and are remembered by their content, and then every
- * removed root left without items. Each channel that loses entries advances its schedule revision once, in the
- * caller's transaction, which must hold write authority; a channel in
- * `alreadyAdvanced` was advanced earlier in the same commit and is left alone,
- * since a commit advances a revision only once.
+ * removed root left without items. Each channel that loses entries advances
+ * its schedule revision once, in the caller's transaction, which must hold
+ * write authority; a channel in `alreadyAdvanced` was advanced earlier in the
+ * same commit and is left alone, since a commit advances a revision only once.
  * The event loop gets a turn after each `ROWS_PER_TURN` items and entries, so
  * streams keep writing; statements grow with those turns and the channels that
  * lose entries, never item by item.
