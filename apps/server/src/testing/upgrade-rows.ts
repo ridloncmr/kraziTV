@@ -221,6 +221,10 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
     where id = 'a';
     insert into media_folder_types (media_root_id, path, path_key, clip_type)
     values ('root', '/media/ads', '/media/ads-key', 'commercial');`,
+
+  51: `
+    update programming_blocks set purged_programs = 203, purged_ms = 204
+    where id = 'block';`,
 };
 
 /** One row of any table, by column name. */

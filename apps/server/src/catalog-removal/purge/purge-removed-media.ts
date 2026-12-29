@@ -6,8 +6,8 @@ import { advanceScheduleRevision } from "../../schedules/persistence/schedule-re
 
 /**
  * Deletes every removed item that no schedule entry holds past `now`,
- * together with its entries, all of which have ended, and then every removed
- * root left without items. Each channel that loses entries advances its
+ * together with its entries, all of which have ended and are counted on their
+ * programming blocks, and then every removed root left without items. Each channel that loses entries advances its
  * schedule revision once, in the caller's transaction, which must hold write
  * authority; a channel in `alreadyAdvanced` was advanced earlier in the same
  * commit and is left alone, since a commit advances a revision only once.
@@ -33,6 +33,28 @@ export async function purgeRemovedMedia(
     .select("channel_id")
     .distinct()
     .where("media_item_id", "in", purgeable)
+    .execute();
+  // The turns they aired in stay as long as they were, so a later
+  // regeneration neither extends nor repeats one.
+  await trx
+    .updateTable("programming_blocks")
+    .from(
+      trx
+        .selectFrom("schedule_entries")
+        .select((eb) => [
+          "programming_block_id",
+          eb.fn.countAll<number>().as("programs"),
+          eb.fn.sum<number>("duration_ms").as("aired_ms"),
+        ])
+        .where("media_item_id", "in", purgeable)
+        .groupBy("programming_block_id")
+        .as("purged"),
+    )
+    .set((eb) => ({
+      purged_programs: eb("purged_programs", "+", eb.ref("purged.programs")),
+      purged_ms: eb("purged_ms", "+", eb.ref("purged.aired_ms")),
+    }))
+    .whereRef("programming_blocks.id", "=", "purged.programming_block_id")
     .execute();
   await trx
     .deleteFrom("schedule_entries")

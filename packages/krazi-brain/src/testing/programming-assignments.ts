@@ -213,6 +213,7 @@ export function latestTurn({
   return {
     block,
     airedMediaItemIds: aired.map((entry) => entry.mediaItemId),
+    airedPrograms: aired.length,
     airedMs: aired.reduce((total, entry) => total + entry.durationMs, 0),
   };
 }
