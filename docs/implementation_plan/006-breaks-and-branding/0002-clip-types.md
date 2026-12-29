@@ -579,6 +579,24 @@ accepted match, and a Christmas special in `Season 00` suggested unticked.
 
 ### CLIP-010: List, accept, and decline suggestions
 
+**Status**
+
+Complete on 2026-12-29. `GET /media-items/clip-type-suggestions` lists suggestions
+in groups, shortest first, `/count` counts them, and `/accept` and `/decline`
+settle groups or files of them; migration `050` keeps the declines. In a test
+library of 20,000 files with 10,000 suggestions, the count took about 280 ms once
+path hints were remembered (about 700 ms the first time) and never held the event
+loop for more than 70 ms; accepting 400 folders took about 0.5 s, and 1,900 about
+0.9 s, holding it for under 100 ms. Decided without the owner: accepting a whole
+folder-name group types the folder only when that retypes no file outside what
+was accepted, so with `Ads/Bumpers` still waiting, accepting `Ads` alone types its
+files one by one; a season or episode number the owner corrected counts as the
+file's own; a file loose in a show's own folder starts unticked; a renamed or
+moved file is a new file and is asked about again; and deleting a file from the
+catalog forgets its decline. For CLIP-011: a group is named by its media root,
+evidence, folder, and starting tick, and an answer sends that with either
+`mediaItemIds` or `exceptMediaItemIds`, or neither for the whole group.
+
 **Goal**: The server lists what it would retype and never retypes anything by
 itself.
 

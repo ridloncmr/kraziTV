@@ -11,6 +11,7 @@ import {
   rootFixture,
   titledItemFixture,
 } from "../testing/catalog-fixtures.js";
+import { answerSuggestions, namedGroup } from "../testing/clip-type-suggestions.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { episodeFacts, movieFacts } from "../testing/collection-fixtures.js";
 import { saveReservation } from "../testing/reservation-fixtures.js";
@@ -134,6 +135,31 @@ describe("a clip an automatic collection picked up", () => {
     });
 
     await expect(airing(context, T0 + MINUTE, 6)).resolves.toEqual([ONE]);
+  });
+
+  it("leaves the schedule when the type suggested for it is accepted", async () => {
+    const context = await startServer();
+    context.clock.set(T0 + MINUTE);
+    const folder = `${rootFixture.path}/Promos`;
+    const path = `${folder}/tease.mkv`;
+    await context.db
+      .updateTable("media_items")
+      .set({ path, path_key: path })
+      .where("id", "=", TWO)
+      .execute();
+
+    const accepted = await answerSuggestions(
+      context.server,
+      "accept",
+      namedGroup(folder),
+    );
+
+    expect(accepted.body).toEqual({ acceptedItemCount: 1 });
+    await expect(airing(context, T0 + MINUTE, 3)).resolves.toEqual([
+      ONE,
+      THREE,
+      FOUR,
+    ]);
   });
 
   it("comes back in its own place once it is a show again", async () => {

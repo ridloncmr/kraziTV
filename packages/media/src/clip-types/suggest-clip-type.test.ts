@@ -16,6 +16,7 @@ function suggest(
     durationMs?: number | null;
     extra?: boolean;
     hasAcceptedMatch?: boolean;
+    inShowFolder?: boolean;
   } = {},
   rootPath = "/media",
   platform: PathPlatform = "posix",
@@ -31,6 +32,7 @@ function suggest(
       durationMs: 22 * MINUTE_MS,
       extra: hints.extra,
       hasAcceptedMatch: false,
+      inShowFolder: false,
       ...facts,
     },
     platform,
@@ -200,6 +202,25 @@ describe("a file outside a series' numbered episodes", () => {
       evidence: { kind: "no_episode_number" },
       startsTicked: false,
     });
+  });
+
+  it("counts a file loose in a show's own folder, unless it is matched", () => {
+    const path = "/media/Firefly/Gag Reel.mkv";
+    const loose = { inShowFolder: true };
+
+    expect(suggest(path)).toBeUndefined();
+    expect(suggest(path, loose)).toEqual({
+      clipType: "filler",
+      evidence: { kind: "no_episode_number" },
+      startsTicked: false,
+    });
+    expect(suggest(path, { ...loose, durationMs: MINUTE_MS })).toEqual({
+      clipType: "commercial",
+      evidence: { kind: "short" },
+      startsTicked: false,
+    });
+    expect(suggest(path, { ...loose, hasAcceptedMatch: true })).toBeUndefined();
+    expect(suggest("/media/Firefly/s01e01.mkv", loose)).toBeUndefined();
   });
 
   it("leaves a disc track mapped to its episode alone", () => {

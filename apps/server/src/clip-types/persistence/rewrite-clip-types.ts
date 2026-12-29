@@ -14,11 +14,11 @@ import {
   type SqlBool,
 } from "kysely";
 
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import {
   jsonIdList,
   parameterChunks,
-} from "../database/writes/parameter-chunks.js";
+} from "../../database/writes/parameter-chunks.js";
 import { clipTypeResolver, readTypedFolders } from "./typed-folders.js";
 
 /** What a type write changed among cataloged files. */

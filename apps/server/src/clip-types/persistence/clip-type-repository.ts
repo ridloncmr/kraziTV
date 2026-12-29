@@ -6,19 +6,19 @@ import {
 } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import { findChannelsPassingOver } from "../media-collections/persistence/passed-over-members.js";
-import type { MediaFolderRef } from "../media-items/contracts.js";
-import { isBelowFolder } from "../media-items/persistence/item-conditions.js";
-import { findMediaFolder } from "../media-items/persistence/media-folders.js";
-import { findUnknownMediaItemIds } from "../media-items/persistence/media-item-repository.js";
-import type { ScheduleInputChange } from "../schedules/contracts.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { findChannelsPassingOver } from "../../media-collections/persistence/passed-over-members.js";
+import type { MediaFolderRef } from "../../media-items/contracts.js";
+import { isBelowFolder } from "../../media-items/persistence/item-conditions.js";
+import { findMediaFolder } from "../../media-items/persistence/media-folders.js";
+import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
+import type { ScheduleInputChange } from "../../schedules/contracts.js";
 import {
   replaceOwnClipTypes,
   rewriteClipTypes,
   type ClipTypeRewrite,
 } from "./rewrite-clip-types.js";
-import { readTypedFolders } from "./typed-folders.js";
+import { readTypedFolders, saveFolderTypes } from "./typed-folders.js";
 
 type FolderTypeResult =
   | { kind: "saved"; changedItemCount: number }
@@ -67,20 +67,8 @@ export class ClipTypeRepository {
       if (!folder.isRoot && !(await holdsCatalogedFile(trx, folder))) {
         return { value: { kind: "folder_not_found" }, affectedChannelIds: [] };
       }
-      await trx
-        .insertInto("media_folder_types")
-        .values({
-          media_root_id: folder.mediaRootId,
-          path: folder.path,
-          path_key: folder.pathKey,
-          clip_type: clipType,
-        })
-        .onConflict((conflict) =>
-          conflict
-            .columns(["media_root_id", "path_key"])
-            .doUpdateSet({ clip_type: clipType }),
-        )
-        .execute();
+      const { mediaRootId, path, pathKey } = folder;
+      await saveFolderTypes(trx, [{ mediaRootId, path, pathKey, clipType }]);
       const rewrite = await rewriteClipTypes(
         trx,
         (eb) => isBelowFolder(eb, folder),

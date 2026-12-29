@@ -9,7 +9,8 @@ import {
 } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 
 /**
  * Reads the folders the owner typed, grouped by media root, as the clip type
@@ -28,6 +29,42 @@ export async function readTypedFolders(
       folders.map(({ path, clip_type }) => ({ path, clipType: clip_type })),
     ]),
   );
+}
+
+/** A type to store for one folder of a media root, or for the root itself. */
+export interface FolderType {
+  mediaRootId: string;
+  path: string;
+  pathKey: string;
+  clipType: ClipType;
+}
+
+/**
+ * Stores each folder's type in place of any it had. The caller resolves the
+ * files below again in the same transaction, through `rewriteClipTypes`.
+ */
+export async function saveFolderTypes(
+  trx: Kysely<DatabaseSchema>,
+  folders: readonly FolderType[],
+): Promise<void> {
+  for (const chunk of parameterChunks(folders)) {
+    await trx
+      .insertInto("media_folder_types")
+      .values(
+        chunk.map(({ mediaRootId, path, pathKey, clipType }) => ({
+          media_root_id: mediaRootId,
+          path,
+          path_key: pathKey,
+          clip_type: clipType,
+        })),
+      )
+      .onConflict((conflict) =>
+        conflict
+          .columns(["media_root_id", "path_key"])
+          .doUpdateSet((eb) => ({ clip_type: eb.ref("excluded.clip_type") })),
+      )
+      .execute();
+  }
 }
 
 /**

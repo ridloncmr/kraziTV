@@ -2,7 +2,7 @@
 import type { ClipType, PathPlatform } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
-import { ClipTypeRepository } from "../clip-types/clip-type-repository.js";
+import { ClipTypeRepository } from "../clip-types/persistence/clip-type-repository.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { MediaFolderRef } from "../media-items/contracts.js";
 import type { ScheduleInputChange } from "../schedules/contracts.js";

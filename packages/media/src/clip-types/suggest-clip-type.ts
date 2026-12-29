@@ -22,10 +22,16 @@ interface SuggestibleFile {
    */
   extra: boolean;
   hasAcceptedMatch: boolean;
+  /**
+   * Whether the catalog's other files show that this one sits in a show's own
+   * folder. Its path alone cannot: loose beside the season folders, it reads
+   * as a movie.
+   */
+  inShowFolder: boolean;
 }
 
 /** Why a type was suggested, for the owner to judge it by. */
-type ClipTypeEvidence =
+export type ClipTypeEvidence =
   /** `folder` is the path of the closest folder named for the type. */
   | { kind: "folder_name"; folder: string }
   | { kind: "extra" }
@@ -114,14 +120,17 @@ function isShortAndUnidentified(file: SuggestibleFile): boolean {
 }
 
 // Finds a series' file that is none of its regular episodes. Only episodic
-// files have a season or series hint. A disc track never has an episode number
+// files have a season or series hint, so the caller says when a file without
+// one still sits in a show's folder. A disc track never has an episode number
 // in its name, so an accepted match stands in for one once the owner maps it.
 function unnumberedEvidence({
   hints,
   hasAcceptedMatch,
+  inShowFolder,
 }: SuggestibleFile): ClipTypeEvidence | undefined {
   if (hints.season === 0) return { kind: "season_zero" };
-  const inSeries = hints.season !== undefined || hints.series !== undefined;
+  const inSeries =
+    inShowFolder || hints.season !== undefined || hints.series !== undefined;
   return inSeries && hints.episode === undefined && !hasAcceptedMatch
     ? { kind: "no_episode_number" }
     : undefined;
