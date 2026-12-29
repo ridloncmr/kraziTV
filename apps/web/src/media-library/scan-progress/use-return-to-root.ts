@@ -4,7 +4,8 @@ import type { FollowedScan } from "./use-scan-job.js";
 
 /**
  * Catches keyboard focus a closing progress dialog could not give back to its
- * opener: a menu command and a first scan's Scan button are both gone by then.
+ * opener: a first scan's Scan button is gone by then, and starting a scan
+ * disables the root's menu, which can drop focus before the dialog opens.
  * Focus lost to the page goes to the scanned root's row in `list`, or to
  * `list` itself once the root is gone. It looks again when the roots listed at
  * the close are refreshed, which can remove the focused row or button, and

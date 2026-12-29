@@ -12,6 +12,7 @@ function member(id: string, overrides: Partial<DraftMember> = {}): DraftMember {
     path: `/media/${id}.mkv`,
     status: "available",
     durationMs: 1_000,
+    clipType: "show",
     ...overrides,
   };
 }
@@ -102,5 +103,6 @@ it("appends only new media, in path order, after the existing members", () => {
     path: "/s/ep 2.mkv",
     status: "available",
     durationMs: 1_000,
+    clipType: "show",
   });
 });
