@@ -198,6 +198,13 @@ itself. The second shows while the scan is paused and shows on a channel with
 commercials have not been checked. The quip answers "didn't I just do that?";
 the sentence says it plainly too.
 
+- The first counts as shown once its balloon has opened, so it offers only its
+  action and ✕, and never keeps the tray icon.
+- With more than one channel with commercials, the second says "some channels"
+  in place of "channel 12".
+- Both open only while no media scan or lookup runs, after which an earlier
+  reminder may have something to say.
+
 | Title                                     | Sentence                                                                                                                                                                                    | Quip                                                                | Main action           |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | --------------------- |
 | Looking for breaks in your shows          | Your media is already scanned. Now kraziTV is finding places for commercials inside each show. It runs in the background, can take days for a large library, and keeps your processor busy. | Yes, you already scanned. That was the filing. This is the reading. | **Open Break Finder** |

@@ -12,9 +12,12 @@ import { ProgressOverview } from "./overview/progress-overview.js";
  */
 export function BreakFinderApp({
   visible,
+  onPauseChanged,
 }: {
   /** False while the window is minimized or the page hidden, which stops polling. */
   visible: boolean;
+  /** Lets the tray follow a pause or resume, also once this window has closed. */
+  onPauseChanged?: () => void;
 }) {
   const status = useResource<BreakScanStatus>("/break-scan", visible, 1_000);
   return (
@@ -31,7 +34,13 @@ export function BreakFinderApp({
       />
       {status.data && (
         <>
-          <ProgressOverview status={status.data} onChanged={status.refresh} />
+          <ProgressOverview
+            status={status.data}
+            onChanged={() => {
+              status.refresh();
+              onPauseChanged?.();
+            }}
+          />
           <FileLists
             status={status.data}
             isStatusFailing={status.error !== undefined}

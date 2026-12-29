@@ -1,3 +1,4 @@
+import type { BreakScanStatus } from "../http/contracts/break-scan.js";
 import type { Recommendation } from "../http/contracts/collections.js";
 import type { MediaRoot } from "../http/contracts/media.js";
 import { vi } from "vitest";
@@ -19,17 +20,20 @@ interface TrayServer {
   roots: readonly MediaRoot[];
   /** Left out, reading the collection recommendations fails. */
   recommendations?: readonly Recommendation[];
+  /** Left out, reading how finding breaks goes fails. */
+  breakScan?: BreakScanStatus;
 }
 
 /** Scripts every reply the tray reminders read. */
 function scriptTray(
   api: BrowserApi,
-  { configured, roots, recommendations }: TrayServer,
+  { configured, roots, recommendations, breakScan }: TrayServer,
 ) {
   api.reply("/metadata/tmdb-key", { configured });
   api.reply("/media-roots", roots);
   if (recommendations)
     api.reply("/media-collections/recommendations", recommendations);
+  if (breakScan) api.reply("/break-scan", breakScan);
 }
 
 /**
@@ -43,7 +47,7 @@ export async function bootTray(server: TrayServer) {
 /**
  * Renders the desktop shell on `server` under fake timers and returns once
  * its reads and their effects have finished, so a test can assert that a
- * balloon did or did not open by itself. The icon alone cannot tell it: a
+ * balloon did or did not open by itself, and the API, to change what it says. The icon alone cannot tell it: a
  * balloon opens in an effect after the icon's render, and a wait for the
  * icon may end between the two. The caller's cleanup restores real timers.
  */
@@ -54,4 +58,5 @@ export async function settleTray(server: TrayServer) {
   scriptTray(api, server);
   renderDesktopShell(api);
   await elapse(0);
+  return api;
 }

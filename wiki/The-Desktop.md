@@ -78,14 +78,18 @@ answered them all, the icon goes back to the highest one that still applies.
 A balloon that is open stays until you answer or close it, or it no longer
 applies. The numbers in the titles are examples:
 
-| Balloon                                       | When                                                                                            | First button                                                                                                                 |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| **TMDB isn't set up**                         | No TMDB key is saved. It pops up on its own only once you have a media root                     | **Set up TMDB** opens Account Settings on that task. See [Set up TMDB](Set-Up-TMDB)                                          |
-| **312 files haven't been looked up on TMDB**  | A key is saved, nothing is being scanned or looked up, and some files never were                | **Look them up** looks up every root's leftover files, failed lookups included                                               |
-| **kraziTV found 14 shows and 3 movie series** | Nothing is left to look up, and kraziTV has collections to suggest that you have not decided on | **Make collections** opens [Collections](Collections) on **Discover collections**                                            |
-| **12 new files found**                        | The daily look found new or changed files, and nothing is being scanned or looked up            | **Scan new files** scans every folder with files waiting, reading only those files. See [New files](Media-Library#new-files) |
+| Balloon                                       | When                                                                                                                                                                 | First button                                                                                                                 |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **TMDB isn't set up**                         | No TMDB key is saved. It pops up on its own only once you have a media root                                                                                          | **Set up TMDB** opens Account Settings on that task. See [Set up TMDB](Set-Up-TMDB)                                          |
+| **312 files haven't been looked up on TMDB**  | A key is saved, nothing is being scanned or looked up, and some files never were                                                                                     | **Look them up** looks up every root's leftover files, failed lookups included                                               |
+| **kraziTV found 14 shows and 3 movie series** | Nothing is left to look up, and kraziTV has collections to suggest that you have not decided on                                                                      | **Make collections** opens [Collections](Collections) on **Discover collections**                                            |
+| **12 new files found**                        | The daily look found new or changed files, and nothing is being scanned or looked up                                                                                 | **Scan new files** scans every folder with files waiting, reading only those files. See [New files](Media-Library#new-files) |
+| **Looking for breaks in your shows**          | kraziTV has started looking for places for commercials by itself, and nothing is being scanned or looked up. It shows one time only                                  | **Open Break Finder** opens [Break Finder](Break-Finder)                                                                     |
+| **340 shows haven't been checked for breaks** | You paused looking for breaks while shows on a channel with commercials were still unchecked. It pops up on its own only while nothing is being scanned or looked up | **Resume** goes on with the work                                                                                             |
 
-Every balloon also has **Remind me later** and **Don't remind me**:
+**Looking for breaks in your shows** is news, not a reminder: it has only a ✕
+beside its button, and once it has popped up in a browser it never returns
+there. Every other balloon also has **Remind me later** and **Don't remind me**:
 
 - **Remind me later**, the ✕, and Escape close it, and it does not pop up
   on its own again for 7 days. The first button counts the same.
@@ -113,8 +117,8 @@ left since you last answered it. **12 new files found** works the same way:
 files you have already been told about never bring it back, and files found
 after a scan count as new ones.
 
-While files are being looked up on TMDB, Gregg's icon reads "Looking up
-files on TMDB: 340 of 1,234". Clicking it shows the same count, with only a
+While files are being looked up on TMDB and no balloon applies, Gregg's icon
+reads "Looking up files on TMDB: 340 of 1,234". Clicking it shows the same count, with only a
 ✕ to close it; nothing pops up on its own while lookups run.
 
 ## Start

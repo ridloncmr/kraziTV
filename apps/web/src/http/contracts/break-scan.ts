@@ -14,6 +14,17 @@ type BreakScanState =
 /** `GET /break-scan`: how far finding breaks is, and how long is left. */
 export interface BreakScanStatus {
   state: BreakScanState;
+  /**
+   * Whether kraziTV has started a check nobody asked for since the server
+   * started. Whatever is left then starts again by itself.
+   */
+  hasStartedUnasked: boolean;
+  /** The shows of channels with commercials that checking would still help. */
+  uncheckedShows: {
+    count: number;
+    /** The channel's number when only one has commercials, else null. */
+    channelNumber: string | null;
+  };
   /** How many files each of Break Finder's lists holds. */
   counts: { checking: number; upNext: number; checked: number; failed: number };
   /**

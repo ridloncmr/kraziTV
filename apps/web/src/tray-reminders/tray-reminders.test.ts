@@ -191,6 +191,52 @@ it("keeps a balloon the owner opened when another reminder comes due, until they
   ).toBeTruthy();
 });
 
+it("tells a reminder of the once kind one time, whatever becomes of its balloon", async () => {
+  const once = reminder("once", { once: true });
+  const { rerender, unmount } = render(
+    createElement(TrayReminders, { reminders: [once] }),
+  );
+  const opened = await screen.findByRole("dialog", { name: "once title" });
+  expect(storedReminder(once.storageKey)).toEqual({ never: true });
+  // Both would promise something about a balloon that never returns.
+  expect(
+    within(opened)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["✕", "Do once"]);
+
+  // It stays while it is read, also once it no longer holds.
+  rerender(
+    createElement(TrayReminders, { reminders: [{ ...once, holds: false }] }),
+  );
+  fireEvent.click(within(opened).getByRole("button", { name: "Close" }));
+  expect(storedReminder(once.storageKey)).toEqual({ never: true });
+  expect(icon()).toBeNull();
+
+  unmount();
+  render(createElement(TrayReminders, { reminders: [once] }));
+  expect(icon()).toBeNull();
+  expect(trayBalloon()).toBeNull();
+});
+
+it("leaves the icon to the status until a reminder of the once kind may open", async () => {
+  const waiting = reminder("once", { once: true, holds: false });
+  const { rerender } = render(
+    createElement(TrayReminders, { reminders: [waiting], status: running(1) }),
+  );
+  expect(icon()!.getAttribute("aria-label")).toBe("1 done title");
+
+  rerender(
+    createElement(TrayReminders, {
+      reminders: [{ ...waiting, holds: true }],
+      status: running(1),
+    }),
+  );
+  expect(
+    await screen.findByRole("dialog", { name: "once title" }),
+  ).toBeTruthy();
+});
+
 /** A status the tray shows while work runs, counting `done`. */
 const running = (done: number) => ({
   title: `${done} done title`,

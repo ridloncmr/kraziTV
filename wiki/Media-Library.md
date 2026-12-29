@@ -85,6 +85,12 @@ kraziTV cannot open is marked **Could not be read**, and a file shorter than
 a second counts as too short; neither airs. A file that moved or was renamed counts as a new
 file.
 
+When a scan or **Scan new files** ends, its results may add "Next, kraziTV will
+look for commercial breaks in 12 of these files." That is
+[a different job](Break-Finder#this-is-not-a-scan), which starts by itself, so you
+don't need to scan again or do anything else. The line is left out when no file
+needs it, and while you have paused that work in [Break Finder](Break-Finder).
+
 ## New files
 
 Once a day, kraziTV looks through each enabled root that has been scanned and

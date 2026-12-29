@@ -23,6 +23,7 @@ import { send, waitForScan } from "./api-requests.js";
 import { itemFixtureAt, rootFixture } from "./catalog-fixtures.js";
 import { RecordingCollectionMaintenance } from "./recording-collection-maintenance.js";
 import { PROBE_RESULT } from "./discovery-fixtures.js";
+import { idleBreakScans } from "./idle-break-scans.js";
 import { recordingLog } from "./recording-log.js";
 import { IdleMetadataRefresh } from "./idle-metadata-refresh.js";
 import {
@@ -239,7 +240,7 @@ function enrichmentScanner(
     writer: new CatalogScanWriter(db),
     schedules: { ensureAllEnabled: async () => {} },
     removals: { purge: async () => {} },
-    breakScans: { lookAgain: () => {} },
+    breakScans: idleBreakScans,
     metadataRefresh: new IdleMetadataRefresh(),
     quickLook,
     collections,

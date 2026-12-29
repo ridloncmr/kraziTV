@@ -115,6 +115,10 @@ explains it. Every reminder follows the same rules:
 | 2     | Files not looked up | A key is set, no scan or lookup runs, and some enabled root has outstanding never-looked-up files, those a lookup would search for | 312 files haven't been looked up on TMDB  | Look them up so kraziTV can name their shows and suggest collections.                              | **Look them up**: starts the same lookup a key save starts      |
 | 3     | Collections ready   | A key is set, no scan or lookup runs, nothing is left to look up, and at least one collection recommendation is still to decide    | kraziTV found 14 shows and 3 movie series | Make them into collections, then put them on a channel.                                            | **Make collections**: opens Collections on Discover             |
 
+Later features add reminders after these:
+[new files found](../../001-mvp/specs/0013-quick-look.md), and then
+[two about finding breaks](../../006-breaks-and-branding/specs/0001-break-detection.md#gregg).
+
 - Reminder 1 is the existing TMDB reminder. Its words, condition, and stored
   choice carry over, so an owner who chose **Don't remind me** before this
   change is not asked again. Its icon still shows whenever no key is set, as
