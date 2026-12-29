@@ -182,7 +182,11 @@ their tickets before continuing.
 
 `schedule_entries` has a check that an entry ends exactly when its media does
 (`005-schedules.ts`). SQLite cannot alter a check, so `055` rebuilds the table
-as `019-ordered-playback-modes.ts` did.
+as `019-ordered-playback-modes.ts` did, but with `runImmediateTransaction`.
+
+A migration that needs more than one statement makes its changes in one
+`runImmediateTransaction`, as `038-source-facts.ts` explains.
+`migrate-database.test.ts` fails without it.
 
 ## Tickets That Wait For The Quick Look
 
