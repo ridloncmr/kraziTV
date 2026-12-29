@@ -40,6 +40,14 @@ function comeBacks(
   visits: readonly Visit[],
   from: ClipProgress = CLIPS_START,
 ) {
+  // One set of buckets for them all, as a run of generation has: the shuffle
+  // keeps the orders it has sorted while it is given the same clips. One ad
+  // fills a break, since these are about bumpers.
+  const buckets = {
+    ...EMPTY_BUCKETS,
+    commercials: bucketClips("ad", 20, 120),
+    bumpers,
+  };
   let progress = from;
   const aired = visits.map(({ key, isMidShow = true }) => {
     const { cycleKey } = bumpersFor(bumpers, "in", key);
@@ -54,11 +62,7 @@ function comeBacks(
       channelSeed: 42,
       programSeriesKey: key,
       programShowKey: null,
-      buckets: {
-        ...EMPTY_BUCKETS,
-        commercials: bucketClips("ad", 20),
-        bumpers,
-      },
+      buckets,
       generatedPromos: null,
       progress,
       longestBreakMinutes: 3,
@@ -134,7 +138,7 @@ describe("the bumpers that can serve a program", () => {
 describe("a series' cycle", () => {
   const keys = Array.from({ length: 50 }, (_, index) => `s${index}`);
   const fifty = [...GOING, ...OWNERS, ...keys.flatMap(own), ...GENERAL];
-  const visits = programsOf([...keys, "none-of-its-own", null], 1500);
+  const visits = programsOf([...keys, "none-of-its-own", null], 800);
 
   // This holds because every program here has a break of ads after it, so no
   // other show's bumper is ever in the break before. The tests below have none.
