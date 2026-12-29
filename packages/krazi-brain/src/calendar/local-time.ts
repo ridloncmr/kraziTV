@@ -1,7 +1,8 @@
 import type { LocalTime } from "./contracts.js";
 
 const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 // One formatter per timezone; building one is far slower than using it.
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -27,22 +28,43 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
+// Offsets already read at the start of UTC hours, by timezone. Generation asks
+// for the same few days' offsets thousands of times a run, and reading each from
+// a formatter took up to half its time. A year adds under 9,000 to a timezone.
+const offsetsByHour = new Map<string, Map<number, number>>();
+
+/** Reads the offset at the start of a UTC hour, from the formatter only once. */
+function offsetAtHour(hour: number, timeZone: string): number {
+  let offsets = offsetsByHour.get(timeZone);
+  if (offsets === undefined) {
+    offsets = new Map();
+    offsetsByHour.set(timeZone, offsets);
+  }
+  let offset = offsets.get(hour);
+  if (offset === undefined) {
+    offset = readOffset(hour, timeZone);
+    offsets.set(hour, offset);
+  }
+  return offset;
+}
+
 /**
- * Reads an instant's local wall-clock fields as the UTC milliseconds of
- * that same wall-clock reading, to the minute. Subtracting the instant
- * gives the timezone's offset there.
+ * Reads the offset at the start of a minute: the local wall-clock fields as
+ * the UTC milliseconds of that same reading, less the instant.
  */
-function wallClockMs(instant: number, timeZone: string): number {
+function readOffset(minute: number, timeZone: string): number {
   const fields: Record<string, number> = {};
-  for (const part of formatterFor(timeZone).formatToParts(instant)) {
+  for (const part of formatterFor(timeZone).formatToParts(minute)) {
     if (part.type !== "literal") fields[part.type] = Number(part.value);
   }
-  return Date.UTC(
-    fields.year ?? 0,
-    (fields.month ?? 1) - 1,
-    fields.day ?? 1,
-    fields.hour ?? 0,
-    fields.minute ?? 0,
+  return (
+    Date.UTC(
+      fields.year ?? 0,
+      (fields.month ?? 1) - 1,
+      fields.day ?? 1,
+      fields.hour ?? 0,
+      fields.minute ?? 0,
+    ) - minute
   );
 }
 
@@ -53,7 +75,7 @@ function wallClockMs(instant: number, timeZone: string): number {
  * and a skipped one from none.
  */
 export function toLocalTime(instant: number, timeZone: string): LocalTime {
-  const wall = wallClockMs(instant, timeZone);
+  const wall = instant + offsetAt(instant, timeZone);
   const day = new Date(wall);
   return {
     date: day.toISOString().slice(0, 10),
@@ -64,11 +86,16 @@ export function toLocalTime(instant: number, timeZone: string): LocalTime {
 
 /**
  * The timezone's offset from UTC in milliseconds at an instant, from the
- * instant's minute so seconds never count as offset.
+ * instant's minute so seconds never count as offset. An hour that starts and
+ * ends at one offset has it throughout; one the clocks change in is read to the
+ * minute, because some timezones change them part way through.
  */
 export function offsetAt(instant: number, timeZone: string): number {
-  const minute = Math.floor(instant / MINUTE_MS) * MINUTE_MS;
-  return wallClockMs(minute, timeZone) - minute;
+  const hour = Math.floor(instant / HOUR_MS) * HOUR_MS;
+  const offset = offsetAtHour(hour, timeZone);
+  return offset === offsetAtHour(hour + HOUR_MS, timeZone)
+    ? offset
+    : readOffset(Math.floor(instant / MINUTE_MS) * MINUTE_MS, timeZone);
 }
 
 /** The `YYYY-MM-DD` calendar date before `date`. */

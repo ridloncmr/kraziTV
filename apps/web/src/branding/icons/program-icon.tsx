@@ -1,5 +1,6 @@
 import { memo, useId } from "react";
 import type { ProgramId } from "../../desktop/contracts.js";
+import { BreakFinderDrawing } from "./drawings/break-finder-drawing.js";
 import { IconGradients, iconGradient } from "./icon-gradients.js";
 
 /**
@@ -93,6 +94,8 @@ export const ProgramIcon = memo(function ProgramIcon({
             />
           )}
         </>
+      ) : program === "break-finder" ? (
+        <BreakFinderDrawing id={id} />
       ) : program === "guide" ? (
         <>
           <rect

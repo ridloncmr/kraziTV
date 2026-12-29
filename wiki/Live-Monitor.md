@@ -66,4 +66,4 @@ all. If Live Monitor cannot load your channels, it leaves out the
 
 ---
 
-**Next:** [Account Settings](Account-Settings).
+**Next:** [Break Finder](Break-Finder).

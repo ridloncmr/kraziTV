@@ -1,0 +1,14 @@
+.break-overview {
+  padding-top: 8px;
+}
+.break-overview p {
+  margin: 4px 0;
+}
+/* Pause sits beside what it pauses, and wraps under it in a narrow window. */
+.break-overview-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
