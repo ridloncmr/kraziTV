@@ -38,6 +38,8 @@ export type ScheduleChangeReason =
   | "programming_timezone_changed"
   | "programming_rebuilt"
   | "membership_changed"
+  | "collection_converted"
+  | "clip_types_changed"
   | "media_removed"
   | "collection_maintained"
   | "ordering_changed"

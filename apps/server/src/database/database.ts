@@ -5,11 +5,10 @@ import { Kysely, SqliteDialect } from "kysely";
 
 import { resolveDatabasePath } from "../config/data-directory.js";
 import {
-  anotherServerError,
+  explainFailure,
   migrateDatabase,
 } from "./migrations/migrate-database.js";
 import type { DatabaseSchema } from "./schema/database-schema.js";
-import { isBusy } from "./writes/immediate-transaction.js";
 
 export interface OpenDatabaseOptions {
   dataDirectory: string;
@@ -23,8 +22,9 @@ export interface OpenDatabaseOptions {
 
 /**
  * How long opening and migrating waits for a second server's lock. Kysely
- * records a migration after it commits, and a second server starting at that
- * moment would otherwise make the record fail, which no later start gets past.
+ * records a migration up to 1.0.0 after it commits, and a second server
+ * starting at that moment would otherwise make the record fail, which no later
+ * start gets past.
  * Freezing the event loop is harmless here, since nothing else runs yet.
  */
 const OPENING_BUSY_TIMEOUT_MS = 5_000;
@@ -55,7 +55,7 @@ export async function openDatabase(
   } catch (error) {
     sqlite.close();
     // SQLite does not always wait here while another server creates the file.
-    throw isBusy(error) ? anotherServerError(error) : error;
+    throw explainFailure(error);
   }
 
   const db = new Kysely<DatabaseSchema>({

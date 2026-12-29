@@ -30,7 +30,8 @@ import { MediaItemRepository } from "./media-items/persistence/media-item-reposi
 import { CollectionMaintenance } from "./media-collections/maintenance/collection-maintenance.js";
 import { MediaCollectionRepository } from "./media-collections/persistence/media-collection-repository.js";
 import { ChannelRepository } from "./channels/repository/channel-repository.js";
-import { ClipTypeRepository } from "./clip-types/clip-type-repository.js";
+import { ClipTypeRepository } from "./clip-types/persistence/clip-type-repository.js";
+import { ClipTypeSuggestionRepository } from "./clip-types/suggestions/clip-type-suggestion-repository.js";
 import { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { composeVideoEncoding } from "./video-encoder/video-encoding-composition.js";
@@ -99,6 +100,7 @@ const tmdbKeys = new TmdbKeyService(database.db, tmdb);
 const mediaRoots = new MediaRootRepository(database.db);
 const mediaItems = new MediaItemRepository(database.db);
 const clipTypes = new ClipTypeRepository(database.db);
+const clipTypeSuggestions = new ClipTypeSuggestionRepository(database.db);
 const sourceHints = new SourceHintRepository(database.db);
 const mediaCollections = new MediaCollectionRepository(database.db);
 const channels = new ChannelRepository(database.db);
@@ -301,6 +303,7 @@ const server = buildServer(
     broadcastProfiles,
     videoEncoder,
     clipTypes,
+    clipTypeSuggestions,
     sourceHints,
     assignments,
     rules,

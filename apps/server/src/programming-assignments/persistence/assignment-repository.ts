@@ -15,6 +15,7 @@ import {
   toMemberSource,
   writeMembers,
 } from "./assignment-members.js";
+import { isPassedOver } from "../../media-collections/persistence/passed-over-members.js";
 import { endStartedTurn } from "../../schedules/persistence/generated-blocks.js";
 import { findRuleStretchConflict } from "../../programming-rules/rule-rows.js";
 import {
@@ -105,7 +106,8 @@ export class AssignmentRepository {
    * one is an episode, and null otherwise, including when nothing is
    * schedulable, so the editor asks. An editable setup default, never a
    * scheduling rule. The content kind comes from the same classification,
-   * so the web's preset labels never disagree with the suggestion.
+   * so the web's preset labels never disagree with the suggestion. A
+   * collection's members that programming passes over do not count.
    */
   async suggestStretch(
     members: readonly MemberSource[],
@@ -139,8 +141,14 @@ export class AssignmentRepository {
                   "in",
                   eb
                     .selectFrom("media_collection_items")
-                    .select("media_item_id")
-                    .where("media_collection_id", "in", collectionIds),
+                    .innerJoin(
+                      "media_collections",
+                      "media_collections.id",
+                      "media_collection_items.media_collection_id",
+                    )
+                    .select("media_collection_items.media_item_id")
+                    .where("media_collections.id", "in", collectionIds)
+                    .where((inner) => inner.not(isPassedOver(inner))),
                 ),
               ]
             : []),

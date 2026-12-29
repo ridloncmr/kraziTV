@@ -54,9 +54,11 @@ import { breakScansMigration } from "./046-break-scans.js";
 import { breakEditsMigration } from "./047-break-edits.js";
 import { pauseBreakScanMigration } from "./048-pause-break-scan.js";
 import { clipTypesMigration } from "./049-clip-types.js";
+import { clipTypeSuggestionsMigration } from "./050-clip-type-suggestions.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 import {
   isBusy,
+  runImmediateTransaction,
   WriteAuthorityBusyError,
 } from "../writes/immediate-transaction.js";
 
@@ -110,34 +112,90 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "047_break_edits": breakEditsMigration,
   "048_pause_break_scan": pauseBreakScanMigration,
   "049_clip_types": clipTypesMigration,
+  "050_clip_type_suggestions": clipTypeSuggestionsMigration,
 });
 
+/** The last migration that commits by itself, and the last one 1.0.0 shipped. */
+const LAST_WITH_OWN_COMMITS = "037_refresh_error_kind";
+
 class CommittedMigrationProvider implements MigrationProvider {
-  // Returns the fixed committed history so every environment sees the same order.
+  /**
+   * Returns the fixed committed history so every environment sees the same
+   * order. Leaves out every `down`, because Kysely's `migrateTo` runs them on a
+   * database past its target, which would delete the owner's data.
+   */
   async getMigrations(): Promise<Record<string, Migration>> {
-    return { ...migrations };
+    return Object.fromEntries(
+      Object.entries(migrations).map(([name, migration]) => [
+        name,
+        { up: (db) => migration.up(db) },
+      ]),
+    );
   }
 }
 
 /**
- * Applies the committed migration history and surfaces the original migration
- * error. A failure while another server used the database says so, because the
- * error alone, such as a table that already exists, reads as damage when that
- * server simply made the change first.
+ * Brings a database to the latest version.
+ *
+ * Every migration after 1.0.0 runs in one transaction with Kysely's record of
+ * it, so a stop or a full disk leaves the database as it was, and a second
+ * server waits, then finds nothing to do. Such a migration opens no transaction
+ * of its own. `pragma foreign_keys = off` does nothing inside one, so it must
+ * not drop a table that others refer to: that would delete or clear their rows.
+ *
+ * The migrations up to 1.0.0 open their own transactions and turn foreign keys
+ * off, so they still commit one at a time, each before it is recorded.
  */
 export async function migrateDatabase(
   db: Kysely<DatabaseSchema>,
 ): Promise<void> {
+  try {
+    const pending = await hasPendingMigrations(db);
+    // Also refuses a database from a newer version, so it always runs.
+    await migrateTo1_0(db);
+    // An ordinary start must not wait for the write lock.
+    if (!pending) return;
+    await runImmediateTransaction(db, async (pinned) => {
+      const { error } = await migratorFor(pinned).migrateToLatest();
+      // Kysely types the failure as unknown; rethrow it unwrapped.
+      // eslint-disable-next-line @typescript-eslint/only-throw-error
+      if (error !== undefined) throw error;
+    });
+  } catch (error) {
+    throw explainFailure(error);
+  }
+}
+
+/**
+ * Whether a migration is not recorded yet. Refuses records with a gap, because
+ * applying the missing migration over later ones could damage the database.
+ */
+async function hasPendingMigrations(
+  db: Kysely<DatabaseSchema>,
+): Promise<boolean> {
+  const all = await migratorFor(db).getMigrations();
+  const firstPending = all.findIndex(({ executedAt }) => !executedAt);
+  if (firstPending === -1) return false;
+  const later = all.slice(firstPending).find(({ executedAt }) => executedAt);
+  if (later !== undefined) {
+    throw new Error(
+      `The database's upgrade records are damaged: ${later.name} is recorded, but ${all[firstPending]?.name} before it is not.`,
+    );
+  }
+  return true;
+}
+
+/**
+ * Applies the migrations up to 1.0.0, and nothing to a database already past
+ * them. A failure while another server used the database says so, because the
+ * error alone, such as a table that already exists, reads as damage when that
+ * server simply made the change first.
+ */
+async function migrateTo1_0(db: Kysely<DatabaseSchema>): Promise<void> {
   const versionBefore = await readDataVersion(db);
-  const { error } = await new Migrator({
-    db,
-    provider: new CommittedMigrationProvider(),
-  }).migrateToLatest();
+  const { error } = await migratorFor(db).migrateTo(LAST_WITH_OWN_COMMITS);
   if (error === undefined) return;
 
-  if (error instanceof WriteAuthorityBusyError || isBusy(error)) {
-    throw anotherServerError(error);
-  }
   if (mayComeFromAnotherServer(error)) {
     // A failing disk can refuse this read too, and must not hide the first error.
     const versionAfter = await readDataVersion(db).catch(() => versionBefore);
@@ -148,24 +206,82 @@ export async function migrateDatabase(
   throw error;
 }
 
+/**
+ * Reads the committed history for a connection, in a transaction or not.
+ * Kysely's own order check sorts by recorded time, so an upgrade under a clock
+ * set back would make every later start fail. `hasPendingMigrations` checks the
+ * order by name instead.
+ */
+function migratorFor(db: Kysely<DatabaseSchema>): Migrator {
+  return new Migrator({
+    db,
+    provider: new CommittedMigrationProvider(),
+    allowUnorderedMigrations: true,
+  });
+}
+
+/**
+ * Tells the owner what to do about a full disk or a second server, the two
+ * failures of a start they can fix. Returns any other error unchanged.
+ */
+export function explainFailure(error: unknown): unknown {
+  if (error instanceof WriteAuthorityBusyError || isBusy(error)) {
+    return anotherServerError(error);
+  }
+  if (isDiskFull(error)) {
+    return new Error(
+      "Could not set up the database because the disk is full. Free some space, then start it again.",
+      { cause: error },
+    );
+  }
+  if (lostItsTransaction(error)) {
+    return new Error(
+      "Could not set up the database, most likely because the disk is full. Free some space, then start it again.",
+      { cause: error },
+    );
+  }
+  return error;
+}
+
 /** Tells the owner what to do when a second server got in the way of a start. */
-export function anotherServerError(cause: unknown): Error {
+function anotherServerError(cause: unknown): Error {
   return new Error(
     "Could not upgrade the database while another kraziTV server was using it. Leave only one running, then start it again.",
     { cause },
   );
 }
 
+/** Includes the code SQLite gives when its shared-memory file cannot grow. */
+function isDiskFull(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    (error.code === "SQLITE_FULL" || error.code === "SQLITE_IOERR_SHMSIZE")
+  );
+}
+
+/**
+ * Whether SQLite ended a transaction by itself, as it does when the disk fills.
+ * The migrations up to 1.0.0 use Kysely's own transaction, which then reports
+ * its failed rollback in place of the real error.
+ */
+function lostItsTransaction(error: unknown): boolean {
+  return (
+    error instanceof Error && /no transaction is active/i.test(error.message)
+  );
+}
+
 /**
  * Whether a change another server made first could cause this error: SQLite's
  * general error, such as a table that already exists, or a migration's own
- * check, which has no code. A full disk has its own code, and must not reach
- * the version check, because it can change the version by itself.
+ * check, which has no code. A full disk must not reach the version check,
+ * because it can change the version by itself.
  */
 function mayComeFromAnotherServer(error: unknown): boolean {
   return (
     error instanceof Error &&
-    (!("code" in error) || error.code === "SQLITE_ERROR")
+    (!("code" in error) || error.code === "SQLITE_ERROR") &&
+    !lostItsTransaction(error)
   );
 }
 

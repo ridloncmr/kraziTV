@@ -4,7 +4,7 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import type { Kysely } from "kysely";
 
 import { wouldSearch } from "../../catalog-scan/enrichment/group-lookups.js";
-import { readScannedClipTypes } from "../../clip-types/typed-folders.js";
+import { readScannedClipTypes } from "../../clip-types/persistence/typed-folders.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import type { RetryItem, RetryScope } from "../contracts.js";

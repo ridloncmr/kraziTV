@@ -95,6 +95,42 @@ function mediaIds(entries: GeneratedScheduleEntry[]): string[] {
   return entries.map((entry) => entry.mediaItemId);
 }
 
+describe("generateScheduleEntries: members programming passes over", () => {
+  // Six one-minute members, those named passed over.
+  function sixMembers(...passedOver: string[]) {
+    return ["a", "b", "c", "d", "e", "f"].map((id) =>
+      scheduleMedia(id, { isPassedOver: passedOver.includes(id) }),
+    );
+  }
+
+  it.each(["chronological", "random"] as const)(
+    "never airs one in %s order",
+    (playbackMode) => {
+      const result = generated(
+        generate({
+          ...chronological(sixMembers("b", "e")),
+          playbackMode,
+        } as ScheduleSource),
+      );
+
+      expect(new Set(mediaIds(result.entries))).toEqual(
+        new Set(["a", "c", "d", "f"]),
+      );
+    },
+  );
+
+  it("goes on with the next member when the last to air and others before it are passed over", () => {
+    const result = generated(
+      generate(chronological(sixMembers("b", "c", "d")), {
+        progress: afterSelecting("d", 3),
+        maxEntries: 3,
+      }),
+    );
+
+    expect(mediaIds(result.entries)).toEqual(["e", "f", "a"]);
+  });
+});
+
 describe("generateScheduleEntries: chronological collections", () => {
   it("follows membership order, not title or path order", () => {
     const members = [
@@ -520,6 +556,30 @@ describe("generateScheduleEntries: random collections", () => {
 
     expect([...first.entries, ...second.entries]).toEqual(whole.entries);
     expect(second.progress).toEqual(whole.progress);
+  });
+
+  it("checks each member's schedulability a fixed number of times, however many programs it picks", () => {
+    let reads = 0;
+    const counted = Array.from({ length: 50 }, (_, index) => {
+      const media = scheduleMedia(`counted-${index}`);
+      return Object.defineProperty(media, "status", {
+        get: () => {
+          reads += 1;
+          return "available";
+        },
+      });
+    });
+    const source = random(counted);
+
+    generated(generate(source, { maxEntries: 1 }));
+    const readsForOne = reads;
+    reads = 0;
+    const many = generated(
+      generate(source, { maxEntries: 200, through: STARTS_AT + 12 * HOUR_MS }),
+    );
+
+    expect(many.entries).toHaveLength(200);
+    expect(reads).toBeLessThanOrEqual(readsForOne);
   });
 
   it("never calls Math.random", () => {

@@ -282,6 +282,19 @@ describe("describeOrderedView", () => {
     ]);
   });
 
+  it("leaves out members programming passes over, and counts no duplicate with one", () => {
+    const members = [
+      { ...episode("featurette", 2316, 1, 1), isPassedOver: true },
+      episode("pilot", 2316, 1, 1),
+      episode("second", 2316, 1, 2),
+    ];
+
+    expect(flags(describeOrderedView(members, "episode"))).toEqual([
+      ["pilot", false, true, false],
+      ["second", false, false, false],
+    ]);
+  });
+
   it("has no ordered view for random", () => {
     expect(
       describeOrderedView([episode("a", 2316, 1, 1)], "random"),
@@ -312,6 +325,19 @@ describe("orderFingerprint", () => {
 
     expect(orderFingerprint(corrected, "episode")).not.toBe(
       orderFingerprint(members, "episode"),
+    );
+  });
+
+  it("changes when a member starts being passed over, then ignores where it sits", () => {
+    const passedOver = [{ ...members[0], isPassedOver: true }, members[1]];
+    const moved = [{ ...passedOver[0], seasonNumber: 0 }, members[1]];
+    const kept = [members[0], members[1]];
+
+    expect(orderFingerprint(passedOver, "episode")).not.toBe(
+      orderFingerprint(kept, "episode"),
+    );
+    expect(orderFingerprint(moved, "episode")).toBe(
+      orderFingerprint(passedOver, "episode"),
     );
   });
 

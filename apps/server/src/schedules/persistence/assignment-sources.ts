@@ -1,3 +1,5 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import type {
   AssignmentMember,
   MarathonSettings,
@@ -21,6 +23,7 @@ import {
   METADATA_COLUMNS,
   type MetadataColumns,
 } from "../../media-items/persistence/effective-metadata.js";
+import { isPassedOver } from "../../media-collections/persistence/passed-over-members.js";
 import { selectWithMetadata } from "../../media-items/persistence/media-item-repository.js";
 
 type Executor = Kysely<DatabaseSchema>;
@@ -92,21 +95,88 @@ export async function findAssignedCollectionMode(
   return row?.playback_mode ?? undefined;
 }
 
-/** Loads a collection's members in saved membership order, as scheduling sees them. */
+/** How many members one read takes; 20,000 in one held the event loop for 0.4 s. */
+const MEMBERS_PER_READ = 4_000;
+
+// The members loaded so far in a transaction that shares them, by collection.
+const sharedMembers = new WeakMap<Executor, Map<string, ScheduleMedia[]>>();
+
+/**
+ * Runs `work` with each collection loaded once, however many channels play it,
+ * since every other database read waits for a transaction to end. `work` must
+ * change no membership and no fact of any media item, or it would generate from
+ * stale ones.
+ */
+export async function withSharedMembers<T>(
+  trx: Executor,
+  work: () => Promise<T>,
+): Promise<T> {
+  sharedMembers.set(trx, new Map());
+  try {
+    return await work();
+  } finally {
+    sharedMembers.delete(trx);
+  }
+}
+
+/**
+ * Loads a collection's members in saved membership order, as scheduling sees
+ * them, those programming passes over included and marked. Callers must not
+ * change the list, which `withSharedMembers` may hand to several of them.
+ */
 export async function loadCollectionMembers(
   trx: Executor,
   mediaCollectionId: string,
 ): Promise<ScheduleMedia[]> {
-  const members = await selectScheduleMedia(trx)
-    .innerJoin(
-      "media_collection_items",
-      "media_collection_items.media_item_id",
-      "media_items.id",
-    )
-    .where("media_collection_items.media_collection_id", "=", mediaCollectionId)
-    .orderBy("media_collection_items.position")
-    .execute();
-  return members.map(toScheduleMedia);
+  const shared = sharedMembers.get(trx);
+  const members =
+    shared?.get(mediaCollectionId) ??
+    (await readCollectionMembers(trx, mediaCollectionId));
+  shared?.set(mediaCollectionId, members);
+  return members;
+}
+
+/**
+ * Reads a collection's members for `loadCollectionMembers`. The event loop gets a
+ * turn after each full read, so streams keep writing while a large collection
+ * loads; the caller's transaction keeps the reads consistent.
+ */
+async function readCollectionMembers(
+  trx: Executor,
+  mediaCollectionId: string,
+): Promise<ScheduleMedia[]> {
+  const loaded: ScheduleMedia[] = [];
+  let lastPosition = -1;
+  for (;;) {
+    const members = await selectScheduleMedia(trx)
+      .innerJoin(
+        "media_collection_items",
+        "media_collection_items.media_item_id",
+        "media_items.id",
+      )
+      .innerJoin(
+        "media_collections",
+        "media_collections.id",
+        "media_collection_items.media_collection_id",
+      )
+      .select("media_collection_items.position")
+      .select((eb) => isPassedOver(eb).as("is_passed_over"))
+      .where(
+        "media_collection_items.media_collection_id",
+        "=",
+        mediaCollectionId,
+      )
+      .where("media_collection_items.position", ">", lastPosition)
+      .orderBy("media_collection_items.position")
+      .limit(MEMBERS_PER_READ)
+      .execute();
+    for (const member of members) {
+      loaded.push(toScheduleMedia(member, Boolean(member.is_passed_over)));
+      lastPosition = member.position;
+    }
+    if (members.length < MEMBERS_PER_READ) return loaded;
+    await yieldToEventLoop();
+  }
 }
 
 /**
@@ -306,7 +376,8 @@ function selectScheduleMedia(trx: Executor) {
 // schedules from, so both member kinds hand it the same shape. Ordering
 // facts go through effectiveMetadata and effectiveContentIdentity, so a
 // correction wins here exactly as it does in the Media Library. An extra is
-// never matched as an episode or movie, so it carries none.
+// never matched as an episode or movie, so it carries none. Only a
+// collection's member can be passed over: the owner names a single item.
 function toScheduleMedia(
   row: MetadataColumns & {
     id: string;
@@ -314,6 +385,7 @@ function toScheduleMedia(
     status: MediaItemStatus;
     duration_ms: number | null;
   },
+  isPassedOver = false,
 ): ScheduleMedia {
   const metadata = effectiveMetadata(row);
   const extra = metadata.matchState === "extra";
@@ -327,5 +399,6 @@ function toScheduleMedia(
     seasonNumber: extra ? null : metadata.seasonNumber,
     episodeNumber: extra ? null : metadata.episodeNumber,
     releaseDate: extra ? null : metadata.releaseDate,
+    isPassedOver,
   };
 }

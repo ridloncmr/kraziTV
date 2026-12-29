@@ -106,7 +106,7 @@ export interface MediaCollection {
 /** A listed collection with how many members it includes, so a grid needs no per-card read. */
 export interface MediaCollectionSummary extends MediaCollection {
   memberCount: number;
-  /** Members whose file is missing; they stay included but cannot air until it returns. */
+  /** Members that stay included but cannot air until their missing file returns; not those programming passes over. */
   missingCount: number;
 }
 
@@ -133,6 +133,14 @@ export interface MediaCollectionMember {
   path: string;
   status: MediaItemStatus;
   durationMs: number | null;
+}
+
+/** What decides whether one member of a collection can air. */
+export interface MemberAirability {
+  status: MediaItemStatus;
+  durationMs: number | null;
+  /** A clip an automatic collection picked up by itself, which never airs as a program. */
+  isPassedOver: boolean;
 }
 
 type UnknownMediaItemsResult = {
