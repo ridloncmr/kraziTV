@@ -1,8 +1,12 @@
 // A removal's purge deletes programs that aired, and the rotation still counts
 // them: what a removal schedules is what any later regeneration schedules.
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
+import SqliteDatabase from "better-sqlite3";
 import type { Updateable } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { resolveDatabasePath } from "../config/data-directory.js";
 import type { ProgrammingSourceAssignmentTable } from "../database/schema/programming-source-assignment-table.js";
 import { send } from "../testing/api-requests.js";
 import { collectionAssignment } from "../testing/assignment-bodies.js";
@@ -15,7 +19,10 @@ import {
   readBlocks,
   readScheduleEntries,
 } from "../testing/schedule-fixtures.js";
-import { startScheduleScenarioServer } from "../testing/schedule-server.js";
+import {
+  startScheduleScenarioServer,
+  startScheduleServer,
+} from "../testing/schedule-server.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -109,6 +116,24 @@ async function remove(
     airing,
   });
   expect(status).toBe(200);
+}
+
+// Waits until a transaction of the server holds write authority. Asks in one
+// synchronous step, so asking never makes that transaction wait.
+async function writeAuthorityTaken(dataDirectory: string) {
+  const probe = new SqliteDatabase(resolveDatabasePath(dataDirectory), {
+    timeout: 0,
+  });
+  try {
+    for (;;) {
+      probe.exec("begin immediate; rollback");
+      await yieldToEventLoop();
+    }
+  } catch (error) {
+    expect(error).toMatchObject({ code: "SQLITE_BUSY" });
+  } finally {
+    probe.close();
+  }
 }
 
 describe("turns after a catalog removal", () => {
@@ -246,4 +271,61 @@ describe("turns after a catalog removal", () => {
       await expect(readTurns(db)).resolves.toEqual(scheduled);
     },
   );
+
+  // All of them aired by the end of the first show's third episode.
+  const FIRST_REMOVAL = ["office-1", "office-3"];
+  const SECOND_REMOVAL = ["office-2", "parks-2"];
+
+  it("applies two removals that overlap one after the other", async () => {
+    const started = await startThreeShows();
+    const { server, db, clock, regenerate } = started;
+    await airOfficeThrough(started, 3);
+
+    await Promise.all([
+      remove(server, FIRST_REMOVAL),
+      remove(server, SECOND_REMOVAL),
+    ]);
+
+    const scheduled = await readTurns(db);
+    const ahead = (await readOffice(db)).filter(
+      (entry) => entry.starts_at >= clock.now(),
+    );
+    expect(ahead[0]?.media_item_id).toBe("office-4");
+    await regenerate();
+    await expect(readTurns(db)).resolves.toEqual(scheduled);
+  });
+
+  it("finishes a removal the server is shut down in, and a restart goes on from it", async () => {
+    const started = await startThreeShows();
+    const { server, dataDirectory, clock } = started;
+    // A removal lets other work run only between two channels' schedules.
+    await started.db
+      .insertInto("channels")
+      .values({ ...channelFixture, id: "second", number: "9", name: "Second" })
+      .execute();
+    await insertCollectionAssignment(started.db, {
+      id: "second-office",
+      channelId: "second",
+      mediaCollectionId: "office",
+    });
+    await airOfficeThrough(started, 3);
+
+    const removed = remove(server, [...FIRST_REMOVAL, "office-2"]);
+    await writeAuthorityTaken(dataDirectory);
+    await Promise.all([removed, server.close()]);
+
+    const { db, server: restarted } = await startScheduleServer(
+      dataDirectory,
+      clock,
+      "restart",
+    );
+    const next = async () =>
+      (await readOffice(db)).find((entry) => entry.starts_at >= clock.now())
+        ?.media_item_id;
+    await expect(next()).resolves.toBe("office-4");
+    await send(restarted, "POST", `/channels/${CHANNEL_ID}/schedule/generate`, {
+      regenerate: true,
+    });
+    await expect(next()).resolves.toBe("office-4");
+  });
 });

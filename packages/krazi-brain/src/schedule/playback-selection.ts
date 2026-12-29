@@ -18,8 +18,10 @@ interface PlaybackSelection {
 
 /**
  * Returns where an ordered mode resumes (ADR 0009): after the last selected
- * member wherever it now sits, or at its recorded position modulo the member
- * count when it has left, or at the start before any selection. Checks the
+ * member wherever it now sits, or at the start before any selection.
+ * Regeneration never names a member that has left, so the recorded position
+ * modulo the member count is only for progress an earlier version stored and
+ * no regeneration has worked out since. Checks the
  * recorded position first, so an unchanged order resumes without a search.
  */
 function resumePosition(

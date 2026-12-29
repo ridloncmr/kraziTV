@@ -95,7 +95,7 @@ export type {
   OrderedMember,
   PlaybackMode,
   PlaybackProgress,
-  ProgressReset,
+  ProgressSource,
   RestorableEntry,
   ScheduleMedia,
 } from "./schedule/contracts.js";

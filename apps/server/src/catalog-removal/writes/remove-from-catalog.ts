@@ -3,23 +3,20 @@ import { sql, type Kysely, type RawBuilder } from "kysely";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { replaceOwnClipTypes } from "../../clip-types/persistence/rewrite-clip-types.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
-import { restoreRemovedProgress } from "../../schedules/persistence/collection-progress.js";
 import type { CatalogRemovalTarget } from "../contracts.js";
 import { targetItemIds } from "../removal-target.js";
 
 /**
  * Marks the target removed at `now`, a root together with its items, drops
  * the items' source hints, own clip types, declined suggestions, chapters, and
- * breaks, so a scan that brings a file back starts without them, moves playback
- * progress off the items, and takes them out of every collection, leaving each
- * affected collection's remaining members at contiguous zero-based positions in
- * their previous order. Items removed on their own are remembered as deleted
- * files, since a purge deletes their rows and their root stays to be looked at;
- * a removed root's would go with it.
+ * breaks, so a scan that brings a file back starts without them, and takes the items out of
+ * every collection, leaving each affected collection's remaining members at
+ * contiguous zero-based positions in their previous order. Items removed on
+ * their own are remembered as deleted files, since a purge deletes their rows
+ * and their root stays to be looked at; a removed root's would go with it.
  * Opens no transaction: removal is a schedule input change, so this runs inside
  * the change's transaction. The statement count never grows with the number of
- * items, only with how many had a clip type of their own and how many shows
- * had reached one of them.
+ * items, only with how many had a clip type of their own.
  */
 export async function removeFromCatalog(
   trx: Kysely<DatabaseSchema>,
@@ -64,7 +61,6 @@ export async function removeFromCatalog(
     .where("id", "in", items)
     .where("removed_at", "is", null)
     .execute();
-  await restoreRemovedProgress(trx, items, now);
   for (const table of [
     "media_item_source_hints",
     "media_chapters",

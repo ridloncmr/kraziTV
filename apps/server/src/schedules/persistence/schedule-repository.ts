@@ -208,42 +208,6 @@ export async function deleteWithdrawnCutEntries(
   return rows.map(toRestorableEntry);
 }
 
-/**
- * Finds the channel's latest entry drawn from one collection in one mode,
- * among those starting before `before` when it is given. Passes over removed
- * media, which a purge deletes sooner or later: progress resumes after the
- * latest program still in the catalog, the same before the purge and after.
- */
-export async function findLatestCollectionEntry(
-  trx: Executor,
-  channelId: string,
-  mediaCollectionId: string,
-  playbackMode: PlaybackMode,
-  before?: number,
-): Promise<RestorableEntry | undefined> {
-  let query = trx
-    .selectFrom("schedule_entries")
-    .select(RESTORABLE_COLUMNS)
-    .where("channel_id", "=", channelId)
-    .where("media_collection_id", "=", mediaCollectionId)
-    .where("playback_mode", "=", playbackMode)
-    .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom("media_items")
-          .select("media_items.id")
-          .whereRef("media_items.id", "=", "schedule_entries.media_item_id")
-          .where("removed_at", "is", null),
-      ),
-    );
-  if (before !== undefined) query = query.where("starts_at", "<", before);
-  const row = await query
-    .orderBy("sequence_number", "desc")
-    .limit(1)
-    .executeTakeFirst();
-  return row === undefined ? undefined : toRestorableEntry(row);
-}
-
 /** Creates a channel's state; its creation time is the mutation's effective time. */
 export async function createScheduleState(
   trx: Executor,
