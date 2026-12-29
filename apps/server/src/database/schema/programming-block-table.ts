@@ -1,4 +1,5 @@
 import type { PlaybackMode } from "@krazitv/krazi-brain";
+import type { Generated } from "kysely";
 
 import type { SqliteBoolean } from "../columns/sqlite-boolean.js";
 
@@ -32,6 +33,13 @@ export interface ProgrammingBlockTable {
   /** A program count, or airtime in integer minutes. */
   resolved_value: number | null;
   marathon: SqliteBoolean;
+  /**
+   * Programs of the block a purge deleted after they aired, which its turn
+   * still counts. Zero unless inserted otherwise.
+   */
+  purged_programs: Generated<number>;
+  /** Airtime of the same programs. */
+  purged_ms: Generated<number>;
   /** Set when a mode or stretch edit ended the turn; generation never continues it. */
   ended_by_edit: SqliteBoolean;
   /** The first active rule naming the turn's show when it started; null when no rule chose it or once the rule is deleted. */

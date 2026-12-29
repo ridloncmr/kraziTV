@@ -195,11 +195,17 @@ Steps 2 and 3 use set-based statements keyed by root or by a JSON list of item
 IDs, never one statement per item, so removing a root with thousands of items
 stays a handful of statements.
 
-Removing items from a collection changes membership positions exactly as a
-membership replacement does today. Chronological progress keeps its position
-number, so the open question in the
-[programming feature](../../002-programming/README.md) about resuming after
-the last aired item applies here too.
+Removing items from a collection changes membership exactly as a membership
+replacement does today. Each affected channel's regeneration works out where
+its shows resume: after the latest program they aired that is still in the
+collection, as the file that aired or another of the same episode or movie. In a
+manual collection played in its saved order, another file counts only where it is
+next in line. A removal writes no playback progress itself; the purge records
+what the shows aired of the files it deletes, by content, so this holds after
+their entries are gone. A channel the show was taken off works it out when the
+show returns. The 2026-12-29 amendment of
+[ADR 0009](../../../../adrs/0009-programming-blocks.md) has the rule and its
+limits.
 
 ### Interrupting what is airing
 
@@ -207,8 +213,8 @@ Interrupting a channel is a new `ScheduleService` capability, used here only
 for catalog removal:
 
 1. In the removal transaction, delete the channel's airing entry along with
-   every later entry, and restore playback progress from all of them, the same
-   way regeneration restores progress from the entries it deletes.
+   every later entry, and work out where its shows resume as any regeneration
+   does (above).
 2. Generate new entries starting at the effective time, not at the deleted
    entry's end. The interval from the deleted entry's start to the effective
    time is left empty, in the past.
@@ -244,7 +250,9 @@ with `channel_runtime_cleanup_failed`, because nothing needs to be retried.
 A removed item is purgeable when no schedule entry that points at it ends
 after the purge time. Purging an item deletes every schedule entry that points
 at it (all of them have ended) and then the item row. A removed root is purged
-once it has no item rows left.
+once it has no item rows left. The programming block an entry aired in keeps
+its place in the rotation and counts what the purge deleted, so a regeneration
+after a purge schedules what the removal did.
 
 Each purge pass commits under write authority and advances the schedule
 revision of every channel whose entries it deleted. Those entries have ended,

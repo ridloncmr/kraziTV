@@ -124,6 +124,7 @@ const RESERVED_TURN = {
     checkpoint: reservedCheckpoint(),
   },
   airedMediaItemIds: ["aired-1", "aired-2"],
+  airedPrograms: 2,
   airedMs: 44 * 60_000,
 };
 
@@ -321,6 +322,7 @@ describe("generateProgramming: generated marathons", () => {
             latestTurn: {
               block: marathon,
               airedMediaItemIds: ["aired-1"],
+              airedPrograms: 1,
               airedMs: 22 * 60_000,
             },
             createBlockId: sequentialBlockIds("later"),
@@ -519,6 +521,7 @@ describe("generateProgramming: a marathon an edit ended", () => {
         checkpoint: reservedCheckpoint(["office", "parks"], 5),
       },
       airedMediaItemIds: ["aired-1"],
+      airedPrograms: 1,
       airedMs: 22 * 60_000,
     };
 

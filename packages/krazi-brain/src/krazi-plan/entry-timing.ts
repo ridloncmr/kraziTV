@@ -198,7 +198,12 @@ function turnSoFar(
   const turn: LatestTurn | undefined =
     started === undefined
       ? kept
-      : { block: started, airedMediaItemIds: [], airedMs: 0 };
+      : {
+          block: started,
+          airedMediaItemIds: [],
+          airedPrograms: 0,
+          airedMs: 0,
+        };
   if (turn === undefined) return undefined;
   const aired = entries.filter(
     ({ programmingBlockId }) => programmingBlockId === turn.block.id,
@@ -209,6 +214,7 @@ function turnSoFar(
       ...turn.airedMediaItemIds,
       ...aired.map(({ mediaItemId }) => mediaItemId),
     ],
+    airedPrograms: turn.airedPrograms + aired.length,
     airedMs: aired.reduce(
       (total, { durationMs }) => total + durationMs,
       turn.airedMs,
