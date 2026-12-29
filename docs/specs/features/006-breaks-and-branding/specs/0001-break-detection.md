@@ -199,7 +199,9 @@ commercials have not been checked. The quip answers "didn't I just do that?";
 the sentence says it plainly too.
 
 - The first counts as shown once its balloon has opened, so it offers only its
-  action and ✕, and never keeps the tray icon.
+  action and ✕, and never keeps the tray icon. The balloon then stays until the
+  owner closes it, even if the work ends first: nobody may have been there to
+  read it.
 - With more than one channel with commercials, the second says "some channels"
   in place of "channel 12".
 - Both open only while no media scan or lookup runs, after which an earlier

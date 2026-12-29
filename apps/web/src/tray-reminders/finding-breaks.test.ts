@@ -154,6 +154,20 @@ it.each([
   expect(trayBalloon(UNCHECKED)).toBeNull();
 });
 
+it("keeps the news open once the work has ended, until the owner closes it", async () => {
+  const api = await start(STARTED);
+  expect(trayBalloon(LOOKING)).toBeTruthy();
+
+  api.reply(STATUS, { ...STARTED, state: "caught_up" });
+  await elapse(15 * 60_000);
+  await elapse(0);
+  expect(trayBalloon(LOOKING)).toBeTruthy();
+
+  await answer(LOOKING, "Close");
+  expect(trayBalloon(LOOKING)).toBeNull();
+  expect(trayIcon(LOOKING)).toBeNull();
+});
+
 it("resumes from the balloon, and the icon goes", async () => {
   const api = await start(paused());
   api.handle(
@@ -269,6 +283,29 @@ it.each(LATEST)(
     expect(trayBalloon("kraziTV found 2 shows")).toBeTruthy();
 
     await answer("kraziTV found 2 shows", "Don't remind me");
+    expect(trayBalloon(title)).toBeTruthy();
+  },
+);
+
+it.each([
+  ["the first", LOOKING, breakScanStatus(), STARTED],
+  ["the pause", UNCHECKED, paused(0), paused(12)],
+])(
+  "opens %s as soon as the media scan that led to it ends",
+  async (_, title, before, after) => {
+    const scan = scanStatus({ id: "job-a", rootId: "a" });
+    const api = await start(before, {
+      roots: [mediaRoot({ ...idleRoot("a"), scan })],
+    });
+
+    api.reply(STATUS, after);
+    await elapse(3_000);
+    await elapse(0);
+    expect(trayBalloon(title)).toBeNull();
+
+    api.reply(ROOTS, [idleRoot("a")]);
+    await elapse(3_000);
+    await elapse(0);
     expect(trayBalloon(title)).toBeTruthy();
   },
 );

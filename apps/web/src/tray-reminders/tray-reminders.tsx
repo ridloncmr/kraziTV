@@ -27,18 +27,18 @@ const MOST_AFTER_NEW = 99;
  * closes a balloon the owner is reading while it still applies; else the
  * first due, so an answered reminder never silences a later one; else the
  * first that shows, so the icon is never lost. One told once never takes the
- * icon without its balloon.
+ * icon without its balloon, and keeps it open even when it no longer applies:
+ * it is never told again, so closing unread would lose it.
  */
 function leadingReminder(
   reminders: readonly TrayReminder[],
   openKey: string | undefined,
 ): TrayReminder | undefined {
-  const showing = reminders.filter(
-    ({ shows, holds, once, storageKey }) =>
-      shows &&
-      (!once ||
-        storageKey === openKey ||
-        (holds && isReminderDue(storageKey, Date.now()))),
+  const showing = reminders.filter(({ shows, holds, once, storageKey }) =>
+    once
+      ? storageKey === openKey ||
+        (holds && isReminderDue(storageKey, Date.now()))
+      : shows,
   );
   return (
     showing.find(({ storageKey }) => storageKey === openKey) ??

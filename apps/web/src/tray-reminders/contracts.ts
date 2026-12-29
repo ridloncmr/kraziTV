@@ -45,7 +45,8 @@ export interface TrayReminder {
   offersAfterNew?: true;
   /**
    * Whether it is news to tell one time: once its balloon has opened, this
-   * browser never shows it again. It takes the icon only with its balloon, and
+   * browser never shows it again. The balloon then stays until the owner closes
+   * it, whatever `shows` says. It takes the icon only with its balloon, and
    * offers no **Remind me later** or **Don't remind me**, which would do nothing.
    */
   once?: true;

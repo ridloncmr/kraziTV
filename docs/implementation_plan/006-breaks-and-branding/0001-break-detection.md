@@ -1311,12 +1311,13 @@ their files are looked through next. Nothing starts by itself until BRK-023, so
 both reminders are proven with fixtures. Decided without the owner: that work has
 started is known only since the server started, because what is left starts again
 then, and is told only while the work goes on; the first balloon counts as shown
-once it opens, and offers no **Remind me later** or **Don't remind me**; the
+once it opens, stays until the owner closes it, and offers no **Remind me later** or **Don't remind me**; the
 second names a channel only when it is the one channel with commercials, and leaves
 out files that can't be reached; both wait until no scan or lookup runs; the
 results line counts files the owner asked for too, and is left out while paused.
-A browser left open hears of the first start within 15 minutes, so BRK-023 may
-have the shell read `/break-scan` again when a bucket changes.
+The tray reads `/break-scan` again as soon as a media scan or lookup ends, and
+otherwise every 15 minutes, so BRK-023 may have the shell read it again when a
+bucket changes.
 
 **Goal**: An owner who just scanned their media is never left thinking they
 must do it again.

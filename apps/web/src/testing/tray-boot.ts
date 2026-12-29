@@ -47,9 +47,10 @@ export async function bootTray(server: TrayServer) {
 /**
  * Renders the desktop shell on `server` under fake timers and returns once
  * its reads and their effects have finished, so a test can assert that a
- * balloon did or did not open by itself, and the API, to change what it says. The icon alone cannot tell it: a
+ * balloon did or did not open by itself. The icon alone cannot tell it: a
  * balloon opens in an effect after the icon's render, and a wait for the
  * icon may end between the two. The caller's cleanup restores real timers.
+ * It returns the API, so a test can change what the server says next.
  */
 export async function settleTray(server: TrayServer) {
   vi.useFakeTimers();

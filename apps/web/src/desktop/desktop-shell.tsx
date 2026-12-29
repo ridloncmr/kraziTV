@@ -14,6 +14,7 @@ import { useQuickLookFollow } from "../quick-look/use-quick-look-follow.js";
 import { useWaitingFilesRefresh } from "../quick-look/use-waiting-files-refresh.js";
 import { lookUpEveryRoot } from "../scan-jobs/every-root-lookup.js";
 import { anyRootJobRunning } from "../scan-jobs/scan-running.js";
+import { useJobsEnded } from "../scan-jobs/use-jobs-ended.js";
 import { scanWaitingRoots } from "../scan-jobs/waiting-roots-scan.js";
 import {
   filesLeftToLookUp,
@@ -78,8 +79,8 @@ function usableViewport(): DesktopViewport {
  * and re-reads them through
  * `onRecommendationDecided` whenever Discover decides one, so the tray
  * counts only what is still to decide. How finding breaks goes is read too, for
- * the last two reminders, and again through `onBreakPauseChanged` when Break
- * Finder pauses or resumes it.
+ * the last two reminders, and again when a scan or lookup ends and through
+ * `onBreakPauseChanged` when Break Finder pauses or resumes it.
  */
 export function DesktopShell({
   account,
@@ -189,6 +190,9 @@ export function DesktopShell({
     IDLE_POLL_MS,
   );
   const { refresh: refreshBreakScan } = breakScan;
+  // A scan holds finding breaks back and brings it new files, so what the last
+  // two reminders say is only true once it is read after the scan.
+  useJobsEnded(mediaRoots.data, refreshBreakScan);
   /** Ends the pause from the tray; refused, the icon stays to try again. */
   const resumeBreaks = () =>
     void apiRequest("/break-scan/resume", { method: "POST" }).then(
