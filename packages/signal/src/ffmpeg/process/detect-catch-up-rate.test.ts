@@ -45,15 +45,28 @@ describe("detectCatchUpRate", () => {
 
     await expect(result).resolves.toBe(false);
     expect(JSON.stringify(logger.infos)).toContain("Unrecognized option");
+    expect(logger.warns).toEqual([]);
   });
 
-  it("finds none when FFmpeg cannot be started", async () => {
-    await expect(startCheck().result).resolves.toBe(false);
+  it("finds none when FFmpeg cannot be started, and warns why", async () => {
+    const { logger, result } = startCheck();
+
+    await expect(result).resolves.toBe(false);
+    expect(logger.warns).toEqual([
+      {
+        message: "signal_catch_up_rate_check_failed",
+        context: {
+          hasCatchUpRate: false,
+          detail: "FFmpeg could not be started: No fake process was arranged",
+        },
+      },
+    ]);
+    expect(logger.infos).toEqual([]);
   });
 
   it("stops an FFmpeg that hangs, so the server still starts", async () => {
     const child = new FakeProcess();
-    const { clock, result } = startCheck(child);
+    const { clock, logger, result } = startCheck(child);
 
     clock.advanceBy(FFMPEG_CHECK_LIMIT_MS);
     await settlePromises(3);
@@ -61,5 +74,14 @@ describe("detectCatchUpRate", () => {
     child.exit({ code: null, signal: "SIGTERM" });
 
     await expect(result).resolves.toBe(false);
+    expect(logger.warns).toEqual([
+      {
+        message: "signal_catch_up_rate_check_failed",
+        context: {
+          hasCatchUpRate: false,
+          detail: "did not finish within 5 seconds",
+        },
+      },
+    ]);
   });
 });

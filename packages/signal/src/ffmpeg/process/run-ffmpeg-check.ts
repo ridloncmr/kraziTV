@@ -74,6 +74,18 @@ export async function runFfmpegCheck(
   return ending.kind === "spawn_failed" ? ending : { kind: "timed_out" };
 }
 
+/** Says why FFmpeg gave no answer, for the log and the encoder check's result. */
+export function explainNoAnswer(
+  ending: Exclude<FfmpegCheckEnding, { kind: "exited" }>,
+): string {
+  if (ending.kind === "timed_out") {
+    return `did not finish within ${FFMPEG_CHECK_LIMIT_MS / 1_000} seconds`;
+  }
+  const { cause } = ending;
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  return `FFmpeg could not be started: ${reason}`;
+}
+
 /** Waits for the child, its time limit, or cancellation, whichever is first. */
 function firstEnding(
   child: SpawnedProcess,

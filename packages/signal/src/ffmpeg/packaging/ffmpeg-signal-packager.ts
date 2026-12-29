@@ -51,8 +51,11 @@ type FfmpegSignalPackagerDependencies = {
   logger: SignalLogger;
   /** Executable to spawn; the server resolves `FFMPEG_PATH` before this point. */
   ffmpegPath: string;
-  /** Whether that FFmpeg lets its catch-up speed be set; unset is not. */
-  hasCatchUpRate?: boolean | undefined;
+  /**
+   * Whether that FFmpeg lets its catch-up speed be set. Required, because
+   * leaving it out only shows as programs losing their ends on FFmpeg 8.
+   */
+  hasCatchUpRate: boolean;
   terminationGraceMs?: number;
   /** How long a prepared item's FFmpeg process may stay silent before its preparation fails. */
   itemReadinessTimeoutMs?: number;

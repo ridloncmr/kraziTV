@@ -2,6 +2,7 @@ import { summarizeStderr } from "@krazitv/process";
 
 import { CATCH_UP_ARGUMENTS } from "../packaging/arguments/ffmpeg-arguments.js";
 import {
+  explainNoAnswer,
   runFfmpegCheck,
   type FfmpegCheckDependencies,
 } from "./run-ffmpeg-check.js";
@@ -25,14 +26,19 @@ export async function detectCatchUpRate(
     ],
     dependencies,
   );
-  const hasCatchUpRate = ending.kind === "exited" && ending.exit.code === 0;
+  if (ending.kind !== "exited") {
+    // FFmpeg 8 may be here all the same, and is not asked again until a restart.
+    dependencies.logger.warn("signal_catch_up_rate_check_failed", {
+      hasCatchUpRate: false,
+      detail: explainNoAnswer(ending),
+    });
+    return false;
+  }
+  const hasCatchUpRate = ending.exit.code === 0;
   dependencies.logger.info("signal_catch_up_rate_checked", {
     hasCatchUpRate,
     // An old FFmpeg says it does not know the option; anything else is news.
-    ...(!hasCatchUpRate && {
-      detail:
-        ending.kind === "exited" ? summarizeStderr(ending.stderr) : ending.kind,
-    }),
+    ...(!hasCatchUpRate && { detail: summarizeStderr(ending.stderr) }),
   });
   return hasCatchUpRate;
 }

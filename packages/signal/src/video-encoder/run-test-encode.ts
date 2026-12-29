@@ -1,7 +1,7 @@
 import { summarizeStderr, type ProcessExit } from "@krazitv/process";
 
 import {
-  FFMPEG_CHECK_LIMIT_MS,
+  explainNoAnswer,
   runFfmpegCheck,
   type FfmpegCheckDependencies,
 } from "../ffmpeg/process/run-ffmpeg-check.js";
@@ -33,11 +33,10 @@ export async function runTestEncode(
     dependencies,
     signal,
   );
-  if (ending.kind === "spawn_failed") return spawnFailure(ending.cause);
   if (ending.kind !== "exited") {
     return {
-      status: "timed_out",
-      detail: `did not finish within ${FFMPEG_CHECK_LIMIT_MS / 1_000} seconds`,
+      status: ending.kind === "timed_out" ? "timed_out" : "failed",
+      detail: explainNoAnswer(ending),
     };
   }
   return judgeExit(ending.exit, ending.stdout, ending.stderr);
@@ -77,10 +76,4 @@ function lastReportedSpeed(progress: Buffer): number | undefined {
   const reports = progress.toString("utf8").matchAll(/^speed=\s*([\d.e+]+)x/gm);
   const speed = Number([...reports].at(-1)?.[1]);
   return Number.isFinite(speed) ? speed : undefined;
-}
-
-/** Reports an FFmpeg that never ran, such as a wrong `FFMPEG_PATH`. */
-function spawnFailure(cause: unknown): TestEncodeOutcome {
-  const reason = cause instanceof Error ? cause.message : String(cause);
-  return { status: "failed", detail: `FFmpeg could not be started: ${reason}` };
 }

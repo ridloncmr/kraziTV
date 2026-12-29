@@ -102,6 +102,7 @@ describe("FfmpegSignalPackager", () => {
           new FfmpegSignalPackager({
             isMediaPresent: presentMedia,
             ffmpegPath: "ffmpeg",
+            hasCatchUpRate: false,
             spawner: new FakeProcessSpawner(),
             timers: new FakeClock(),
             clock: new FakeClock(),
@@ -120,6 +121,7 @@ describe("FfmpegSignalPackager", () => {
         new FfmpegSignalPackager({
           isMediaPresent: presentMedia,
           ffmpegPath: "",
+          hasCatchUpRate: false,
           spawner,
           timers: new FakeClock(),
           clock: new FakeClock(),
@@ -151,6 +153,7 @@ describe("FfmpegSignalPackager", () => {
       clock: new FakeClock(),
       logger: new RecordingLogger(),
       ffmpegPath: "C:/tools/ffmpeg.exe",
+      hasCatchUpRate: false,
       createReadinessInspector: () => new MarkerReadinessInspector(),
     });
 
@@ -560,6 +563,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -611,6 +615,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: clock,
       clock,
@@ -646,6 +651,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -735,6 +741,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -787,6 +794,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -829,6 +837,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -929,6 +938,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1162,6 +1172,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1200,6 +1211,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1266,6 +1278,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1312,6 +1325,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1353,6 +1367,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1407,6 +1422,7 @@ describe("FfmpegSignalPackager", () => {
         return false;
       },
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1460,6 +1476,7 @@ describe("FfmpegSignalPackager", () => {
       // A stalled network mount never answers.
       isMediaPresent: () => new Promise<boolean>(() => undefined),
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1517,6 +1534,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1562,6 +1580,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1611,6 +1630,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers: new FakeClock(),
       clock: new FakeClock(),
@@ -1670,6 +1690,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1731,6 +1752,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,
@@ -1771,6 +1793,7 @@ describe("FfmpegSignalPackager", () => {
     const packager = new FfmpegSignalPackager({
       isMediaPresent: presentMedia,
       ffmpegPath: "ffmpeg",
+      hasCatchUpRate: false,
       spawner,
       timers,
       clock: timers,

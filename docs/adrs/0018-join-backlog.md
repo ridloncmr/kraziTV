@@ -304,8 +304,8 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
   **Catching up does not make a process safe for good.** The same film tuned at
   its start, with a boundary 40 s later beside 24 loops, was traced five times.
   Each caught up within 8 s, about level with the schedule. Four stayed within
-  half a second of it and lost nothing. The fifth fell behind again, by
-  as much as 1.9 s 27 s after the tune, and lost 0.7 s.
+  half a second of it and lost nothing. The fifth fell behind again, at
+  worst 1.9 s behind, 27 s after the tune, and lost 0.7 s.
 
 - **It must stay under the 5 s that marks an airing process as stalled**
   ([ADR 0020](0020-failed-item-stand-in.md)). At 8 s, a program finished so
@@ -381,7 +381,10 @@ FFmpeg at 320x240, the connection held across a boundary until 3.0, 5.0 or
 ## Amendment 2026-12-29: A First Viewer Starts At The Beginning
 
 **Every viewer who waited for a broadcast to start gets all of it so far.** The
-tenth-newest keyframe decides only where viewers who tune in later start.
+tenth-newest keyframe decides only where viewers who tune in later start. Two
+things can still move the start: what the 16 MiB no longer holds is gone, and a
+first keyframe whose sound and picture do not overlap is passed over for the
+next one.
 
 A tune waits for eleven keyframes, but its viewer then started at the
 tenth-newest. The eleventh is usually still held back as an unfinished frame, so
@@ -392,7 +395,8 @@ held 10 ms in every 20, and in none of 116 without. Whatever arrives while the
 tune is authorized for the second time costs a viewer the same way.
 
 - **Only the waiting viewers are affected, however many they are.** Once
-  output arrives after they join, the rule is the tenth-newest keyframe again.
+  output arrives after the first of them joins, the rule is the tenth-newest
+  keyframe again, even if every one of them has left by then.
 - **Nobody watches further behind than this ADR already accepts.** A first
   viewer is ten seconds behind, and the length of its tune. A later one still
   starts nine to ten seconds back.
@@ -431,6 +435,8 @@ the pause stands in for a read that stalls:
   [measured before](#amendment-2026-12-27-reading-ahead-by-the-startup).
 - **The server tries the option once as it starts**, before it answers tunes,
   and gives up after 5 s. FFmpeg 6 and 7 refuse the option and fail the whole
-  command, so any failure leaves it out. An FFmpeg replaced while the server
-  runs is noticed at its next start; until then, going back from 8 to 7 would
-  stop every program from starting.
+  command, so any failure leaves it out. A check that timed out or could not
+  start FFmpeg is logged as a warning and not tried again until a restart, so
+  an FFmpeg 8 that was slow to answer goes without the option until then. An
+  FFmpeg replaced while the server runs is noticed at its next start; until
+  then, going back from 8 to 7 would stop every program from starting.
