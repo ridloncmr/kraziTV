@@ -1,6 +1,8 @@
 import { type Kysely, sql } from "kysely";
 import type { Migration } from "kysely/migration";
 
+import { runImmediateTransaction } from "../writes/immediate-transaction.js";
+
 const KNOWN_TYPES = sql.raw(
   "('show', 'commercial', 'filler', 'promo', 'bumper', 'station_id', 'infomercial')",
 );
@@ -9,10 +11,9 @@ export const clipTypesMigration: Migration = {
   // Stores what the owner says a folder or a file is for (breaks and branding
   // spec 0002). A file also keeps the type that comes of both, so lists can
   // filter and count by it. No folder is typed yet, so every file is a show.
-  // Kysely runs SQLite migrations without a transaction, so this one opens its
-  // own: a start stopped partway would otherwise fail every later one.
+  // One transaction, as 038 explains, so a stop partway leaves nothing behind.
   async up(db: Kysely<unknown>): Promise<void> {
-    await db.transaction().execute(async (trx) => {
+    await runImmediateTransaction(db, async (trx) => {
       await sql`create table media_folder_types (
         media_root_id text not null references media_roots(id) on delete cascade,
         path text not null,
@@ -35,7 +36,7 @@ export const clipTypesMigration: Migration = {
 
   // Drops every type the owner set, which nothing can work out again.
   async down(db: Kysely<unknown>): Promise<void> {
-    await db.transaction().execute(async (trx) => {
+    await runImmediateTransaction(db, async (trx) => {
       await trx.schema
         .alterTable("media_items")
         .dropColumn("effective_clip_type")

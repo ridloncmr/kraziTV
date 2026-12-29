@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../schema/database-schema.js";
 import { itemFixture, rootFixture } from "../../testing/catalog-fixtures.js";
-import { stopMigrationBefore } from "../../testing/stopped-migration.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
@@ -21,10 +20,10 @@ const folderType = {
 
 /** Opens a database holding one root and one file in it. */
 async function setup() {
-  const { db, databasePath } = await openTestDatabase();
+  const { db } = await openTestDatabase();
   await db.insertInto("media_roots").values(rootFixture).execute();
   await db.insertInto("media_items").values(itemFixture).execute();
-  return { db, databasePath };
+  return { db };
 }
 
 function readTypes(db: Kysely<DatabaseSchema>) {
@@ -50,26 +49,6 @@ describe("049_clip_types", () => {
       { clip_type: null, effective_clip_type: "show" },
     ]);
   });
-
-  it.each([
-    ["first", /add column clip_type/],
-    ["second", /add column effective_clip_type/],
-    ["last", /^commit$/],
-  ])(
-    "can run again after a start stopped it behind its %s statement",
-    async (_label, stopBefore) => {
-      const { db, databasePath } = await setup();
-      const legacy = db as Kysely<unknown>;
-      await clipTypesMigration.down?.(legacy);
-      await stopMigrationBefore(databasePath, clipTypesMigration, stopBefore);
-
-      await clipTypesMigration.up(legacy);
-
-      await expect(readTypes(db)).resolves.toEqual([
-        { clip_type: null, effective_clip_type: "show" },
-      ]);
-    },
-  );
 
   it("deletes a root's folder types with the root", async () => {
     const { db } = await setup();

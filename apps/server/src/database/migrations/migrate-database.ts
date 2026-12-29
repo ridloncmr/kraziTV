@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely";
+import { type Kysely, sql } from "kysely";
 import {
   type Migration,
   type MigrationProvider,
@@ -55,6 +55,10 @@ import { breakEditsMigration } from "./047-break-edits.js";
 import { pauseBreakScanMigration } from "./048-pause-break-scan.js";
 import { clipTypesMigration } from "./049-clip-types.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
+import {
+  isBusy,
+  WriteAuthorityBusyError,
+} from "../writes/immediate-transaction.js";
 
 const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "001_initial_catalog": initialCatalogMigration,
@@ -115,18 +119,65 @@ class CommittedMigrationProvider implements MigrationProvider {
   }
 }
 
-// Applies the committed migration history and surfaces the original migration error.
+/**
+ * Applies the committed migration history and surfaces the original migration
+ * error. A failure while another server used the database says so, because the
+ * error alone, such as a table that already exists, reads as damage when that
+ * server simply made the change first.
+ */
 export async function migrateDatabase(
   db: Kysely<DatabaseSchema>,
 ): Promise<void> {
+  const versionBefore = await readDataVersion(db);
   const { error } = await new Migrator({
     db,
     provider: new CommittedMigrationProvider(),
   }).migrateToLatest();
+  if (error === undefined) return;
 
-  if (error !== undefined) {
-    // Kysely types the failure as unknown; rethrow it unwrapped.
-    // eslint-disable-next-line @typescript-eslint/only-throw-error
-    throw error;
+  if (error instanceof WriteAuthorityBusyError || isBusy(error)) {
+    throw anotherServerError(error);
   }
+  if (mayComeFromAnotherServer(error)) {
+    // A failing disk can refuse this read too, and must not hide the first error.
+    const versionAfter = await readDataVersion(db).catch(() => versionBefore);
+    if (versionAfter !== versionBefore) throw anotherServerError(error);
+  }
+  // Kysely types the failure as unknown; rethrow it unwrapped.
+  // eslint-disable-next-line @typescript-eslint/only-throw-error
+  throw error;
+}
+
+/** Tells the owner what to do when a second server got in the way of a start. */
+export function anotherServerError(cause: unknown): Error {
+  return new Error(
+    "Could not upgrade the database while another kraziTV server was using it. Leave only one running, then start it again.",
+    { cause },
+  );
+}
+
+/**
+ * Whether a change another server made first could cause this error: SQLite's
+ * general error, such as a table that already exists, or a migration's own
+ * check, which has no code. A full disk has its own code, and must not reach
+ * the version check, because it can change the version by itself.
+ */
+function mayComeFromAnotherServer(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (!("code" in error) || error.code === "SQLITE_ERROR")
+  );
+}
+
+/**
+ * Changes when another connection commits, and also when the disk fills after
+ * SQLite has started moving a large transaction out of its cache.
+ */
+async function readDataVersion(
+  db: Kysely<DatabaseSchema>,
+): Promise<number | undefined> {
+  const { rows } = await sql<{
+    data_version: number;
+  }>`pragma data_version`.execute(db);
+  return rows[0]?.data_version;
 }
