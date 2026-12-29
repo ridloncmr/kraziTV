@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../schema/database-schema.js";
 import { itemFixture, rootFixture } from "../../testing/catalog-fixtures.js";
+import { stopMigrationBefore } from "../../testing/stopped-migration.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
@@ -20,10 +21,10 @@ const folderType = {
 
 /** Opens a database holding one root and one file in it. */
 async function setup() {
-  const { db } = await openTestDatabase();
+  const { db, databasePath } = await openTestDatabase();
   await db.insertInto("media_roots").values(rootFixture).execute();
   await db.insertInto("media_items").values(itemFixture).execute();
-  return db;
+  return { db, databasePath };
 }
 
 function readTypes(db: Kysely<DatabaseSchema>) {
@@ -35,7 +36,7 @@ function readTypes(db: Kysely<DatabaseSchema>) {
 
 describe("049_clip_types", () => {
   it("makes every existing item a show with no type of its own", async () => {
-    const db = await setup();
+    const { db } = await setup();
     const legacy = db as Kysely<unknown>;
     await db
       .updateTable("media_items")
@@ -50,8 +51,28 @@ describe("049_clip_types", () => {
     ]);
   });
 
+  it.each([
+    ["first", /add column clip_type/],
+    ["second", /add column effective_clip_type/],
+    ["last", /^commit$/],
+  ])(
+    "can run again after a start stopped it behind its %s statement",
+    async (_label, stopBefore) => {
+      const { db, databasePath } = await setup();
+      const legacy = db as Kysely<unknown>;
+      await clipTypesMigration.down?.(legacy);
+      await stopMigrationBefore(databasePath, clipTypesMigration, stopBefore);
+
+      await clipTypesMigration.up(legacy);
+
+      await expect(readTypes(db)).resolves.toEqual([
+        { clip_type: null, effective_clip_type: "show" },
+      ]);
+    },
+  );
+
   it("deletes a root's folder types with the root", async () => {
-    const db = await setup();
+    const { db } = await setup();
     await db.insertInto("media_folder_types").values(folderType).execute();
     await db.deleteFrom("media_items").execute();
 
@@ -63,7 +84,7 @@ describe("049_clip_types", () => {
   });
 
   it("refuses an unknown type anywhere, and a null effective one", async () => {
-    const db = await setup();
+    const { db } = await setup();
     // Typed as known, since each deliberately breaks its column.
     const unknown = "advert" as "commercial";
 

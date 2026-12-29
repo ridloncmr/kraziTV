@@ -283,6 +283,36 @@ describe("ClipTypeRepository.setOwnTypes", () => {
     await expect(typed(db)).resolves.toEqual({ movie: "promo" });
   });
 
+  it("tells apart the same folder cataloged under two nested roots", async () => {
+    const { db, clipTypes } = await setup([]);
+    const nested = { ...animeRootFixture, id: "nested", path: `${ROOT}/Ads` };
+    await db
+      .insertInto("media_roots")
+      .values({ ...nested, path_key: nested.path })
+      .execute();
+    const path = `${nested.path}/cola.mp4`;
+    await db
+      .insertInto("media_items")
+      .values([
+        itemFixtureAt("outer", path),
+        itemFixtureAt("inner", path, { media_root_id: nested.id }),
+      ])
+      .execute();
+    await clipTypes.setFolderType(folder(""), "promo");
+    await clipTypes.setFolderType(
+      { mediaRootId: nested.id, path: nested.path },
+      "commercial",
+    );
+    await clipTypes.setOwnTypes(["outer", "inner"], "bumper");
+
+    await clipTypes.setOwnTypes(["outer", "inner"], null);
+
+    await expect(typed(db)).resolves.toEqual({
+      outer: "promo",
+      inner: "commercial",
+    });
+  });
+
   it("writes nothing when any file is unknown or removed", async () => {
     const { db, clipTypes } = await setup();
     await db
