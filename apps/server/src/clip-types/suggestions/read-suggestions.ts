@@ -1,10 +1,10 @@
-import { posix, win32 } from "node:path";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import {
   derivePathHints,
   mediaPathSegments,
   normalizeMediaPath,
+  pathsOf,
   seriesEpisode,
   suggestClipType,
   type PathHints,
@@ -112,11 +112,6 @@ export function suggestionGroupKeys(
     folderKeys.set(folder, folderKey);
     return [mediaRootId, evidence, startsTicked, folderKey].join("\u0000");
   };
-}
-
-/** The path rules of the platform the catalog's paths were written on. */
-export function pathsOf(platform: PathPlatform) {
-  return platform === "win32" ? win32 : posix;
 }
 
 /**

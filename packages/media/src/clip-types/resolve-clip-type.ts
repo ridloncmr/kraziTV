@@ -1,6 +1,8 @@
-import { posix, win32 } from "node:path";
-
-import { mediaPathSegments, type PathPlatform } from "../paths/media-path.js";
+import {
+  mediaPathSegments,
+  pathsOf,
+  type PathPlatform,
+} from "../paths/media-path.js";
 import type { ClipType } from "./clip-type.js";
 
 /** A folder, or a media root itself, whose clip type the owner set. */
@@ -46,7 +48,7 @@ export function resolveFolderClipType(
   typedFolders: readonly TypedFolder[],
   platform: PathPlatform,
 ): ClipType {
-  const paths = platform === "win32" ? win32 : posix;
+  const paths = pathsOf(platform);
   return resolveClipType(
     { path: paths.join(folderPath, "file"), ownType: null },
     typedFolders,
