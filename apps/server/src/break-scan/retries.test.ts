@@ -6,7 +6,16 @@ import {
   setUpBreakScanChannel,
   STAMP,
 } from "../testing/break-scan-channel-setup.js";
-import { FADE, FOUND, HOUR, MINUTE } from "../testing/break-scan-setup.js";
+import {
+  failure,
+  FADE,
+  FOUND,
+  GONE,
+  HOUR,
+  MINUTE,
+  REST_MS,
+  TWO_MARKS,
+} from "../testing/break-scan-setup.js";
 import {
   animeRootFixture,
   itemFixture,
@@ -20,16 +29,8 @@ import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 afterEach(cleanUpTestEnvironment);
 
 const ANSWER_LIMIT_MS = MINUTE;
-const REST_MS = 10 * MINUTE;
 const STOP_GRACE_MS = 15_000;
 const CHECK_LIMIT_MS = (itemFixture.duration_ms ?? 0) + 10 * MINUTE;
-const TWO_MARKS = [
-  { startMs: 40 * MINUTE, title: "Act Two" },
-  { startMs: 80 * MINUTE, title: "Act Three" },
-];
-/** What the disk says of a file it does not have. */
-const GONE: FileState["stamp"] = { fileSize: null, fileModifiedAt: null };
-const failure = () => new BreakDetectionError("FFmpeg exited with code 1");
 
 /** Starts the channel setup with "a" as the only file its channel plays. */
 async function setUp(maxRunning = 1) {
@@ -38,7 +39,7 @@ async function setUp(maxRunning = 1) {
     .deleteFrom("media_collection_items")
     .where("media_item_id", "=", "b")
     .execute();
-  const { service, timers, clock, db, detector } = context;
+  const { service, clock, db, detector, passAnHour } = context;
   /** Waits until a check of "a" ended with these tries counted and the service is idle. */
   const ended = async (row: object) => {
     await vi.waitFor(async () =>
@@ -53,12 +54,6 @@ async function setUp(maxRunning = 1) {
     await vi.waitFor(async () =>
       expect((await service.read("a"))?.request).not.toBe("checking"),
     );
-  };
-  /** Lets the hour pass and the timer the idle service set go off. */
-  const passAnHour = async () => {
-    await vi.waitFor(() => expect(timers.delays).toContain(HOUR));
-    clock.advance(HOUR);
-    timers.fire(HOUR);
   };
   /** Fails both tries of "a"; the count is of checks started before. */
   const failTwice = async (startedBefore = 0) => {
@@ -80,7 +75,7 @@ async function setUp(maxRunning = 1) {
     expect(detector.started).toHaveLength(before);
     findLeft.mockRestore();
   };
-  return { ...context, ended, passAnHour, failTwice, startsNothing };
+  return { ...context, ended, failTwice, startsNothing };
 }
 
 /** Catalogs "other" on a second media root. */

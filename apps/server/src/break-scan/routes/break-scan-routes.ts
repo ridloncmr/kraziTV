@@ -31,11 +31,15 @@ const editBody = z.discriminatedUnion("kind", [
  * Registers the routes that read one item's breaks, edit them, and ask for a
  * check of it, whether its first, another, or one more after it failed for good.
  * A check runs in the background, so its caller reads the breaks again until
- * `request` is null.
+ * `request` is null. A pause holds up every check but those asked for one file
+ * at a time.
  */
 export function registerBreakScanRoutes(
   server: FastifyInstance,
-  breakScans: Pick<BreakScanService, "read" | "request" | "edit">,
+  breakScans: Pick<
+    BreakScanService,
+    "read" | "request" | "checkNext" | "pause" | "resume" | "edit"
+  >,
 ): void {
   server.get("/media-items/:id/breaks", async (request, reply) => {
     const { id } = idParams.parse(request.params);
@@ -55,6 +59,36 @@ export function registerBreakScanRoutes(
       case "unavailable":
         return sendMediaItemUnavailable(reply, id);
     }
+  });
+
+  server.post("/media-items/:id/breaks/check-next", async (request, reply) => {
+    const { id } = idParams.parse(request.params);
+    switch (await breakScans.checkNext(id)) {
+      case "requested":
+        return reply.status(202).send();
+      case "not_found":
+        return sendMediaItemNotFound(reply, id);
+      case "unavailable":
+        return sendMediaItemUnavailable(reply, id);
+      case "not_waiting":
+        return sendApiError(
+          reply,
+          409,
+          "break_check_not_waiting",
+          "This file is not waiting to be checked for breaks",
+          { mediaItemId: id },
+        );
+    }
+  });
+
+  server.post("/break-scan/pause", async (_request, reply) => {
+    await breakScans.pause();
+    return reply.status(204).send();
+  });
+
+  server.post("/break-scan/resume", async (_request, reply) => {
+    await breakScans.resume();
+    return reply.status(204).send();
   });
 
   // Answers with the breaks as edited, so the caller need not read them again.

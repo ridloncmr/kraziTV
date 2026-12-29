@@ -11,4 +11,6 @@ export interface ServerSettingsTable {
   video_encoder: Generated<"auto" | "software">;
   /** 1 while the daily quick look runs; on until the owner turns it off. */
   daily_look: ColumnType<number, number | undefined, number>;
+  /** 1 while the owner has paused the checks for breaks. */
+  break_scan_paused: ColumnType<number, number | undefined, number>;
 }

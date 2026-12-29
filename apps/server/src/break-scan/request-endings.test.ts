@@ -1,10 +1,9 @@
-import { BreakDetectionError } from "@krazitv/media";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { removeFromCatalog } from "../catalog-removal/writes/remove-from-catalog.js";
 import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
 import { setUpBreakScanChannel } from "../testing/break-scan-channel-setup.js";
-import { FOUND, HOUR } from "../testing/break-scan-setup.js";
+import { failure, FOUND, GONE, HOUR } from "../testing/break-scan-setup.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { ControlledBreakDetector } from "../testing/controlled-break-detector.js";
 import { flushMicrotasks } from "../testing/flush-microtasks.js";
@@ -13,31 +12,19 @@ import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 afterEach(cleanUpTestEnvironment);
 
 const REPLACED = { fileSize: 900, fileModifiedAt: 2_600 };
-const GONE = { fileSize: null, fileModifiedAt: null };
-const failure = () => new BreakDetectionError("FFmpeg exited with code 1");
 
 /** Asks for "d", which no channel plays, so only its request has it checked. */
 async function setUpRequest(item: object = {}) {
   const context = await setUpBreakScanChannel();
-  const { db, service, clock, timers, detector, setItem } = context;
+  const { service, detector, requested, setItem } = context;
   await setItem("a", { status: "missing" });
   await setItem("b", { status: "missing" });
   if (Object.keys(item).length > 0) await setItem("d", item);
-  const requested = async () =>
-    (await db.selectFrom("media_break_requests").selectAll().execute()).map(
-      (row) => row.media_item_id,
-    );
   /** Waits until a check of "d" left its row like this. */
   const left = (row: object) =>
     vi.waitFor(async () =>
       expect(await context.scanRows()).toMatchObject([row]),
     );
-  /** Lets the hour pass and the timer the idle service set go off. */
-  const passAnHour = async () => {
-    await vi.waitFor(() => expect(timers.delays).toEqual([HOUR]));
-    clock.advance(HOUR);
-    timers.fire(HOUR);
-  };
   /** Replaces "d" on the disk during its nth check. */
   const replaceDuring = async (count: number) => {
     const check = await context.started(count);
@@ -63,9 +50,7 @@ async function setUpRequest(item: object = {}) {
   await service.request("d");
   return {
     ...context,
-    requested,
     left,
-    passAnHour,
     replaceDuring,
     catalogReplaced,
     isCheckedAtLast,
@@ -81,6 +66,21 @@ describe("BreakScanService, ending a request", () => {
   it("ends it at the second failure, not the first", async () => {
     const context = await setUpRequest();
     (await context.started(1)).reject(failure());
+    await context.left({ state: "failed", tries: 1 });
+    expect(await context.requested()).toEqual(["d"]);
+
+    await context.passAnHour();
+    (await context.started(2)).reject(failure());
+    await context.left({ state: "failed", tries: 2 });
+    expect(await context.requested()).toEqual([]);
+  });
+
+  it("counts a failure of a check it was asked for again during as its first", async () => {
+    const context = await setUpRequest();
+    const check = await context.started(1);
+    // Gives back every try, the one under way included.
+    await context.service.request("d");
+    check.reject(failure());
     await context.left({ state: "failed", tries: 1 });
     expect(await context.requested()).toEqual(["d"]);
 

@@ -6,5 +6,7 @@ export interface MediaBreakRequestTable {
   /** Whether it goes ahead of every file waiting without this. */
   goes_first: SqliteBoolean;
   runs_while_paused: SqliteBoolean;
+  /** Whether to check the file even when its own chapter marks are breaks enough. */
+  includes_chapter_marks: SqliteBoolean;
   requested_at: number;
 }

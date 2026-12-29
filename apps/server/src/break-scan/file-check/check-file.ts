@@ -45,7 +45,8 @@ interface FileCheckTools extends FileDecoders {
 
 /**
  * How checking a file ended. Only an outcome says something about the file:
- * `not_needed` is one kraziTV chose whose own marks are breaks enough,
+ * `not_needed` is one whose own marks are breaks enough, unless it was asked
+ * for all the same,
  * `root_unreadable` one whose media root cannot be read, and `file_missing` one
  * that is not on the disk while its root can be read.
  */
@@ -140,7 +141,7 @@ async function openFile(
         target.mediaItemId,
         read.value,
       );
-      if (usesChapterMarks && !target.isRequested) {
+      if (usesChapterMarks && !target.includesChapterMarks) {
         return { kind: "not_needed" };
       }
       // Asked after the wait, or a check called off would open the file.

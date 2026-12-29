@@ -1,6 +1,11 @@
 // A break scan service over a seeded database, for tests only; production code
 // must never import this module.
-import type { BreakDetection, ChapterMark } from "@krazitv/media";
+import {
+  BreakDetectionError,
+  type BreakDetection,
+  type ChapterMark,
+  type FileState,
+} from "@krazitv/media";
 import { expect, vi } from "vitest";
 
 import { BreakScanService } from "../break-scan/break-scan-service.js";
@@ -27,6 +32,18 @@ export const SILENCE_BY_MARK = {
   silenceMs: 500,
 };
 export const MARK = { startMs: 40 * MINUTE, title: "Act Two" };
+/** Chapter marks enough for a fixture item to be left unchecked. */
+export const TWO_MARKS = [MARK, { startMs: 80 * MINUTE, title: "Act Three" }];
+/** How long a media root that cannot be read is left alone. */
+export const REST_MS = 10 * MINUTE;
+/** What the disk says of a file it does not have. */
+export const GONE: FileState["stamp"] = {
+  fileSize: null,
+  fileModifiedAt: null,
+};
+/** What a check that FFmpeg gave up on rejects with. */
+export const failure = () =>
+  new BreakDetectionError("FFmpeg exited with code 1");
 export const FOUND: BreakDetection = {
   candidates: [FADE, LONE_SILENCE, SILENCE_BY_MARK],
   loudnessLufs: -23.5,

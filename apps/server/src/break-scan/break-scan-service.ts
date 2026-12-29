@@ -10,6 +10,7 @@ import type {
   BreakCheckTarget,
   BreakEdit,
   BreakEditResult,
+  CheckNextRequest,
   ItemBreaks,
 } from "./contracts.js";
 import { checkFile, type FileDecoders } from "./file-check/check-file.js";
@@ -50,13 +51,15 @@ interface BreakScanOptions
 /** One check under way, from before its file is opened until it is saved. */
 interface RunningCheck {
   target: BreakCheckTarget;
-  /** Aborted when shutdown or a removal ends it, so it says nothing about the file. */
+  /** Aborted when shutdown, a pause or a removal ends it, so it says nothing about the file. */
   calledOff: AbortController;
   /**
    * Whether the owner asked for the item, or for another look at every file,
    * since it started: what it read of the file may be out of date.
    */
   isAskedAgain: boolean;
+  /** Whether a pause leaves it running, which the owner may ask for meanwhile. */
+  runsWhilePaused: boolean;
   /** Settles once it has ended and its place is free; never rejects. */
   done: Promise<void>;
 }
@@ -76,8 +79,10 @@ interface FilesLeft {
  * scan runs: first those the owner asked for, then what is left of the shows of
  * channels with commercials, soonest to air first. A failed file gets one retry
  * an hour later. One that is not on the disk, or whose media root cannot be
- * read, waits until it is back. Only requests and tries are stored. What is left
- * is worked out from the catalog, so a shutdown loses only the checks under way.
+ * read, waits until it is back. While paused, only the files the owner wants
+ * checked even then are. Only requests, tries and the pause are stored. What is
+ * left is worked out from the catalog, so a shutdown or a pause loses only the
+ * checks under way.
  */
 export class BreakScanService {
   readonly #options: BreakScanOptions;
@@ -102,6 +107,8 @@ export class BreakScanService {
   #fillings = 0;
   /** Looks again when the next failed file is due its retry; set while idle. */
   #retry: ScheduledTask | undefined;
+  /** Once loaded, changes only with a call of `#fillPlaces`, which notices it. */
+  #isPaused = false;
   #closing = false;
   /** Settles once every filling of free places so far has; never rejects. */
   #filled: Promise<void> = Promise.resolve();
@@ -115,20 +122,68 @@ export class BreakScanService {
     });
   }
 
-  /** Asks for one item to be checked, without waiting for the check. */
+  /** Reads the stored pause; run before the first look or request. */
+  async load(): Promise<void> {
+    this.#isPaused = await this.#options.breaks.readPaused();
+  }
+
+  /**
+   * Asks for one item to be checked ahead of all others and even while paused,
+   * without waiting for the check.
+   */
   request(mediaItemId: string): Promise<BreakCheckRequest> {
     const { breaks, now } = this.#options;
     return breaks.request(mediaItemId, now(), () => {
       const check = this.#running.get(mediaItemId);
-      if (check !== undefined) check.isAskedAgain = true;
-      this.#missing.delete(mediaItemId);
-      // The owner may have just plugged the drive back in. Its other files have
-      // to be listed again too, since the timer that would do so is gone.
-      if (this.#roots.release()) this.#look += 1;
-      // Here and not after the commit, or a choice could end between the two.
-      // Nothing waits for the filling here, and its reads wait for the commit.
-      this.#fillPlaces();
+      if (check !== undefined) check.runsWhilePaused = true;
+      this.#heedRequest(mediaItemId);
     });
+  }
+
+  /** Moves one waiting item to the front, which starts nothing while paused. */
+  async checkNext(mediaItemId: string): Promise<CheckNextRequest> {
+    const { breaks, channelsWithCommercials, now } = this.#options;
+    const channelIds = await channelsWithCommercials();
+    return breaks.checkNext(mediaItemId, channelIds, now(), () =>
+      this.#heedRequest(mediaItemId),
+    );
+  }
+
+  /**
+   * Gives a request its turn, inside the transaction that stores it and not
+   * after its commit, or a choice could end between the two. Nothing waits for
+   * the filling here, and its reads wait for the commit.
+   */
+  #heedRequest(mediaItemId: string): void {
+    const check = this.#running.get(mediaItemId);
+    if (check !== undefined) check.isAskedAgain = true;
+    this.#missing.delete(mediaItemId);
+    // The owner may have just plugged the drive back in. Its other files have
+    // to be listed again too, since the timer that would do so is gone.
+    if (this.#roots.release()) this.#look += 1;
+    this.#fillPlaces();
+  }
+
+  /**
+   * Stops the checks under way, giving their tries back, and starts none but
+   * those the owner wants even while paused, which go on. Lasts until `resume`,
+   * through a restart. A result being saved is saved whole.
+   */
+  async pause(): Promise<void> {
+    await this.#options.breaks.savePaused(true);
+    this.#isPaused = true;
+    for (const check of this.#running.values()) {
+      if (!check.runsWhilePaused) check.calledOff.abort();
+    }
+    this.#fillPlaces();
+  }
+
+  /** Ends a pause: what it stopped starts over, and the rest goes on. */
+  async resume(): Promise<void> {
+    await this.#options.breaks.savePaused(false);
+    this.#isPaused = false;
+    // The files it stopped left the list as they started, so it is made anew.
+    this.#wake();
   }
 
   /** Stores one owner's edit, even while a check of the item is under way. */
@@ -138,7 +193,8 @@ export class BreakScanService {
 
   /** Describes one item's breaks, or returns undefined when it is not cataloged. */
   async read(mediaItemId: string): Promise<ItemBreaks | undefined> {
-    const stored = await this.#options.breaks.read(mediaItemId);
+    const { breaks: scans, now } = this.#options;
+    const stored = await scans.read(mediaItemId, now());
     if (stored === undefined) return undefined;
     const { isRequested, ...breaks } = stored;
     const isChecking = this.#running.has(mediaItemId);
@@ -210,13 +266,20 @@ export class BreakScanService {
    */
   #fillPlaces(): void {
     this.#fillings += 1;
+    const filling = this.#fillings;
     this.#filled = this.#filled
       .then(async () => {
+        // A later one waits behind this one and would only do the same again.
+        if (filling !== this.#fillings) return;
         while (this.#mayStart()) {
           const target = await this.#findNext();
           // Asked again after the wait: a scan or shutdown may have begun.
           if (target === undefined || !this.#mayStart()) return;
+          // One found just before a pause is found again once it ends.
+          if (this.#isPaused && !target.runsWhilePaused) continue;
           this.#start(target);
+          // A resume may fill every place, each after reading all requests.
+          await yieldToEventLoop();
         }
       })
       .catch((err: unknown) => {
@@ -255,11 +318,22 @@ export class BreakScanService {
         const requested = await breaks.findNextRequested({
           exceptIds: [...this.#running.keys(), ...this.#missing],
           unreadableRootIds: this.#roots.restingIds(),
+          isPaused: this.#isPaused,
           now: at,
         });
+        if (requested === "passed_over") {
+          await yieldToEventLoop();
+          continue;
+        }
         if (requested !== undefined) return requested;
         const nextRetryAt = (await breaks.findNextRetryAt(at)) ?? Infinity;
         searched = { fillings, at, nextRetryAt };
+      }
+
+      if (this.#isPaused) {
+        // Nothing else may start. Whatever changes that fills the places again.
+        await this.#awaitNextRetry(searched.at);
+        return undefined;
       }
 
       const left = await this.#findLeft();
@@ -361,6 +435,7 @@ export class BreakScanService {
       target,
       calledOff: new AbortController(),
       isAskedAgain: false,
+      runsWhilePaused: target.runsWhilePaused,
       done: Promise.resolve(),
     };
     this.#running.set(target.mediaItemId, check);

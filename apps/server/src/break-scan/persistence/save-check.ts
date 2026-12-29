@@ -45,11 +45,14 @@ export function findLastCheck(
 
 /**
  * Stores how one check ended, inside the caller's transaction, and ends the
- * item's request once the file was checked or has had every try. Only this and
- * removal from the catalog end a request, so whatever says nothing about the
- * file keeps it by giving its try back. `stamp` names the version of the file
- * that was checked; an unknown one names none, so the row keeps the version it
- * had, and with it what an earlier check of that version found.
+ * item's request once the file was checked or has had every try. Besides
+ * removal from the catalog, the only other end of a request is
+ * `endNeedlessRequests`, where the next one is chosen: no check runs of a file
+ * whose own marks are enough, or that is back at a version that failed every
+ * try. So whatever says nothing about the file keeps its request by giving its
+ * try back. `stamp` names the version of the file that was checked; an unknown
+ * one names none, so the row keeps the version it had, and with it what an
+ * earlier check of that version found.
  */
 export async function saveCheck(
   trx: Kysely<DatabaseSchema>,

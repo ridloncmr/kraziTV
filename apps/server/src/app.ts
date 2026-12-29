@@ -399,10 +399,11 @@ export function buildServer(
   // maintenance pass, and the checks for breaks left waiting. Each logs
   // failures instead of blocking startup. Only an unreadable setting stops it,
   // since ignoring one could put a chip the owner turned off back on the air,
-  // or wake drives the owner lets sleep.
+  // wake drives the owner lets sleep, or end a pause.
   server.addHook("onReady", async () => {
     await dependencies.videoEncoder.load();
     await dependencies.quickLook.load();
+    await dependencies.breakScans.load();
     await dependencies.auth.deleteExpiredSessions(server.log);
     await dependencies.catalogRemovals.purge(server.log);
     await applyProgrammingTimezone(dependencies.schedules, server.log);

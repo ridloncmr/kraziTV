@@ -12,16 +12,18 @@ import type { MediaBreakEditTable } from "../../database/schema/media-break-edit
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { findChaptersByItem } from "../../media-items/persistence/media-chapters.js";
 import type { BreakSummary, StoredItemBreaks } from "../contracts.js";
-import { isCheckCurrent } from "./needs-check.js";
+import { isCheckCurrent, isRequestWaiting } from "./needs-check.js";
 
 /**
  * Reads the breaks of any number of items, by ID; one not cataloged is left
  * out. Trust comes from today's rules, whichever ones gathered the evidence.
+ * `now` tells whether a failed one's retry is due.
  * One transaction, so evidence and state never come from two different checks.
  */
 export async function readItemBreaks(
   db: Kysely<DatabaseSchema>,
   mediaItemIds: readonly string[],
+  now: number,
 ): Promise<Map<string, StoredItemBreaks>> {
   const { items, candidates, chapters, edits } = await db
     .transaction()
@@ -53,10 +55,6 @@ export async function readItemBreaks(
         state: item.state ?? "unchecked",
         finishedAt: item.finished_at,
         failureReason: item.failure_reason,
-        // A request outlives a first failure, for the retry an hour later. A
-        // file that changed since does not wait for that.
-        isRequested:
-          item.requested_at !== null && !(item.state === "failed" && isCurrent),
         noBreaks,
         isEdited: noBreaks || own.length > 0,
         // A file kept whole has no break point that could have moved.
@@ -71,12 +69,21 @@ export async function readItemBreaks(
             catalogStamp,
           ),
       };
+      const { includes_chapter_marks } = item;
+      const isRequested = (usesChapterMarks: boolean) =>
+        includes_chapter_marks !== null &&
+        isRequestWaiting(
+          { ...item, includes_chapter_marks },
+          usesChapterMarks,
+          now,
+        );
       // Never probed, so there is no telling where its ends are.
       if (item.duration_ms === null) {
         return [
           item.id,
           {
             ...stored,
+            isRequested: isRequested(false),
             usesChapterMarks: false,
             isChecked: false,
             breakPoints: [],
@@ -105,6 +112,7 @@ export async function readItemBreaks(
         item.id,
         {
           ...stored,
+          isRequested: isRequested(usesChapterMarks),
           usesChapterMarks,
           isChecked,
           breakPoints: deriveBreakPoints(evidence, facts),
@@ -123,7 +131,8 @@ export async function summarizeBreaks(
   db: Kysely<DatabaseSchema>,
   mediaItemIds: readonly string[],
 ): Promise<Map<string, BreakSummary>> {
-  const items = await readItemBreaks(db, mediaItemIds);
+  // Nothing counted here depends on the time.
+  const items = await readItemBreaks(db, mediaItemIds, 0);
   return new Map(
     [...items].map(([id, { breakPoints, usesChapterMarks, isChecked }]) => [
       id,
@@ -156,6 +165,7 @@ function findItems(trx: Kysely<DatabaseSchema>, ids: readonly string[]) {
         "items.probed_file_modified_at",
         "content.content_type",
         "scans.state",
+        "scans.tries",
         "scans.finished_at",
         "scans.failure_reason",
         "scans.rules_version",
@@ -164,7 +174,7 @@ function findItems(trx: Kysely<DatabaseSchema>, ids: readonly string[]) {
         "scans.no_breaks",
         "scans.edited_file_size",
         "scans.edited_file_modified_at",
-        "requests.requested_at",
+        "requests.includes_chapter_marks",
       ])
       .where("items.id", "in", jsonIdList(ids))
       // The plus is there for the reason `selectTargets` gives.
