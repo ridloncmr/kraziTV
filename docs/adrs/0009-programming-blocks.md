@@ -41,6 +41,16 @@ progress resets for it, so each **Reshuffle…** starts a new order that still
 repeats for the same inputs; a count of 0 keeps the earlier seed. See
 [release-polish decision 19](../specs/features/004-release-polish/README.md).
 
+Amended on 2026-12-29: when the last selected item is deleted from the
+catalog, an ordered mode resumes after the channel's latest program from that
+collection and mode still in the catalog, or from the beginning when none has
+aired since the last progress reset. The recorded position no longer applies
+there: deleting files that aired shortens the list, so the old position skipped
+programs, and the next regeneration put them back. The recorded position stays
+the fallback for an item that only left the collection. The removal makes this
+correction itself, before the purge, for every channel. See
+[MVP spec 0010](../specs/features/001-mvp/specs/0010-catalog-removal.md#removal).
+
 ## Context
 
 kraziTV's end state is a TV programming scheduler. A user assigns collections to
@@ -109,7 +119,8 @@ Catalog -> Media collections -> Programming blocks -> Schedule entries -> Playou
   selected and the ordered position it held. When membership or the effective
   order changes, selection resumes after that item in the new order, wrapping
   at the end. If the item has left the collection, the recorded position
-  modulo the new member count is the fallback. Position alone is not enough
+  modulo the new member count is the fallback; an item deleted from the catalog
+  follows the 2026-12-29 amendment instead. Position alone is not enough
   once orders can change under a running channel: it would silently skip or
   replay content the identity still locates. Content may still replay or skip
   after a large reorder; kraziTV shows the upcoming selections rather than

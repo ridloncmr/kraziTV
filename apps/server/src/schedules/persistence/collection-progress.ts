@@ -1,3 +1,5 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import {
   type CollectionProgress,
   METADATA_PLAYBACK_MODES,
@@ -7,7 +9,7 @@ import {
   type RestorableEntry,
   restorePlaybackProgress,
 } from "@krazitv/krazi-brain";
-import type { Insertable, Kysely } from "kysely";
+import type { Insertable, Kysely, RawBuilder } from "kysely";
 
 import type { ChannelCollectionProgressTable } from "../../database/schema/channel-collection-progress-table.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
@@ -82,6 +84,63 @@ export async function restoreDeletedProgress(
     deletedEntries,
   )) {
     await upsertProgress(trx, channelId, restored, now);
+  }
+}
+
+/**
+ * Moves every channel's progress off the removed `items`, to after its latest
+ * program still in the catalog, or to the beginning without one since its last
+ * reset. Regeneration restores only what it deleted entries of, so a show with
+ * nothing scheduled ahead would otherwise resume at a removed item's position
+ * in a list that has become shorter. Goes over progress rather than affected
+ * channels, because a show taken off a channel keeps its place for its return.
+ * Runs in the removal's transaction once the items are marked removed: a purge
+ * leaves nothing to tell which item the progress named. Random names no item,
+ * so it keeps its index.
+ */
+export async function restoreRemovedProgress(
+  trx: Executor,
+  items: RawBuilder<string>,
+  now: number,
+): Promise<void> {
+  const rows = await trx
+    .selectFrom("channel_collection_progress")
+    .select([
+      "channel_id",
+      "media_collection_id",
+      "playback_mode",
+      "reset_sequence_number",
+    ])
+    .where("last_media_item_id", "in", items)
+    .execute();
+  for (const row of rows) {
+    // Each search passes over every program the removal takes from a show, so
+    // many shows with a long history in one go would hold up every stream.
+    await yieldToEventLoop();
+    const latest = await findLatestCollectionEntry(
+      trx,
+      row.channel_id,
+      row.media_collection_id,
+      row.playback_mode,
+    );
+    const kept =
+      latest !== undefined &&
+      latest.sequenceNumber >= (row.reset_sequence_number ?? 0)
+        ? latest
+        : undefined;
+    await upsertProgressColumns(
+      trx,
+      {
+        channelId: row.channel_id,
+        mediaCollectionId: row.media_collection_id,
+        playbackMode: row.playback_mode,
+      },
+      {
+        last_media_item_id: kept?.mediaItemId ?? NO_PROGRESS.lastMediaItemId,
+        last_position: kept?.playbackIndex ?? NO_PROGRESS.lastPosition,
+      },
+      now,
+    );
   }
 }
 

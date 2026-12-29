@@ -10,7 +10,7 @@ export interface ChannelCollectionProgressTable {
   channel_id: string;
   media_collection_id: string;
   playback_mode: PlaybackMode;
-  /** Set null when purge deletes the item, so selection falls back to the position. */
+  /** A removal moves it to a program still in the catalog; the purge would set it null. */
   last_media_item_id: string | null;
   last_position: number | null;
   next_selection_index: number;

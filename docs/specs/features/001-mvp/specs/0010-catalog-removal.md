@@ -196,10 +196,13 @@ IDs, never one statement per item, so removing a root with thousands of items
 stays a handful of statements.
 
 Removing items from a collection changes membership positions exactly as a
-membership replacement does today. Chronological progress keeps its position
-number, so the open question in the
-[programming feature](../../002-programming/README.md) about resuming after
-the last aired item applies here too.
+membership replacement does today. Playback progress differs: where a channel's
+progress through a collection names a removed item, the removal moves it to that
+channel's latest program in the same collection and mode still in the catalog,
+or to the beginning when it has none since its last progress reset. This
+covers every channel, affected or not, because a show with nothing scheduled
+ahead, or taken off the channel, keeps its place too. See the 2026-12-29
+amendment of [ADR 0009](../../../../adrs/0009-programming-blocks.md).
 
 ### Interrupting what is airing
 
