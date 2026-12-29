@@ -11,6 +11,7 @@ import {
   titledItemFixture,
 } from "../../testing/catalog-fixtures.js";
 import { ControlledBreakDetector } from "../../testing/controlled-break-detector.js";
+import { ManualTimers } from "../../testing/manual-timers.js";
 import { expectRefusal } from "../../testing/refusal-details.js";
 import {
   cleanUpTestEnvironment,
@@ -55,7 +56,7 @@ async function seed(db: Kysely<DatabaseSchema>): Promise<void> {
 async function setup() {
   const detector = new ControlledBreakDetector();
   const scan = { running: false };
-  const { server } = await startTestServer({
+  const { server, db } = await startTestServer({
     seed,
     overrides: (db) => ({
       breakScans: new BreakScanService({
@@ -63,15 +64,17 @@ async function setup() {
         detect: detector.detect,
         readChapters: detector.readChapters,
         readState: detector.readState,
+        assertListed: detector.assertListed,
         channelsWithCommercials: async () => [],
         maxRunning: 1,
         isScanning: () => scan.running,
         now: () => FIXTURE_TIME,
+        timers: new ManualTimers(),
         log: { warn: () => {}, error: () => {} },
       }),
     }),
   });
-  return { server, detector, scan };
+  return { server, db, detector, scan };
 }
 
 const BREAKS_URL = `/media-items/${itemFixture.id}/breaks`;
@@ -133,6 +136,29 @@ describe("break scan routes", () => {
         ],
       }),
     );
+  });
+
+  it("tries a file again that could not be checked twice", async () => {
+    const { server, db, detector } = await setup();
+    await db
+      .insertInto("media_break_scans")
+      .values({
+        media_item_id: itemFixture.id,
+        state: "failed",
+        failure_reason: "FFmpeg exited with code 1",
+        tries: 2,
+        finished_at: FIXTURE_TIME,
+      })
+      .execute();
+    expect((await send(server, "GET", BREAKS_URL)).body).toMatchObject({
+      state: "failed",
+      request: null,
+    });
+
+    const answer = await send(server, "POST", `${BREAKS_URL}/check`);
+
+    expect(answer.status).toBe(202);
+    await vi.waitFor(() => expect(detector.started).toHaveLength(1));
   });
 
   it("answers each edit with the breaks it leaves", async () => {

@@ -237,10 +237,12 @@ export async function startTestServer(
       detect: breakDetector.detect,
       readChapters: breakDetector.readChapters,
       readState: breakDetector.readState,
+      assertListed: breakDetector.assertListed,
       channelsWithCommercials: async () => [],
       maxRunning: 1,
       isScanning: () =>
         wired.dependencies?.scanner.isAnyRootScanning() ?? false,
+      timers: new SystemRuntime(),
       now: Date.now,
       log: pino({ level: "silent" }),
     }),

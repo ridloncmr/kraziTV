@@ -25,6 +25,7 @@ import { ControlledProber } from "../testing/controlled-prober.js";
 import { IdleMetadataRefresh } from "../testing/idle-metadata-refresh.js";
 import { PROBE_RESULT } from "../testing/discovery-fixtures.js";
 import { manualClock, type ManualClock } from "../testing/manual-clock.js";
+import { ManualTimers } from "../testing/manual-timers.js";
 import { recordingLog } from "../testing/recording-log.js";
 import {
   cleanUpTestEnvironment,
@@ -75,9 +76,11 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
         detect: breakDetector.detect,
         readChapters: breakDetector.readChapters,
         readState: breakDetector.readState,
+        assertListed: breakDetector.assertListed,
         channelsWithCommercials: async () => [channelFixture.id],
         maxRunning: 1,
         isScanning: (): boolean => scanner.isAnyRootScanning(),
+        timers: new ManualTimers(),
         now: clock.now,
         log: recordingLog(),
       });
@@ -426,6 +429,9 @@ describe("scanning only new files", () => {
 
       clock.advance(1_000);
       await writeFile(file("Bravo.mkv"), "media");
+      const { signal } = new AbortController();
+      const { stamp } = await readFileState(file("Bravo.mkv"), { signal });
+      breakDetector.stamps.set(file("Bravo.mkv"), stamp);
       // An hour long, or the channel's schedule takes thousands of entries.
       const outcomes = {
         "Bravo.mkv": { ...PROBE_RESULT, durationMs: 60 * 60_000 },

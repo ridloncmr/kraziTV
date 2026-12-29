@@ -13,10 +13,12 @@ import {
 } from "./catalog-fixtures.js";
 import { ControlledBreakDetector } from "./controlled-break-detector.js";
 import { manualClock } from "./manual-clock.js";
+import { ManualTimers } from "./manual-timers.js";
 import { recordingLog } from "./recording-log.js";
 import { openTestDatabase } from "./test-environment.js";
 
 export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
 export const FADE = { instantMs: 20 * MINUTE, blackMs: 600, silenceMs: 900 };
 const LONE_SILENCE = { instantMs: 30 * MINUTE, blackMs: 0, silenceMs: 700 };
 export const SILENCE_BY_MARK = {
@@ -55,6 +57,7 @@ export async function setUpBreakScans({
     .execute();
   const detector = new ControlledBreakDetector();
   const clock = manualClock(FIXTURE_TIME);
+  const timers = new ManualTimers();
   const log = recordingLog();
   const scan = { running: false };
   const breaks = new BreakScanRepository(db);
@@ -65,10 +68,12 @@ export async function setUpBreakScans({
       detect: over.detect,
       readChapters: over.readChapters,
       readState: over.readState,
+      assertListed: over.assertListed,
       channelsWithCommercials: async () => channelIds,
       maxRunning,
       isScanning: () => scan.running,
       now: clock.now,
+      timers,
       log,
     });
   const service = boot();
@@ -118,6 +123,7 @@ export async function setUpBreakScans({
     db,
     detector,
     clock,
+    timers,
     log,
     scan,
     breaks,

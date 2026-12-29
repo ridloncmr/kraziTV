@@ -7,6 +7,7 @@ import { removeFromCatalog } from "../catalog-removal/writes/remove-from-catalog
 import {
   FADE,
   FOUND,
+  HOUR,
   MARK,
   MINUTE,
   setUpBreakScans,
@@ -23,6 +24,18 @@ import { createBarrier } from "../testing/test-barrier.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
+
+/** Puts the new version on the disk between the end of a check and its saving. */
+function replaceAsItIsSaved({
+  breaks,
+  detector,
+}: Awaited<ReturnType<typeof setUpBreakScans>>) {
+  const finish = breaks.finish.bind(breaks);
+  return vi.spyOn(breaks, "finish").mockImplementation((...given) => {
+    detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    return finish(...given);
+  });
+}
 
 describe("BreakScanService", () => {
   it("checks a requested file and stores what it found with the file's state", async () => {
@@ -180,7 +193,7 @@ describe("BreakScanService", () => {
     (await context.started(1)).resolve({ ...FOUND, candidates: [FADE] });
     await context.settled("a");
     // Breaks the last write of the save, after the candidates were replaced.
-    await sql`create trigger refuse_scans before update on media_break_scans
+    await sql`create trigger refuse_scans before update of finished_at on media_break_scans
       begin select raise(abort, 'disk trouble'); end`.execute(db);
 
     await service.request("a");
@@ -278,7 +291,9 @@ describe("BreakScanService", () => {
     await service.shutdown();
 
     expect(check.stop.signal.aborted).toBe(true);
-    await expect(context.scanRows()).resolves.toEqual([]);
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { state: "unchecked", tries: 0, finished_at: null },
+    ]);
     await expect(context.candidates()).resolves.toEqual([]);
     const detector = new ControlledBreakDetector();
     const nextBoot = context.boot(detector);
@@ -300,9 +315,29 @@ describe("BreakScanService", () => {
     check.resolve(FOUND);
 
     await context.started(2);
-    await expect(context.scanRows()).resolves.toEqual([]);
+    // Only the check of "b" now under way has counted its try.
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { media_item_id: "b", state: "unchecked", tries: 1 },
+    ]);
     await expect(context.candidates()).resolves.toEqual([]);
     await expect(service.read("a")).resolves.toBeUndefined();
+  });
+
+  it("goes on to the next file when the one chosen is removed before its check starts", async () => {
+    const context = await setUpBreakScans();
+    const { service, db, breaks } = context;
+    const startTry = breaks.startTry.bind(breaks);
+    vi.spyOn(breaks, "startTry").mockImplementationOnce(async (...given) => {
+      await runImmediateTransaction(db, (trx) =>
+        removeFromCatalog(trx, { mediaItemIds: ["a"] }, FIXTURE_TIME),
+      );
+      return startTry(...given);
+    });
+    await service.request("a");
+    await service.request("b");
+
+    expect((await context.started(1)).path).toBe("/media/movies/b.mkv");
+    expect(context.log.lines).toEqual([]);
   });
 
   it("checks a replaced file again when asked during its check, storing nothing of the mix", async () => {
@@ -316,7 +351,9 @@ describe("BreakScanService", () => {
     old.resolve(FOUND);
 
     const renewed = await context.started(2);
-    await expect(context.scanRows()).resolves.toEqual([]);
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { state: "unchecked", tries: 1, finished_at: null },
+    ]);
     await expect(context.candidates()).resolves.toEqual([]);
     renewed.resolve({ ...FOUND, candidates: [FADE] });
     await expect(context.settled("a")).resolves.toMatchObject({
@@ -329,11 +366,23 @@ describe("BreakScanService", () => {
   });
 
   it.each([
-    ["replaced", { fileSize: 700, fileModifiedAt: 2_600 }],
-    ["deleted", { fileSize: null, fileModifiedAt: null }],
+    {
+      how: "replaced",
+      stamp: { fileSize: 700, fileModifiedAt: 2_600 },
+      left: {
+        state: "failed",
+        failureReason: "The file changed since the last media scan",
+        request: null,
+      },
+    },
+    {
+      how: "deleted",
+      stamp: { fileSize: null, fileModifiedAt: null },
+      left: { state: "checked", failureReason: null, request: "waiting" },
+    },
   ])(
-    "stores no result for a file %s on disk during its check, and moves on",
-    async (_, stamp) => {
+    "stores no result for a file $how on disk during its check, and moves on",
+    async ({ stamp, left }) => {
       const context = await setUpBreakScans();
       const { service, detector } = context;
       await service.request("a");
@@ -347,15 +396,18 @@ describe("BreakScanService", () => {
       detector.stamp = stamp;
       check.resolve(FOUND);
 
-      await expect(context.settled("a")).resolves.toMatchObject({
-        state: "failed",
-        failureReason: "The file changed or could not be read during the check",
-        breakPoints: [FADE],
-      });
-      await expect(context.candidates()).resolves.toHaveLength(1);
-      // "b" has its turn; the fake disk says the same of it, so it may fail.
       await vi.waitFor(async () =>
-        expect((await service.read("b"))?.request).not.toBe("waiting"),
+        expect(await service.read("a")).toMatchObject({
+          ...left,
+          breakPoints: [FADE],
+        }),
+      );
+      await expect(context.candidates()).resolves.toHaveLength(1);
+      // "b" has its turn; the fake disk says the same of it, so it may be gone.
+      await vi.waitFor(async () =>
+        expect(
+          (await context.scanRows()).map((row) => row.media_item_id),
+        ).toEqual(["a", "b"]),
       );
     },
   );
@@ -365,7 +417,8 @@ describe("BreakScanService", () => {
     const { service, detector, db } = context;
     await service.request("a");
     const check = await context.started(1);
-    detector.stamp = { fileSize: null, fileModifiedAt: null };
+    // An accepted request would keep this from being stored as a failure.
+    detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
     await db
       .updateTable("media_items")
       .set({ status: "missing" })
@@ -411,29 +464,35 @@ describe("BreakScanService", () => {
     await service.request("a");
     const check = await context.started(1);
     await context.catalogNewVersion();
+    const finish = replaceAsItIsSaved(context);
     check.resolve(FOUND);
 
-    await expect(context.settled("a")).resolves.toMatchObject({
-      state: "failed",
-    });
+    // The version now cataloged is still due the check that was asked for.
+    await context.started(2);
+    expect(finish).toHaveBeenCalledOnce();
     await expect(context.candidates()).resolves.toEqual([]);
-    // What the check read, so the version now cataloged is still due one.
     await expect(context.scanRows()).resolves.toMatchObject([
-      { probed_file_size: 700, probed_file_modified_at: 1_600 },
+      { probed_file_size: 900, probed_file_modified_at: 2_600, tries: 1 },
     ]);
   });
 
-  it("ends a renewed request for a file that is gone, instead of repeating it", async () => {
+  it("keeps a renewed request for a file that is gone, without repeating it", async () => {
     const context = await setUpBreakScans();
     const { service, detector } = context;
     await service.request("a");
     const check = await context.started(1);
     await service.request("a");
     detector.stamp = { fileSize: null, fileModifiedAt: null };
+    const startTry = vi.spyOn(context.breaks, "startTry");
     check.reject(new BreakDetectionError("No such file"));
 
-    await expect(context.settled("a")).resolves.toMatchObject({
-      state: "failed",
+    await vi.waitFor(() => expect(context.timers.delays).toEqual([HOUR]));
+    await flushMicrotasks(20);
+    // Looked for once more, since the request may mean that it is back.
+    expect(startTry).toHaveBeenCalledOnce();
+    await expect(service.read("a")).resolves.toMatchObject({
+      state: "unchecked",
+      request: "waiting",
     });
     // Nothing is decoded once the file cannot be read.
     expect(detector.started).toHaveLength(1);
@@ -443,13 +502,13 @@ describe("BreakScanService", () => {
     const context = await setUpBreakScans();
     await context.service.request("a");
     const check = await context.started(1);
-    // Replaced before the check started, so the disk never changes during it.
+    // Replaced after the check, so only the catalog tells.
     await context.catalogNewVersion();
+    replaceAsItIsSaved(context);
     check.resolve(FOUND);
 
-    await expect(context.settled("a")).resolves.toMatchObject({
-      state: "failed",
-    });
+    // The request is still due, for the new version.
+    await context.started(2);
     await expect(context.candidates()).resolves.toEqual([]);
   });
 
@@ -486,12 +545,15 @@ describe("BreakScanService", () => {
       await context.service.request("a");
       const check = await context.started(1);
       await setItem(after);
+      const finish = replaceAsItIsSaved(context);
       check.resolve(FOUND);
 
-      await expect(context.settled("a")).resolves.toMatchObject({
-        state: "failed",
-      });
+      await vi.waitFor(() => expect(finish).toHaveBeenCalledOnce());
+      await finish.mock.results[0]?.value;
       await expect(context.candidates()).resolves.toEqual([]);
+      await expect(context.scanRows()).resolves.toMatchObject([
+        { rules_version: null },
+      ]);
     },
   );
 
@@ -585,7 +647,9 @@ describe("BreakScanService", () => {
 
     await service.shutdown();
 
-    await expect(context.scanRows()).resolves.toEqual([]);
+    await expect(context.scanRows()).resolves.toMatchObject([
+      { state: "unchecked", tries: 0, finished_at: null },
+    ]);
     await expect(service.read("a")).resolves.toMatchObject({
       request: "waiting",
     });

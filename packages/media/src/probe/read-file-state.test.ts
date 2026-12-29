@@ -24,13 +24,14 @@ describe("readFileState", () => {
     });
   });
 
-  it("leaves everything unknown when the file cannot be read", async () => {
+  it("leaves everything unknown, and says why, when the file cannot be read", async () => {
+    const readError = Object.assign(new Error("denied"), { code: "EACCES" });
     await expect(
       readFileState(PATH, {
         signal: new AbortController().signal,
-        stat: () => Promise.reject(new Error("EACCES")),
+        stat: () => Promise.reject(readError),
       }),
-    ).resolves.toEqual(UNKNOWN);
+    ).resolves.toEqual({ ...UNKNOWN, readError });
   });
 
   it("stops waiting for a file system that never answers", async () => {
@@ -41,7 +42,7 @@ describe("readFileState", () => {
     });
     controller.abort();
 
-    await expect(read).resolves.toEqual(UNKNOWN);
+    await expect(read).resolves.toMatchObject(UNKNOWN);
   });
 
   it("waits out a read under way when asked, even once stopped", async () => {
@@ -75,7 +76,7 @@ describe("readFileState", () => {
           return Promise.resolve({ size: 700, mtimeMs: 1, ctimeMs: 1 });
         },
       }),
-    ).resolves.toEqual(UNKNOWN);
+    ).resolves.toMatchObject(UNKNOWN);
     expect(reads).toBe(0);
   });
 

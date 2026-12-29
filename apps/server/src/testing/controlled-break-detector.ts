@@ -20,8 +20,12 @@ interface PendingBreakCheck {
  */
 export class ControlledBreakDetector {
   readonly started: PendingBreakCheck[] = [];
-  /** What the disk says of every file; a test changes it to replace or delete one. */
+  /** What the disk says of every file but those below; a test changes it to replace or delete them. */
   stamp: FileState["stamp"] = { fileSize: 700, fileModifiedAt: 1_600 };
+  /** What the disk says of single files, by path. */
+  readonly stamps = new Map<string, FileState["stamp"]>();
+  /** Why a stamp of nulls could not be read: the file is gone, unless a test says otherwise. */
+  readError: Error = Object.assign(new Error("Not there"), { code: "ENOENT" });
 
   /** What each file's own chapter marks are, by path; one left out has none. */
   readonly chapters = new Map<string, ChapterMark[]>();
@@ -35,10 +39,23 @@ export class ControlledBreakDetector {
   };
 
   /** Reads the state above; an arrow so it can be passed as a function. */
-  readonly readState = async (): Promise<FileState> => ({
-    stamp: this.stamp,
-    changedAt: null,
-  });
+  readonly readState = async (path: string): Promise<FileState> => {
+    const stamp = this.stamps.get(path) ?? this.stamp;
+    const isUnread = stamp.fileSize === null;
+    return {
+      stamp,
+      changedAt: null,
+      ...(isUnread && { readError: this.readError }),
+    };
+  };
+
+  /** Whether every media root can be read; a test clears it to unmount the drive. */
+  isRootListed = true;
+
+  /** Rejects as `assertStillListed` does; an arrow so it can be passed as a function. */
+  readonly assertListed = async (): Promise<void> => {
+    if (!this.isRootListed) throw new Error("Its entries are gone");
+  };
 
   /** Starts a pending check; an arrow so it can be passed as a function. */
   readonly detect = (

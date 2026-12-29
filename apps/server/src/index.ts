@@ -1,6 +1,7 @@
 import { availableParallelism } from "node:os";
 
 import {
+  assertStillListed,
   BreakPreviewer,
   createMediaProber,
   detectBreaks,
@@ -204,10 +205,12 @@ const breakScans = new BreakScanService({
       signal,
     ),
   readState: readFileState,
+  assertListed: assertStillListed,
   // None until channels can have commercials (breaks and branding spec 0003).
   channelsWithCommercials: async () => [],
   maxRunning: Math.max(1, Math.floor(availableParallelism() / 2)),
   isScanning: (): boolean => scanner.isAnyRootScanning(),
+  timers: runtime,
   now: () => runtime.now(),
   log: logger,
 });
