@@ -1,6 +1,6 @@
 # Clip Types
 
-Status: Draft
+Status: Implemented
 
 ## Problem
 
