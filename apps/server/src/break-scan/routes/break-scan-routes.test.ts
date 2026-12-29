@@ -113,6 +113,7 @@ describe("break scan routes", () => {
         isFileChanged: false,
         usesChapterMarks: false,
         isChecked: false,
+        durationMs: itemFixture.duration_ms,
         breakPoints: [
           {
             instantMs: MARK.startMs,

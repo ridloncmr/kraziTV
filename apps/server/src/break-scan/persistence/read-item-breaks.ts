@@ -80,6 +80,7 @@ function describeItems(
         finishedAt: item.finished_at,
         failureReason: currentFailure(item),
         noBreaks,
+        durationMs: item.duration_ms,
         isEdited: noBreaks || own.length > 0,
         // A file kept whole has no break point that could have moved.
         isFileChanged:

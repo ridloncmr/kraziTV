@@ -74,6 +74,8 @@ export interface StoredItemBreaks {
    * it stays true when a later check fails, and is false once the file changed.
    */
   isChecked: boolean;
+  /** How long the file is, or null for one never probed. */
+  durationMs: number | null;
   /** In file order; includes chapter marks even before the first check. */
   breakPoints: BreakPoint[];
 }
