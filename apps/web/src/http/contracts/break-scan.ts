@@ -15,10 +15,15 @@ type BreakScanState =
 export interface BreakScanStatus {
   state: BreakScanState;
   /**
-   * Whether kraziTV has started a check nobody asked for since the server
+   * Whether FFmpeg has started on a file nobody asked for since the server
    * started. Whatever is left then starts again by itself.
    */
   hasStartedUnasked: boolean;
+  /**
+   * Whether FFmpeg did not work when last tried. Files then stay in line
+   * until it can; it says nothing once none are left.
+   */
+  cannotUseFfmpeg: boolean;
   /** The shows of channels with commercials that checking would still help. */
   uncheckedShows: {
     count: number;
@@ -124,6 +129,8 @@ export interface ItemBreaks extends Pick<
    * a file that was only moved up in line.
    */
   request: "waiting" | "checking" | null;
+  /** Whether a waiting file waits for FFmpeg to work; never during a media scan. */
+  cannotUseFfmpeg: boolean;
   /** How long the file is now, or null when no scan could tell. */
   durationMs: number | null;
   /** In file order. */

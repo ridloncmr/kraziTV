@@ -59,7 +59,11 @@ describe("findCandidates", () => {
       { ffmpegPath: "/opt/ffmpeg/ffmpeg", spawner },
       new AbortController(),
     );
-    children.forEach((child) => child.exit({ code: 0, signal: null }));
+    for (const [index, child] of children.entries()) {
+      await expect.poll(() => spawner.spawnCalls.length).toBe(index + 1);
+      child.stderr.write("Input #0\n");
+      child.exit({ code: 0, signal: null });
+    }
     await expect(found).resolves.toEqual([]);
 
     const shared = ["-nostdin", "-nostats", "-v", "info"];
@@ -251,6 +255,7 @@ describe("findCandidates", () => {
         "FFmpeg exited with code 183: Invalid data found",
       ),
     );
-    expect(spawner.spawnCalls).toHaveLength(1);
+    // The decode, and the question whether FFmpeg itself works.
+    expect(spawner.spawnCalls).toHaveLength(2);
   });
 });

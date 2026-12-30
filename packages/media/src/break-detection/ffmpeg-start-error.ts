@@ -1,8 +1,8 @@
 import { BreakDetectionError } from "./break-detection-error.js";
 
 /**
- * FFmpeg could not be run at all, so it never opened the file, and nothing is
- * known about that. A type of its own, so a caller need not hold it against the
+ * FFmpeg could not be run at all, or is damaged and could get through no file,
+ * so nothing is known about this one. A type of its own, so a caller need not hold it against the
  * file.
  */
 export class FfmpegStartError extends BreakDetectionError {

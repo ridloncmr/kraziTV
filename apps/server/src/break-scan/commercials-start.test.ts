@@ -113,6 +113,8 @@ describe("a channel's commercials", () => {
 
     breakDetector.started[0]?.resolve(FOUND);
     await vi.waitFor(() => expect(checked()).toEqual(["other", "item-002"]));
+    breakDetector.started[1]?.resolve(FOUND);
+    await vi.waitFor(() => expect(checked()).toHaveLength(3));
     await expect(status()).resolves.toMatchObject({
       state: "running",
       hasStartedUnasked: true,
@@ -120,7 +122,7 @@ describe("a channel's commercials", () => {
   });
 
   it("wait for a media scan, and say what they will start after it", async () => {
-    const { server, dependencies, status } = await setUp();
+    const { server, dependencies, breakDetector, status } = await setUp();
     const scanning = vi
       .spyOn(dependencies.scanner, "isAnyRootScanning")
       .mockReturnValue(true);
@@ -133,6 +135,8 @@ describe("a channel's commercials", () => {
 
     scanning.mockRestore();
     dependencies.breakScans.lookAgain();
+    await vi.waitFor(() => expect(breakDetector.started).toHaveLength(1));
+    breakDetector.started[0]?.resolve(FOUND);
     await vi.waitFor(async () =>
       expect(await status()).toMatchObject({
         state: "running",
