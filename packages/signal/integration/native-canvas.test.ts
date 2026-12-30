@@ -28,6 +28,8 @@ const ITEM_MS = 4_000;
 const PREPARE_LEAD_MS = 3_000;
 /** Longer than any capture, so nothing is looked up after the last item. */
 const LAST_ITEM_MS = 10_000;
+/** As long as any item, since a shorter file ends in silence (ADR 0020). */
+const MEDIA_SECONDS = LAST_ITEM_MS / 1_000;
 
 /** Encoder effort never shapes a canvas, and Low keeps pace on a busy machine. */
 const PROFILE: BroadcastProfile = {
@@ -63,10 +65,12 @@ beforeAll(async () => {
   runFfmpeg(["-version"], "FFmpeg is required for test:ffmpeg");
   fixtureDirectory = await mkdtemp(join(tmpdir(), "krazitv-native-canvas-"));
   cartoonPath = join(fixtureDirectory, "cartoon.mkv");
-  makeTonedClip(cartoonPath, "testsrc=s=640x480:r=15", { seconds: 5 });
+  makeTonedClip(cartoonPath, "testsrc=s=640x480:r=15", {
+    seconds: MEDIA_SECONDS,
+  });
   sitcomPath = join(fixtureDirectory, "sitcom.mkv");
   makeTonedClip(sitcomPath, "testsrc2=s=1920x1080:r=30000/1001", {
-    seconds: 5,
+    seconds: MEDIA_SECONDS,
     frequency: 660,
   });
   // A widescreen DVD stores its picture in pixels wider than they are tall.
@@ -74,7 +78,7 @@ beforeAll(async () => {
   makeTonedClip(
     dvdPath,
     "smptebars=s=720x480:r=24000/1001",
-    { seconds: 5, frequency: 880 },
+    { seconds: MEDIA_SECONDS, frequency: 880 },
     ...["-vf", "setsar=32/27"],
   );
 }, 60_000);
