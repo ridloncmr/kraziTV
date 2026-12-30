@@ -48,6 +48,7 @@ it.each([
         await db.updateTable("media_items").set(STAMP).execute();
       },
     });
+    breakDetector.loudnessLufs = -20;
     await server.ready();
     const checked = () => breakDetector.started.map(({ path }) => idOf(path));
     await putBucket(

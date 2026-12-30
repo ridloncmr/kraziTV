@@ -470,8 +470,8 @@ What could be tried next, none of it built:
   not yet started. Left to finish, the extra checks held the drive for one to
   two minutes, and four of five such tunes paused for 0.7 to 2.6 s.
 - **A check reads the drive only while nothing else wants it**, through Linux's
-  idle disk priority (`ionice -c 3`). Two checks at normal priority were not
-  always quiet enough: with the channel and the scan both on 1080p files of 7 to
+  idle disk priority (`ionice -c 3`). Measuring how loud a clip is does the same.
+  Two checks at normal priority were not always quiet enough: with the channel and the scan both on 1080p files of 7 to
   14 Mbit/s, delivery paused for up to 1,254 ms. With it, over the same files,
   six tunes of one channel paused for 385 ms at most, three of them with one
   preview made after another, and three tunes of two channels for 503 ms. A

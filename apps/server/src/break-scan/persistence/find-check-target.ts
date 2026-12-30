@@ -180,6 +180,7 @@ export async function findNextRequested(
       includesChapterMarks: fromSqliteBoolean(row.includes_chapter_marks),
       runsWhilePaused: fromSqliteBoolean(row.runs_while_paused),
       isRequested: true,
+      isLoudnessOnly: false,
     })
   );
 }
@@ -208,6 +209,7 @@ export async function findLeft(
         includesChapterMarks: false,
         runsWhilePaused: false,
         isRequested: false,
+        isLoudnessOnly: false,
       });
 }
 
@@ -221,7 +223,7 @@ export async function usesChapterMarks(
 }
 
 /** Starts a read of what a check needs to know of each file that can be checked. */
-function selectTargets(db: Kysely<DatabaseSchema>) {
+export function selectTargets(db: Kysely<DatabaseSchema>) {
   return (
     db
       .selectFrom("media_items as items")
@@ -249,14 +251,17 @@ function selectTargets(db: Kysely<DatabaseSchema>) {
   );
 }
 
-/** Keeps the row shape inside this module. */
-function toTarget(
+/** Describes one row of `selectTargets` as a check takes it. */
+export function toTarget(
   row: Awaited<
     ReturnType<ReturnType<typeof selectTargets>["executeTakeFirstOrThrow"]>
   >,
   asked: Pick<
     BreakCheckTarget,
-    "includesChapterMarks" | "runsWhilePaused" | "isRequested"
+    | "includesChapterMarks"
+    | "runsWhilePaused"
+    | "isRequested"
+    | "isLoudnessOnly"
   >,
 ): BreakCheckTarget {
   return {

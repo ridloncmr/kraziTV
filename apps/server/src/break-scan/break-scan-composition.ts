@@ -4,6 +4,7 @@ import {
   assertStillListed,
   BreakPreviewer,
   detectBreaks,
+  detectSilences,
   readChapters,
   readFileState,
 } from "@krazitv/media";
@@ -53,8 +54,9 @@ export function composeBreakScans({
   const onFailure = (err: unknown) =>
     log.warn({ err }, "Could not lower the priority of FFmpeg or ffprobe");
   const spawner = new NodeProcessSpawner({ lowPriority: { onFailure } });
-  // Only the decoding: an owner waits for a preview, and reading chapters has
-  // a short time limit, so neither may wait for a busy drive to rest.
+  // Only what a check decodes, clips' loudness included: an owner waits for a
+  // preview, and reading chapters has a short time limit, so neither may wait
+  // for a busy drive to rest.
   const decodingSpawner = new NodeProcessSpawner({
     lowPriority: { onFailure, yieldsDrive: true },
   });
@@ -63,6 +65,13 @@ export function composeBreakScans({
     breaks: new BreakScanRepository(db),
     detect: (path, facts, stop) =>
       detectBreaks(path, facts, { ffmpegPath, spawner: decodingSpawner }, stop),
+    measureLoudness: (path, facts, stop) =>
+      detectSilences(
+        path,
+        facts,
+        { ffmpegPath, spawner: decodingSpawner },
+        stop,
+      ),
     readChapters: (path, signal) =>
       readChapters(path, { ...probe, spawner }, signal),
     readState: readFileState,
