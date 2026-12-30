@@ -424,8 +424,9 @@ it("ticks a group's files on a page opened later, and leaves unopened groups alo
     ],
   ]);
   // Back on the first page, with the file left out and the untouched Ads.
-  await dialog.findByText("Season 0 60");
-  expect(dialog.getByText("Ads 45")).toBeTruthy();
+  // The answered page showed that file too, so wait for a file it did not.
+  await dialog.findByText("Ads 45");
+  expect(dialog.getByText("Season 0 60")).toBeTruthy();
   await openButton("46");
 });
 
