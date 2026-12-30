@@ -62,6 +62,17 @@ export type CreateAssignmentResult =
   | UnknownMemberResult
   | MemberAssignedResult;
 
+/** The first of several new assignments a channel refused, by its request index. */
+export interface CreateRefusal {
+  index: number;
+  refusal: Exclude<CreateAssignmentResult, { kind: "created" }>;
+}
+
+/** What creating several assignments at once did: all of them, or none. */
+export type CreateManyAssignmentsResult =
+  | { kind: "created"; assignments: SourceAssignment[] }
+  | ({ kind: "refused" } & CreateRefusal);
+
 /** A member an earlier assignment in the same batch create plays. */
 export interface MemberRepeatedResult {
   kind: "member_repeated";
@@ -72,7 +83,7 @@ export interface MemberRepeatedResult {
 
 /** Why a batch create wrote nothing: one assignment's refusal. */
 export type BatchCreateRefusal =
-  Exclude<CreateAssignmentResult, { kind: "created" }> | MemberRepeatedResult;
+  CreateRefusal["refusal"] | MemberRepeatedResult;
 
 export type UpdateAssignmentResult =
   | { kind: "updated"; assignment: SourceAssignment }

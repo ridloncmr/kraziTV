@@ -331,7 +331,8 @@ export function selectWithMetadata(executor: Kysely<DatabaseSchema>) {
  * repeats. A removed item counts as absent, so nothing can reference it
  * again. Takes the caller's executor so the check commits with the write it
  * guards. One statement, because one per chunk of 500 held the event loop for
- * 400 ms at 20,000 IDs.
+ * 400 ms at 20,000 IDs. It does not ask SQL for items not removed: SQLite then
+ * finds them by that index and walks the whole catalog, even for one ID.
  */
 export async function findUnknownMediaItemIds(
   executor: Kysely<DatabaseSchema>,
@@ -340,11 +341,12 @@ export async function findUnknownMediaItemIds(
   const requested = [...new Set(mediaItemIds)];
   const rows = await executor
     .selectFrom("media_items")
-    .select("id")
+    .select(["id", "removed_at"])
     .where("id", "in", jsonIdList(requested))
-    .where("removed_at", "is", null)
     .execute();
-  const known = new Set(rows.map(({ id }) => id));
+  const known = new Set(
+    rows.flatMap((row) => (row.removed_at === null ? [row.id] : [])),
+  );
   return requested.filter((id) => !known.has(id));
 }
 

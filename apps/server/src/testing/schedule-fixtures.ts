@@ -5,6 +5,7 @@ import type { Kysely } from "kysely";
 
 import {
   collectionFixture,
+  FIXTURE_TIME,
   itemFixture,
   titledItemFixture,
   rootFixture,
@@ -20,6 +21,8 @@ import { toSqliteBoolean } from "../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { MediaItemTable } from "../database/schema/media-item-table.js";
 import { toSourceFactColumns } from "../media-items/persistence/source-fact-columns.js";
+import type { MemberSource } from "../programming-assignments/contracts.js";
+import { writeMembers } from "../programming-assignments/persistence/assignment-members.js";
 import type { SourceHints } from "../source-hints/contracts.js";
 import { toSourceHintColumns } from "../source-hints/source-hint-columns.js";
 
@@ -186,6 +189,21 @@ export async function insertCollectionAssignment(
         assignmentMemberFixture.media_collection_id,
     })
     .execute();
+}
+
+/**
+ * Inserts an assignment `id` that plays the given files and collections on the
+ * fixture channel, in that saved order; insert the channel and members first.
+ */
+export async function insertMixedAssignment(
+  db: Kysely<DatabaseSchema>,
+  id: string,
+  members: readonly MemberSource[],
+  assignmentOrder = 0,
+): Promise<void> {
+  const row = { ...assignmentFixture, id, assignment_order: assignmentOrder };
+  await db.insertInto("programming_source_assignments").values(row).execute();
+  await writeMembers(db, row, members, FIXTURE_TIME);
 }
 
 /**
