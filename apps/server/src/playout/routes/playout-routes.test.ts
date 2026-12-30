@@ -15,6 +15,7 @@ import {
 import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import { holdWriteAuthority } from "../../testing/hold-write-authority.js";
 import { manualClock } from "../../testing/manual-clock.js";
+import { ManualTimers } from "../../testing/manual-timers.js";
 import { sequentialIds } from "../../testing/record-sources.js";
 import {
   readOnlyScheduleState,
@@ -48,8 +49,8 @@ const CHANNEL_ID = channelFixture.id;
 const NOW_URL = `/channels/${CHANNEL_ID}/now`;
 const PLAYOUT_URL = `/channels/${CHANNEL_ID}/playout`;
 
-// Boots a server whose playout coverage writes never land, then moves a day
-// past startup coverage, so every playout read finds coverage still short
+// Boots a server whose playout coverage writes never land, then moves past
+// everything startup covered, so every playout read finds coverage still short
 // after its one retry.
 async function startServerWithUnwrittenCoverage() {
   const clock = manualClock(T0);
@@ -66,7 +67,7 @@ async function startServerWithUnwrittenCoverage() {
     }),
   });
   await server.ready();
-  clock.advance(DAY);
+  clock.advance(SCHEDULE_HORIZON_MS + DAY);
   return server;
 }
 
@@ -130,9 +131,10 @@ describe("GET /channels/:id/now", () => {
     });
   });
 
-  it("extends coverage for a channel short of its horizon, then answers at the new revision", async () => {
+  it("extends a channel whose coverage has lapsed, then answers at the new revision", async () => {
     const { server, db, clock } = await startScheduleScenarioServer();
-    clock.advance(DAY);
+    const later = T0 + SCHEDULE_HORIZON_MS + DAY;
+    clock.set(later);
 
     const { status, body } = await send(server, "GET", NOW_URL);
 
@@ -140,10 +142,10 @@ describe("GET /channels/:id/now", () => {
     expect(status).toBe(200);
     expect(state.schedule_revision).toBe(2);
     expect(state.last_generated_through).toBeGreaterThanOrEqual(
-      T0 + DAY + SCHEDULE_HORIZON_MS,
+      later + SCHEDULE_HORIZON_MS,
     );
     expect(body.scheduleRevision).toBe(2);
-    expect(body.evaluatedAt).toBe(iso(T0 + DAY));
+    expect(body.evaluatedAt).toBe(iso(later));
   });
 
   it("reports a schedule gap at revision 0 for an unschedulable channel with no entries", async () => {
@@ -269,7 +271,7 @@ describe("GET /channels/:id/now", () => {
     });
   });
 
-  it("answers 503 retryable when coverage needs a busy writer, and 200 when already covered", async () => {
+  it("answers 503 retryable when coverage has lapsed and the writer is busy, and 200 while what airs is stored", async () => {
     const { server, clock, dataDirectory } =
       await startScheduleScenarioServer();
     const covered = `${NOW_URL}?at=${iso(MID_SECOND)}`;
@@ -278,19 +280,53 @@ describe("GET /channels/:id/now", () => {
     const holder = await holdWriteAuthority(other.db);
     try {
       const read = await send(server, "GET", covered);
-      // A day later the horizon falls short, so answering needs a write.
+      // A day later the horizon falls short, but what airs is stored.
       clock.advance(DAY);
       const short = await send(server, "GET", NOW_URL);
+      // Past the end of coverage, answering needs a write.
+      clock.advance(SCHEDULE_HORIZON_MS);
+      const lapsed = await send(server, "GET", NOW_URL);
 
       expect(read.status).toBe(200);
-      expect(short.status).toBe(503);
-      expect(short.body.error).toMatchObject({
+      expect(short.status).toBe(200);
+      expect(lapsed.status).toBe(503);
+      expect(lapsed.body.error).toMatchObject({
         code: "schedule_busy",
         retryable: true,
       });
     } finally {
       await holder.release();
     }
+  });
+});
+
+describe("extensions after a lookup", () => {
+  it("stops them when the server closes", async () => {
+    const clock = manualClock(T0);
+    const timers = new ManualTimers();
+    const { server } = await startTestServer({
+      seed: async (db) => {
+        await seedScheduleScenario(db, {
+          items: EPISODES,
+          source: "chronological",
+        });
+      },
+      overrides: (db) => {
+        const schedules = new ScheduleService(db, { now: clock.now });
+        return {
+          schedules,
+          playout: new PlayoutService(db, schedules, { timers }),
+        };
+      },
+    });
+    await server.ready();
+    clock.advance(DAY);
+    await send(server, "GET", NOW_URL);
+    expect(timers.delays).toHaveLength(1);
+
+    await server.close();
+
+    expect(timers.delays).toEqual([]);
   });
 });
 
