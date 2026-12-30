@@ -423,11 +423,11 @@ describe("PlayoutService lookups of a channel short of its horizon", () => {
     const { db, channelId, clock, playout, log } = await setupShort();
     const entries = await readScheduleEntries(db, channelId);
     const [cursor, last] = entries.slice(-2);
-    clock.set(cursor!.ends_at - MINUTE);
+    clock.set(cursor.ends_at - MINUTE);
 
     const following = await playout.getFollowing(
       channelId,
-      { kind: "program", scheduleEntryId: cursor!.id, position: 0 },
+      { kind: "program", scheduleEntryId: cursor.id, position: 0 },
       1,
       log,
     );
@@ -435,7 +435,7 @@ describe("PlayoutService lookups of a channel short of its horizon", () => {
     expect(following).toMatchObject({
       status: "selected",
       scheduleRevision: 2,
-      items: [{ scheduleEntryId: last!.id }],
+      items: [{ scheduleEntryId: last.id }],
     });
   });
 

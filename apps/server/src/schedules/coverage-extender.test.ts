@@ -62,19 +62,19 @@ describe("CoverageExtender", () => {
       b: createBarrier(),
     };
     const { extender, extended, log, pass } = setup((id) =>
-      barriers[id]!.wait(),
+      barriers[id].wait(),
     );
     extender.extendLater("a", log);
     extender.extendLater("b", log);
 
     pass(EXTENSION_DELAY_MS);
-    await barriers["a"]!.reached;
+    await barriers["a"].reached;
     expect(extended).toEqual(["a"]);
-    barriers["a"]!.release();
-    await barriers["b"]!.reached;
+    barriers["a"].release();
+    await barriers["b"].reached;
 
     expect(extended).toEqual(["a", "b"]);
-    barriers["b"]!.release();
+    barriers["b"].release();
   });
 
   it("starts the delay over when postponed, even while another channel extends", async () => {
