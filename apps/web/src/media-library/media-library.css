@@ -73,11 +73,3 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* What Decline costs, or why the ticks are gone, stays in view above the buttons, on a line of its own. */
-.suggestion-note {
-  flex: 1 0 100%;
-}
-/* Takes no line while it is empty, yet stays in the accessibility tree, so a screen reader hears it fill. */
-.suggestion-note:empty {
-  position: absolute;
-}

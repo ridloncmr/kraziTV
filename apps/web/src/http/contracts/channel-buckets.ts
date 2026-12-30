@@ -1,5 +1,5 @@
-// Wire shapes of `GET /channels/:id/buckets` and `PUT /channels/:id/buckets/:bucket`.
-import type { ClipType } from "./media.js";
+// Wire shapes of a channel's buckets under `/channels/:id/buckets`, and of the way its bumpers face.
+import type { ClipType, MediaItem } from "./media.js";
 import type { AssignmentMember, RuleSettings } from "./programming.js";
 
 /** One of a channel's six buckets, named for the clip type it airs. */
@@ -40,4 +40,24 @@ export interface ChannelBucket {
   /** How long those files run together. */
   totalDurationMs: number;
   members: ListedBucketMember[];
+}
+
+/** Whether a bumper leads out to a break or back in from one; null is either. */
+export type BumperDirection = "out" | "in" | null;
+
+/** A clip the Bumpers bucket can air, with the way the file itself faces. */
+export interface Bumper extends MediaItem {
+  bumperDirection: BumperDirection;
+}
+
+/** `GET /channels/:id/buckets/bumper/clips`: one page, and how many the bucket can air in all. */
+export interface BumperPage {
+  items: Bumper[];
+  total: number;
+}
+
+/** What `POST /media-items/bumper-directions/batch` takes; one unknown file refuses it whole. */
+export interface BumperDirectionWrite {
+  mediaItemIds: string[];
+  bumperDirection: BumperDirection;
 }

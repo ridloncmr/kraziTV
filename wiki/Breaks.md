@@ -46,6 +46,32 @@ When a row gives fewer files than you expect, it may say why:
 Files that can't be played stay in their collection and count again once they
 can. Files that are too short stay there too, but never air.
 
+## Bumpers
+
+Some bumpers lead into a break ("We'll be right back") and some lead back to the
+show ("And now, back to our program"). Click **Sort bumpers…** under **Bumpers**
+to say which is which. The button is off until the bucket holds a bumper that can
+air.
+
+The window lists every bumper the bucket can air, with its length. Under **Airs
+when**, choose one:
+
+| Choice               | The bumper airs                                                    |
+| -------------------- | ------------------------------------------------------------------ |
+| **Going to a break** | As a break starts                                                  |
+| **Coming back**      | As a break ends and the same show goes on, never between two shows |
+| **Either**           | In both places. Every file starts out this way                     |
+
+Each choice is saved at once. To set several files together, tick them and click
+the choice at the bottom. Ticks cover the page you are on, and turning the page
+clears them.
+
+**The choice belongs to the file**, not to this channel. It applies on every
+channel that airs the file.
+
+If a save fails, the window stays open, says why, and reads the list again. What
+you ticked stays ticked, as long as the file is still on the page.
+
 ## Taking something out
 
 Open the row's **…** menu and click **Remove**. It is saved at once. The
