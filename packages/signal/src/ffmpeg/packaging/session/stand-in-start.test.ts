@@ -504,7 +504,6 @@ describe("when the stand-in for an item slow to open starts", () => {
         usablePacket("hung"),
         transportPacket({ pid: VIDEO_PID, pesStart: true }),
         transportPacket({ pid: 257, pesStart: true }),
-        transportPacket({ pid: VIDEO_PID, pesStart: true }),
         transportPacket({ pid: 257, pesStart: true }),
       ]),
     );

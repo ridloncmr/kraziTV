@@ -205,7 +205,7 @@ first bytes. With 1080p at 23.976 fps, x264 and an ordinary bitrate:
   not answer the 2 s media check either, plus the card's own start. That is longer
   than any backlog of ten seconds. Now either file's card starts five seconds
   after the last output, about 2.2 s after the boundary, and airs 1.2 s later.
-  The same viewer kept 3.8 s, or 1.1 s in a run of 3.1 s clips.
+  The same viewer kept 3.8 s, or 1.0 to 1.1 s in a run of 3.1 s clips.
 - **A busy machine shortens the pause**, because the program finishes later.
   Beside 24 busy loops it was 0.1 to 1.0 s. The next item can then be late
   instead, by up to 1.4 s here. The viewer tuned at a program's start froze for

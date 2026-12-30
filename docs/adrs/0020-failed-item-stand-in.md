@@ -160,22 +160,22 @@ and breaks, which put short clips back to back, can repeat them.
   commit cuts its end. The card gives its reason as `item_readiness_timeout`.
 
 Measured through a signal session, alone on the reference machine, at 1080p with
-x264, one run of each. The viewer tuned 2.5 s before the break or the file, and
-had 7.6 s in hand at a boundary that is met:
+x264, the lowest of two or three runs of each. The viewer tuned 2.5 s before the
+break or the file, and had 7.6 s in hand at a boundary that is met:
 
 | Case                                   | Least in hand before | Now   |
 | -------------------------------------- | -------------------- | ----- |
 | Six 3 s clips FFmpeg could not read    | 3.4 s                | 7.6 s |
-| A file that took 6 s to open           | 2.6 s                | 3.9 s |
+| A file that took 6 s to open           | 2.6 s                | 3.8 s |
 | A file that never opened               | Not measured         | 3.8 s |
-| The same, after a run of 3.1 s clips   | Not measured         | 1.1 s |
+| The same, after a run of 3.1 s clips   | Not measured         | 1.0 s |
 | Four 3 s clips whose file never opened | Not measured         | 1.4 s |
 
 - An unreadable clip's card was ready 0.7 s after it started, more than two
   seconds before its boundary.
 - Through clips that never open, delivery still pauses for 1.2 s at each clip
   after the first, because every such card starts cold at its commit. That
-  viewer's lows were 3.2, 2.1, 1.4, and 1.4 s. One with less in hand sees the
+  viewer's lows were 3.1, 2.1, 1.4, and 1.4 s. One with less in hand sees the
   picture freeze.
 - A clip that dies less than a second or so before its boundary still costs the
   rest of its card's start.
