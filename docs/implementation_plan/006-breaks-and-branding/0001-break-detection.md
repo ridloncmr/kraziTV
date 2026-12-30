@@ -1104,8 +1104,8 @@ earlier versions of the suite, and all of them before checks were stopped:
 
 With the extra checks stopped as a channel starts, beside six checks. The tunes
 lasted 150 seconds each, with the channel and the scan on the heaviest 1080p
-files of the suite's sample (7 to 14 Mbit/s); the first five seconds are left out, as in every
-run. The extra checks had ended within 0.8 s of each tune:
+files of the suite's sample (7 to 14 Mbit/s); the first five seconds are left
+out, as in every run. The extra checks had ended within 0.8 s of each tune:
 
 | Run                                   | Longest pause             | Pauses of 700 ms or more |
 | ------------------------------------- | ------------------------- | ------------------------ |
@@ -1116,9 +1116,9 @@ run. The extra checks had ended within 0.8 s of each tune:
 Before that change four of five such tunes went over, up to 2,625 ms. The first
 and fourth tunes were the same files, so 1,192 and 651 ms show how much a run
 varies. With only two checks the drive was at times still busy without a break.
-Two
-channels beside the scan used at most 2.2 GB of the 3 GB memory cap, and nothing
-was killed; with the extra checks left running, the same had reached the cap.
+Two channels beside the scan used at most 2.2 GB of the 3 GB memory cap, and
+nothing was killed; with the extra checks left running, the same had reached
+the cap.
 
 The measurements point to the hard drive that the channel and the scan share, not
 the processor. In every run but the 10-minute one at six, the scan was at six when

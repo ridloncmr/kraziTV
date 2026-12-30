@@ -202,10 +202,8 @@ also one you asked for with **Check now**. Being stopped never counts as a
 failed check. A server that someone watches all day takes longer, and the time
 left goes up while they do.
 
-A channel can still stop for a moment now and then, mostly when its shows are
-large files on the same hard drive as the files being checked, or when you play
-several places in a file with **Play from here**. If that bothers you, press
-**Pause** while you watch.
+A very busy or slow drive could still make a channel stutter. If you see that,
+press **Pause** while you watch.
 
 ## Pausing
 
