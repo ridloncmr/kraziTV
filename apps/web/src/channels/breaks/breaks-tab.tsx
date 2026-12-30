@@ -5,10 +5,11 @@ import type { ChannelBucket } from "../../http/contracts/channel-buckets.js";
 import { useResource } from "../../http/resources/use-resource.js";
 import { BREAKS_INTRO } from "./breaks-words.js";
 import { BucketGroup } from "./bucket/bucket-group.js";
+import { BreakSettingsSection } from "./settings/break-settings-section.js";
 
 /**
  * The Breaks tab: a channel's six buckets, in the order the server lists
- * them. A bucket saves each change as the owner makes it, and every write reads
+ * them, then the settings of the breaks they fill. A bucket saves each change as the owner makes it, and every write reads
  * all six again: only the read counts what can air, and a write that failed or
  * was never answered leaves unknown what is stored.
  */
@@ -55,6 +56,14 @@ export function BreaksTab({
           openProgram={openProgram}
         />
       ))}
+      {/* Below the buckets, so filling the first one moves nothing in view. */}
+      {buckets.data && (
+        <BreakSettingsSection
+          channelId={channelId}
+          buckets={buckets.data}
+          visible={visible}
+        />
+      )}
     </section>
   );
 }

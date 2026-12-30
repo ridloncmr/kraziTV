@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { ChoiceField } from "../../controls/choice-field/choice-field.js";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { UnsavedChangesDialog } from "../../controls/dialogs/unsaved-changes-dialog.js";
 import { SheetFooter } from "../../controls/sheet-footer/sheet-footer.js";
@@ -11,7 +12,6 @@ import type {
 import type { VideoEncoderReport } from "../../http/contracts/video-encoder.js";
 import { useMutation } from "../../http/resources/use-resource.js";
 import { BROADCAST_CHOICES, offeredSizes } from "./broadcast-choices.js";
-import { ChoiceField } from "./choice-field.js";
 import { RestartDialog } from "./restart-dialog.js";
 
 const EFFORT_HINT =
@@ -73,7 +73,7 @@ export function BroadcastForm({
       <form onSubmit={(event) => event.preventDefault()}>
         <fieldset
           disabled={mutation.pending}
-          className="form-stack broadcast-fields"
+          className="form-stack channel-settings"
         >
           <div className="field-pair">
             <ChoiceField

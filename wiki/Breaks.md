@@ -162,6 +162,44 @@ channel that airs the file.
 If a save fails, the window stays open, says why, and reads the list again. What
 you ticked stays ticked, as long as the file is still on the page.
 
+## Break settings
+
+Under the buckets, **Break settings** says how this channel's breaks behave. It
+appears once **Commercials** or **Filler** holds something. Each choice is saved
+as you make it, and the program that is airing keeps the breaks it has.
+
+| Setting                    | Choices, the first one to start with                 | What it does                                                                                  |
+| -------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **Line up with the clock** | **Every couple of hours**; **Every show**; **Never** | How often kraziTV tries to start a show on the hour or half hour, by the length of its breaks |
+| **Commercials air**        | **During and between shows**; **Between shows only** | Whether commercials may interrupt a show. You see it once Commercials holds something         |
+| **Ads in shows**           | **Light**; **Normal**; **Heavy**                     | How many ads a show gets. Yours to choose when the clock is on **Never**                      |
+| **Ads in movies**          | **Light**; **Normal**; **Heavy**                     | How many ads a movie gets                                                                     |
+| **Movie breaks**           | **Throughout**; **Before and after only**            | Whether ads may interrupt a movie                                                             |
+| **Longest break**          | 3 minutes; anything from 1 to 10                     | How long a break should get before kraziTV makes another one instead                          |
+
+The amounts come to about this much:
+
+| Amount     | In each hour | In a 22-minute episode | In an 85-minute movie |
+| ---------- | ------------ | ---------------------- | --------------------- |
+| **Light**  | 4 minutes    | 1.5 minutes            | 6 minutes             |
+| **Normal** | 10 minutes   | 4 minutes              | 14 minutes            |
+| **Heavy**  | 16 minutes   | 6 minutes              | 23 minutes            |
+
+- **Ads in shows** reads **Set by the clock** unless **Line up with the clock** is
+  on **Never**, because filling the time to the half hour decides how many ads a
+  show gets. What you chose before is kept, and is back when you choose **Never**.
+- **Before and after only** puts at most 5 minutes on each side of a movie, so a
+  long movie can get fewer ads than its amount.
+- A break can run longer than **Longest break** when a show has too few places for
+  more of them.
+
+A channel with only promos, bumpers, or station IDs won't line up with the clock,
+and the tab says so where the settings would be. Those clips are too short to fill
+the time to the next half hour. Add commercials or filler to line up.
+
+If a choice can't be saved, the tab says why and shows what is stored. If you had
+already closed the window, it says so the next time you open the tab.
+
 ## Taking something out
 
 Open the row's **…** menu and click **Remove**. It is saved at once. The

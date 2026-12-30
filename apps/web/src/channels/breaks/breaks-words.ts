@@ -1,8 +1,13 @@
+import type { Choice } from "../../controls/choice-field/choice-field.js";
 import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
 import { displayCount } from "../../controls/formatting/display-count.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { filesWords } from "../../controls/formatting/files-words.js";
 import { ApiError } from "../../http/api-error.js";
+import type {
+  AdAmount,
+  BreakSettings,
+} from "../../http/contracts/break-settings.js";
 import type {
   Bucket,
   BumperDirection,
@@ -193,4 +198,97 @@ export function bumperSaveError(error: Error | undefined): Error | undefined {
         "Some of these files are no longer in your library, so nothing was saved.",
       )
     : error;
+}
+
+/** Names the settings below the buckets, or what stands in their place. */
+export const BREAK_SETTINGS = "Break settings";
+
+/** Stands where the settings would, for a channel whose clips cannot fill the time to a half hour. */
+export const WILL_NOT_LINE_UP =
+  "Shows on this channel won't line up with the clock. Promos, bumpers, and station IDs are too short to fill the time to the next half hour. Add commercials or filler to line them up.";
+
+/** Follows a setting whose save failed, which may still have been saved if no answer came. */
+export const CHECK_THE_SETTINGS =
+  "These settings are read again after a change fails. Check them before you try again.";
+
+/** What lining up does to the breaks, and what choosing Never means. */
+export const CLOCK_HINT =
+  "kraziTV makes breaks longer or shorter so shows start on the hour or half hour as often as it can. Never lets each show start whenever the last one ends.";
+
+/** What **Ads in shows** reads while the clock decides it. */
+export const SET_BY_THE_CLOCK = "Set by the clock";
+
+/** How to get the choice of **Ads in shows** back. */
+export const SET_BY_THE_CLOCK_HINT =
+  "To choose this yourself, set Line up with the clock to Never.";
+
+/** Why a movie kept whole may air less than **Ads in movies** says. */
+export const BEFORE_AND_AFTER_HINT =
+  "The breaks before and after a movie are kept short, so it may get fewer ads than Ads in movies says.";
+
+/** Why a break can still run past the longest one chosen. */
+export const LONGEST_BREAK_HINT =
+  "kraziTV adds breaks rather than going past this. When a show has too few places for them, a break can still run longer.";
+
+const AD_AMOUNTS: readonly Choice<AdAmount>[] = [
+  { value: "light", label: "Light" },
+  { value: "normal", label: "Normal" },
+  { value: "heavy", label: "Heavy" },
+];
+
+/** Every choice of each break setting, default first except the minutes, which run in order. */
+export const BREAK_SETTING_CHOICES: {
+  [Setting in keyof BreakSettings]: readonly Choice<BreakSettings[Setting]>[];
+} = {
+  clockAlignment: [
+    { value: "every_couple_of_hours", label: "Every couple of hours" },
+    { value: "every_show", label: "Every show" },
+    { value: "never", label: "Never" },
+  ],
+  commercialsAir: [
+    { value: "during_and_between_shows", label: "During and between shows" },
+    { value: "between_shows_only", label: "Between shows only" },
+  ],
+  adsInShows: AD_AMOUNTS,
+  adsInMovies: AD_AMOUNTS,
+  movieBreaks: [
+    { value: "throughout", label: "Throughout" },
+    { value: "before_and_after_only", label: "Before and after only" },
+  ],
+  longestBreakMinutes: Array.from({ length: 10 }, (_, index) => ({
+    value: index + 1,
+    label: spelledOutMinutes(index + 1),
+  })),
+};
+
+/** The programs whose ads show what the amounts mean. */
+const EXAMPLE_PROGRAMS = {
+  episode: { minutes: 22, name: "a 22-minute episode" },
+  movie: { minutes: 85, name: "an 85-minute movie" },
+};
+
+/**
+ * Says what every amount comes to in a typical program, from the rates the server
+ * sends, so the owner can compare them before choosing.
+ */
+export function adAmountWords(
+  adsPerHourMs: Readonly<Record<AdAmount, number>>,
+  example: keyof typeof EXAMPLE_PROGRAMS,
+): string {
+  const { minutes, name } = EXAMPLE_PROGRAMS[example];
+  const [first, ...rest] = AD_AMOUNTS.map(
+    ({ value, label }) =>
+      `${label}: about ${spelledOutMinutes(roundMinutes((adsPerHourMs[value] / 3_600_000) * minutes))}`,
+  );
+  return `${first} in ${name}. ${rest.join(". ")}.`;
+}
+
+/** Rounds to a whole minute, or to a half below two, where a whole one would be far off. */
+function roundMinutes(minutes: number): number {
+  return minutes < 2 ? Math.round(minutes * 2) / 2 : Math.round(minutes);
+}
+
+/** Names a length in minutes, in full, where a lineup size abbreviates it. */
+function spelledOutMinutes(minutes: number): string {
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
