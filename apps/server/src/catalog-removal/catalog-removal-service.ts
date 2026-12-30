@@ -197,7 +197,8 @@ export class CatalogRemovalService {
    * committed the removal stands, whatever becomes of the purge after it. With
    * `interrupt`, each channel airing removed media is rebuilt from now
    * instead of finishing; its worker is the caller's to stop after the commit.
-   * No purge starts while it runs, nor goes on beyond its current transaction.
+   * The purge of an earlier removal does not start while it runs, nor go on
+   * beyond its current transaction.
    */
   async remove(
     request: CatalogRemovalRequest,

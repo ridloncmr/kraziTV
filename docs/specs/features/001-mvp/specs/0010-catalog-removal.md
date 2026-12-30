@@ -205,11 +205,11 @@ a channel due to change programs waits for it. Measured on 2026-12-29 on a
 channels, with one viewer whose program ends 1 s into the removal and an FFmpeg
 that takes 1.7 s to start:
 
-| The machine                       | Load     | Connection held | Next program      | Viewer cut off |
-| --------------------------------- | -------- | --------------- | ----------------- | -------------- |
-| Cores free                        | 13 to 22 | 2.5 to 2.9 s    | 3.4 to 3.7 s late | 0 of 4 runs    |
-| Every core kept busy on purpose   | 13 to 17 | 4.3 to 7.7 s    | 5.7 to 6.2 s late | 1 of 4 runs    |
-| Beside other test runs of its own | 11 to 27 | 2.8 to 13.0 s   | 4.2 to 7.1 s late | 2 of 6 runs    |
+| The machine                     | Load     | Connection held | Next program      | Viewer cut off |
+| ------------------------------- | -------- | --------------- | ----------------- | -------------- |
+| Cores free                      | 13 to 22 | 2.5 to 2.9 s    | 3.4 to 3.7 s late | 0 of 4 runs    |
+| Every core kept busy on purpose | 13 to 17 | 4.3 to 7.7 s    | 5.7 to 6.2 s late | 1 of 4 runs    |
+| Beside other test runs          | 11 to 27 | 2.8 to 13.0 s   | 4.2 to 7.1 s late | 2 of 6 runs    |
 
 Load is the one-minute average around the removal, which lags behind what the
 machine is doing. A viewer is cut off when the next program is not ready eight
