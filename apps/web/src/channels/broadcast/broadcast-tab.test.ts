@@ -19,7 +19,10 @@ import {
   vaapiEncoder,
 } from "../../testing/admin-fixtures.js";
 import { BrowserApi } from "../../testing/browser-api.js";
-import { openChannelTab } from "../../testing/channel-tabs.js";
+import {
+  openChannelProperties,
+  openChannelTab,
+} from "../../testing/channel-tabs.js";
 import { ChannelWindows } from "../../testing/channel-windows.js";
 import { chooseOption, chosenOption } from "../../testing/choose-option.js";
 import { clickWhenEnabled } from "../../testing/click-when-enabled.js";
@@ -190,8 +193,8 @@ it("shows for a channel whose lineup is empty", async () => {
   api.reply("/channels/one/programming-assignments", []);
   api.reply(PROFILE, defaultBroadcastProfile);
   vi.stubGlobal("fetch", api.fetch);
-  await openChannelTab(api, "General");
-  // The empty lineup moves the sheet to Lineup once it reads.
+  await openChannelProperties(api);
+  // Only the sheet's own move to Lineup shows this, so it is over by the click.
   await screen.findByText(/^No shows yet/);
 
   fireEvent.click(screen.getByRole("tab", { name: "Broadcast" }));
