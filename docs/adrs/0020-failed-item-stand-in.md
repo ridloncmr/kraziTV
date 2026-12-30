@@ -248,8 +248,7 @@ schedule the viewer was at its end, one run each:
 - What the nine clips still take comes from the two that never open.
 - **Being behind the schedule adds up, and nothing catches it up** until the
   viewer tunes again, because a splice only moves later items forward
-  ([ADR 0021](0021-continuous-splice-timestamps.md)). What is left is about
-  0.03 s for each clip, cut off or not.
+  ([ADR 0021](0021-continuous-splice-timestamps.md)). What is left is about 0.03 s for each cut-off clip, and 0.01 to 0.02 s for a good one.
 - **A file missing between 3.5 and about 3.7 s gets no card**, and costs the
   viewer up to 0.15 s each time.
 - **A session's first item is not measured**, because it starts with a backlog.

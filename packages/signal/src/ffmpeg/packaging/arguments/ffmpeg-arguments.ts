@@ -165,9 +165,21 @@ function programArguments(
   const backlogMs = startsSession ? sessionBacklogMs(item) : 0;
   const zeroLatency = (startsSession && backlogMs === 0) || hasBlackTail;
   const burstMs = initialBurstMs(item, { backlogMs, leadMs, zeroLatency });
-  const tailFilter = hasBlackTail
+  const outputSeconds = millisecondsToDecimalSeconds(
+    backlogMs + item.playDurationMs + item.blackTailMs,
+  );
+  // A generated stream never ends by itself, so it ends with the file's, which
+  // is held to the airtime by its own filter: with `-t` on both, `-shortest`
+  // drops a whole file's last frame when it ends just past the airtime.
+  const endsWithFile = generatedSources.length === 1 && !hasBlackTail;
+  const videoTail = hasBlackTail
     ? BLACK_TAIL_VIDEO_FILTER
-    : CUT_OFF_TAIL_VIDEO_FILTER;
+    : endsWithFile && item.hasVideo
+      ? `${CUT_OFF_TAIL_VIDEO_FILTER},trim=duration=${outputSeconds}`
+      : CUT_OFF_TAIL_VIDEO_FILTER;
+  const audioTail = endsWithFile
+    ? `${CUT_OFF_TAIL_AUDIO_FILTER},atrim=duration=${outputSeconds}`
+    : CUT_OFF_TAIL_AUDIO_FILTER;
 
   return [
     "-hide_banner",
@@ -189,22 +201,17 @@ function programArguments(
     "-i",
     item.mediaPath,
     ...generatedSources.flatMap((source) => ["-f", "lavfi", "-i", source]),
-    "-t",
-    millisecondsToDecimalSeconds(
-      backlogMs + item.playDurationMs + item.blackTailMs,
-    ),
+    ...(endsWithFile ? ["-shortest"] : ["-t", outputSeconds]),
     "-map",
     videoStream,
     "-map",
     audioStream,
-    // A generated stream never ends by itself, so it ends with the file's.
-    ...(generatedSources.length > 0 && !hasBlackTail ? ["-shortest"] : []),
     // A file cut off before this item's part of it has no picture to give, only
     // generated silence. Failing then brings in the offline card (ADR 0020).
     ...["-abort_on", "empty_output_stream"],
     ...encodedOutput(plan, {
       zeroLatency,
-      videoFilter: `${programVideoFilter(item, plan)},${tailFilter}`,
+      videoFilter: `${programVideoFilter(item, plan)},${videoTail}`,
       // `-re` paces input reads only, so the generated tail needs its own
       // wall-clock pacing. Pacing audio alone holds the interleaved video
       // too; a video `realtime` stage stacks with encoder buffering and can
@@ -215,7 +222,7 @@ function programArguments(
           ? "apad,arealtime"
           : "arealtime"
         : item.hasAudio
-          ? CUT_OFF_TAIL_AUDIO_FILTER
+          ? audioTail
           : undefined,
     }),
   ];

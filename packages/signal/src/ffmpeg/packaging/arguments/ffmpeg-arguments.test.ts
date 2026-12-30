@@ -384,16 +384,32 @@ describe("buildFfmpegArguments", () => {
   });
 
   it.each([
-    { kind: "sound", planned: item({ hasAudio: false }) },
-    { kind: "picture", planned: item({ hasVideo: false }) },
+    {
+      kind: "sound",
+      planned: item({ hasAudio: false }),
+      filter: "-vf",
+      trim: "trim",
+    },
+    {
+      kind: "picture",
+      planned: item({ hasVideo: false }),
+      filter: "-af",
+      trim: "atrim",
+    },
   ])(
-    "ends $kind generated for a file that lacks it with that file",
-    ({ planned }) => {
-      expect(defaultArguments(planned)).toContain("-shortest");
+    "ends $kind generated for a file that lacks it with that file, held to its airtime",
+    ({ planned, filter, trim }) => {
+      const args = defaultArguments(planned);
+      expect(args).toContain("-shortest");
+      // A limit on both would cost a whole file its last frame.
+      expect(args).not.toContain("-t");
+      expect(args[args.indexOf(filter) + 1]).toMatch(
+        new RegExp(`,${trim}=duration=67\\.890$`),
+      );
+
       // A black tail runs on past the file, to the end of the airtime.
-      expect(
-        defaultArguments({ ...planned, blackTailMs: 5_000 }),
-      ).not.toContain("-shortest");
+      const tail = defaultArguments({ ...planned, blackTailMs: 5_000 });
+      expect(tail).not.toContain("-shortest");
       expect(defaultArguments(item())).not.toContain("-shortest");
     },
   );
