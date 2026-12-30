@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { movies, shows } from "./library.mjs";
+import { commercials, movies, shows } from "./library.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const mediaDir = join(repoRoot, "data", "demo", "media");
@@ -130,5 +130,14 @@ movies.forEach((movie, index) => {
     detail: String(movie.year),
     minutes: movie.minutes,
     color: colors[(index + 3) % colors.length],
+  });
+});
+
+commercials.forEach((ad, index) => {
+  makeCard(join(mediaDir, "Commercials", `${ad.title}.mkv`), {
+    heading: ad.title,
+    detail: `${ad.seconds} seconds`,
+    minutes: ad.seconds / 60,
+    color: colors[index % colors.length],
   });
 });
