@@ -10,7 +10,11 @@ import {
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
-import { replaceBucket } from "../../testing/bucket-fixtures.js";
+import {
+  collectionMember,
+  itemMember,
+  replaceBucket,
+} from "../../testing/bucket-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
 import { insertCollectionOfItems } from "../../testing/schedule-fixtures.js";
@@ -26,19 +30,6 @@ afterEach(cleanUpTestEnvironment);
 const CHANNEL_ID = channelFixture.id;
 const LATE_NIGHT = { startMinute: 22 * 60, endMinute: 4 * 60 };
 const MORNING = { startMinute: 6 * 60, endMinute: 9 * 60 };
-
-type Hours = BucketMember["hours"];
-
-function collection(
-  mediaCollectionId: string,
-  hours: Hours = null,
-): BucketMember {
-  return { source: { kind: "collection", mediaCollectionId }, hours };
-}
-
-function single(mediaItemId: string, hours: Hours = null): BucketMember {
-  return { source: { kind: "media_item", mediaItemId }, hours };
-}
 
 // One channel whose buckets are written as the routes write them, over files
 // the test names: `add("ads", [30_000])` makes the collection `ads` of `ads-1`.
@@ -80,19 +71,22 @@ describe("resolveBuckets", () => {
     await group("late", ["ads-2"]);
 
     await expect(
-      resolve([collection("late", LATE_NIGHT), collection("ads", MORNING)]),
+      resolve([
+        collectionMember("late", LATE_NIGHT),
+        collectionMember("ads", MORNING),
+      ]),
     ).resolves.toEqual({
       bucket: "commercial",
       members: [
         {
-          ...collection("late", LATE_NIGHT),
+          ...collectionMember("late", LATE_NIGHT),
           name: "late",
           itemCount: 1,
           clipCount: 1,
           tooShortCount: 0,
         },
         {
-          ...collection("ads", MORNING),
+          ...collectionMember("ads", MORNING),
           name: "ads",
           itemCount: 2,
           clipCount: 2,
@@ -122,8 +116,8 @@ describe("resolveBuckets", () => {
     const always = [{ mediaItemId: "ads-1", durationMs: 30_000, hours: null }];
 
     for (const members of [
-      [collection("ads", LATE_NIGHT), single("ads-1")],
-      [single("ads-1"), collection("ads", LATE_NIGHT)],
+      [collectionMember("ads", LATE_NIGHT), itemMember("ads-1")],
+      [itemMember("ads-1"), collectionMember("ads", LATE_NIGHT)],
     ]) {
       await expect(resolve(members)).resolves.toMatchObject({ clips: always });
     }
@@ -133,10 +127,12 @@ describe("resolveBuckets", () => {
     const { add, resolve } = await setup();
     await add("bumpers", [3_000, 2_999, 2_000]);
 
-    await expect(resolve([collection("bumpers")])).resolves.toMatchObject({
-      members: [{ itemCount: 3, clipCount: 1, tooShortCount: 2 }],
-      clips: [{ mediaItemId: "bumpers-1" }],
-    });
+    await expect(resolve([collectionMember("bumpers")])).resolves.toMatchObject(
+      {
+        members: [{ itemCount: 3, clipCount: 1, tooShortCount: 2 }],
+        clips: [{ mediaItemId: "bumpers-1" }],
+      },
+    );
   });
 
   it.each([
@@ -153,7 +149,10 @@ describe("resolveBuckets", () => {
       await add("ads", [30_000, 30_000, 30_000]);
       await change("ads-2", values);
 
-      const resolved = await resolve([collection("ads"), single("ads-3")]);
+      const resolved = await resolve([
+        collectionMember("ads"),
+        itemMember("ads-3"),
+      ]);
       expect(resolved.clips.map((clip) => clip.mediaItemId)).toEqual([
         "ads-1",
         "ads-3",
@@ -170,7 +169,7 @@ describe("resolveBuckets", () => {
     await add("ads", [2_000, 2_000]);
     await change("ads-2", { status: "missing" });
 
-    await expect(resolve([collection("ads")])).resolves.toMatchObject({
+    await expect(resolve([collectionMember("ads")])).resolves.toMatchObject({
       members: [{ itemCount: 2, clipCount: 0, tooShortCount: 1 }],
       clips: [],
     });
@@ -181,7 +180,10 @@ describe("resolveBuckets", () => {
     await add("show", [22 * 60_000, 30_000]);
     await change("show-2", { has_audio: 0 });
 
-    const { clips } = await resolve([single("show-1"), single("show-2")]);
+    const { clips } = await resolve([
+      itemMember("show-1"),
+      itemMember("show-2"),
+    ]);
     expect(clips.map((clip) => clip.mediaItemId)).toEqual(["show-1", "show-2"]);
   });
 
@@ -199,7 +201,7 @@ describe("resolveBuckets", () => {
     const [member] = await loadCollectionMembers(db, "ads");
     expect(member?.isPassedOver).toBe(true);
 
-    await expect(resolve([collection("ads")])).resolves.toMatchObject({
+    await expect(resolve([collectionMember("ads")])).resolves.toMatchObject({
       members: [{ clipCount: 1 }],
       clips: [{ mediaItemId: "ads-1" }],
     });
@@ -210,8 +212,11 @@ describe("resolveBuckets", () => {
     await add("ads", [30_000]);
     await add("shorts", [5 * 60_000]);
     await add("empty", []);
-    await fill("filler", [collection("shorts"), collection("ads")]);
-    await fill("commercial", [collection("ads"), collection("empty")]);
+    await fill("filler", [collectionMember("shorts"), collectionMember("ads")]);
+    await fill("commercial", [
+      collectionMember("ads"),
+      collectionMember("empty"),
+    ]);
 
     const resolved = await resolveBuckets(db, CHANNEL_ID);
     expect(
@@ -239,8 +244,11 @@ describe("resolveBuckets", () => {
     await add("bumpers", [5_000, 5_000, 5_000]);
     await change("bumpers-1", { bumper_direction: "out" });
     await change("bumpers-2", { bumper_direction: "in" });
-    await fill("bumper", [collection("bumpers"), single("bumpers-1")]);
-    await fill("filler", [single("bumpers-2")]);
+    await fill("bumper", [
+      collectionMember("bumpers"),
+      itemMember("bumpers-1"),
+    ]);
+    await fill("filler", [itemMember("bumpers-2")]);
 
     const directions = Object.fromEntries(
       (await resolveBuckets(db, CHANNEL_ID)).map(({ bucket, clips }) => [
@@ -262,8 +270,8 @@ describe("resolveBuckets", () => {
     const { db, add, fill } = await setup();
     await add("ads", [30_000]);
     await add("bumpers", [5_000]);
-    await fill("commercial", [collection("ads")]);
-    await fill("bumper", [collection("bumpers")]);
+    await fill("commercial", [collectionMember("ads")]);
+    await fill("bumper", [collectionMember("bumpers")]);
     const all = await resolveBuckets(db, CHANNEL_ID);
 
     const only = await resolveBuckets(db, CHANNEL_ID, ["bumper"]);
@@ -284,13 +292,13 @@ describe("resolveBuckets", () => {
       Array.from({ length: 500 }, () => 30_000),
     );
     await add("more", [30_000]);
-    await fill("commercial", [single("ads-1")]);
+    await fill("commercial", [itemMember("ads-1")]);
     const few = await statements();
 
     await fill("commercial", [
-      collection("ads"),
-      collection("more"),
-      ...itemIds.map((id) => single(id)),
+      collectionMember("ads"),
+      collectionMember("more"),
+      ...itemIds.map((id) => itemMember(id)),
     ]);
     await expect(statements()).resolves.toBe(few);
   });
@@ -301,7 +309,10 @@ describe("resolveBuckets", () => {
     await insertTitledItems(db, ids);
     await group("first", ids.slice(0, 3_000));
     await group("second", ids.slice(3_000));
-    await fill("commercial", [collection("first"), collection("second")]);
+    await fill("commercial", [
+      collectionMember("first"),
+      collectionMember("second"),
+    ]);
     let turn = 0;
     const count = () => {
       turn += 1;

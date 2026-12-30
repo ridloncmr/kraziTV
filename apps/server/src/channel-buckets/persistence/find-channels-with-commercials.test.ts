@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { replaceBucket } from "../../testing/bucket-fixtures.js";
+import {
+  collectionMember,
+  itemMember,
+  replaceBucket,
+} from "../../testing/bucket-fixtures.js";
 import {
   collectionFixture,
   insertTitledItems,
@@ -11,19 +15,12 @@ import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
-import type { BucketMember } from "../contracts.js";
 import { findChannelsWithCommercials } from "./find-channels-with-commercials.js";
 
 afterEach(cleanUpTestEnvironment);
 
-const COLLECTION: BucketMember = {
-  source: { kind: "collection", mediaCollectionId: collectionFixture.id },
-  hours: null,
-};
-const SPOT: BucketMember = {
-  source: { kind: "media_item", mediaItemId: "spot" },
-  hours: null,
-};
+const COLLECTION = collectionMember(collectionFixture.id);
+const SPOT = itemMember("spot");
 
 describe("findChannelsWithCommercials", () => {
   it("lists each channel whose Commercials bucket holds something, once", async () => {

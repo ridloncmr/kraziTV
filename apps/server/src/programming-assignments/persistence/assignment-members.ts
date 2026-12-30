@@ -125,8 +125,8 @@ export async function findMemberAssigned(
 }
 
 // Reports the first member the catalog does not hold; the foreign keys remain
-// the final guard. Files are asked about together, because each question reads
-// the whole catalog inside the caller's write, and a bucket can hold thousands.
+// the final guard. Files are asked about together, because a bucket can hold
+// thousands, and a statement for each would hold up the caller's write.
 export async function findUnknownMember(
   executor: Executor,
   members: readonly MemberSource[],

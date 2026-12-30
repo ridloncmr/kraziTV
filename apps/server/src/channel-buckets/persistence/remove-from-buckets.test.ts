@@ -5,7 +5,11 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { loadConfigurationRevision } from "../../schedules/persistence/assignment-sources.js";
-import { replaceBucket } from "../../testing/bucket-fixtures.js";
+import {
+  collectionMember,
+  itemMember,
+  replaceBucket,
+} from "../../testing/bucket-fixtures.js";
 import { FIXTURE_TIME, rootFixture } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
@@ -44,13 +48,7 @@ async function setup() {
       db,
       channelId,
       bucket,
-      ids.map((id) => ({
-        source:
-          id === "ads"
-            ? { kind: "collection", mediaCollectionId: id }
-            : { kind: "media_item", mediaItemId: id },
-        hours: null,
-      })),
+      ids.map((id) => (id === "ads" ? collectionMember(id) : itemMember(id))),
     );
   return { db, fill };
 }
@@ -100,8 +98,9 @@ describe("removeFromBuckets", () => {
         created_at: FIXTURE_TIME,
       })
       .execute();
-    await fill("two", "filler", ["ads-1"]);
+    await fill("two", "filler", ["ads-1", "ads-3"]);
     await fill("one", "promo", ["ads-5", "ads-3"]);
+    await fill("one", "bumper", ["ads-1"]);
     await fill("three", "bumper", ["ads-3", "ads"]);
 
     await expect(removeItems(db, ["ads-1", "ads-5"])).resolves.toEqual([
@@ -115,8 +114,9 @@ describe("removeFromBuckets", () => {
       "2:ads-2",
       "3:generated",
     ]);
-    await expect(read(db, "two", "filler")).resolves.toEqual([]);
+    await expect(read(db, "two", "filler")).resolves.toEqual(["0:ads-3"]);
     await expect(read(db, "one", "promo")).resolves.toEqual(["0:ads-3"]);
+    await expect(read(db, "one", "bumper")).resolves.toEqual([]);
     await expect(read(db, "three", "bumper")).resolves.toEqual([
       "0:ads-3",
       "1:ads",

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { replaceBucket } from "../../testing/bucket-fixtures.js";
+import {
+  collectionMember,
+  replaceBucket,
+} from "../../testing/bucket-fixtures.js";
 import {
   collectionFixture,
   rootFixture,
@@ -115,10 +118,7 @@ describe("findChannelsUsingCollections", () => {
         db,
         channelId,
         "commercial",
-        ids.map((mediaCollectionId) => ({
-          source: { kind: "collection", mediaCollectionId },
-          hours: null,
-        })),
+        ids.map((id) => collectionMember(id)),
       );
     await hold("c", "ads", "shows");
     await hold("a", "ads");

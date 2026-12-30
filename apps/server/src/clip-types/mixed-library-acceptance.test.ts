@@ -11,6 +11,7 @@ import {
   createChannel,
   send,
   typeFiles,
+  typeFolder,
   windowUrl,
 } from "../testing/api-requests.js";
 import {
@@ -83,21 +84,6 @@ async function suggested(server: FastifyInstance) {
       ]),
     ),
   );
-}
-
-/** Says what a folder holds; an empty path is the media root. */
-async function setFolder(
-  server: FastifyInstance,
-  folder: string,
-  clipType: ClipType,
-) {
-  const { status } = await send(
-    server,
-    "PUT",
-    "/media-items/folder/clip-type",
-    { mediaRootId: rootFixture.id, path: join(ROOT, folder), clipType },
-  );
-  expect(status).toBe(200);
 }
 
 /** The titles TMDB was asked to search for. */
@@ -262,8 +248,8 @@ describe("a mixed library", () => {
 
   it("follows the closest type through a rescan, and a clip chosen by itself airs", async () => {
     const { server, files } = await scannedMixedLibrary();
-    await setFolder(server, "", "promo");
-    await setFolder(server, "Commercials", "commercial");
+    await typeFolder(server, "", "promo");
+    await typeFolder(server, "Commercials", "commercial");
     await typeFiles(server, [await idOf(server, SOAP)], "bumper");
     const channel = await channelPlaying(
       server,

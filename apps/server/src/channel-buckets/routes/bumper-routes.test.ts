@@ -4,12 +4,15 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { send } from "../../testing/api-requests.js";
+import {
+  collectionSource,
+  itemSource,
+} from "../../testing/assignment-bodies.js";
 import { putBucket } from "../../testing/bucket-requests.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
   insertTitledItems,
-  minutesAfterFixtureTime,
 } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { expectRefusal } from "../../testing/refusal-details.js";
@@ -18,7 +21,7 @@ import {
   insertCollectionOfItems,
   readScheduleEntries,
 } from "../../testing/schedule-fixtures.js";
-import { startScheduleScenarioServer } from "../../testing/schedule-server.js";
+import { startMidEpisode } from "../../testing/schedule-server.js";
 import { cleanUpTestEnvironment } from "../../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -27,16 +30,7 @@ const CHANNEL_ID = channelFixture.id;
 const BATCH_URL = "/media-items/bumper-directions/batch";
 
 /** A server airing its first episode, 22 minutes long, with an `ids` collection of four bumpers. */
-async function midEpisode() {
-  const context = await startScheduleScenarioServer();
-  await insertCollectionOfItems(
-    context.db,
-    "ids",
-    [5_000, 6_000, 7_000, 8_000],
-  );
-  context.clock.set(minutesAfterFixtureTime(10));
-  return context;
-}
+const midEpisode = () => startMidEpisode({ ids: [5_000, 6_000, 7_000, 8_000] });
 
 /** Adds a channel airing the episodes too, and generates its schedule. */
 async function addChannel(
@@ -69,11 +63,7 @@ function fill(
   );
 }
 
-const collectionSource = { kind: "collection", mediaCollectionId: "ids" };
-
-function itemSource(mediaItemId: string) {
-  return { kind: "media_item", mediaItemId };
-}
+const IDS = collectionSource("ids");
 
 function face(
   server: FastifyInstance,
@@ -185,10 +175,10 @@ describe("POST /media-items/bumper-directions/batch", () => {
     await addChannel(context, "single", "70");
     await addChannel(context, "other-bumper", "71");
     await addChannel(context, "other-bucket", "72");
-    await fill(server, CHANNEL_ID, "bumper", [collectionSource]);
+    await fill(server, CHANNEL_ID, "bumper", [IDS]);
     await fill(server, "single", "bumper", [itemSource("ids-2")]);
     await fill(server, "other-bumper", "bumper", [itemSource("ids-3")]);
-    await fill(server, "other-bucket", "filler", [collectionSource]);
+    await fill(server, "other-bucket", "filler", [IDS]);
     const channels = [CHANNEL_ID, "single", "other-bumper", "other-bucket"];
     const revisions = () =>
       Promise.all(channels.map((id) => readRevision(db, id)));
@@ -218,10 +208,7 @@ describe("GET /channels/:id/buckets/bumper/clips", () => {
     await insertCollectionOfItems(db, "ads", [30_000]);
     await fill(server, CHANNEL_ID, "commercial", [itemSource("ads-1")]);
     // `ids-3` is held twice, and `ids-2` cannot air.
-    await fill(server, CHANNEL_ID, "bumper", [
-      itemSource("ids-3"),
-      collectionSource,
-    ]);
+    await fill(server, CHANNEL_ID, "bumper", [itemSource("ids-3"), IDS]);
     await db
       .updateTable("media_items")
       .set({ status: "missing" })

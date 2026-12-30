@@ -27,7 +27,8 @@ import { findNextAirings } from "./find-next-airings.js";
  * Reads every available show and what the owner asked for. One a scan did not
  * find is left out: it cannot be checked, and waits for a scan to see it again.
  * So is a clip or an infomercial, even one checked while it was a show. Only one
- * being checked stays until its check ends, since that goes on regardless. Yields between reads, because every channel on the air shares this thread and
+ * being checked stays until its check ends, since that goes on regardless.
+ * Yields between reads, because every channel on the air shares this thread and
  * a library holds thousands of files.
  */
 export async function surveyLibrary(

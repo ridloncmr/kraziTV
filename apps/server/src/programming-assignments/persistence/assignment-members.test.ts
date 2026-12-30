@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  collectionSource,
+  itemSource,
+} from "../../testing/assignment-bodies.js";
+import {
   collectionFixture,
   insertTitledItems,
   rootFixture,
@@ -18,15 +22,7 @@ import { findMemberAssigned, findUnknownMember } from "./assignment-members.js";
 
 afterEach(cleanUpTestEnvironment);
 
-const KNOWN_COLLECTION = collection(collectionFixture.id);
-
-function file(mediaItemId: string): MemberSource {
-  return { kind: "media_item", mediaItemId };
-}
-
-function collection(mediaCollectionId: string): MemberSource {
-  return { kind: "collection", mediaCollectionId };
-}
+const KNOWN_COLLECTION = collectionSource(collectionFixture.id);
 
 // A catalog of one collection and the named files.
 async function setup(itemIds: string[]) {
@@ -43,7 +39,7 @@ describe("findUnknownMember", () => {
     const counted = countQueries(await setup(ids));
 
     await expect(
-      findUnknownMember(counted.db, ids.map(file)),
+      findUnknownMember(counted.db, ids.map(itemSource)),
     ).resolves.toBeUndefined();
 
     expect(counted.count()).toBe(1);
@@ -61,9 +57,9 @@ describe("findUnknownMember", () => {
 
   it("names the first unknown member in the order given, whichever kind it is", async () => {
     const db = await setup(["spot"]);
-    const known = [file("spot"), KNOWN_COLLECTION];
-    const lostFile = file("lost-file");
-    const lostCollection = collection("lost-collection");
+    const known = [itemSource("spot"), KNOWN_COLLECTION];
+    const lostFile = itemSource("lost-file");
+    const lostCollection = collectionSource("lost-collection");
 
     await expect(
       findUnknownMember(db, [...known, lostFile, lostCollection]),
@@ -78,7 +74,11 @@ describe("findUnknownMember", () => {
       mediaCollectionId: "lost-collection",
     });
     await expect(
-      findUnknownMember(db, [...known, file("z-lost"), file("a-lost")]),
+      findUnknownMember(db, [
+        ...known,
+        itemSource("z-lost"),
+        itemSource("a-lost"),
+      ]),
     ).resolves.toEqual({ kind: "unknown_media_item", mediaItemId: "z-lost" });
   });
 });
@@ -95,7 +95,7 @@ describe("findMemberAssigned", () => {
       ])
       .execute();
     await insertMixedAssignment(db, "series", [KNOWN_COLLECTION]);
-    await insertMixedAssignment(db, "films", itemIds.map(file));
+    await insertMixedAssignment(db, "films", itemIds.map(itemSource));
     return db;
   }
 
@@ -105,13 +105,20 @@ describe("findMemberAssigned", () => {
       findMemberAssigned(db, channelFixture.id, members);
 
     await expect(
-      find([file("new"), file("film-b"), KNOWN_COLLECTION, file("film-a")]),
+      find([
+        itemSource("new"),
+        itemSource("film-b"),
+        KNOWN_COLLECTION,
+        itemSource("film-a"),
+      ]),
     ).resolves.toEqual({
       kind: "member_assigned",
-      member: file("film-b"),
+      member: itemSource("film-b"),
       assignmentId: "films",
     });
-    await expect(find([KNOWN_COLLECTION, file("film-a")])).resolves.toEqual({
+    await expect(
+      find([KNOWN_COLLECTION, itemSource("film-a")]),
+    ).resolves.toEqual({
       kind: "member_assigned",
       member: KNOWN_COLLECTION,
       assignmentId: "series",
@@ -122,13 +129,18 @@ describe("findMemberAssigned", () => {
     const db = await setupShows(["film-a"]);
 
     await expect(
-      findMemberAssigned(db, channelFixture.id, [file("film-a")], "films"),
+      findMemberAssigned(
+        db,
+        channelFixture.id,
+        [itemSource("film-a")],
+        "films",
+      ),
     ).resolves.toBeUndefined();
     await expect(
-      findMemberAssigned(db, "other-channel", [file("film-a")]),
+      findMemberAssigned(db, "other-channel", [itemSource("film-a")]),
     ).resolves.toBeUndefined();
     await expect(
-      findMemberAssigned(db, channelFixture.id, [collection("film-a")]),
+      findMemberAssigned(db, channelFixture.id, [collectionSource("film-a")]),
     ).resolves.toBeUndefined();
   });
 
@@ -139,7 +151,7 @@ describe("findMemberAssigned", () => {
     await findMemberAssigned(
       counted.db,
       channelFixture.id,
-      [KNOWN_COLLECTION, ...ids.map(file)],
+      [KNOWN_COLLECTION, ...ids.map(itemSource)],
       "films",
     );
 
@@ -150,7 +162,9 @@ describe("findMemberAssigned", () => {
     const ids = Array.from({ length: 50 }, (_, index) => `film-${index}`);
     const counted = countQueries(await setupShows(ids));
 
-    await findMemberAssigned(counted.db, channelFixture.id, [file("film-7")]);
+    await findMemberAssigned(counted.db, channelFixture.id, [
+      itemSource("film-7"),
+    ]);
 
     expect(counted.rows()).toBe(1);
   });
@@ -160,7 +174,7 @@ describe("findMemberAssigned", () => {
       findMemberAssigned(
         db,
         channelFixture.id,
-        [file("film"), KNOWN_COLLECTION],
+        [itemSource("film"), KNOWN_COLLECTION],
         "films",
       ),
     );
