@@ -339,7 +339,9 @@ three. Tick **Needs rescan** under **Details** to see those files, then run a
 full **Scan** of their root. A file with no release year is in no decade.
 
 **Breaks** goes by whether kraziTV knows where commercials can go inside a
-file:
+file. It lists only shows and movies, since commercials and
+[other files that are not shows](#saying-what-a-folder-holds) never have breaks
+inside:
 
 | Tick                   | To see files                                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |

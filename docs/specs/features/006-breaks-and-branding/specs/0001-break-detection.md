@@ -1,6 +1,7 @@
 # Break Detection
 
-Status: Draft
+Status: Implemented. The 70% accuracy target was missed, and the owner's
+verdict on the short video is open.
 
 ## Problem
 
@@ -263,7 +264,8 @@ changed after the owner edited it, the edits stay, and Break Finder marks the ro
 **File changed; check your breaks**, since a different cut may have moved them.
 
 Media Library's filter gains **Breaks**: **Has breaks**, **None found**,
-**Uses chapter marks**, and **Not checked**.
+**Uses chapter marks**, and **Not checked**. Ticking any of them lists shows and
+movies only, since nothing airs inside a clip or an infomercial.
 
 ## Technical Behavior
 
@@ -624,17 +626,23 @@ Trust is derived from candidates and edits, never stored.
 
 ## Open Questions
 
+Carried forward. Nothing built waits for them.
+
 - Can listening get cheaper? It is now most of the scan.
-- Is a sudden drop in volume worth adding for shows with background noise through
-  their fades? The chapter mark
-  test found it behind only 27 of 426 misses.
 - Can a season's episodes help each other, since breaks fall at similar times?
-  70% is out of reach by tuning alone, so it may be worth trying.
+  70% is out of reach by tuning alone, so it may be worth trying. The owner's
+  reply to the [accuracy figures](#against-chapter-marks) decides.
+
+Answered: a sudden drop in volume is not worth adding by itself for shows with
+background noise through their fades. The chapter mark test found that noise
+behind only 27 of 426 misses.
 
 ## Acceptance Criteria
 
 - The detector passes both accuracy tests, and the owner's part is one video of
-  about 5 minutes.
+  about 5 minutes. **Not met.** On 2026-12-28 it found 22.3% of the episodes'
+  marks, against a target of 70% ([Accuracy](#against-chapter-marks)). The video
+  exists, and the owner's verdict on it is open.
 - On a generated fixture with fades to black, dark scenes with sound, and quiet
   scenes with a picture, only the silent fades are trusted.
 - A show or movie with enough usable chapter marks is never decoded unless the
@@ -659,15 +667,15 @@ Trust is derived from candidates and edits, never stored.
 - Changing the rules' version updates trust without decoding any file.
 - A break scan running at full speed causes no gap in a channel on the air.
   **Met on 2026-12-30** on the reference machine, whose drives honor idle
-  priority. `test:break-scan` passed whole, in one run of 24 minutes: ten minutes
-  of a channel alone, and ten beside a scan with previews being made. In both,
-  every delivery pause after the first five seconds was under 700 ms, the picture
-  was less than 2 s behind the schedule at the end, and no FFmpeg crashed. At most
-  two checks were running once the viewer had tuned in. The run did not print its
-  exact pauses.
-  The known limits under [Running](#running) still stand: on a drive that ignores
-  idle priority very large files can pause delivery, and the channel's own FFmpeg
-  can crash, most likely
+  priority. `test:break-scan` passed whole, in one run of 24 minutes: ten
+  minutes of a channel alone, and ten beside a scan with previews being made.
+  In both, every delivery pause after the first five seconds was under 700 ms,
+  counting a wait across a program boundary from the boundary; the picture
+  was less than 2 s behind the schedule at the end, and no FFmpeg crashed. At
+  most two checks were running once the viewer had tuned in. The run did not
+  print its exact pauses. The known limits under [Running](#running) still
+  stand: on a drive that ignores idle priority very large files can pause
+  delivery, and the channel's own FFmpeg can crash, most likely
   [because of the processor](../../../../knowledge_base/first-generation-ryzen-crashes.md).
 - A file added to a channel with commercials is checked after the next catalog
   scan with no other action, and no unchanged file is decoded again unless the

@@ -106,9 +106,9 @@ describe("a file added to a show on a channel with commercials", () => {
         await vi.waitFor(() => expect(checked()).toHaveLength(count));
         breakDetector.started[count - 1]?.resolve(FOUND);
         await vi.waitFor(async () =>
-          expect(
-            (await send(server, "GET", "/break-scan")).body,
-          ).toMatchObject({ counts: { checked: count } }),
+          expect((await send(server, "GET", "/break-scan")).body).toMatchObject(
+            { counts: { checked: count } },
+          ),
         );
       };
       await scanThroughRoutes(server);
