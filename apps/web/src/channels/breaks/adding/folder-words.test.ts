@@ -65,8 +65,13 @@ describe("folderCollectionName", () => {
   });
 });
 
-it("counts a folder of one file as one", () => {
-  expect(folderReachWords(picked("/mnt/TV", "Ads"), "Ads", "promo")).toBe(
-    "Makes the collection “Ads” from the 1 file in this folder and the folders below it, and adds it to Promos. New files there join it after a scan.",
+it.each([
+  [1, "the 1 file"],
+  [2, "both files"],
+  [3, "all 3 files"],
+])("counts a folder of %d as %s", (itemCount, files) => {
+  const folder = { ...picked("/mnt/TV", "Ads"), itemCount };
+  expect(folderReachWords(folder, "Ads", "promo")).toBe(
+    `Makes the collection “Ads” from ${files} in this folder and the folders below it, and adds it to Promos. New files there join it after a scan.`,
   );
 });
