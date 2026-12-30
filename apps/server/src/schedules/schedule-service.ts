@@ -40,7 +40,7 @@ import {
   warnIfGapRepaired,
 } from "./schedule-coverage.js";
 import {
-  recordOrderFingerprint,
+  recordOrderFingerprints,
   restoreProgress,
   upsertProgress,
 } from "./persistence/collection-progress.js";
@@ -48,8 +48,8 @@ import {
   deleteEmptyBlocks,
   insertBlocks,
 } from "./persistence/generated-blocks.js";
-import { withSharedMembers } from "./persistence/assignment-sources.js";
 import { loadProgrammingInputs } from "./persistence/programming-inputs.js";
+import { withSharedReads } from "./persistence/shared-reads.js";
 import {
   createScheduleState,
   deleteEntriesFrom,
@@ -273,7 +273,7 @@ export class ScheduleService {
       const changed = await change(trx, effectiveNow);
       const interrupted = new Set(changed.interruptedChannelIds);
       const chunks: ChannelChunk[] = [];
-      await withSharedMembers(trx, async () => {
+      await withSharedReads(trx, async () => {
         for (const channelId of new Set(changed.affectedChannelIds)) {
           // Generating many channels in one turn would hold up every stream.
           if (chunks.length > 0) await yieldToEventLoop();
@@ -309,6 +309,7 @@ export class ScheduleService {
     // A failure here is logged, not thrown: the change already stands, and
     // the next ensure resumes from the committed chunk.
     for (const chunk of chunks) {
+      await yieldToEventLoop();
       try {
         await this.#finishChunk(chunk, reason, log);
       } catch (err) {
@@ -682,20 +683,17 @@ export class ScheduleService {
       this.#createId,
       effectiveNow,
     );
-    for (const progress of generated.progress) {
-      await upsertProgress(trx, channelId, progress, effectiveNow);
-    }
+    await upsertProgress(trx, channelId, generated.progress, effectiveNow);
     if (start.recordsOrder) {
-      for (const { members, ...scope } of collections) {
-        const fingerprint = orderFingerprint(members, scope.playbackMode);
-        if (fingerprint === null) continue;
-        await recordOrderFingerprint(
-          trx,
-          { channelId, ...scope },
-          fingerprint,
-          effectiveNow,
-        );
-      }
+      await recordOrderFingerprints(
+        trx,
+        channelId,
+        collections.flatMap(({ members, ...scope }) => {
+          const fingerprint = orderFingerprint(members, scope.playbackMode);
+          return fingerprint === null ? [] : [{ ...scope, fingerprint }];
+        }),
+        effectiveNow,
+      );
     }
     return {
       kind: "written",

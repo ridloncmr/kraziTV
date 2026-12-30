@@ -15,9 +15,23 @@ import type {
 export const FILE_CHANGE_TOLERANCE_MS = 2_000;
 
 /**
+ * One item's tag names or tag IDs as a JSON array in the owner's order, empty
+ * for an untagged item. Read item by item, because joining the tags grouped
+ * by item made every read, however small, group the whole catalog's first.
+ */
+export function itemTagList(column: "name" | "id") {
+  return sql<string>`(
+    select json_group_array(${sql.ref(`tags.${column}`)} order by media_item_tags.position)
+    from media_item_tags
+    join tags on tags.id = media_item_tags.tag_id
+    where media_item_tags.media_item_id = media_items.id
+  )`;
+}
+
+/**
  * The metadata columns item reads select beside each item, aliased where a
- * name clashes with an item column or another table's. Each comes from a
- * left join, so it is null when the item has no row in that table.
+ * name clashes with an item column or another table's. Each but the tags comes
+ * from a left join, so it is null when the item has no row in that table.
  */
 export const METADATA_COLUMNS = [
   "metadata_matches.state as match_state",
@@ -47,8 +61,8 @@ export const METADATA_COLUMNS = [
   "metadata_corrections.season_number as corrected_season_number",
   "metadata_corrections.episode_number as corrected_episode_number",
   "metadata_corrections.release_date as corrected_release_date",
-  "item_tags.tag_names as tags",
-  "item_tags.tag_ids",
+  itemTagList("name").as("tags"),
+  itemTagList("id").as("tag_ids"),
 ] as const;
 
 /** One item's `METADATA_COLUMNS` as selected. */
@@ -80,8 +94,8 @@ export interface MetadataColumns {
   corrected_season_number: number | null;
   corrected_episode_number: number | null;
   corrected_release_date: string | null;
-  tags: string | null;
-  tag_ids: string | null;
+  tags: string;
+  tag_ids: string;
 }
 
 /**
@@ -134,7 +148,7 @@ export function effectiveMetadata(
     refreshError: row.refresh_error,
     refreshErrorKind: row.refresh_error_kind,
     tmdbDataExpired: row.expired_at !== null,
-    tags: row.tags === null ? [] : (JSON.parse(row.tags) as string[]),
+    tags: JSON.parse(row.tags) as string[],
     correctedFields: corrected.flatMap(([field, value]) =>
       value === null ? [] : [field],
     ),
@@ -181,6 +195,6 @@ export function effectiveContentIdentity(
   return {
     seriesTmdbId: effectiveSeriesTmdbId(row),
     franchiseTmdbId: row.franchise_tmdb_id,
-    tagIds: row.tag_ids === null ? [] : (JSON.parse(row.tag_ids) as string[]),
+    tagIds: JSON.parse(row.tag_ids) as string[],
   };
 }

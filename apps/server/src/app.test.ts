@@ -87,6 +87,7 @@ function createDependencies(
     mediaCollections: {} as MediaCollectionRepository,
     catalogRemovals: {
       purge: async () => undefined,
+      shutdown: async () => undefined,
     } as Partial<CatalogRemovalService> as CatalogRemovalService,
     channels: {} as ChannelRepository,
     channelRuntime: new RecordingChannelRuntime(),
@@ -372,6 +373,26 @@ describe("buildServer", () => {
       "maintenance stopped",
       "database closed",
     ]);
+  });
+
+  it("stops the purge after a removal before closing the database", async () => {
+    const events: string[] = [];
+    const dependencies = createDependencies({
+      close: async () => void events.push("database closed"),
+    });
+    dependencies.catalogRemovals = {
+      purge: async () => undefined,
+      shutdown: async () => void events.push("purge stopped"),
+    } as Partial<CatalogRemovalService> as CatalogRemovalService;
+    const server = buildServer(dependencies, {
+      logger: false,
+      plex: plexSettingsFixture,
+    });
+
+    await server.ready();
+    await server.close();
+
+    expect(events).toEqual(["purge stopped", "database closed"]);
   });
 
   it("waits for scans and logs the failure when channel streams fail to shut down", async () => {

@@ -50,7 +50,7 @@ export async function startScheduleServer(
   boot: string,
   options: { seedCatalog?: boolean; programmingTimezone?: string } = {},
 ) {
-  const { server, db } = await startTestServer({
+  const { server, db, dependencies } = await startTestServer({
     dataDirectory,
     seed: async (db) => {
       if (!options.seedCatalog) return;
@@ -67,7 +67,7 @@ export async function startScheduleServer(
     }),
   });
   await server.ready();
-  return { server, db };
+  return { server, db, dependencies };
 }
 
 /**

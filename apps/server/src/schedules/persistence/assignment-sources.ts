@@ -11,6 +11,7 @@ import type {
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import type { MediaItemStatus } from "../../database/schema/media-item-table.js";
 import type { ProgrammingAssignmentMemberTable } from "../../database/schema/programming-assignment-member-table.js";
 import type {
@@ -25,18 +26,27 @@ import {
 } from "../../media-items/persistence/effective-metadata.js";
 import { isPassedOver } from "../../media-collections/persistence/passed-over-members.js";
 import { selectWithMetadata } from "../../media-items/persistence/media-item-repository.js";
+import { sharedReads } from "./shared-reads.js";
 
 type Executor = Kysely<DatabaseSchema>;
+
+/** Reads the members a collection offers scheduling, in saved membership order. */
+export type MemberReader = (
+  trx: Executor,
+  mediaCollectionId: string,
+) => Promise<ScheduleMedia[]>;
 
 /**
  * Resolves the channel's assignments into what kraziPlan generates from, in
  * saved assignment order: each member in saved member order, a collection
  * with its members in saved membership order, each item with its effective
- * ordering facts.
+ * ordering facts. A caller that needs less of a collection than every member
+ * gives its own `readMembers`.
  */
 export async function loadProgrammingAssignments(
   trx: Executor,
   channelId: string,
+  readMembers: MemberReader = loadCollectionMembers,
 ): Promise<ProgrammingAssignment[]> {
   const rows = await trx
     .selectFrom("programming_source_assignments")
@@ -45,17 +55,21 @@ export async function loadProgrammingAssignments(
     .orderBy("assignment_order")
     .orderBy("id")
     .execute();
+  const members = await trx
+    .selectFrom("programming_assignment_members")
+    .selectAll()
+    .where("assignment_id", "in", jsonIdList(rows.map((row) => row.id)))
+    .orderBy("position")
+    .execute();
+  const membersByAssignment = Map.groupBy(
+    members,
+    (member) => member.assignment_id,
+  );
   const assignments: ProgrammingAssignment[] = [];
   for (const row of rows) {
-    const members = await trx
-      .selectFrom("programming_assignment_members")
-      .selectAll()
-      .where("assignment_id", "=", row.id)
-      .orderBy("position")
-      .execute();
     const resolved: AssignmentMember[] = [];
-    for (const member of members) {
-      resolved.push(await resolveMember(trx, member));
+    for (const member of membersByAssignment.get(row.id) ?? []) {
+      resolved.push(await resolveMember(trx, member, readMembers));
     }
     assignments.push({
       id: row.id,
@@ -98,41 +112,25 @@ export async function findAssignedCollectionMode(
 /** How many members one read takes; 20,000 in one held the event loop for 0.4 s. */
 const MEMBERS_PER_READ = 4_000;
 
-// The members loaded so far in a transaction that shares them, by collection.
-const sharedMembers = new WeakMap<Executor, Map<string, ScheduleMedia[]>>();
-
-/**
- * Runs `work` with each collection loaded once, however many channels play it,
- * since every other database read waits for a transaction to end. `work` must
- * change no membership and no fact of any media item, or it would generate from
- * stale ones.
- */
-export async function withSharedMembers<T>(
-  trx: Executor,
-  work: () => Promise<T>,
-): Promise<T> {
-  sharedMembers.set(trx, new Map());
-  try {
-    return await work();
-  } finally {
-    sharedMembers.delete(trx);
-  }
-}
+const sharedMembers = sharedReads<ScheduleMedia[]>();
 
 /**
  * Loads a collection's members in saved membership order, as scheduling sees
  * them, those programming passes over included and marked. Callers must not
- * change the list, which `withSharedMembers` may hand to several of them.
+ * change the list, which `withSharedReads` may hand to several of them.
  */
 export async function loadCollectionMembers(
   trx: Executor,
   mediaCollectionId: string,
 ): Promise<ScheduleMedia[]> {
-  const shared = sharedMembers.get(trx);
-  const members =
-    shared?.get(mediaCollectionId) ??
-    (await readCollectionMembers(trx, mediaCollectionId));
-  shared?.set(mediaCollectionId, members);
+  const shared = sharedMembers(trx);
+  const known = shared.get(mediaCollectionId);
+  if (known !== undefined) return known;
+  // The first channel reads for them all, so many collections in one go would
+  // hold the event loop as one large collection does.
+  await yieldToEventLoop();
+  const members = await readCollectionMembers(trx, mediaCollectionId);
+  shared.set(mediaCollectionId, members);
   return members;
 }
 
@@ -203,12 +201,13 @@ async function resolveMember(
     ProgrammingAssignmentMemberTable,
     "media_collection_id" | "media_item_id"
   >,
+  readMembers: MemberReader,
 ): Promise<AssignmentMember> {
   if (member.media_collection_id !== null) {
     return {
       kind: "collection",
       mediaCollectionId: member.media_collection_id,
-      members: await loadCollectionMembers(trx, member.media_collection_id),
+      members: await readMembers(trx, member.media_collection_id),
     };
   }
   const item = await selectScheduleMedia(trx)

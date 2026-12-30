@@ -3,7 +3,7 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import SqliteDatabase from "better-sqlite3";
-import type { Updateable } from "kysely";
+import { sql, type Updateable } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { resolveDatabasePath } from "../config/data-directory.js";
@@ -105,9 +105,9 @@ async function readTurns(db: Started["db"]) {
   });
 }
 
-// Deletes media items the way Media Library does.
+// Deletes media items the way Media Library does, and purges them.
 async function remove(
-  server: Started["server"],
+  { server, dependencies }: Pick<Started, "server" | "dependencies">,
   mediaItemIds: readonly string[],
   airing: "finish" | "interrupt" = "finish",
 ) {
@@ -116,6 +116,7 @@ async function remove(
     airing,
   });
   expect(status).toBe(200);
+  await dependencies.catalogRemovals.purge(recordingLog());
 }
 
 // Waits until a transaction of the server holds write authority. Asks in one
@@ -143,11 +144,12 @@ describe("turns after a catalog removal", () => {
   ] as const)(
     "regenerates the same schedule after a program of a turn of $ordinary_min $ordinary_kind was deleted",
     async (stretch) => {
-      const { server, db, clock, regenerate } = await startThreeShows(stretch);
+      const started = await startThreeShows(stretch);
+      const { db, clock, regenerate } = started;
       const [first] = await readTurns(db);
       // The first turn's second episode is airing.
       clock.set(T0 + 30 * MINUTE);
-      await remove(server, [first?.mediaItemId ?? ""]);
+      await remove(started, [first?.mediaItemId ?? ""]);
       const scheduled = await readTurns(db);
 
       await regenerate();
@@ -163,16 +165,17 @@ describe("turns after a catalog removal", () => {
   );
 
   it("gives no show a second turn in a round after every program of its first was deleted", async () => {
-    const { server, db, clock } = await startThreeShows();
+    const started = await startThreeShows();
+    const { db, clock } = started;
     const before = await readTurns(db);
     // The second turn's first episode is airing, and the first turn is over.
     clock.set(T0 + 70 * MINUTE);
     await remove(
-      server,
+      started,
       before.slice(0, 3).map(({ mediaItemId }) => mediaItemId),
     );
 
-    await remove(server, [before[3]?.mediaItemId ?? ""], "interrupt");
+    await remove(started, [before[3]?.mediaItemId ?? ""], "interrupt");
 
     const after = await readTurns(db);
     // The interrupted turn is drawn again, and the round goes on after it.
@@ -183,13 +186,14 @@ describe("turns after a catalog removal", () => {
   });
 
   it("resumes a show at its next program after several that aired were deleted", async () => {
-    const { server, db, clock, regenerate } = await startThreeShows();
+    const started = await startThreeShows();
+    const { db, clock, regenerate } = started;
     const before = await readTurns(db);
     // The show's second episode is airing and finishes; its first is purged.
     clock.set(T0 + 30 * MINUTE);
 
     await remove(
-      server,
+      started,
       before.slice(0, 2).map(({ mediaItemId }) => mediaItemId),
     );
 
@@ -197,7 +201,7 @@ describe("turns after a catalog removal", () => {
     expect(scheduled[1]).toEqual(before[2]);
     // Another removal purges the second, and nothing moves.
     clock.set(T0 + 50 * MINUTE);
-    await remove(server, [before[8]?.mediaItemId ?? ""]);
+    await remove(started, [before[8]?.mediaItemId ?? ""]);
     const purged = await readTurns(db);
     expect(purged[0]).toEqual(before[2]);
     await regenerate();
@@ -244,7 +248,7 @@ describe("turns after a catalog removal", () => {
     "resumes a show $name at its next program after the last turn's were deleted",
     async ({ airFirst, leave, comeBack }) => {
       const started = await startThreeShows();
-      const { server, db, regenerate } = started;
+      const { db, regenerate } = started;
       await airFirst?.(started);
       await airOfficeThrough(started, airFirst === undefined ? 3 : 9);
       await leave(started);
@@ -255,7 +259,7 @@ describe("turns after a catalog removal", () => {
         "office-3",
       ]);
 
-      await remove(server, ["office-1", "office-2", "office-3"]);
+      await remove(started, ["office-1", "office-2", "office-3"]);
       await comeBack(started);
 
       const scheduled = await readTurns(db);
@@ -278,12 +282,12 @@ describe("turns after a catalog removal", () => {
 
   it("applies two removals that overlap one after the other", async () => {
     const started = await startThreeShows();
-    const { server, db, clock, regenerate } = started;
+    const { db, clock, regenerate } = started;
     await airOfficeThrough(started, 3);
 
     await Promise.all([
-      remove(server, FIRST_REMOVAL),
-      remove(server, SECOND_REMOVAL),
+      remove(started, FIRST_REMOVAL),
+      remove(started, SECOND_REMOVAL),
     ]);
 
     const scheduled = await readTurns(db);
@@ -293,6 +297,76 @@ describe("turns after a catalog removal", () => {
     expect(ahead[0]?.media_item_id).toBe("office-4");
     await regenerate();
     await expect(readTurns(db)).resolves.toEqual(scheduled);
+  });
+
+  it("stands when its purge fails partway, and a restart purges the rest", async () => {
+    const started = await startThreeShows();
+    const { server, db, dataDirectory, clock, dependencies } = started;
+    await db
+      .insertInto("channels")
+      .values({ ...channelFixture, id: "second", number: "9", name: "Second" })
+      .execute();
+    await insertCollectionAssignment(db, {
+      id: "second-office",
+      channelId: "second",
+      mediaCollectionId: "office",
+    });
+    await dependencies.schedules.regenerate("second", recordingLog());
+    await airOfficeThrough(started, 3);
+    const mediaItemIds = ["office-1", "office-2", "office-3"];
+    const now = clock.now();
+    // What each channel still has of the removed files, all of it aired.
+    const readRemoved = (from: Started["db"]) =>
+      from
+        .selectFrom("schedule_entries")
+        .select("channel_id")
+        .distinct()
+        .where("media_item_id", "in", mediaItemIds)
+        .execute();
+    const readAhead = async (from: Started["db"]) => {
+      const entries = await from
+        .selectFrom("schedule_entries")
+        .select(["channel_id", "media_item_id", "starts_at"])
+        .where("ends_at", ">", now)
+        .orderBy("channel_id")
+        .orderBy("starts_at")
+        .execute();
+      return entries;
+    };
+    await sql`
+      create trigger fail_purge before delete on schedule_entries
+      when old.channel_id = 'second' and old.ends_at <= ${sql.lit(now)}
+      begin select raise(abort, 'injected failure'); end
+    `.execute(db);
+
+    await remove(started, mediaItemIds);
+
+    await expect(readRemoved(db)).resolves.toEqual([{ channel_id: "second" }]);
+    const listed = await send(server, "GET", "/media-items?limit=100");
+    expect(JSON.stringify(listed.body)).not.toContain('"office-1"');
+    const ahead = await readAhead(db);
+    expect(ahead.length).toBeGreaterThan(0);
+    for (const { media_item_id: id } of ahead) {
+      expect(mediaItemIds).not.toContain(id);
+    }
+    await sql`drop trigger fail_purge`.execute(db);
+    await server.close();
+
+    const restarted = await startScheduleServer(
+      dataDirectory,
+      clock,
+      "restart",
+    );
+    await expect(readRemoved(restarted.db)).resolves.toEqual([]);
+    await expect(
+      restarted.db
+        .selectFrom("media_items")
+        .select("id")
+        .where("id", "in", mediaItemIds)
+        .execute(),
+    ).resolves.toEqual([]);
+    const after = await readAhead(restarted.db);
+    expect(after.slice(0, ahead.length)).toEqual(ahead);
   });
 
   it("leaves nothing of a removal the server is closed in, which a restart can do again", async () => {
@@ -326,7 +400,7 @@ describe("turns after a catalog removal", () => {
     );
     const kept = await readTurns(restarted.db);
     expect(kept.slice(0, before.length)).toEqual(before);
-    await remove(restarted.server, mediaItemIds);
+    await remove(restarted, mediaItemIds);
     const ahead = (await readOffice(restarted.db)).filter(
       (entry) => entry.starts_at >= clock.now(),
     );

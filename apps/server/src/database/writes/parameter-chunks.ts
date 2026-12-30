@@ -4,11 +4,17 @@ import { sql, type RawBuilder } from "kysely";
 // widest rows, media items, bind about 35 parameters each.
 const CHUNK_SIZE = 500;
 
-/** Splits a list so each statement stays within SQLite's parameter limit. */
-export function parameterChunks<T>(values: readonly T[]): T[][] {
+/**
+ * Splits a list so each statement stays within SQLite's parameter limit, or
+ * into chunks of `size` for work that is limited by its time instead.
+ */
+export function parameterChunks<T>(
+  values: readonly T[],
+  size = CHUNK_SIZE,
+): T[][] {
   const result: T[][] = [];
-  for (let start = 0; start < values.length; start += CHUNK_SIZE) {
-    result.push(values.slice(start, start + CHUNK_SIZE));
+  for (let start = 0; start < values.length; start += size) {
+    result.push(values.slice(start, start + size));
   }
   return result;
 }
