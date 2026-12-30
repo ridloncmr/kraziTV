@@ -545,7 +545,9 @@
   font-weight: bold;
   text-shadow: 1px 1px var(--xp-shadow);
 }
+/* A long title wraps beside its close button instead of squeezing it. */
 .window-dialog-title button {
+  flex: none;
   width: var(--xp-window-control-size);
   height: var(--xp-window-control-size);
   padding: 0;
