@@ -9,7 +9,7 @@ import type {
   SignalSession,
 } from "../../../signal-packager/contracts.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
-import type { DurationMs, TimestampMs } from "../../../runtime/clock.js";
+import type { TimestampMs } from "../../../runtime/clock.js";
 import { Deferred } from "../../../runtime/deferred.js";
 import { RetryableAttempt } from "../../../runtime/retryable-attempt.js";
 import { MpegTsContinuity } from "../../mpeg-ts/mpeg-ts-continuity.js";
@@ -24,6 +24,7 @@ import type {
 import { FfmpegSignalPreparation } from "./ffmpeg-signal-preparation.js";
 import { HeldOutput } from "./held-output.js";
 import { failureSummary, itemContext } from "./item-log-context.js";
+import { ItemAirtime } from "./item-airtime.js";
 import { isItemMediaPresent } from "./media-check.js";
 import {
   itemReadinessTimeout,
@@ -36,16 +37,6 @@ import {
   type ProcessRole,
 } from "./process-binding.js";
 import { readinessTimeoutFor } from "./readiness-timeout.js";
-
-/** About what a card's FFmpeg takes to its first output: 0.7 to 1.2 s measured. */
-const CARD_START_MS = 1_000;
-/** What an item may fall short of its airtime without a card: a few frames. */
-const SHORTEST_CARD_MS = 150;
-/**
- * The most a card may hold back for items before it that ran over their
- * boundary. Bounded, because a viewer who tuned in since never got that time.
- */
-const MAX_CARRIED_MS = 500;
 
 /** The next item, held from its prepare until its commit or discard. */
 type PreparedItem = {
@@ -89,11 +80,8 @@ export class FfmpegSignalSession implements SignalSession {
   });
   /** When the viewers last received anything, or the session's start. */
   private lastOutputAt: TimestampMs;
-  /**
-   * Where the committed item should start on the output's timeline. None for a
-   * session's first item, which starts with a backlog, and for off-air time.
-   */
-  private itemStart: { airsAt: TimestampMs; ms: DurationMs } | undefined;
+  /** Decides when an item whose process ended needs a card. */
+  private readonly airtime: ItemAirtime;
   /** Settled once by the first process's readiness, or by an end before it. */
   private readonly readiness = new Deferred<void>();
   /** Settled once by a verified stop or the first fatal failure. */
@@ -124,6 +112,7 @@ export class FfmpegSignalSession implements SignalSession {
   ) {
     this.output = this.sessionOutput;
     this.lastOutputAt = options.clock.now();
+    this.airtime = new ItemAirtime(options.outputStallTimeoutMs);
     this.ready = this.readiness.promise;
     this.completion = this.outcome.promise;
     void this.ready.catch(() => undefined);
@@ -235,7 +224,7 @@ export class FfmpegSignalSession implements SignalSession {
     void suspended?.release(() => undefined);
     if (binding.failure === undefined) {
       this.active = binding;
-      this.markItemStart(binding.item);
+      this.airtime.start(binding.item, this.packetOutput.endMs);
       this.packetOutput.splice();
       binding.commit(this.packetOutput, silentMs);
       if (!this.bindings.has(binding.process)) this.watchEndedItem(binding);
@@ -249,7 +238,7 @@ export class FfmpegSignalSession implements SignalSession {
       this.fail(failure);
       throw failure;
     } else {
-      this.markItemStart(binding.item);
+      this.airtime.start(binding.item, this.packetOutput.endMs);
       this.replaceWithStandIn(binding, binding.failure);
     }
     this.options.logger.info("signal_transition_committed", binding.context);
@@ -426,50 +415,14 @@ export class FfmpegSignalSession implements SignalSession {
     return true;
   }
 
-  /**
-   * Marks where a committed item starts on the timeline. That is the output's
-   * end, or a little sooner when the items before it ran over, as a card that
-   * was quick to start does: what they ran over then counts as this item's, so
-   * a break of cut-off files does not put the viewer further behind with each.
-   */
-  private markItemStart(item: SignalPlayoutItem): void {
-    const endMs = this.packetOutput.endMs;
-    const previous = this.itemStart;
-    if (item.kind === "off_air") {
-      this.itemStart = undefined;
-      return;
-    }
-    const dueMs =
-      previous === undefined
-        ? endMs
-        : previous.ms + item.airsAt - previous.airsAt;
-    this.itemStart = {
-      airsAt: item.airsAt,
-      ms: Math.min(endMs, Math.max(endMs - MAX_CARRIED_MS, dueMs)),
-    };
-  }
-
-  /**
-   * Decides when a process that ended gives way to a card. A file cut off before
-   * its cataloged length is covered as what it sent runs out, so its airtime
-   * ends at its boundary: sooner puts the viewer behind the schedule for good,
-   * and later takes time they never get back (ADR 0020). One that filled its
-   * airtime needs a card only if the boundary is late, after the usual silence.
-   * A first item, and output with no timestamps, keep that silence alone.
-   */
+  /** Times the card that follows a process that ended, by what it sent (ADR 0020). */
   private watchEndedItem(binding: ProcessBinding): void {
-    const { item } = binding;
-    if (this.itemStart === undefined || item.kind === "off_air") return;
-    const sentMs = this.packetOutput.endMs - this.itemStart.ms;
-    if (sentMs <= 0) return;
-    const now = this.options.clock.now();
-    const runsOutAt = item.airsAt + sentMs;
-    const airtimeEndsAt = item.airsAt + item.playDurationMs + item.blackTailMs;
-    const cutOff = airtimeEndsAt - Math.max(now, runsOutAt) > SHORTEST_CARD_MS;
-    const cardAt = cutOff
-      ? runsOutAt - CARD_START_MS
-      : Math.max(airtimeEndsAt, now + this.options.outputStallTimeoutMs);
-    binding.stallIn(cardAt - now);
+    const delayMs = this.airtime.cardDelayMs(
+      binding.item,
+      this.packetOutput.endMs,
+      this.options.clock.now(),
+    );
+    if (delayMs !== undefined) binding.stallIn(delayMs);
   }
 
   /**

@@ -200,10 +200,17 @@ viewer what it was short of, for good.
   its airtime adds nothing: the output was the same size, byte for byte, on
   FFmpeg 6.1, 7.1, and 8.0. FFmpeg writes the tail at once, so it still finishes
   about three seconds before the boundary.
-- **3.5 s lasts until the card.** The file is all sent about three seconds ahead,
-  five silent seconds follow, and the card needs about 1.2 s, so it airs about
-  3.2 s after the file's end. A longer tail would put the viewer further behind
-  the schedule each time.
+- **The card starts about a second before what was sent runs out**, so a longer
+  item still ends at its boundary. The session measures what the item sent on the
+  output's own timeline, and a card takes 0.5 to 1.2 s to its first output. The
+  five silent seconds above put the card a fixed time after the file's end
+  instead, and a small picture's card starts sooner, so each such clip put the
+  viewer up to 1.5 s further behind the schedule.
+- **What an item runs over counts against the next one**, up to half a second, so
+  a break of cut-off files does not put the viewer further behind with each. It is
+  bounded because a viewer who tuned in since never got that time.
+- **An item that filled its airtime gets a card only when its boundary is late**,
+  after five silent seconds as before, and never before the boundary is due.
 - **It is the last frame and not black.** FFmpeg's filter makes black even from a
   file with no frame at all, which then aired in place of the card held for it.
   It also keeps a file a few frames short from flashing black.
@@ -215,33 +222,38 @@ viewer what it was short of, for good.
   before its sound fails the same way when a segment starts after the picture's
   end, but only once that segment is all sent, so a card may show for its last
   second or two.
-- **The five seconds count from the process's end when that came before its
-  boundary**, not from the commit. A clip with a second or so left is all sent
-  before its boundary, so its card would otherwise come up to three seconds too
-  late. How late the boundary itself is does not count.
+- **Sound or picture made for a file that lacks it ends with the file's tail.** It
+  used to run to the end of the airtime at once, so the card came after all of it:
+  a 20 s clip with no sound, cut to 1.5 s, left a 15 s hole in the picture.
+- **What is logged.** A cut-off file is logged only when a card starts for it,
+  as `signal_item_replaced_by_stand_in`, which takes more than about 3.6 s
+  missing. Below that FFmpeg reports success, and the held frame is the only sign.
 
-Measured as in the amendment above, one run each. The most each run took from
-what the viewer had in hand:
+Measured through a signal session as in the amendment above, with x264. The most
+each run took from what the viewer had in hand, and how much further behind the
+schedule the viewer was at its end, one run each:
 
-| Case                                                         | Before | Now   |
-| ------------------------------------------------------------ | ------ | ----- |
-| Six good 3 s clips                                           | None   | None  |
-| Six 3 s clips cut to half their bytes                        | 5.0 s  | None  |
-| Nine 3 s clips: half, good, unreadable, and never opening    | 6.7 s  | 2.5 s |
-| Three 10 s clips cut to 5 s                                  | 8.5 s  | None  |
-| Three 10 s clips cut to about 1 s                            | 13.6 s | 0.4 s |
-| Three 10 s clips with nothing left to read                   | None   | None  |
-| An unreadable clip, then a boundary 4 s late                 | 3.5 s  | 3.5 s |
-| A 3 s clip cut to half its bytes, then a boundary 7.5 s late | 4.1 s  | 2.6 s |
+| Case, 1080p unless noted                                     | Taken before | Taken now | Behind now |
+| ------------------------------------------------------------ | ------------ | --------- | ---------- |
+| Six good 3 s clips                                           | None         | None      | 0.1 s      |
+| Six 3 s clips cut to half their bytes                        | 5.0 s        | None      | 0.1 s      |
+| Nine 3 s clips: half, good, unreadable, and never opening    | 6.7 s        | 3.5 s     | None       |
+| Three 10 s clips cut to 5 s                                  | 8.5 s        | 0.3 s     | None       |
+| Three 10 s clips cut to about 1 s                            | 13.6 s       | 0.3 s     | 0.2 s      |
+| Twelve 10 s clips cut to 5 s, 640x360                        | 25.0 s       | 0.7 s     | 0.3 s      |
+| Twenty-four 3 s clips cut to half, 640x360                   | 23.3 s       | None      | 0.8 s      |
+| An unreadable clip, then a boundary 4 s late                 | 3.5 s        | 3.5 s     | None       |
+| A 3 s clip cut to half its bytes, then a boundary 7.5 s late | 5.3 s        | 4.4 s     | None       |
 
 - What the nine clips still take comes from the two that never open.
-- **A viewer now ends up to about 0.3 s further behind the schedule for each 3 s
-  clip cut off, and about 0.7 s for each 10 s one.** Part of that is the gap that
-  follows any near-silent ending
-  ([ADR 0021](0021-continuous-splice-timestamps.md)); the longer ones also have a
-  card. That time is in hand, not lost.
-- **A session's first program tuned at its start reads only 1.5 s ahead**, so if
-  more than 3.5 s of it is missing, it can still cost about a second and a half
-  before its card. This is worked out, not measured.
+- **Being behind the schedule adds up, and nothing catches it up** until the
+  viewer tunes again, because a splice only moves later items forward
+  ([ADR 0021](0021-continuous-splice-timestamps.md)). What is left is about
+  0.03 s for each clip, cut off or not.
+- **A file missing between 3.5 and about 3.7 s gets no card**, and costs the
+  viewer up to 0.15 s each time.
+- **A session's first item is not measured**, because it starts with a backlog.
+  Its card still waits for five silent seconds, and it can cost up to about a
+  second and a half, or leave the viewer about a second behind, once.
 - A cut learned just after the tail was sent airs that much of the held frame
   before what follows.

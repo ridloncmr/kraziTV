@@ -11,6 +11,10 @@ Amended on 2026-12-23: sound is written in the smallest packets FFmpeg allows,
 so a boundary no longer cuts out up to 0.4 s of it. See
 [the amendment](#amendment-2026-12-23-small-sound-packets).
 
+Amended on 2026-12-30: a splice counts the sound frames in the last packet, so
+an item that ends in near silence no longer leaves a gap. See
+[the amendment](#amendment-2026-12-30-counting-the-last-packets-sound).
+
 ## Context
 
 A signal session feeds one broadcast signal from successive FFmpeg
@@ -117,3 +121,15 @@ Measured on the reference machine with FFmpeg 6.1.1:
   near silence, about 13 bytes each, still share packets of up to about 280 ms.
   A splice after a black tail or filler can therefore still hold the picture
   about a quarter of a second. Nothing audible is lost there.
+
+## Amendment 2026-12-30: Counting The Last Packet's Sound
+
+**The next item starts after the sound frames the last packet really holds**, not
+after the length of the packet before it. Near silence shares packets of up to
+about 280 ms, and the last one is usually shorter, so a black tail, a card, or
+the held end of a cut-off file
+([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-file-that-ends-early))
+left a gap of 0.14 to 0.26 s after it. Nothing audible was lost, but every such
+gap put viewers that much further behind the schedule, for as long as they stayed
+tuned. FFmpeg shares a packet only while all its frames fit one transport packet,
+so reading that one packet counts them all.
