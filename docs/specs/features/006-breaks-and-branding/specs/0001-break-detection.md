@@ -484,6 +484,12 @@ What could be tried next, none of it built:
   about ten seconds in hand ([ADR 0018](../../../../adrs/0018-join-backlog.md)),
   so only one with little, such as the first on a channel that has just started
   a program, could see it.
+- **Known limit: the channel's own FFmpeg can crash.** Three times on 2026-12-30,
+  each beside a scan with previews being made, it crashed at the same
+  instruction of x264 (`trellis_coefn`), the last two times on the same episode.
+  The viewer waited 12 to 14 s each of those two times for the stand-in. It
+  happened before idle priority too. Whether the load beside it plays a part is
+  not known.
 - **Beside a program that never stops reading, a check hardly gets on**: 0.4 to
   0.8 MB/s against 25 to 38 at normal priority. Its time limit is therefore the
   file's length plus six hours, so that a night's backup fails no file.

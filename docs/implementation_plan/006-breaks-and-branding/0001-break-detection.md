@@ -1148,7 +1148,9 @@ someone watches all day takes longer to get through a library. Idle disk
 priority, tried by starting the scan's FFmpeg through `ionice -c 3`, was left as
 a follow-up. FIX-034 added it to the slowing: with the same heavy files no
 delivery pause reached 700 ms, with previews made or with two channels.
-Previews stay at normal priority. The spec has the figures.
+Previews stay at normal priority. The spec has the figures. The x264 crash above
+came back twice there, at the same instruction and on one episode, so it is not
+a chance fault of the machine; its cause is still open.
 
 **Goal**: A break scan at full speed causes no gap in a running channel.
 
