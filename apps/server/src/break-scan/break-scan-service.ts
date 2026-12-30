@@ -34,6 +34,13 @@ import type { BreakScanRepository } from "./persistence/break-scan-repository.js
  */
 const STORAGE_REST_MS = 10 * 60_000;
 
+/**
+ * How many files may be checked at once while a channel is on the air. Low
+ * priority does not hold for a hard drive the channel reads from too: three at
+ * once paused a channel for 0.8 s on the reference machine, and six for 1.9 s.
+ */
+const MAX_RUNNING_ON_AIR = 2;
+
 interface BreakScanOptions
   extends
     FileDecoders,
@@ -41,8 +48,10 @@ interface BreakScanOptions
   breaks: BreakScanRepository;
   /** The channels whose shows are checked without the owner asking. */
   channelsWithCommercials: () => Promise<readonly string[]>;
-  /** How many files may be checked at once. */
+  /** How many files may be checked at once while no channel is on the air. */
   maxRunning: number;
+  /** Whether any channel stream worker is active, which slows the checks. */
+  isOnAir: () => boolean;
   /** Whether a catalog scan of any root is running, which no check starts beside. */
   isScanning: () => boolean;
   now: () => number;
@@ -154,7 +163,7 @@ export class BreakScanService {
       isPaused: this.#isPaused,
       hasStartedUnasked: this.#hasStartedUnasked,
       isScanning: this.#options.isScanning(),
-      maxRunning: this.#options.maxRunning,
+      maxRunning: this.#placeCount(),
       running: new Map(
         [...this.#running].map(([id, { startedAt }]) => [id, startedAt]),
       ),
@@ -402,9 +411,19 @@ export class BreakScanService {
     return (
       !this.#closing &&
       !this.#filling.isStopped &&
-      this.#running.size < this.#options.maxRunning &&
+      this.#running.size < this.#placeCount() &&
       !this.#options.isScanning()
     );
+  }
+
+  /**
+   * How many files may be checked at once now. It is asked as each check would
+   * start, so the checks slow down as those under way end, and the first to end
+   * once no channel is on the air fills the other places again.
+   */
+  #placeCount(): number {
+    const { maxRunning, isOnAir } = this.#options;
+    return isOnAir() ? Math.min(maxRunning, MAX_RUNNING_ON_AIR) : maxRunning;
   }
 
   /**

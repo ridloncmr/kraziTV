@@ -52,7 +52,8 @@ export const FOUND: BreakDetection = {
 
 /**
  * Starts a break scan service over cataloged items "a" and "b", whose chapters
- * no scan has read, with a detector the test settles and a scan it holds. One
+ * no scan has read, with a detector the test settles, and a scan and a
+ * channel on the air it holds. One
  * file is checked at a time and no channel has commercials, unless given.
  */
 export async function setUpBreakScans({
@@ -77,6 +78,7 @@ export async function setUpBreakScans({
   const timers = new ManualTimers();
   const log = recordingLog();
   const scan = { running: false };
+  const air = { hasWorkers: false };
   const breaks = new BreakScanRepository(db);
   /** Boots a service on this database; a second one stands for a restart. */
   const boot = (over = detector) =>
@@ -88,6 +90,7 @@ export async function setUpBreakScans({
       assertListed: over.assertListed,
       channelsWithCommercials: async () => channelIds,
       maxRunning,
+      isOnAir: () => air.hasWorkers,
       isScanning: () => scan.running,
       now: clock.now,
       timers,
@@ -143,6 +146,7 @@ export async function setUpBreakScans({
     timers,
     log,
     scan,
+    air,
     breaks,
     service,
     boot,

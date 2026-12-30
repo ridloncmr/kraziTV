@@ -457,6 +457,13 @@ What could be tried next, none of it built:
 - Several files at once, up to half the processor's threads, at low priority. It
   waits while a catalog scan runs, and slows for a channel on the air rather
   than the reverse.
+- **At most two files at once while any channel has a stream worker.** Measured
+  on 2026-12-30 with the channel's shows and the files being checked on one hard
+  drive. At full speed delivery paused for up to 1.9 s, over the 700 ms ceiling.
+  The drive was the cause: with the channel's shows on another one, six files at
+  once left no pause over 0.32 s. Three at once still paused for 0.8 s. Two did
+  not pass the ceiling, and got through two thirds as many files as six. Checks
+  under way when a viewer tunes in are finished, not stopped.
 - **There is no stored queue.** What is left is worked out from the catalog, the
   schedules, and the finished rows, then sorted by next airtime. New files, lost
   files, and restarts therefore need no special handling. Only the owner's
@@ -529,8 +536,6 @@ Trust is derived from candidates and edits, never stored.
 
 ## Open Questions
 
-- Does pausing for a channel on the air matter in practice? The timing test ran
-  with nothing on the air.
 - Can listening get cheaper? It is now most of the scan.
 - Is a sudden drop in volume worth adding for shows with background noise through
   their fades? The chapter mark

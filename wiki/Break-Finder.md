@@ -193,9 +193,12 @@ be checked. These are rough estimates, not promises. They change as kraziTV
 gets through your files, and the work often finishes somewhat sooner than they
 say.
 
-Your processor will be busy the whole time. kraziTV checks several files at
-once but gives way to everything else on the computer, so your channels keep
-playing.
+Your processor and drives will be busy the whole time. kraziTV checks several
+files at once but gives way to everything else on the computer. While anyone
+watches a channel it checks only two at a time, so the channel keeps playing
+smoothly. **Checking now** may list more for a minute or so after someone tunes
+in, until the files already started are done. A server that someone watches all
+day takes longer, and the time left goes up while they do.
 
 ## Pausing
 
