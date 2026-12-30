@@ -454,7 +454,8 @@ movie chapter marks with no black or silence; the key says which is which. An
 agent looked at frames from every clip but could not listen to them. **It saw
 no clear miss among the 22 found points, and two among the 8 movie marks: clips
 4 and 13.** 4 falls in the middle of a moving shot, and 13 between two shots of
-one confrontation. Two is over the limit of 1 for movie marks, so if the owner
+one confrontation. Clip 5, another movie mark, is unclear: both sides look like one
+moment. Two is over the limit of 1 for movie marks, so if the owner
 agrees, the skip rule for movies changes; that waits for their answer. Decided
 without the owner: the split of the 22, the opening number and its change of
 color, and leaving out four movies too large to check inside the five minutes
@@ -1167,8 +1168,11 @@ priority, tried by starting the scan's FFmpeg through `ionice -c 3`, was left as
 a follow-up. FIX-034 added it to the slowing: with the same heavy files no
 delivery pause reached 700 ms, with previews made or with two channels.
 Previews stay at normal priority. The spec has the figures. The x264 crash above
-came back twice there, at the same instruction and on one episode, so it is not
-a chance fault of the machine; its cause is still open.
+came back twice there, at the same instruction and on one episode. Most likely
+the machine's processor causes it, as
+[Crashes on first-generation Ryzen](../../knowledge_base/first-generation-ryzen-crashes.md)
+says; why it is always the same instruction is still open. FIX-041 then ran
+`test:break-scan` whole on 2026-12-30, and it passed with no crash.
 
 **Goal**: A break scan at full speed causes no gap in a running channel.
 
