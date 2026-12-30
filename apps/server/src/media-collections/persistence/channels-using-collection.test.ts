@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { replaceBucket } from "../../testing/bucket-fixtures.js";
 import {
   collectionFixture,
   rootFixture,
@@ -12,12 +13,18 @@ import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
-import { findChannelsUsingCollection } from "./channels-using-collection.js";
-import { insertCollectionAssignment } from "../../testing/schedule-fixtures.js";
+import {
+  findChannelsPlayingCollections,
+  findChannelsUsingCollections,
+} from "./channels-using-collection.js";
+import {
+  insertCollectionAssignment,
+  insertCollectionOfItems,
+} from "../../testing/schedule-fixtures.js";
 
 afterEach(cleanUpTestEnvironment);
 
-describe("findChannelsUsingCollection", () => {
+describe("findChannelsPlayingCollections", () => {
   it("lists every channel with an assignment of the collection, in ID order", async () => {
     const { db } = await openTestDatabase();
     await db
@@ -46,10 +53,10 @@ describe("findChannelsUsingCollection", () => {
       .execute();
 
     await expect(
-      findChannelsUsingCollection(db, collectionFixture.id, 0),
+      findChannelsPlayingCollections(db, [collectionFixture.id], 0),
     ).resolves.toEqual([channelFixture.id, "channel-second"]);
     await expect(
-      findChannelsUsingCollection(db, "unused-collection", 0),
+      findChannelsPlayingCollections(db, ["unused-collection"], 0),
     ).resolves.toEqual([]);
   });
 
@@ -78,10 +85,58 @@ describe("findChannelsUsingCollection", () => {
       .execute();
 
     await expect(
-      findChannelsUsingCollection(db, collectionFixture.id, 1_999),
+      findChannelsPlayingCollections(db, [collectionFixture.id], 1_999),
     ).resolves.toEqual([channelFixture.id]);
     await expect(
-      findChannelsUsingCollection(db, collectionFixture.id, 2_000),
+      findChannelsPlayingCollections(db, [collectionFixture.id], 2_000),
     ).resolves.toEqual([]);
+  });
+});
+
+describe("findChannelsUsingCollections", () => {
+  it("adds each channel with one in a bucket, which never counts as playing it", async () => {
+    const { db } = await openTestDatabase();
+    await db
+      .insertInto("channels")
+      .values(
+        ["a", "b", "c", "d"].map((id, index) => ({
+          ...channelFixture,
+          id,
+          number: String(70 + index),
+        })),
+      )
+      .execute();
+    await db.insertInto("media_roots").values(rootFixture).execute();
+    for (const id of ["ads", "shows", "other"]) {
+      await insertCollectionOfItems(db, id, [30_000]);
+    }
+    const hold = (channelId: string, ...ids: string[]) =>
+      replaceBucket(
+        db,
+        channelId,
+        "commercial",
+        ids.map((mediaCollectionId) => ({
+          source: { kind: "collection", mediaCollectionId },
+          hours: null,
+        })),
+      );
+    await hold("c", "ads", "shows");
+    await hold("a", "ads");
+    await hold("d", "other");
+    await insertCollectionAssignment(db, {
+      channelId: "b",
+      mediaCollectionId: "shows",
+    });
+
+    const asked = ["ads", "shows"];
+    await expect(findChannelsUsingCollections(db, asked, 0)).resolves.toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    await expect(findChannelsPlayingCollections(db, asked, 0)).resolves.toEqual(
+      ["b"],
+    );
+    await expect(findChannelsUsingCollections(db, [], 0)).resolves.toEqual([]);
   });
 });

@@ -22,11 +22,6 @@ import {
   decideRecommendation,
 } from "../recommendations/recommendation-decisions.js";
 import { readRecommendations } from "../recommendations/recommendations.js";
-import {
-  deleteEndedReservations,
-  listBlockingReservations,
-} from "../../reservations/persistence/reservation-rows.js";
-import { findChannelsUsingCollection } from "./channels-using-collection.js";
 import { isPassedOver, readMemberAirability } from "./passed-over-members.js";
 import {
   collectionExists,
@@ -48,7 +43,6 @@ import type {
   CollectionCriterion,
   CreateFolderCollectionResult,
   CreateMediaCollectionResult,
-  DeleteMediaCollectionResult,
   ExcludedItem,
   MatchableItem,
   MediaCollection,
@@ -280,39 +274,6 @@ export class MediaCollectionRepository {
     return row === undefined
       ? undefined
       : (await toMediaCollections(this.#db, [row]))[0];
-  }
-
-  /**
-   * Deletes a collection no assignment or unended reservation plays; its
-   * membership and the ended reservations that played it go with it, and
-   * its media items remain. The block check shares the delete's
-   * transaction, so its snapshot is the one the delete writes against. If
-   * another connection commits a block in between, SQLite refuses the stale
-   * write with `SQLITE_BUSY`, which propagates; the foreign key still
-   * guarantees no block is ever left dangling.
-   */
-  async delete(id: string): Promise<DeleteMediaCollectionResult> {
-    return this.#db.transaction().execute(async (trx) => {
-      if (!(await collectionExists(trx, id))) {
-        return { kind: "not_found" };
-      }
-      const now = this.#now();
-      const channelIds = await findChannelsUsingCollection(trx, id, now);
-      if (channelIds.length > 0) {
-        return {
-          kind: "in_use",
-          channelIds,
-          reservations: await listBlockingReservations(
-            trx,
-            { mediaCollectionId: id },
-            now,
-          ),
-        };
-      }
-      await deleteEndedReservations(trx, { mediaCollectionId: id }, now);
-      await trx.deleteFrom("media_collections").where("id", "=", id).execute();
-      return { kind: "deleted" };
-    });
   }
 
   /** Lists a collection's excluded items; undefined for an unknown collection. */
