@@ -383,7 +383,7 @@ or a revision. A migration test.
 **Out of scope**: Passing it to generation (PROMO-013).
 
 **Blocking dependencies**: BRAND-013, the last ticket to edit the bucket write
-and the resolver. PROMO-005, which edits the same folder.
+and the resolver. PROMO-005.
 
 **Implementation notes**: Owner: backend-engineer. Use the `tdd` skill. Keep
 one resolver. BRAND-012's service must make nothing for this member: check

@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import type { Kysely, RawBuilder } from "kysely";
+import { type Kysely, type RawBuilder, sql } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
@@ -16,10 +16,11 @@ import { advanceScheduleRevision } from "../../schedules/persistence/schedule-re
 const ROWS_PER_TURN = 4_000;
 
 /**
- * Deletes every removed item that no schedule entry holds past `now`, with its
- * entries, all of which have ended, and then every removed root left without
- * items. Each channel's entries go in a transaction of their own, and the items
- * and roots in a last one, so a channel due to change programs waits for one
+ * Deletes every removed item that no schedule entry holds past `now`, as its
+ * program or as a clip in its breaks, with its entries, all of which have
+ * ended, and then every removed root left without items. Each channel's entries
+ * go in a transaction of their own, clips a part at a time, and the items and
+ * roots in a last one, so a channel due to change programs waits for one
  * channel's history, never for them all. Stopping between two leaves every
  * channel whole and the items still removed, so the next purge goes on from
  * there, as it does after `stop`, which is looked at before each transaction.
@@ -48,6 +49,17 @@ export async function purgeRemovedMedia(
     await runImmediateTransaction(db, (trx) =>
       purgeChannelEntries(trx, channelId, now()),
     );
+  }
+  // Most purges have no clip to clear, and none of those takes write authority
+  // for one.
+  let mayHaveMore = await hasRemovedClip(db);
+  while (mayHaveMore) {
+    await yieldToEventLoop();
+    if (stop?.aborted) return;
+    const cleared = await runImmediateTransaction(db, (trx) =>
+      clearEndedClips(trx, now()),
+    );
+    mayHaveMore = cleared === ROWS_PER_TURN;
   }
   await yieldToEventLoop();
   if (stop?.aborted) return;
@@ -139,9 +151,48 @@ async function countOnBlocks(
     .execute();
 }
 
+/** Whether any stored break, ended or not, airs a clip of a removed item. */
+async function hasRemovedClip(db: Kysely<DatabaseSchema>): Promise<boolean> {
+  const clip = await db
+    .selectFrom("schedule_break_clips")
+    .select("position")
+    .where("media_item_id", "in", (eb) =>
+      eb
+        .selectFrom("media_items")
+        .select("id")
+        .where("removed_at", "is not", null),
+    )
+    .limit(1)
+    .executeTakeFirst();
+  return clip !== undefined;
+}
+
 /**
- * Deletes the removed items no entry points at any more, and the removed roots
- * left without items. An item whose last program ended after its channel was
+ * Clears the file of clips of removed items in entries that have ended, a turn's
+ * worth at most, and returns how many. A clip keeps its place and length, which
+ * the rest of its entry is timed by. Nothing planned changes, so no schedule
+ * revision advances.
+ */
+async function clearEndedClips(
+  trx: Kysely<DatabaseSchema>,
+  now: number,
+): Promise<number> {
+  const { numAffectedRows } = await sql`
+    update schedule_break_clips set media_item_id = null
+    where rowid in (
+      select clips.rowid
+      from schedule_break_clips as clips
+      join schedule_entries as entries on entries.id = clips.schedule_entry_id
+      where clips.media_item_id in
+          (select id from media_items where removed_at is not null)
+        and entries.ends_at <= ${now}
+      limit ${ROWS_PER_TURN})`.execute(trx);
+  return Number(numAffectedRows ?? 0);
+}
+
+/**
+ * Deletes the removed items no entry or clip points at any more, and the removed
+ * roots left without items. An item whose last program ended after its channel was
  * purged still has entries, and waits for the next purge.
  */
 async function purgeItemsAndRoots(
@@ -159,6 +210,16 @@ async function purgeItemsAndRoots(
             .selectFrom("schedule_entries")
             .select("schedule_entries.id")
             .whereRef("schedule_entries.media_item_id", "=", "media_items.id"),
+        ),
+      ),
+    )
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("schedule_break_clips as clips")
+            .select("clips.position")
+            .whereRef("clips.media_item_id", "=", "media_items.id"),
         ),
       ),
     )

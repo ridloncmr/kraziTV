@@ -4,7 +4,8 @@ import type { BumperClip } from "../contracts.js";
  * How many of a show's breaks may hold a bumper back because the break before
  * aired it, before it airs there anyway. Fewer makes bumpers air in two breaks
  * running more often; more makes the held one wait longer. This is the fewest
- * that kept such breaks under 2% in the lineups BRAND-014 measured.
+ * that kept such breaks under 2% in the lineups BRAND-014 measured, but for one
+ * accepted at 4.4%: six shows sharing two owner's bumpers that face either way.
  */
 export const MOST_BREAKS_HELD_BACK = 17;
 

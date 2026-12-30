@@ -99,7 +99,8 @@ function readAll(path: string) {
 
 /**
  * Lists what a table rebuild can forget: columns with their type, `not null`,
- * and default, foreign keys, and indexes.
+ * and default, foreign keys, and indexes with their columns, which is all that
+ * tells one made for a primary key or a unique constraint from another.
  * Its check constraints are left out, since rebuilding one is how they change.
  */
 function schemaParts(path: string) {
@@ -117,6 +118,13 @@ function schemaParts(path: string) {
         from sqlite_master t, pragma_foreign_key_list(t.name) k
         where t.type = 'table'
       union all
+      select 'index columns ' || t.name || '.' || i.name
+          || ' unique ' || i."unique" || ' on '
+          || (select group_concat(name, ', ')
+                from (select name from pragma_index_info(i.name) order by seqno))
+        from sqlite_master t, pragma_index_list(t.name) i
+        where t.type = 'table'
+      union all
       select type || ' ' || name || ' ' || coalesce(sql, '')
         from sqlite_master where type <> 'table'`,
     )
@@ -125,6 +133,29 @@ function schemaParts(path: string) {
   sqlite.close();
   return parts;
 }
+
+it.each([
+  ["a primary key", "primary key (root, path)", "primary key (root, path_key)"],
+  [
+    "a key in another order",
+    "primary key (root, path)",
+    "primary key (path, root)",
+  ],
+  ["a unique constraint", "unique (path)", "unique (path_key)"],
+])("tells %s on other columns apart", async (_, before, after) => {
+  const directory = await createTemporaryDirectory();
+  const partsWith = (constraint: string, name: string) => {
+    const path = join(directory, name);
+    const sqlite = new SqliteDatabase(path);
+    sqlite.exec(
+      `create table folders (root text, path text, path_key text, ${constraint})`,
+    );
+    sqlite.close();
+    return schemaParts(path);
+  };
+
+  expect(partsWith(after, "after")).not.toEqual(partsWith(before, "before"));
+});
 
 /** Lists the columns that hold nothing but their default in every row. */
 function columnsWithoutData(path: string) {

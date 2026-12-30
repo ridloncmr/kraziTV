@@ -15,8 +15,8 @@ const REST_MS = 60 * 60_000;
 type RestReason = "missing" | "not_made" | "replaced";
 
 /**
- * The files the checks for breaks pass over for now, though their media root
- * can be read. They are known only here, so a restart forgets them. One timer
+ * The files that checks for breaks, measuring or both pass over for now, though
+ * their media root can be read. They are known only here, so a restart forgets them. One timer
  * serves them all, so one that joins late may rest less than the full time.
  */
 export class RestingFiles {

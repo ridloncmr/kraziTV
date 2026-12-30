@@ -256,6 +256,19 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
       loudness_file_size = 242, loudness_file_modified_at = 243,
       loudness_tries = 1
     where id = 'a';`,
+
+  56: `
+    update schedule_entries
+      set ends_at = 1206, last_break_media_item_ids = '["b"]'
+    where id = 'entry';
+    insert into schedule_entry_breaks (schedule_entry_id, position, offset_ms)
+    values ('entry', 1, 500);
+    insert into schedule_break_clips (schedule_entry_id, break_position,
+      position, source_kind, media_item_id, kind, duration_ms)
+    values ('entry', 1, 2, 'media_item', 'b', 'commercial', 45);
+    insert into channel_clip_progress
+      (channel_id, cycle_key, sequence_number, progress)
+    values ('channel', 'commercial', 162, '{"cycle":1}');`,
 };
 
 /** One row of any table, by column name. */

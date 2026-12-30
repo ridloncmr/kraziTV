@@ -34,7 +34,10 @@ import { CHAPTERS_VERSION } from "../../src/media-items/persistence/media-chapte
 import { PlayoutService } from "../../src/playout/playout-service.js";
 import { ScheduleService } from "../../src/schedules/schedule-service.js";
 import { send } from "../../src/testing/api-requests.js";
-import { replaceBucket } from "../../src/testing/bucket-fixtures.js";
+import {
+  itemMember,
+  replaceBucket,
+} from "../../src/testing/bucket-fixtures.js";
 import {
   insertTitledItems,
   rootFixture,
@@ -232,7 +235,7 @@ type Channel = Awaited<ReturnType<typeof startChannel>>;
  */
 async function scanAtFullSpeed({ server, db, breakScans }: Channel) {
   await replaceBucket(db, channelFixture.id, "commercial", [
-    { source: { kind: "media_item", mediaItemId: "listed-0" }, hours: null },
+    itemMember("listed-0"),
   ]);
   breakScans.lookAgain();
   const asked = await send(server, "POST", "/break-scan/requests", {

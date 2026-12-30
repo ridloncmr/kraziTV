@@ -60,6 +60,7 @@ import { channelBucketsMigration } from "./052-channel-buckets.js";
 import { bumperDirectionMigration } from "./053-bumper-direction.js";
 import { breakSettingsMigration } from "./054-break-settings.js";
 import { measuredLoudnessMigration } from "./055-measured-loudness.js";
+import { entryBreaksMigration } from "./056-entry-breaks.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 import {
   isBusy,
@@ -123,6 +124,7 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "053_bumper_direction": bumperDirectionMigration,
   "054_break_settings": breakSettingsMigration,
   "055_measured_loudness": measuredLoudnessMigration,
+  "056_entry_breaks": entryBreaksMigration,
 });
 
 /** The last migration that commits by itself, and the last one 1.0.0 shipped. */
@@ -230,6 +232,10 @@ function migratorFor(db: Kysely<DatabaseSchema>): Migrator {
   });
 }
 
+/** What a rebuilt table needs: about a copy of itself in the file and the log. */
+const SPACE_ADVICE =
+  "Free some space, as much as the database takes up if you can, then start it again.";
+
 /**
  * Tells the owner what to do about a full disk or a second server, the two
  * failures of a start they can fix. Returns any other error unchanged.
@@ -240,13 +246,13 @@ export function explainFailure(error: unknown): unknown {
   }
   if (isDiskFull(error)) {
     return new Error(
-      "Could not set up the database because the disk is full. Free some space, then start it again.",
+      `Could not set up the database because the disk is full. ${SPACE_ADVICE}`,
       { cause: error },
     );
   }
   if (lostItsTransaction(error)) {
     return new Error(
-      "Could not set up the database, most likely because the disk is full. Free some space, then start it again.",
+      `Could not set up the database, most likely because the disk is full. ${SPACE_ADVICE}`,
       { cause: error },
     );
   }
