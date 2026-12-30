@@ -7,6 +7,7 @@ import {
 } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
+import { readQueryPlans } from "../../testing/query-plans.js";
 import { insertMixedAssignment } from "../../testing/schedule-fixtures.js";
 import {
   cleanUpTestEnvironment,
@@ -152,5 +153,21 @@ describe("findMemberAssigned", () => {
     await findMemberAssigned(counted.db, channelFixture.id, [file("film-7")]);
 
     expect(counted.rows()).toBe(1);
+  });
+
+  it("finds each member by index instead of walking the channel's", async () => {
+    const plans = await readQueryPlans(await setup([]), (db) =>
+      findMemberAssigned(
+        db,
+        channelFixture.id,
+        [file("film"), KNOWN_COLLECTION],
+        "films",
+      ),
+    );
+
+    expect(plans.map(([search]) => search)).toEqual([
+      expect.stringMatching(/\(channel_id=\? AND media_item_id=\?\)$/),
+      expect.stringMatching(/\(channel_id=\? AND media_collection_id=\?\)$/),
+    ]);
   });
 });

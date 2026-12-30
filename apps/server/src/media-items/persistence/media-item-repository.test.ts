@@ -5,12 +5,17 @@ import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 import {
   animeRootFixture,
   FIXTURE_TIME,
+  insertTitledItems,
   itemFixture,
   itemFixtureAt,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
 import { NO_CONTENT_METADATA } from "../../testing/metadata-match-fixtures.js";
-import { MediaItemRepository } from "./media-item-repository.js";
+import { readQueryPlans } from "../../testing/query-plans.js";
+import {
+  findUnknownMediaItemIds,
+  MediaItemRepository,
+} from "./media-item-repository.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
@@ -127,6 +132,33 @@ describe("MediaItemRepository.list", () => {
     await expect(listIds(repository, { search: "0%" })).resolves.toEqual([
       "item-percent",
     ]);
+  });
+});
+
+describe("findUnknownMediaItemIds", () => {
+  it("names unknown and removed IDs once each, in the order given", async () => {
+    const { db } = await openTestDatabase();
+    await db.insertInto("media_roots").values(rootFixture).execute();
+    await insertTitledItems(db, ["kept", "removed"]);
+    await db
+      .updateTable("media_items")
+      .set({ removed_at: FIXTURE_TIME })
+      .where("id", "=", "removed")
+      .execute();
+
+    await expect(
+      findUnknownMediaItemIds(db, ["z", "removed", "kept", "a", "z"]),
+    ).resolves.toEqual(["z", "removed", "a"]);
+  });
+
+  it("looks files up by ID instead of walking the catalog", async () => {
+    const { db } = await openTestDatabase();
+
+    const [plan] = await readQueryPlans(db, (counted) =>
+      findUnknownMediaItemIds(counted, ["spot"]),
+    );
+
+    expect(plan?.[0]).toMatch(/^SEARCH media_items USING .*\(id=\?\)$/);
   });
 });
 
