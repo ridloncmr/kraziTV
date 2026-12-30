@@ -60,13 +60,16 @@ export function answeredWords(
   count: number,
   sent: number,
 ): string {
-  if (count === 0)
-    return "Nothing changed. The list was no longer the one you saw, so look again before you answer.";
   const left = sent - count;
+  const those =
+    count === 0
+      ? filesWords(left)
+      : `the other ${left === 1 ? "file" : filesWords(left)}`;
   const leftAlone =
     left > 0
-      ? ` The list had changed since it was shown, so kraziTV left the other ${left === 1 ? "file" : filesWords(left)} alone. Look again before you answer for ${left === 1 ? "it" : "them"}.`
+      ? ` The list had changed since it was shown, so kraziTV left ${those} alone. Look again before you answer for ${left === 1 ? "it" : "them"}.`
       : "";
+  if (count === 0) return `Nothing changed.${leftAlone}`;
   const done =
     answer === "accept"
       ? `Accepted the suggested type of ${filesWords(count)}.`

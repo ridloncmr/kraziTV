@@ -35,6 +35,7 @@ import { ClipTypeRepository } from "../clip-types/persistence/clip-type-reposito
 import { ClipTypeSuggestionRepository } from "../clip-types/suggestions/clip-type-suggestion-repository.js";
 import { SourceHintRepository } from "../source-hints/source-hint-repository.js";
 import { BucketRepository } from "../channel-buckets/persistence/bucket-repository.js";
+import { BreakSettingsRepository } from "../break-settings/break-settings-repository.js";
 import { BroadcastProfileRepository } from "../broadcast-profiles/broadcast-profile-repository.js";
 import { VideoEncoderService } from "../video-encoder/video-encoder-service.js";
 import { AssignmentRepository } from "../programming-assignments/persistence/assignment-repository.js";
@@ -290,6 +291,7 @@ export async function startTestServer(
     channelRuntime: new RecordingChannelRuntime(),
     channelStreams: new ControlledChannelStreams(),
     broadcastProfiles: new BroadcastProfileRepository(database.db),
+    breakSettings: new BreakSettingsRepository(database.db),
     // Finds nothing, so no suite runs a real encoder check.
     videoEncoder: new VideoEncoderService(database.db, encoderStateOver()),
     assignments: new AssignmentRepository(database.db),

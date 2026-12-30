@@ -10,6 +10,7 @@ type ApiErrorCode =
   | "break_check_not_waiting"
   | "break_point_past_end"
   | "bucket_not_found"
+  | "bucket_out_of_date"
   | "channel_disabled"
   | "channel_not_found"
   | "channel_number_duplicate"
