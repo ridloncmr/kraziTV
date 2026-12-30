@@ -62,7 +62,12 @@ export function folderReachWords(
   name: string,
   bucket: Bucket,
 ): string {
-  const files = itemCount === 1 ? "the 1 file" : `all ${filesWords(itemCount)}`;
+  const files =
+    itemCount === 1
+      ? "the 1 file"
+      : itemCount === 2
+        ? "both files"
+        : `all ${filesWords(itemCount)}`;
   return `Makes the collection “${name}” from ${files} in this folder and the folders below it, and adds it to ${bucketName(bucket)}. New files there join it after a scan.`;
 }
 

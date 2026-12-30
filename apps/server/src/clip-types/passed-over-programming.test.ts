@@ -3,7 +3,8 @@ import type { PlaybackMode } from "@krazitv/krazi-brain";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { storedCriterion } from "../media-collections/criteria/collection-criterion.js";
-import { send, typeFiles } from "../testing/api-requests.js";
+import { send, typeFiles, typeFolder } from "../testing/api-requests.js";
+import { collectionMember } from "../testing/bucket-fixtures.js";
 import { putBucket } from "../testing/bucket-requests.js";
 import { itemAssignment } from "../testing/assignment-bodies.js";
 import {
@@ -132,11 +133,7 @@ describe("a clip an automatic collection picked up", () => {
     const context = await startServer();
     context.clock.set(T0 + MINUTE);
 
-    await send(context.server, "PUT", "/media-items/folder/clip-type", {
-      mediaRootId: rootFixture.id,
-      path: rootFixture.path,
-      clipType: "commercial",
-    });
+    await typeFolder(context.server, "", "commercial");
 
     await expect(airing(context, T0 + MINUTE, 6)).resolves.toEqual([ONE]);
   });
@@ -301,12 +298,7 @@ describe("what regenerates nothing", () => {
     const filled = await putBucket(
       server,
       `${CHANNEL_URL}/buckets/commercial`,
-      [
-        {
-          source: { kind: "collection", mediaCollectionId: id },
-          hours: null,
-        },
-      ],
+      [collectionMember(id)],
     );
     expect(filled.status).toBe(200);
     const before = await revision(context);

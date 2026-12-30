@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { send } from "../testing/api-requests.js";
 import { FOUND, MINUTE } from "../testing/break-scan-setup.js";
 import { idOf, STAMP } from "../testing/break-scan-channel-setup.js";
+import { collectionMember } from "../testing/bucket-fixtures.js";
 import { putBucket } from "../testing/bucket-requests.js";
 import { insertTitledItems } from "../testing/catalog-fixtures.js";
 import {
@@ -23,12 +24,7 @@ afterEach(cleanUpTestEnvironment);
 
 const BUCKETS = `/channels/${channelFixture.id}/buckets`;
 const COMMERCIALS = `${BUCKETS}/commercial`;
-const ADS = [
-  {
-    source: { kind: "collection", mediaCollectionId: "ads" },
-    hours: null,
-  },
-];
+const ADS = [collectionMember("ads")];
 const ANSWER = { hasStartedUnasked: false, uncheckedShows: { count: 3 } };
 
 /**

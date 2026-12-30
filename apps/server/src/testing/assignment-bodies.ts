@@ -1,5 +1,17 @@
-// Programming assignment request bodies for route and acceptance tests only; production code must never import this module.
+// Programming assignment members and request bodies for tests only; production code must never import this module.
 import type { PlaybackMode } from "@krazitv/krazi-brain";
+
+import type { MemberSource } from "../programming-assignments/contracts.js";
+
+/** One media item as a member of a show or a bucket. */
+export function itemSource(mediaItemId: string): MemberSource {
+  return { kind: "media_item", mediaItemId };
+}
+
+/** One collection as a member of a show or a bucket. */
+export function collectionSource(mediaCollectionId: string): MemberSource {
+  return { kind: "collection", mediaCollectionId };
+}
 
 /** The body that assigns one collection in a mode, three programs a turn, as the editor saves it. */
 export function collectionAssignment(
@@ -12,7 +24,7 @@ export function collectionAssignment(
     playbackMode,
     ordinaryStretch: { kind: "programs", count: 3 },
     marathonStretch: null,
-    members: [{ kind: "collection", mediaCollectionId }],
+    members: [collectionSource(mediaCollectionId)],
   };
 }
 
@@ -24,6 +36,6 @@ export function itemAssignment(mediaItemId: string) {
     playbackMode: null,
     ordinaryStretch: { kind: "programs", count: 1 },
     marathonStretch: null,
-    members: [{ kind: "media_item", mediaItemId }],
+    members: [itemSource(mediaItemId)],
   };
 }

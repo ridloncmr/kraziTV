@@ -157,3 +157,21 @@ it("stays open when a press inside it gives focus to something around it", () =>
     around.remove();
   }
 });
+
+it("closes when the keyboard leaves it after a press inside that ran nothing", () => {
+  const { enable, trigger } = renderMenu();
+  const elsewhere = document.body.appendChild(document.createElement("button"));
+  try {
+    fireEvent.click(trigger);
+    // Released elsewhere, so no click follows and the menu stays open.
+    fireEvent.pointerDown(screen.getByRole("menuitem", { name: "Enable" }));
+    pressKey("Tab");
+    act(() => elsewhere.focus());
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+    expect(enable).not.toHaveBeenCalled();
+  } finally {
+    elsewhere.remove();
+  }
+});

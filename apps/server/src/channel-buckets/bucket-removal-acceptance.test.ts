@@ -7,11 +7,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { loadConfigurationRevision } from "../schedules/persistence/assignment-sources.js";
 import { send, waitForMembers } from "../testing/api-requests.js";
+import { collectionMember, itemMember } from "../testing/bucket-fixtures.js";
 import { putBucket } from "../testing/bucket-requests.js";
 import {
   animeRootFixture,
   collectionFixture,
-  minutesAfterFixtureTime,
   rootFixture,
   titledItemFixture,
 } from "../testing/catalog-fixtures.js";
@@ -25,11 +25,10 @@ import {
 import { expectRefusal } from "../testing/refusal-details.js";
 import {
   insertCollectionAssignment,
-  insertCollectionOfItems,
   readOnlyScheduleState,
   readScheduleEntries,
 } from "../testing/schedule-fixtures.js";
-import { startScheduleScenarioServer } from "../testing/schedule-server.js";
+import { startMidEpisode } from "../testing/schedule-server.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -41,14 +40,6 @@ const AIRING = "item-001";
 const LATER = "item-003";
 
 type Server = { server: FastifyInstance; db: Kysely<DatabaseSchema> };
-
-function item(mediaItemId: string) {
-  return { source: { kind: "media_item", mediaItemId }, hours: null };
-}
-
-function collection(mediaCollectionId: string) {
-  return { source: { kind: "collection", mediaCollectionId }, hours: null };
-}
 
 /** Puts exactly `members` in the channel's Commercials. */
 async function fill({ server }: Pick<Server, "server">, members: unknown[]) {
@@ -67,12 +58,7 @@ async function commercials({ server }: Pick<Server, "server">) {
  * Ten minutes into a channel's first episode, with a collection `ads` of two
  * files, which the channel does not play, to put in its buckets.
  */
-async function midEpisode() {
-  const context = await startScheduleScenarioServer();
-  await insertCollectionOfItems(context.db, "ads", [30_000, 30_000]);
-  context.clock.set(minutesAfterFixtureTime(10));
-  return context;
-}
+const midEpisode = () => startMidEpisode({ ads: [30_000, 30_000] });
 
 /**
  * Runs `act` and asserts it regenerated the channel once: the airing entry
@@ -108,7 +94,11 @@ function remove({ server }: Server, target: object, preview = "") {
 describe("catalog removal and buckets", () => {
   it("takes a single file out of its bucket, counts the channel, and regenerates it", async () => {
     const context = await midEpisode();
-    await fill(context, [item("ads-1"), item(LATER), item("ads-2")]);
+    await fill(context, [
+      itemMember("ads-1"),
+      itemMember(LATER),
+      itemMember("ads-2"),
+    ]);
     const target = { mediaItemIds: ["ads-1"] };
 
     await expect(remove(context, target, "/preview")).resolves.toMatchObject({
@@ -124,21 +114,21 @@ describe("catalog removal and buckets", () => {
 
     expect(moved).toBe(1);
     await expect(commercials(context)).resolves.toEqual([
-      item(LATER),
-      item("ads-2"),
+      itemMember(LATER),
+      itemMember("ads-2"),
     ]);
   });
 
   it("takes out a file still on the air, so the bucket it reads can be saved again", async () => {
     const context = await midEpisode();
-    await fill(context, [item(AIRING), item("ads-1")]);
+    await fill(context, [itemMember(AIRING), itemMember("ads-1")]);
 
     await expectRegenerated(context.db, () =>
       remove(context, { mediaItemIds: [AIRING] }),
     );
 
     const members = await commercials(context);
-    expect(members).toEqual([item("ads-1")]);
+    expect(members).toEqual([itemMember("ads-1")]);
     await fill(context, members ?? []);
   });
 
@@ -154,7 +144,11 @@ describe("catalog removal and buckets", () => {
         ),
       )
       .execute();
-    await fill(context, [item("spot-a"), item("ads-1"), item("spot-b")]);
+    await fill(context, [
+      itemMember("spot-a"),
+      itemMember("ads-1"),
+      itemMember("spot-b"),
+    ]);
 
     const moved = await expectRegenerated(db, async () => {
       await expect(
@@ -166,12 +160,12 @@ describe("catalog removal and buckets", () => {
     });
 
     expect(moved).toBe(1);
-    await expect(commercials(context)).resolves.toEqual([item("ads-1")]);
+    await expect(commercials(context)).resolves.toEqual([itemMember("ads-1")]);
   });
 
   it("regenerates a channel whose bucket holds a collection that loses a file", async () => {
     const context = await midEpisode();
-    await fill(context, [collection("ads")]);
+    await fill(context, [collectionMember("ads")]);
 
     const moved = await expectRegenerated(context.db, () =>
       remove(context, { mediaItemIds: ["ads-1"] }),
@@ -179,14 +173,16 @@ describe("catalog removal and buckets", () => {
 
     // What the bucket names is as it was.
     expect(moved).toBe(0);
-    await expect(commercials(context)).resolves.toEqual([collection("ads")]);
+    await expect(commercials(context)).resolves.toEqual([
+      collectionMember("ads"),
+    ]);
   });
 });
 
 describe("collections and buckets", () => {
   it("deletes a collection only buckets hold, and takes it out of them", async () => {
     const context = await midEpisode();
-    await fill(context, [collection("ads"), item("ads-2")]);
+    await fill(context, [collectionMember("ads"), itemMember("ads-2")]);
 
     const moved = await expectRegenerated(context.db, async () => {
       await expect(
@@ -198,12 +194,12 @@ describe("collections and buckets", () => {
     });
 
     expect(moved).toBe(1);
-    await expect(commercials(context)).resolves.toEqual([item("ads-2")]);
+    await expect(commercials(context)).resolves.toEqual([itemMember("ads-2")]);
   });
 
   it("still refuses to delete a collection a show plays, and leaves it in its bucket", async () => {
     const context = await midEpisode();
-    const members = [collection(collectionFixture.id)];
+    const members = [collectionMember(collectionFixture.id)];
     await fill(context, members);
     const before = await readScheduleEntries(context.db, CHANNEL_ID);
 
@@ -227,7 +223,7 @@ describe("collections and buckets", () => {
 
   it("regenerates when the owner edits what a collection in a bucket holds", async () => {
     const context = await midEpisode();
-    await fill(context, [collection("ads")]);
+    await fill(context, [collectionMember("ads")]);
 
     await expectRegenerated(context.db, () =>
       send(context.server, "PUT", "/media-collections/ads/items", {
@@ -248,7 +244,7 @@ describe("collections and buckets", () => {
       },
     });
     const { id } = created.body as { id: string };
-    await fill(context, [collection(id)]);
+    await fill(context, [collectionMember(id)]);
 
     await expectRegenerated(db, () =>
       send(server, "PUT", `/media-collections/${id}/exclusions/ads-1`),
@@ -285,7 +281,7 @@ describe("collections and buckets", () => {
     await insertCollectionAssignment(db, {
       mediaCollectionId: (show.body as { id: string }).id,
     });
-    await fill(context, [collection(adsId)]);
+    await fill(context, [collectionMember(adsId)]);
     await dependencies.collectionMaintenance.request();
 
     files.push("Ads/cereal.mkv");

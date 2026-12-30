@@ -49,6 +49,19 @@ U-003 for migration order.
       ["T-004", undefined],
     ]);
   });
+
+  it("lists a ticket once, however often the field names it", () => {
+    const plan = `### T-004: Fourth
+
+**Blocking dependencies**: T-001, T-002 and T-003. T-002 adds the menu that
+T-003 and this ticket fill.
+`;
+    expect(parseDependencies(plan).get("T-004")).toEqual([
+      "T-001",
+      "T-002",
+      "T-003",
+    ]);
+  });
 });
 
 describe("planWaves", () => {
