@@ -361,7 +361,7 @@ describe("restarting under another programming timezone", () => {
 
     const after = await readScheduleEntries(second.db, CHANNEL_ID);
     expect(after[0]).toEqual(before[0]);
-    expect(after[1]?.id).not.toBe(before[1]?.id);
+    expect(after[1]?.sequence_number).toBe(before.length);
     const { schedule_revision: changed } = await readOnlyScheduleState(
       second.db,
     );

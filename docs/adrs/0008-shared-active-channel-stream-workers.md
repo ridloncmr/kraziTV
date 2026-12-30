@@ -25,6 +25,18 @@ covers the instant of the commit. An entry's first item, off-air time, and a
 promo keep the revision check. See
 [ADR 0025](0025-breaks-inside-a-schedule-entry.md).
 
+Amended on 2026-12-29: a schedule revision change alone invalidates no prepared
+program or off-air time, an entry's first item included. The coordinator commits
+the item when, read under write authority, the same entry, or off-air time,
+covers the instant of the commit and still ends where it was prepared to. A
+regeneration that schedules the same file at the same time again keeps the
+entry's ID, so such a program stays valid too. With the revision check, changes
+that followed each other faster than FFmpeg starts made a worker prepare the
+same program again and again until its viewers were cut off: four deletions of
+100 files did so in every run, with most cores idle. Only a promo, whose words
+depend on later entries, still needs the revision. Where this ADR says below
+that a revision change invalidates a preparation, read it so.
+
 ## Context
 
 kraziTV channels should behave like broadcasts, not viewer sessions. The earlier MVP streaming shape allowed each viewer request to own its own FFmpeg process or process sequence. That can prove basic playback, but it does not match the product model where a channel exists independently of its viewers.

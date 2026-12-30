@@ -22,6 +22,11 @@ airing entry or off-air interval; and a new schedule revision alone no longer
 makes the airing entry's next item stale. Off-air time is unchanged. See
 [ADR 0025](0025-breaks-inside-a-schedule-entry.md).
 
+Amended on 2026-12-29: a new schedule revision alone no longer makes prepared
+off-air time stale either. It commits while off-air time that ends at the same
+instant is airing, since its end is all its card shows. See the 2026-12-29
+amendment of [ADR 0008](0008-shared-active-channel-stream-workers.md).
+
 ## Context
 
 [Programming spec 0006](../specs/features/002-programming/specs/0006-clock-anchored-blocks.md)

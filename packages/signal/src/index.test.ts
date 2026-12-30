@@ -7,17 +7,17 @@ import { InMemoryTransitionCoordinator } from "./testing/in-memory-transition-co
 const candidate: TransitionCandidate = {
   channelId: "comedy",
   cursor: { kind: "program", scheduleEntryId: "entry-2" },
-  scheduleRevision: 7,
+  endsAt: 2_000,
 };
 
-/** Arranges one schedule revision whose entry covers the boundary time 1_000. */
+/** Arranges a schedule whose one entry covers the boundary time 1_000. */
 const coordinatorWith = (
-  revision: number,
   scheduleEntryId: string,
+  endsAt: number,
 ): InMemoryTransitionCoordinator => {
   const coordinator = new InMemoryTransitionCoordinator(new FakeClock(1_000));
-  coordinator.setSchedule("comedy", revision, [
-    { kind: "program", scheduleEntryId, startsAt: 0, endsAt: 2_000 },
+  coordinator.setSchedule("comedy", [
+    { kind: "program", scheduleEntryId, startsAt: 0, endsAt },
   ]);
   return coordinator;
 };
@@ -25,7 +25,7 @@ const coordinatorWith = (
 describe("TransitionCoordinator contract", () => {
   it("commits a candidate that is still current", async () => {
     const commit = vi.fn();
-    const coordinator = coordinatorWith(7, "entry-2");
+    const coordinator = coordinatorWith("entry-2", 2_000);
 
     await expect(
       coordinator.commitPreparedTransition(candidate, commit),
@@ -34,13 +34,13 @@ describe("TransitionCoordinator contract", () => {
   });
 
   it.each([
-    ["revision", 8, "entry-2"],
-    ["covering entry", 7, "entry-3"],
+    ["end", "entry-2", 1_500],
+    ["covering entry", "entry-3", 2_000],
   ])(
     "does not commit a candidate whose %s changed",
-    async (_change, revision, scheduleEntryId) => {
+    async (_change, scheduleEntryId, endsAt) => {
       const commit = vi.fn();
-      const coordinator = coordinatorWith(revision, scheduleEntryId);
+      const coordinator = coordinatorWith(scheduleEntryId, endsAt);
 
       await expect(
         coordinator.commitPreparedTransition(candidate, commit),

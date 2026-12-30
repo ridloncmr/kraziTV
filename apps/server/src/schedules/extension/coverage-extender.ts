@@ -9,9 +9,8 @@ import type { ScheduleService } from "../schedule-service.js";
 
 /**
  * How long an extension waits after a lookup: the longest a worker may take
- * from selecting an item to committing it. An extension advances the schedule
- * revision, so one in between would make the worker prepare the item again,
- * after the boundary.
+ * from selecting an item to committing it. An extension holds the server's one
+ * database connection, so one in between would hold up the commit.
  */
 export const EXTENSION_DELAY_MS = PREPARE_LEAD_MS + RECOVERY_TIMEOUT_MS;
 

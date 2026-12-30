@@ -33,7 +33,8 @@ export interface ChannelAuthorization {
 export type TransitionCandidate = {
   channelId: ChannelId;
   cursor: PlayoutCursor;
-  scheduleRevision: number;
+  /** The end it was prepared to; an item that ends elsewhere now is stale. */
+  endsAt: TimestampMs;
 };
 
 export interface TransitionCoordinator {

@@ -918,15 +918,16 @@ schedule rows, and a transition commits only if it still matches.
 - The worker's playout projection and transition loop pass the position
   through.
 - The transition coordinator revalidates a candidate by entry and position.
-  Today any schedule revision change makes a candidate stale; relax that only
-  for an item after its entry's first, when that position still names an item
-  with the same content, start, and end, and that item covers the clock read
-  after the write lock is held. Content is the media item and the offset the
-  item starts at in it, not a viewer's join offset. `TransitionCandidate`
-  carries only the channel, cursor, and revision today, so it gains those four
-  values. An entry's first item and off-air time keep the revision check.
-  PROMO-009 adds one case that keeps it too: a promo's words depend on later
-  entries.
+  Since FIX-026 a candidate is current while its entry, or off-air time, covers
+  the clock read after the write lock is held and ends where it was prepared to,
+  whatever the schedule revision is. Narrow that to the position: it must still
+  name an item with the same content, start, and end. Content is the media item
+  and the offset the item starts at in it, not a viewer's join offset.
+  `TransitionCandidate` carries the channel, cursor, and end today, so it gains
+  the start, media item, and offset. A regenerated entry keeps its ID when it
+  airs the same file from the same start to the same end, though its breaks may
+  differ, so the end of the entry alone proves nothing. PROMO-009 adds a revision
+  check for a promo, whose words depend on later entries.
 - Public API responses for channel state and the playout timeline say which
   entry an item belongs to and whether it is a clip, and never a media path.
 

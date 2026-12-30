@@ -25,6 +25,12 @@ airing entry, breaks included, and a transition revalidates the entry and the
 item's position in it, so a new revision alone does not make the airing entry's
 next item stale. See [ADR 0025](0025-breaks-inside-a-schedule-entry.md).
 
+Amended on 2026-12-29: a transition revalidates the candidate item alone, never
+the schedule revision. A regenerated entry that airs the same file at the same
+time keeps the ID of the entry it replaces, so a preparation is stale only when
+its item is gone, was replaced, or ends elsewhere. See the 2026-12-29 amendment
+of [ADR 0008](0008-shared-active-channel-stream-workers.md).
+
 ## Context
 
 kraziTV's guide, derived playout timeline, channel state, and stream selection must resolve consistently from the same guide-visible programming. These remain distinct domain concepts, but they cannot disagree about which scheduled program applies at a given time. Regenerating schedule windows on demand can make overlapping queries disagree, especially once random playback is supported.

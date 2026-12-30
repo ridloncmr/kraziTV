@@ -68,7 +68,7 @@ describe("real FFmpeg cut", () => {
     provider.enqueueCurrent(current(airing, startsAt));
     provider.enqueueCurrent(current(airing, startsAt));
     const coordinator = new InMemoryTransitionCoordinator(runtime);
-    coordinator.setSchedule(CHANNEL, 7, [airing]);
+    coordinator.setSchedule(CHANNEL, [airing]);
     const manager = startManager(runtime, {
       provider,
       coordinator,
@@ -88,7 +88,7 @@ describe("real FFmpeg cut", () => {
 
     // The owner saves an interrupting special starting at the cut.
     await wait(Math.max(0, startsAt + 1_000 - runtime.now()));
-    coordinator.setSchedule(CHANNEL, 8, [cutProgram, special]);
+    coordinator.setSchedule(CHANNEL, [cutProgram, special]);
     provider.enqueueCurrent(current(cutProgram, runtime.now()));
     provider.enqueueFollowing({
       status: "selected",

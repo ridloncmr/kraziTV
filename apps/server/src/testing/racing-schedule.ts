@@ -62,6 +62,20 @@ export async function openRacingSchedule(): Promise<RacingSchedule> {
 }
 
 /**
+ * Takes the second episode out of the collection, so the next regeneration
+ * replaces every entry after the first: the same program at the same time would
+ * keep its ID.
+ */
+export async function dropSecondEpisode(
+  writer: Kysely<DatabaseSchema>,
+): Promise<void> {
+  await writer
+    .deleteFrom("media_collection_items")
+    .where("position", "=", 1)
+    .execute();
+}
+
+/**
  * A schedule service on the writer that mutates at a fixed `now` and names
  * its entries `regenerated-*`; hooks let a test pause or observe it.
  */

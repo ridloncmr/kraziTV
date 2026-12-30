@@ -340,7 +340,7 @@ export async function captureBroadcast(
     });
   }
   const coordinator = new InMemoryTransitionCoordinator(runtime);
-  coordinator.setSchedule(CHANNEL, 7, [first, ...following]);
+  coordinator.setSchedule(CHANNEL, [first, ...following]);
   const manager = startManager(runtime, {
     provider,
     coordinator,
