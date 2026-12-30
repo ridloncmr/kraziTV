@@ -4,7 +4,7 @@ import type { ExpressionBuilder, Kysely } from "kysely";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import type { MemberAirability } from "../contracts.js";
-import { findChannelsUsingCollection } from "./channels-using-collection.js";
+import { findChannelsPlayingCollections } from "./channels-using-collection.js";
 
 const TYPES_OF_CLIP = CLIP_TYPES.filter(isClip);
 
@@ -81,7 +81,8 @@ function selectMemberMedia(
 /**
  * Lists the channels whose programming gains or loses a program when the given
  * files become clips or stop being clips, in ID order: those that play one of
- * the automatic collections holding them.
+ * the automatic collections holding them. A bucket takes a file whatever its
+ * type, so one holding such a collection changes nothing.
  */
 export async function findChannelsPassingOver(
   trx: Kysely<DatabaseSchema>,
@@ -100,11 +101,9 @@ export async function findChannelsPassingOver(
         .where("media_item_id", "in", jsonIdList(mediaItemIds)),
     )
     .execute();
-  const channelIds = new Set<string>();
-  for (const { id } of collections) {
-    for (const channelId of await findChannelsUsingCollection(trx, id, now)) {
-      channelIds.add(channelId);
-    }
-  }
-  return [...channelIds].sort();
+  return findChannelsPlayingCollections(
+    trx,
+    collections.map(({ id }) => id),
+    now,
+  );
 }

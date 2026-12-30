@@ -8,7 +8,11 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { favoritesAssignment } from "../../testing/admin-fixtures.js";
+import type { ProgramId } from "../../desktop/contracts.js";
+import {
+  adminFixtures,
+  favoritesAssignment,
+} from "../../testing/admin-fixtures.js";
 import { BrowserApi } from "../../testing/browser-api.js";
 import {
   bucketCollection,
@@ -19,7 +23,8 @@ import {
   openChannelProperties,
   openChannelTab,
 } from "../../testing/channel-tabs.js";
-import { CHECK_THE_LIST } from "./breaks-words.js";
+import { regainFocus } from "../../testing/regain-focus.js";
+import { CHECK_THE_LIST, FINDING_BREAKS } from "./breaks-words.js";
 
 afterEach(() => {
   cleanup();
@@ -43,8 +48,16 @@ async function openBreaks(
   const held = serveBuckets(api, filled);
   setup(api);
   vi.stubGlobal("fetch", api.fetch);
-  await openChannelTab(api, "Breaks");
-  return { api, held };
+  const openProgram = vi.fn<(id: ProgramId) => void>();
+  const onCommercialsChanged = vi.fn<() => void>();
+  const { unmount } = await openChannelTab(
+    api,
+    "Breaks",
+    adminFixtures.channels[0],
+    openProgram,
+    onCommercialsChanged,
+  );
+  return { api, held, openProgram, onCommercialsChanged, unmount };
 }
 
 const bucket = (name: string) => screen.findByRole("group", { name });
@@ -383,4 +396,72 @@ it("offers no removal from the old list when the browser regained focus while th
   expect(api.requestsTo(BUCKETS)).toHaveLength(reads + 1);
   expect(screen.getByText("A")).toBeTruthy();
   expect(remove.disabled).toBe(true);
+});
+
+// Fills Commercials as another browser would, and has this one read it.
+function fill(held: Awaited<ReturnType<typeof openBreaks>>["held"]) {
+  held.set("commercial", [bucketFile("cola", "Cola spot")]);
+  regainFocus();
+}
+
+it("says what a channel's first commercials start, with a way to Break Finder", async () => {
+  const { held, openProgram } = await openBreaks({
+    filler: [bucketFile("gag", "Gag reel")],
+  });
+  const commercials = await bucket("Commercials");
+  expect(screen.queryByText(FINDING_BREAKS)).toBeNull();
+
+  fill(held);
+  await within(commercials).findByText(FINDING_BREAKS);
+  fireEvent.click(
+    within(commercials).getByRole("button", { name: "Break Finder" }),
+  );
+  expect(openProgram).toHaveBeenCalledWith("break-finder");
+
+  // Emptied, nothing is looked for any more.
+  fireEvent.click(await removeItem("Cola spot"));
+  await within(commercials).findByText("Nothing yet");
+  expect(screen.queryByText(FINDING_BREAKS)).toBeNull();
+});
+
+it("says nothing of finding breaks for commercials that were there before, until they are the first again", async () => {
+  const { held } = await openBreaks({
+    commercial: [bucketFile("cola", "Cola spot")],
+  });
+  fireEvent.click(await removeItem("Cola spot"));
+  expect(screen.queryByText(FINDING_BREAKS)).toBeNull();
+  await within(await bucket("Commercials")).findByText("Nothing yet");
+
+  fill(held);
+  await screen.findByText(FINDING_BREAKS);
+});
+
+it("has the tray follow a change to Commercials, and to no other bucket", async () => {
+  const { api, onCommercialsChanged } = await openBreaks({
+    commercial: [bucketFile("cola", "Cola spot")],
+    filler: [bucketFile("gag", "Gag reel")],
+  });
+  fireEvent.click(await removeItem("Gag reel", "Filler"));
+  await waitFor(() => expect(api.readAfterLastWrite(BUCKETS)).toBe(true));
+  expect(onCommercialsChanged).not.toHaveBeenCalled();
+
+  fireEvent.click(await removeItem("Cola spot"));
+  await waitFor(() => expect(onCommercialsChanged).toHaveBeenCalledOnce());
+});
+
+it("finishes a change to Commercials whose window closed, and has the tray follow only then", async () => {
+  const { api, onCommercialsChanged, unmount } = await openBreaks({
+    commercial: [bucketFile("cola", "Cola spot")],
+  });
+  api.hold(COMMERCIALS, "PUT");
+  fireEvent.click(await removeItem("Cola spot"));
+  await waitFor(() => expect(writes(api)).toHaveLength(1));
+
+  unmount();
+  await new Promise(setImmediate);
+  expect(writes(api)[0]?.signal?.aborted).toBe(false);
+  expect(onCommercialsChanged).not.toHaveBeenCalled();
+
+  api.release(COMMERCIALS, { bucket: "commercial", members: [] }, "PUT");
+  await waitFor(() => expect(onCommercialsChanged).toHaveBeenCalledOnce());
 });

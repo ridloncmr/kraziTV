@@ -9,7 +9,10 @@ import type { Kysely } from "kysely";
 
 import { toSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import { findChannelsUsingCollection } from "../../media-collections/persistence/channels-using-collection.js";
+import {
+  findChannelsPlayingCollections,
+  findChannelsUsingCollections,
+} from "../../media-collections/persistence/channels-using-collection.js";
 import { readMemberAirability } from "../../media-collections/persistence/passed-over-members.js";
 import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
 import { readAiringAt } from "../../playout/persistence/playout-reads.js";
@@ -29,12 +32,6 @@ import type {
 import { targetItemIds } from "../removal-target.js";
 
 type Executor = Kysely<DatabaseSchema>;
-
-/** A collection that loses items, with the channels whose assignments play it. */
-interface AffectedCollection {
-  id: string;
-  channelIds: string[];
-}
 
 /**
  * Computes what removing `target` at `now` would do, or the first refusal in
@@ -102,7 +99,7 @@ export async function readRemovalImpact(
   }
 
   await yieldToEventLoop();
-  const collections = await findAffectedCollections(trx, target, now);
+  const collectionIds = await findAffectedCollections(trx, target);
   return {
     kind: "impact",
     impact: {
@@ -111,13 +108,13 @@ export async function readRemovalImpact(
       channelsLeftUnschedulable: await findChannelsLeftUnschedulable(
         trx,
         target,
-        collections,
+        await findChannelsPlayingCollections(trx, collectionIds, now),
       ),
       affectedChannelIds: await findAffectedChannels(
         trx,
         target,
         now,
-        collections,
+        collectionIds,
       ),
     },
   };
@@ -212,38 +209,25 @@ async function findAiringRemovedMedia(
   return airing;
 }
 
-/**
- * Lists each collection that holds a removed item, with the channels drawing
- * from it. Statements grow with the affected collections, never with the
- * item count.
- */
+/** Lists each collection that holds a removed item. */
 async function findAffectedCollections(
   trx: Executor,
   target: CatalogRemovalTarget,
-  now: number,
-): Promise<AffectedCollection[]> {
+): Promise<string[]> {
   const rows = await trx
     .selectFrom("media_collection_items")
     .select("media_collection_id")
     .distinct()
     .where("media_item_id", "in", targetItemIds(target))
-    .orderBy("media_collection_id")
     .execute();
-  const collections: AffectedCollection[] = [];
-  for (const { media_collection_id: id } of rows) {
-    collections.push({
-      id,
-      channelIds: await findChannelsUsingCollection(trx, id, now),
-    });
-  }
-  return collections;
+  return rows.map((row) => row.media_collection_id);
 }
 
 /**
- * Lists enabled channels the removal takes off the air: one of their
- * assignments plays a collection that loses items, some assignment can take
- * a turn now, and none could once the removed items leave their
- * collections. A channel already unschedulable is not this removal's doing,
+ * Lists the enabled `candidates` the removal takes off the air. Each plays a
+ * collection that loses items, and is listed when some assignment can take a
+ * turn now and none could once the removed items leave their collections. A
+ * channel already unschedulable is not this removal's doing,
  * a disabled channel is off the air already, and another usable assignment
  * keeps a channel on the air. kraziBrain decides what is usable. The event loop
  * gets a turn before each channel, so streams keep writing while many are asked.
@@ -251,11 +235,8 @@ async function findAffectedCollections(
 async function findChannelsLeftUnschedulable(
   trx: Executor,
   target: CatalogRemovalTarget,
-  collections: readonly AffectedCollection[],
+  candidates: readonly string[],
 ): Promise<ChannelLeftUnschedulable[]> {
-  const candidates = sortedUnique(
-    collections.flatMap(({ channelIds }) => channelIds),
-  );
   if (candidates.length === 0) return [];
   const channels = await trx
     .selectFrom("channels")
@@ -331,14 +312,15 @@ function standInReader(removed: ReadonlySet<string>): MemberReader {
 
 /**
  * Names every channel whose schedule the removal changes: each channel with
- * an assignment playing a collection that loses items, and each channel with an
- * entry on a removed item that has not ended.
+ * an assignment, an unended reservation, or a bucket holding a collection that
+ * loses items, each with a bucket naming a removed item, and each with an entry
+ * on a removed item that has not ended.
  */
 async function findAffectedChannels(
   trx: Executor,
   target: CatalogRemovalTarget,
   now: number,
-  collections: readonly AffectedCollection[],
+  collectionIds: readonly string[],
 ): Promise<string[]> {
   const items = targetItemIds(target);
   // Asked channel by channel, SQLite reads each one's unended entries, not
@@ -358,9 +340,29 @@ async function findAffectedChannels(
     )
     .execute();
   return sortedUnique([
-    ...collections.flatMap(({ channelIds }) => channelIds),
+    ...(await findChannelsUsingCollections(trx, collectionIds, now)),
+    ...(await findChannelsWithItemInBucket(trx, target)),
     ...scheduled.map(({ id }) => id),
   ]);
+}
+
+/**
+ * Lists the channels with a bucket naming a removed item itself. Buckets can
+ * name the same thousands of files on many channels, so the event loop gets a
+ * turn first.
+ */
+async function findChannelsWithItemInBucket(
+  trx: Executor,
+  target: CatalogRemovalTarget,
+): Promise<string[]> {
+  await yieldToEventLoop();
+  const rows = await trx
+    .selectFrom("channel_bucket_members")
+    .select("channel_id")
+    .distinct()
+    .where("media_item_id", "in", targetItemIds(target))
+    .execute();
+  return rows.map((row) => row.channel_id);
 }
 
 // One stable order for every ID list the API reports.

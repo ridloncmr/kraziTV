@@ -13,18 +13,23 @@ import { ChannelWindows } from "./channel-windows.js";
  * the lineup is read, so a test that leaves such a channel's Lineup waits for
  * that move rather than clicking a tab, which could come before or after it.
  * The page reads again when the browser regains focus, as the desktop does.
- * `openProgram` stands for the shell opening another program.
+ * `openProgram` stands for the shell opening another program, and
+ * `onCommercialsChanged` for its tray following a change to the commercials.
  */
 export async function openChannelProperties(
   api: BrowserApi,
   channel: Channel = adminFixtures.channels[0],
   openProgram: (id: ProgramId) => void = () => {},
+  onCommercialsChanged: () => void = () => {},
 ) {
   api.reply("/channels", [channel]);
   api.reply(`/channels/${channel.id}`, channel);
-  const view = render(createElement(ChannelWindows, { openProgram }), {
-    wrapper: PageRefreshScope,
-  });
+  const view = render(
+    createElement(ChannelWindows, { openProgram, onCommercialsChanged }),
+    {
+      wrapper: PageRefreshScope,
+    },
+  );
   fireEvent.doubleClick(
     await screen.findByRole("button", { name: channel.name }),
   );
@@ -41,8 +46,14 @@ export async function openChannelTab(
   tab: string,
   channel?: Channel,
   openProgram?: (id: ProgramId) => void,
+  onCommercialsChanged?: () => void,
 ) {
-  const view = await openChannelProperties(api, channel, openProgram);
+  const view = await openChannelProperties(
+    api,
+    channel,
+    openProgram,
+    onCommercialsChanged,
+  );
   fireEvent.click(await screen.findByRole("tab", { name: tab }));
   return view;
 }
