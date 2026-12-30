@@ -59,7 +59,7 @@ type FfmpegSignalPackagerDependencies = {
   terminationGraceMs?: number;
   /** How long a prepared item's FFmpeg process may stay silent before its preparation fails. */
   itemReadinessTimeoutMs?: number;
-  /** How long an airing FFmpeg process may stop producing output before a stand-in replaces it. */
+  /** How long the broadcast may stay silent, before or after an item's first output, before a stand-in airs. */
   outputStallTimeoutMs?: number;
   /** How much output a prepared process may hold before its commit (ADR 0016). */
   preparedOutputLimitBytes?: number;
@@ -77,8 +77,10 @@ type FfmpegSignalPackagerDependencies = {
 const DEFAULT_ITEM_READINESS_TIMEOUT_MS = 15_000;
 // A healthy process writes several chunks a second. Viewers hold about ten
 // seconds from their join backlog (ADR 0018), so a stand-in started after
-// five seconds of silence reaches them before their picture freezes. A slow
-// read that recovers is not lost: its item returns (ADR 0020).
+// five seconds of silence reaches them before their picture freezes. The same
+// limit bounds an item still opening at its boundary, so it has to leave room
+// for the pause before one. A slow read that recovers is not lost: its item
+// returns (ADR 0020).
 const DEFAULT_OUTPUT_STALL_TIMEOUT_MS = 5_000;
 // `INITIAL_HOLD_LIMIT_MS` for a first process on hardware, a second before the
 // timeout below: one still writing its burst then airs with the backlog it has,
@@ -174,6 +176,7 @@ export class FfmpegSignalPackager implements SignalPackager {
         this.startStandIn(item, replaced, broadcastProfile),
       isMediaPresent: this.dependencies.isMediaPresent,
       timers: this.dependencies.timers,
+      clock: this.dependencies.clock,
       initialHardwareTimeout: INITIAL_HARDWARE_TIMEOUT,
       itemReadinessTimeoutMs: this.itemReadinessTimeoutMs,
       outputStallTimeoutMs: this.outputStallTimeoutMs,

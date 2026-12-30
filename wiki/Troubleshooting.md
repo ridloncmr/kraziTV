@@ -92,6 +92,10 @@ If the card shows for only a few seconds between two programs while kraziTV is
 saving a very large scan, nothing is wrong with either file. The next program
 starts from its beginning once the scan is saved.
 
+If the card shows for a few seconds and then the program starts from its
+beginning, its file was slow to open. A disk that goes to sleep or a slow
+network share does this.
+
 If the file is fine and plays normally another time, the video converter may
 have stopped or crashed partway:
 

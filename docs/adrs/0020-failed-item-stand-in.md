@@ -22,6 +22,12 @@ the stand-in airs, logged as `output_stalled` though the file is fine. This is
 intended: the card keeps the picture from freezing. See
 [ADR 0018](0018-join-backlog.md#amendment-2026-12-29-eight-seconds-to-cross-a-boundary).
 
+Amended on 2026-12-30: a prepared process that fails before its boundary gets
+its stand-in at once, held for the commit, instead of at the commit. An item
+that has written nothing when its commit comes is now watched for silence too,
+counted from the broadcast's last output. See
+[the amendment](#amendment-2026-12-30-a-card-before-the-viewer-runs-out).
+
 ## Context
 
 A signal session serves one channel from successive FFmpeg processes, one
@@ -107,3 +113,76 @@ same way mid-program.
   an FFmpeg process killed with SIGKILL mid-program, while held before its
   boundary, and just after its commit; one frozen with SIGSTOP that never
   resumes and one that does; and a file shorter than its airtime.
+
+## Amendment 2026-12-30: A Card Before The Viewer Runs Out
+
+A viewer plays down what they hold for as long as nothing is sent, and never
+gets that time back. Two cases sent nothing for longer than they had to
+([measured in ADR 0016](0016-prepared-ffmpeg-process.md#amendment-2026-12-30-the-pause-before-a-boundary)),
+and breaks, which put short clips back to back, can repeat them.
+
+- **A failed preparation starts its stand-in at once.** A corrupt file fails
+  about two seconds or more before its boundary, and a card needs about 1.2 s to
+  start. The card takes the failed process's place under the same preparation,
+  held like one for a missing file, so there is still at most one preparation.
+  A hardware process gets its software retry first
+  ([ADR 0023](0023-software-retry-for-hardware-items.md)), and the card starts
+  when that fails too. A card that could not be started is tried once more at
+  the commit. One that starts and then fails before the commit still fails the
+  session there.
+- **An item slow to open is watched from the last output, not from its first.**
+  The five silent seconds now also run for a prepared item that has written
+  nothing usable by its commit, and they count from the broadcast's last output
+  before that commit.
+  Delivery already pauses for about three seconds before a boundary, so the card
+  starts about two seconds after it. An item that is only a second or so late
+  airs with no card. After a card there is no such wait: a next item that is not
+  open yet gets its own card at its commit, or a break of 3 s clips on a mount
+  that went away would end every clip before its card started. A stand-in and a
+  session's first process keep their own limits: they start cold, and there is
+  nothing better to replace them with.
+- **A card that finishes before its boundary is followed by another.** A card
+  runs for its item's airtime, but a held one starts up to a lead before the item
+  and so ends that much before the boundary. A boundary may itself be 8 s late
+  ([ADR 0018](0018-join-backlog.md#amendment-2026-12-29-eight-seconds-to-cross-a-boundary)),
+  and a silent card used to end the session after five seconds, as a missing
+  file's already did. Now a card whose process ended cleanly is replaced after
+  those five seconds, with the same reason shown. A longer card was not chosen,
+  because each one would put every viewer up to three seconds further behind the
+  schedule. A card that hangs or fails still ends the session.
+- **A set-aside item that cannot be stopped no longer ends the broadcast.** A
+  read on a dead drive can outlast even a kill. The next commit asks the process
+  to stop and airs the next item either way; stopping the session tries again,
+  and still reports a process it could not end.
+- **An item that opens late still airs from its beginning.** Its process is set
+  aside behind the card like a stalled one, with no limit but its own airtime,
+  and cuts in at its first keyframe. It runs late by that much, so the next
+  commit cuts its end. The card gives its reason as `item_readiness_timeout`.
+
+Measured through a signal session, alone on the reference machine, at 1080p with
+x264, the lowest of two or three runs of each. The viewer tuned 2.5 s before the
+break or the file, and had 7.6 s in hand at a boundary that is met:
+
+| Case                                   | Least in hand before | Now   |
+| -------------------------------------- | -------------------- | ----- |
+| Six 3 s clips FFmpeg could not read    | 3.4 s                | 7.6 s |
+| A file that took 6 s to open           | 2.6 s                | 3.8 s |
+| A file that never opened               | Not measured         | 3.8 s |
+| The same, after a run of 3.1 s clips   | Not measured         | 1.0 s |
+| Four 3 s clips whose file never opened | Not measured         | 1.4 s |
+
+- An unreadable clip's card was ready 0.7 s after it started, more than two
+  seconds before its boundary.
+- Through clips that never open, delivery still pauses for 1.2 s at each clip
+  after the first, because every such card starts cold at its commit. That
+  viewer's lows were 3.1, 2.1, 1.4, and 1.4 s. One with less in hand sees the
+  picture freeze.
+- A clip that dies less than a second or so before its boundary still costs the
+  rest of its card's start.
+- **A clip that ends early gets no card, and its missing time is lost for good.**
+  This is a known limit, and was so before. A half-copied clip opens, sends what
+  it has, and finishes cleanly. The five silent seconds after that are longer than
+  the clip. Six 3 s clips cut to half their bytes cost a viewer 5.0 s.
+
+What stays as it was: an item that fails or falls silent once it is on the air
+gets a card that starts cold, and is not restarted.

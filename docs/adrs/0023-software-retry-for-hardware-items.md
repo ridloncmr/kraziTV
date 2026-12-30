@@ -75,7 +75,9 @@ What ADR 0020 decided and this keeps:
   backlog it has instead of counting as a failure.
 - A prepared process that hangs is usually still inside its readiness timeout
   when its commit arrives, because the timeout is longer than the prepare
-  lead. Its failure then comes after the commit and airs a stand-in.
+  lead. Its silence then airs a stand-in after the commit, about two seconds
+  past the boundary since 2026-12-30
+  ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-card-before-the-viewer-runs-out)).
 - A retry that becomes ready shows the file was fine, which is evidence
   against the encoder that needs no reading of FFmpeg's messages. Spec 0004's
   **Fallback** section owns how many such retries turn hardware off.
