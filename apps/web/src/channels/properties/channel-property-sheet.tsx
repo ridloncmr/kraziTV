@@ -61,7 +61,7 @@ export function ChannelPropertySheet({
   changed: () => void;
   /** Reports whether a tab holds unsaved edits, so closing the window asks first. */
   onDirtyChange: (dirty: boolean) => void;
-  /** Opens another program, which the lineup's show picker needs for Media Library. */
+  /** Opens another program, which the pickers need for Media Library. */
   openProgram: (id: ProgramId) => void;
   /** Opens TV on a channel, as My Channels' Watch does. */
   onWatch: (channelId: string) => void;
@@ -141,9 +141,15 @@ export function ChannelPropertySheet({
             onDirtyChange={onDirtyChange}
           />
         )}
-        {shown === "breaks" && (
-          <BreaksTab channelId={channel.id} visible={visible} />
-        )}
+        {/* Kept mounted behind the other tabs, since a bucket saves at once:
+            leaving would abort a save and lose the reason one failed. */}
+        <div hidden={shown !== "breaks"}>
+          <BreaksTab
+            channelId={channel.id}
+            visible={visible && shown === "breaks"}
+            openProgram={openProgram}
+          />
+        </div>
         {shown === "preview" && (
           <PreviewTab
             channelId={channel.id}

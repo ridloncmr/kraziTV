@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -281,4 +282,101 @@ it("offers no removal from a list that is out of date, which would bring back wh
       .disabled,
   ).toBe(true);
   expect(writes(api)).toHaveLength(1);
+});
+
+it("still says that a removal failed when the owner was on another tab", async () => {
+  const { api } = await openBreaks({
+    commercial: ["A", "B"].map((name) => bucketFile(name, name)),
+  });
+  api.hold(COMMERCIALS, "PUT");
+  fireEvent.click(await removeItem("A"));
+  await waitFor(() => expect(writes(api)).toHaveLength(1));
+
+  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
+  expect(screen.queryByRole("group", { name: "Commercials" })).toBeNull();
+  api.release(
+    COMMERCIALS,
+    { error: { code: "schedule_busy", message: "busy" } },
+    "PUT",
+    503,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
+
+  const commercials = await bucket("Commercials");
+  expect((await within(commercials).findByRole("alert")).textContent).toMatch(
+    /busy saving another change/,
+  );
+  expect(within(commercials).getByText("A")).toBeTruthy();
+});
+
+it("offers no second removal between a write and the read after it", async () => {
+  const { api, held } = await openBreaks({
+    commercial: ["A", "B", "C"].map((name) => bucketFile(name, name)),
+  });
+  // Keeps the first answer back until the second menu is open.
+  let answer = () => {};
+  const opened = new Promise<void>((resolve) => (answer = resolve));
+  vi.stubGlobal("fetch", async (...sent: Parameters<BrowserApi["fetch"]>) => {
+    const response = await api.fetch(...sent);
+    if (sent[1]?.method === "PUT") await opened;
+    return response;
+  });
+  fireEvent.click(await removeItem("A"));
+  const second = await removeItem("B");
+  expect(second.disabled).toBe(true);
+  // Sees every render, so an offer of a few milliseconds counts too.
+  const offeredOver: boolean[] = [];
+  const observer = new MutationObserver(() => {
+    if (!second.disabled) offeredOver.push(screen.queryByText("A") !== null);
+  });
+  observer.observe(document.body, {
+    subtree: true,
+    attributes: true,
+    childList: true,
+  });
+
+  answer();
+  await waitFor(() => expect(screen.queryByText("A")).toBeNull());
+  await waitFor(() => expect(second.disabled).toBe(false));
+  observer.disconnect();
+  // It was offered only once A had left the list.
+  expect(offeredOver).not.toHaveLength(0);
+  expect(offeredOver).not.toContain(true);
+
+  fireEvent.click(second);
+  await waitFor(() => expect(names(held)).toEqual(["C"]));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("offers no removal from the old list when the browser regained focus while the tab was hidden", async () => {
+  const { api, held } = await openBreaks({
+    commercial: ["A", "B"].map((name) => bucketFile(name, name)),
+  });
+  // The removal is stored, and answered once the owner is on another tab.
+  let answer = () => {};
+  const left = new Promise<void>((resolve) => (answer = resolve));
+  vi.stubGlobal("fetch", async (...sent: Parameters<BrowserApi["fetch"]>) => {
+    const response = await api.fetch(...sent);
+    if (sent[1]?.method === "PUT") await left;
+    return response;
+  });
+  fireEvent.click(await removeItem("A"));
+  await waitFor(() => expect(names(held)).toEqual(["B"]));
+  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
+  const reads = api.requestsTo(BUCKETS).length;
+  await act(async () => {
+    answer();
+    await new Promise(setImmediate);
+  });
+  fireEvent.blur(window);
+  fireEvent.focus(window);
+  expect(api.requestsTo(BUCKETS)).toHaveLength(reads);
+
+  // The read this starts has not answered, so the list still shows A.
+  api.hold(BUCKETS);
+  fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
+  const remove = await removeItem("B");
+  expect(api.requestsTo(BUCKETS)).toHaveLength(reads + 1);
+  expect(screen.getByText("A")).toBeTruthy();
+  expect(remove.disabled).toBe(true);
 });
