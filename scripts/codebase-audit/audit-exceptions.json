@@ -226,6 +226,7 @@
     {
       "rule": "shared-type-placement",
       "files": [
+        "apps/server/src/database/schema/channel-break-settings-table.ts",
         "apps/server/src/database/schema/channel-table.ts",
         "apps/server/src/database/schema/media-collection-table.ts",
         "apps/server/src/database/schema/media-item-source-hints-table.ts",
