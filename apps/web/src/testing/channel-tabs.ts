@@ -53,12 +53,14 @@ export async function openChannelTab(
   channel?: Channel,
   openProgram?: (id: ProgramId) => void,
   onCommercialsChanged?: () => void,
+  onFolderTyped?: () => void,
 ) {
   const view = await openChannelProperties(
     api,
     channel,
     openProgram,
     onCommercialsChanged,
+    onFolderTyped,
   );
   fireEvent.click(await screen.findByRole("tab", { name: tab }));
   return view;
