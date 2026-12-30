@@ -82,6 +82,13 @@ function click(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
+// Applies the Missing filter, or clears it when it is on.
+function toggleMissing() {
+  fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Missing" }));
+  click("Apply");
+}
+
 function lastPut(api: BrowserApi) {
   return api.requests.filter((request) => request.method === "PUT").at(-1)
     ?.body;
@@ -124,7 +131,7 @@ it("adds every match of the settled search and refuses a capped match list", asy
     ).toBe(true),
   );
   api.reply("/media-items/matches", { items: episodes, total: 2 }, "POST");
-  click("Add all (3)");
+  await clickWhenEnabled(screen.getByRole("button", { name: "Add all (3)" }));
 
   await waitFor(() =>
     expect(memberOrder()).toEqual(["Alpha", "Episode 2", "Episode 10"]),
@@ -139,7 +146,9 @@ it("adds every match of the settled search and refuses a capped match list", asy
     { items: [episodes[0]], total: 5001 },
     "POST",
   );
-  await waitFor(() => click("Add all (1)"));
+  await clickWhenEnabled(
+    await screen.findByRole("button", { name: "Add all (1)" }),
+  );
   expect((await screen.findByRole("alert")).textContent).toMatch(
     /5,001 items match/,
   );
@@ -211,7 +220,7 @@ it("narrows the catalog with Media Library's filter, for its pages and Add all",
     }),
   );
   api.reply("/media-items/matches", { items: episodes, total: 2 }, "POST");
-  await waitFor(() => click("Add all (3)"));
+  await clickWhenEnabled(screen.getByRole("button", { name: "Add all (3)" }));
 
   await waitFor(() =>
     expect(
@@ -223,6 +232,81 @@ it("narrows the catalog with Media Library's filter, for its pages and Add all",
       filter: { status: ["missing"], clipType: ["commercial"] },
     }),
   );
+});
+
+it("cannot add all while the page for a cleared filter is still read", async () => {
+  const api = serveEditor([]);
+  api.reply("/media-roots", []);
+  api.reply("/media-items/search", { items: [episodes[0]], total: 1 }, "POST");
+  api.reply("/media-items/matches", { items: episodes, total: 2 }, "POST");
+  mountEditor();
+  const addAll = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: /^Add all/ });
+  await screen.findByText("Add all (1)");
+  toggleMissing();
+  await waitFor(() => expect(addAll().disabled).toBe(false));
+
+  api.hold("/media-items/search", "POST");
+  const reads = api.requestsTo("/media-items/search").length;
+  toggleMissing();
+  await waitFor(() =>
+    expect(api.requestsTo("/media-items/search")).toHaveLength(reads + 1),
+  );
+  expect(addAll().disabled).toBe(true);
+  fireEvent.click(addAll());
+  expect(api.requestsTo("/media-items/matches")).toHaveLength(0);
+
+  // The whole catalog is counted now, so adding it asks first.
+  await act(async () => {
+    api.release(
+      "/media-items/search",
+      { items: episodes, total: 1234 },
+      "POST",
+    );
+  });
+  await clickWhenEnabled(addAll());
+  expect(addAll().textContent).toBe("Add all (1,234)");
+  screen.getByRole("dialog", { name: "Add all" });
+  expect(api.requestsTo("/media-items/matches")).toHaveLength(0);
+});
+
+it("cannot confirm Add all while the page for a search typed just before is still read", async () => {
+  const api = serveEditor([]);
+  api.reply("/media-items/search", { items: episodes, total: 60 }, "POST");
+  api.reply("/media-items/matches", { items: episodes, total: 2 }, "POST");
+  mountEditor();
+  await screen.findByText("Add all (60)");
+
+  // The dialog opens in the pause before the typed search is sent.
+  api.hold("/media-items/search", "POST");
+  const reads = api.requestsTo("/media-items/search").length;
+  fireEvent.change(screen.getByLabelText("Find media"), {
+    target: { value: "show" },
+  });
+  click("Add all (60)");
+  const dialog = within(screen.getByRole("dialog", { name: "Add all" }));
+  const confirm = () =>
+    dialog.getByRole<HTMLButtonElement>("button", { name: /^Add .* items$/ });
+  expect(confirm().disabled).toBe(false);
+  await waitFor(() =>
+    expect(api.requestsTo("/media-items/search")).toHaveLength(reads + 1),
+  );
+  expect(confirm().disabled).toBe(true);
+  fireEvent.click(confirm());
+  expect(api.requestsTo("/media-items/matches")).toHaveLength(0);
+
+  await act(async () => {
+    api.release(
+      "/media-items/search",
+      { items: episodes, total: 1234 },
+      "POST",
+    );
+  });
+  await clickWhenEnabled(confirm());
+  expect(screen.queryByRole("dialog", { name: "Add all" })).toBeNull();
+  expect(api.requestsTo("/media-items/matches")[0]?.body).toMatchObject({
+    q: "show",
+  });
 });
 
 it("keeps member edits made while an add-all request is pending", async () => {
@@ -287,11 +371,6 @@ it("says nothing about the catalog while the page without the filter is still re
   api.reply("/media-items/search", { items: [], total: 0 }, "POST");
   mountEditor();
   await screen.findByText(/^The catalog is empty/);
-  const toggleMissing = () => {
-    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Missing" }));
-    click("Apply");
-  };
   toggleMissing();
   await screen.findByText(
     "No cataloged media outside this collection matches these filters.",
