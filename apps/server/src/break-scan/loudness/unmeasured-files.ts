@@ -1,0 +1,58 @@
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
+import type { BreakCheckTarget, UnmeasuredFile } from "../contracts.js";
+import type { BreakScanRepository } from "../persistence/break-scan-repository.js";
+
+/**
+ * Keeps the list of files whose loudness is to be measured, so that the whole
+ * catalog is not searched again as each one ends.
+ */
+export class UnmeasuredFiles {
+  readonly #breaks: Pick<
+    BreakScanRepository,
+    "findUnmeasured" | "findUnmeasuredTarget"
+  >;
+  /** The files as last listed; undefined once that is out of date. */
+  #files: UnmeasuredFile[] | undefined;
+  /** Counts what puts the list out of date. */
+  #look = 0;
+
+  // Reads through the repository, as everything else about the checks does.
+  constructor(breaks: BreakScanRepository) {
+    this.#breaks = breaks;
+  }
+
+  /** Has the files listed again before the next one is given. */
+  putOutOfDate(): void {
+    this.#look += 1;
+    this.#files = undefined;
+  }
+
+  /**
+   * Gives the first file that still needs measuring. It stays listed until it is
+   * found to need none, so one whose measuring is called off has its turn again.
+   */
+  async next(
+    isPassedOver: (file: UnmeasuredFile) => boolean,
+  ): Promise<BreakCheckTarget | undefined> {
+    for (;;) {
+      const files = this.#files ?? (await this.#list());
+      const index = files.findIndex((file) => !isPassedOver(file));
+      const file = files[index];
+      if (file === undefined) return undefined;
+      const target = await this.#breaks.findUnmeasuredTarget(file.mediaItemId);
+      if (target !== undefined) return target;
+      files.splice(index, 1);
+      // Many in a row may need none any more, which must not hold up the server.
+      await yieldToEventLoop();
+    }
+  }
+
+  /** Lists the files anew, and keeps the list unless it is out of date already. */
+  async #list(): Promise<UnmeasuredFile[]> {
+    const look = this.#look;
+    const files = await this.#breaks.findUnmeasured();
+    if (look === this.#look) this.#files = files;
+    return files;
+  }
+}

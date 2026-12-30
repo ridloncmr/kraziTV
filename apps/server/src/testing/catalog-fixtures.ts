@@ -74,6 +74,10 @@ export const itemFixture: Insertable<MediaItemTable> = {
   clip_type: null,
   effective_clip_type: "show",
   bumper_direction: null,
+  loudness_lufs: null,
+  loudness_measured_at: null,
+  loudness_file_size: null,
+  loudness_file_modified_at: null,
 };
 
 /**

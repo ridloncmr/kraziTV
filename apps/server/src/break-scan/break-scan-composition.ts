@@ -4,6 +4,7 @@ import {
   assertStillListed,
   BreakPreviewer,
   detectBreaks,
+  detectSilences,
   readChapters,
   readFileState,
 } from "@krazitv/media";
@@ -61,6 +62,8 @@ export function composeBreakScans({
     breaks: new BreakScanRepository(db),
     detect: (path, facts, stop) =>
       detectBreaks(path, facts, { ffmpegPath, spawner }, stop),
+    measureLoudness: (path, facts, stop) =>
+      detectSilences(path, facts, { ffmpegPath, spawner }, stop),
     readChapters: (path, signal) =>
       readChapters(path, { ...probe, spawner }, signal),
     readState: readFileState,

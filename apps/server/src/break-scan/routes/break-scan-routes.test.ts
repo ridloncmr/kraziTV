@@ -85,6 +85,7 @@ async function setup(seedDatabase = seed, channelIds: string[] = []) {
       breakScans: new BreakScanService({
         breaks: new BreakScanRepository(db),
         detect: detector.detect,
+        measureLoudness: detector.measureLoudness,
         readChapters: detector.readChapters,
         readState: detector.readState,
         assertListed: detector.assertListed,

@@ -55,4 +55,14 @@ export interface MediaItemTable {
   effective_clip_type: Generated<ClipType>;
   /** Whether a bumper leads into a break or back from one; null serves either way. */
   bumper_direction: "out" | "in" | null;
+  /**
+   * How loud the whole file is, measured once it is a clip or in a bucket. Null
+   * when it was not, or has no one loudness: `loudness_measured_at` tells.
+   */
+  loudness_lufs: number | null;
+  /** When this last tried to measure it, whether or not that gave a loudness. */
+  loudness_measured_at: number | null;
+  /** The version of the file it is of, compared as a check for breaks' is. */
+  loudness_file_size: number | null;
+  loudness_file_modified_at: number | null;
 }

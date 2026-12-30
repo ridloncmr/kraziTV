@@ -55,6 +55,7 @@ export {
   detectBreaks,
   type BreakDetection,
 } from "./break-detection/detect-breaks.js";
+export { detectSilences } from "./break-detection/sound/detect-silences.js";
 export { BreakPreviewer } from "./break-detection/previews/break-previewer.js";
 export { BREAK_RULES_VERSION } from "./break-detection/detection-thresholds.js";
 export { editBreakPoints } from "./break-detection/trust/edit-break-points.js";

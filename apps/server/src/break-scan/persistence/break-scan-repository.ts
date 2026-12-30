@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import { hasChanged, type ChapterMark } from "@krazitv/media";
+import { hasChanged, type ChapterMark, type FileState } from "@krazitv/media";
 import type { Kysely } from "kysely";
 
 import {
@@ -27,7 +27,13 @@ import type {
   FileLeft,
   ScannedFiles,
   StoredItemBreaks,
+  UnmeasuredFile,
 } from "../contracts.js";
+import {
+  findUnmeasured,
+  findUnmeasuredTarget,
+} from "../loudness/find-unmeasured.js";
+import { saveLoudness } from "../loudness/save-loudness.js";
 import { countScannedFiles } from "../order/count-scanned-files.js";
 import { findAskedFiles, chooseAskedFiles } from "../order/find-asked-files.js";
 import { findChannelShows } from "../order/find-channel-shows.js";
@@ -56,8 +62,8 @@ import {
 const NEVER_ENDED_REASON = "kraziTV stopped during the last check of this file";
 
 /**
- * Stores the checks the owner asked for, what each check found, and the owner's
- * edits, and reads which file to check next. A check is saved whole or not at
+ * Stores the checks the owner asked for, what each check found, how loud clips
+ * are, and the owner's edits, and reads which file to check next. A check is saved whole or not at
  * all, and only while its item is still cataloged.
  */
 export class BreakScanRepository {
@@ -223,6 +229,28 @@ export class BreakScanRepository {
     now: number,
   ): Promise<BreakCheckTarget | undefined> {
     return findLeft(this.#db, mediaItemId, now);
+  }
+
+  /** Lists the files whose loudness is to be measured, as `findUnmeasured` says. */
+  findUnmeasured(): Promise<UnmeasuredFile[]> {
+    return findUnmeasured(this.#db);
+  }
+
+  /** Reads one of those files, as `findUnmeasuredTarget` says. */
+  findUnmeasuredTarget(
+    mediaItemId: string,
+  ): Promise<BreakCheckTarget | undefined> {
+    return findUnmeasuredTarget(this.#db, mediaItemId);
+  }
+
+  /** Stores how measuring one of them ended, as `saveLoudness` says. */
+  saveLoudness(
+    target: BreakCheckTarget,
+    loudnessLufs: number | null,
+    readStamp: FileState["stamp"],
+    measuredAt: number,
+  ): Promise<void> {
+    return saveLoudness(this.#db, target, loudnessLufs, readStamp, measuredAt);
   }
 
   /**

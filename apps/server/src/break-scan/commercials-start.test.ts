@@ -68,6 +68,7 @@ async function setUp() {
         .execute();
     },
   });
+  breakDetector.loudnessLufs = -20;
   await server.ready();
   const status = async () => (await send(server, "GET", "/break-scan")).body;
   const checked = () => breakDetector.started.map(({ path }) => idOf(path));
