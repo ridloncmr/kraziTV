@@ -1171,7 +1171,8 @@ Previews stay at normal priority. The spec has the figures. The x264 crash above
 came back twice there, at the same instruction and on one episode. Most likely
 the machine's processor causes it, as
 [Crashes on first-generation Ryzen](../../knowledge_base/first-generation-ryzen-crashes.md)
-says; why it is always the same instruction is still open.
+says; why it is always the same instruction is still open. FIX-041 then ran
+`test:break-scan` whole on 2026-12-30, and it passed with no crash.
 
 **Goal**: A break scan at full speed causes no gap in a running channel.
 

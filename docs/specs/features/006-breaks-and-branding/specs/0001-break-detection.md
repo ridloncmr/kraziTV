@@ -632,12 +632,16 @@ Trust is derived from candidates and edits, never stored.
 - A rescan keeps every point the owner added and none they removed.
 - Changing the rules' version updates trust without decoding any file.
 - A break scan running at full speed causes no gap in a channel on the air.
-  **Not fully met**, as the known limits under [Running](#running) say. The
-  drive's part is met where the drive honors idle priority: no delivery pause
-  reached 700 ms. Where it does not, very large files can still pause delivery.
-  The channel's own FFmpeg can also crash beside a scan, most likely
-  [because of the processor](../../../../knowledge_base/first-generation-ryzen-crashes.md),
-  and `test:break-scan` has yet to pass whole since it was reworked.
+  **Met on 2026-12-30** on the reference machine, whose drives honor idle
+  priority. `test:break-scan` passed whole, in one run of 24 minutes: ten minutes
+  of a channel alone, and ten beside a scan with previews being made. In both,
+  every delivery pause was under 700 ms, the picture was less than 2 s
+  behind the schedule at the end, and no FFmpeg crashed. At most two checks were
+  running once the viewer had tuned in. The run did not print its exact pauses.
+  The known limits under [Running](#running) still stand: on a drive that ignores
+  idle priority very large files can pause delivery, and the channel's own FFmpeg
+  can crash, most likely
+  [because of the processor](../../../../knowledge_base/first-generation-ryzen-crashes.md).
 - A file added to a channel with commercials is checked after the next catalog
   scan with no other action, and no unchanged file is decoded again unless the
   owner asks.
