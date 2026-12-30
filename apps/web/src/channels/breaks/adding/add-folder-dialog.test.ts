@@ -283,7 +283,8 @@ it("marks the folder, makes its collection, and adds it to the end of the bucket
   ]);
   expect(names(held)).toEqual(["Cola spot", "Ads"]);
   expect(onFolderTyped).toHaveBeenCalledOnce();
-  expect(document.activeElement).toBe(opener);
+  // A dialog gives the focus back just after it has left the page.
+  await waitFor(() => expect(document.activeElement).toBe(opener));
 });
 
 it("starts unticked over a matched file and then sets no type", async () => {
