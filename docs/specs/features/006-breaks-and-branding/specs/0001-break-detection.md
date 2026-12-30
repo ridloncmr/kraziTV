@@ -249,7 +249,8 @@ paused. It still waits for a media scan. The dialog shows **Looking for breaks**
 until it finishes, then the new results. While FFmpeg does not work it says
 **Nothing can be checked right now** and why, in Break Finder's words, and the
 button stays usable, since pressing it tries at once. During a media scan it
-says that it waits for that instead. The old breaks stay in use until then,
+does not name FFmpeg: after a press it says the check starts once no media scan
+is running, and opened again it says the file is in line. The old breaks stay in use until then,
 and stay if the check fails.
 
 The owner's edits always win. A later scan never changes a point the owner set
@@ -561,6 +562,10 @@ What could be tried next, none of it built:
   start; kraziTV tries again every ten minutes, or at once when the owner asks
   for a file, and goes on by itself once FFmpeg works. A file that a working FFmpeg
   cannot get through, or crashes on, is still a failed file.
+- **Known limit: an FFmpeg that gives its version but fails on every file**, such as
+  a build without the filters a check needs. kraziTV cannot tell that from bad
+  files, so they use up their tries and end under **Couldn't be checked**. Once
+  FFmpeg is mended, **Try again** brings each back.
 - A file that is no longer the one the catalog describes says so as its reason,
   counts no try, and is looked at again every hour without being decoded. It is
   checked once a media scan has read it or the old file is back. The owner's

@@ -786,18 +786,28 @@ export class BreakScanService {
    */
   async #lookThrough<Found>(
     check: RunningCheck,
-    decode: Parameters<typeof checkFile<Found>>[2]["decode"],
+    decode: (
+      ...run: [
+        ...Parameters<Parameters<typeof checkFile<Found>>[2]["decode"]>,
+        onRunFailed: () => void,
+      ]
+    ) => Promise<Found | undefined>,
   ): Promise<BreakCheckOutcome<Found> | undefined> {
     const { breaks, readChapters, timers, now } = this.#options;
     const { target, calledOff } = check;
     const end = await checkFile<Found>(target, calledOff.signal, {
       decode: async (...file) => {
-        check.decodingSince = now();
+        const startedAt = now();
+        check.decodingSince = startedAt;
         try {
-          return await decode(...file);
+          return await decode(...file, () => {
+            // Finding out whose fault it was may outlast the three seconds, and
+            // the time would then count for an FFmpeg that is long gone.
+            if (!this.#isDecoding(check)) check.decodingSince = undefined;
+          });
         } catch (error) {
           // The drive may be slow to answer yet, and it does not run meanwhile.
-          if (isStartFailure(error)) check.decodingSince = undefined;
+          check.decodingSince = isStartFailure(error) ? undefined : startedAt;
           throw error;
         }
       },

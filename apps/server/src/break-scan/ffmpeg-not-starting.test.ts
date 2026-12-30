@@ -239,6 +239,44 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     await booted.shutdown();
   });
 
+  it("stops counting FFmpeg's time as its run ends, not once its version is known", async () => {
+    const context = await setUp();
+    const { service, clock } = context;
+    service.lookAgain();
+    const run = await context.started(1);
+    run.failRun();
+    clock.advance(5_000);
+    expect(service.progress().hasStartedUnasked).toBe(false);
+    run.reject(NOT_STARTED());
+    await letItSpin();
+    expect(service.progress()).toMatchObject({
+      cannotUseFfmpeg: true,
+      hasStartedUnasked: false,
+    });
+
+    // Paused while the version is waited for, it says no more than before.
+    await context.passRest();
+    (await context.started(2)).failRun();
+    clock.advance(5_000);
+    await service.pause();
+    await letItSpin();
+    expect(service.progress()).toMatchObject({
+      cannotUseFfmpeg: true,
+      hasStartedUnasked: false,
+    });
+
+    // One that turns out to work did start, however short its run was.
+    await service.resume();
+    const bad = await context.started(3);
+    bad.failRun();
+    bad.reject(failure());
+    await letItSpin();
+    expect(service.progress()).toMatchObject({
+      cannotUseFfmpeg: false,
+      hasStartedUnasked: true,
+    });
+  });
+
   it("says FFmpeg starts while one check decodes beside one it could not start for", async () => {
     const context = await setUp(2);
     context.service.lookAgain();

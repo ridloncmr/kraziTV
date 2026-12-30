@@ -101,6 +101,11 @@ minutes and goes on by itself once FFmpeg works. To have it try right away,
 press **Check next** on a file, or **Check now** while paused. The message goes
 away a few seconds after FFmpeg starts on a file.
 
+One case looks different. If FFmpeg does run but fails on every file, kraziTV
+can't tell that from bad files, and they end up under **Couldn't be checked**.
+Install a complete FFmpeg, then press **Try again** on each, or select them all in
+[Media Library](Media-Library#breaks) and press **Find breaks**.
+
 The [**Breaks** window](#correcting-breaks) of a file that is waiting says the
 same, and its **Check now** or **Check again** also tries right away. While a
 media scan runs, nothing is tried until the scan is done.

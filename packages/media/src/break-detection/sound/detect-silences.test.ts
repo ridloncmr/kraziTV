@@ -26,11 +26,14 @@ beforeEach(() => {
 });
 
 // Starts one detection on the fake child.
-const detect = (facts: Partial<BreakDetectionFacts> = {}) =>
+const detect = (
+  facts: Partial<BreakDetectionFacts> = {},
+  onRunFailed?: () => void,
+) =>
   detectSilences(
     MEDIA_PATH,
     { ...EPISODE, ...facts },
-    { ffmpegPath: "/opt/ffmpeg/ffmpeg", spawner },
+    { ffmpegPath: "/opt/ffmpeg/ffmpeg", spawner, onRunFailed },
     stop,
   );
 
@@ -177,6 +180,18 @@ describe("detectSilences", () => {
     child.exit({ code: 0, signal: null });
 
     await expect(detection).rejects.toThrow(FfmpegStartError);
+  });
+
+  it("tells that the run failed before it asks for the version", async () => {
+    const spawnedByThen: number[] = [];
+    const detection = detect({}, () =>
+      spawnedByThen.push(spawner.spawnCalls.length),
+    );
+    child.exit({ code: 1, signal: null });
+
+    await expect(detection).rejects.toThrow(BreakDetectionError);
+    expect(spawnedByThen).toEqual([1]);
+    expect(spawner.spawnCalls).toHaveLength(2);
   });
 
   it("gives no answer once stopped while it asks for the version", async () => {
