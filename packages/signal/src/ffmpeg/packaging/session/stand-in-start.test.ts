@@ -290,9 +290,10 @@ describe("when the stand-in for an item whose file ends early starts", () => {
       at: 3_500,
     },
     {
-      what: "a whole file, only once its boundary is late",
+      // Five seconds after a whole file would have been all sent.
+      what: "a file that filled its airtime, only once its boundary is late",
       sentMs: 10_000,
-      at: 10_000,
+      at: 11_500,
     },
   ])("covers $what", async ({ sentMs, at }) => {
     const { session, timers, started, standIns, card } =
@@ -305,6 +306,36 @@ describe("when the stand-in for an item whose file ends early starts", () => {
     expect(standIns()[0]?.context).toMatchObject({ reason: "output_stalled" });
     await stopSession(session, card);
   });
+
+  it.each([
+    { what: "is on time", lateMs: 0 },
+    { what: "waits a moment to commit", lateMs: 20 },
+    { what: "waits a second to commit", lateMs: 1_000 },
+  ])(
+    "starts no card for a filled item when its boundary $what, and gives the next item its time to open",
+    async ({ lateMs }) => {
+      const { session, spawner, timers, started, card } =
+        await airEndedEarly(10_000);
+      const next = new FakeProcess();
+      spawner.enqueue(next);
+      timers.advanceBy(7_000);
+      // The harness's second process serves the next item here.
+      const preparation = await session.prepare({
+        ...nextItem,
+        airsAt: timers.now() + 3_000,
+      });
+      timers.advanceBy(3_000 + lateMs);
+      expect(started()).toEqual(["program", "program", "program"]);
+
+      preparation.commit();
+      // Not open yet: silence has run since 3.5 s before the boundary.
+      timers.advanceBy(1_499 - lateMs);
+      expect(started()).toHaveLength(3);
+      timers.advanceBy(1);
+      expect(started().at(-1)).toBe("card");
+      await stopSession(session, card, next);
+    },
+  );
 
   it.each([
     { what: "by what the item before it ran over", overMs: 200, laterMs: 200 },

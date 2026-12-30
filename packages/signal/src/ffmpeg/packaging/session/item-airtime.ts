@@ -1,5 +1,6 @@
 import type { DurationMs, TimestampMs } from "../../../runtime/clock.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
+import { READ_AHEAD_MS } from "../arguments/ffmpeg-arguments.js";
 
 /** About what a card's FFmpeg takes to its first output: 0.7 to 1.2 s measured. */
 const CARD_START_MS = 1_000;
@@ -60,17 +61,50 @@ export class ItemAirtime {
     outputEndMs: DurationMs,
     now: TimestampMs,
   ): DurationMs | undefined {
+    const sent = this.measure(item, outputEndMs);
+    if (sent === undefined) return undefined;
+    const cutOff =
+      sent.airtimeEndsAt - Math.max(now, sent.runsOutAt) > SHORTEST_CARD_MS;
+    const cardAt = cutOff
+      ? sent.runsOutAt - CARD_START_MS
+      : Math.max(now, sent.airtimeEndsAt - READ_AHEAD_MS) + this.stallTimeoutMs;
+    return Math.max(0, cardAt - now);
+  }
+
+  /**
+   * Since when the broadcast counts as silent. A cut-off file whose held frame
+   * filled its airtime was all sent long before its boundary, which costs the
+   * viewer nothing: its silence starts no sooner than a whole file's would, or
+   * its boundary, and a next item a moment late, would each start a card.
+   */
+  silentSince(
+    item: SignalPlayoutItem,
+    outputEndMs: DurationMs,
+    lastOutputAt: TimestampMs,
+  ): TimestampMs {
+    const sent = this.measure(item, outputEndMs);
+    if (
+      sent === undefined ||
+      sent.airtimeEndsAt - sent.runsOutAt > SHORTEST_CARD_MS
+    ) {
+      return lastOutputAt;
+    }
+    return Math.max(lastOutputAt, sent.airtimeEndsAt - READ_AHEAD_MS);
+  }
+
+  /** When what the item sent runs out, and when its airtime does; none unmeasured. */
+  private measure(
+    item: SignalPlayoutItem,
+    outputEndMs: DurationMs,
+  ): { runsOutAt: TimestampMs; airtimeEndsAt: TimestampMs } | undefined {
     if (this.itemStart === undefined || item.kind === "off_air") {
       return undefined;
     }
     const sentMs = outputEndMs - this.itemStart.ms;
     if (sentMs <= 0) return undefined;
-    const runsOutAt = item.airsAt + sentMs;
-    const airtimeEndsAt = item.airsAt + item.playDurationMs + item.blackTailMs;
-    const cutOff = airtimeEndsAt - Math.max(now, runsOutAt) > SHORTEST_CARD_MS;
-    const cardAt = cutOff
-      ? runsOutAt - CARD_START_MS
-      : Math.max(airtimeEndsAt, now + this.stallTimeoutMs);
-    return Math.max(0, cardAt - now);
+    return {
+      runsOutAt: item.airsAt + sentMs,
+      airtimeEndsAt: item.airsAt + item.playDurationMs + item.blackTailMs,
+    };
   }
 }

@@ -9,7 +9,7 @@ import type {
   SignalSession,
 } from "../../../signal-packager/contracts.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
-import type { TimestampMs } from "../../../runtime/clock.js";
+import type { DurationMs, TimestampMs } from "../../../runtime/clock.js";
 import { Deferred } from "../../../runtime/deferred.js";
 import { RetryableAttempt } from "../../../runtime/retryable-attempt.js";
 import { MpegTsContinuity } from "../../mpeg-ts/mpeg-ts-continuity.js";
@@ -211,7 +211,7 @@ export class FfmpegSignalSession implements SignalSession {
     const silentMs =
       this.active.role === "stand_in"
         ? this.options.outputStallTimeoutMs
-        : this.options.clock.now() - this.lastOutputAt;
+        : this.silentMs();
     // The previous process's finished packets go out before anything new.
     // The set-aside item is forgotten before it is retired, because retiring
     // flushes its finished packets into its rejoin gate, which must not
@@ -413,6 +413,16 @@ export class FfmpegSignalSession implements SignalSession {
       inspector: this.options.createInitialReadinessInspector(retry.plan),
     });
     return true;
+  }
+
+  /** How long the airing item has left the viewer without output, never below none. */
+  private silentMs(): DurationMs {
+    const since = this.airtime.silentSince(
+      this.active.item,
+      this.packetOutput.endMs,
+      this.lastOutputAt,
+    );
+    return Math.max(0, this.options.clock.now() - since);
   }
 
   /** Times the card that follows a process that ended, by what it sent (ADR 0020). */

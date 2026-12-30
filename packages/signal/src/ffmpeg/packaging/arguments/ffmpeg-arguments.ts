@@ -35,7 +35,7 @@ const CARD_TEXT_FRACTION = 1 / 30;
 // server's 3 s lead and FFmpeg's own half-second burst, so a program airs the
 // same either way. It must stay under the session's five-second stall limit, or
 // a program that finishes early is taken for a stalled one (ADR 0018).
-const READ_AHEAD_MS = 3_500;
+export const READ_AHEAD_MS = 3_500;
 // The same with x264's lookahead off, where only its frame threads hold frames
 // back: 0.9 s on the reference machine. Kept short, because a program cut late
 // airs past the cut by however far it is ahead, and 2 s took that over a second.

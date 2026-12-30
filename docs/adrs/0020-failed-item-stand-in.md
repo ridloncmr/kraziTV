@@ -210,7 +210,10 @@ viewer what it was short of, for good.
   a break of cut-off files does not put the viewer further behind with each. It is
   bounded because a viewer who tuned in since never got that time.
 - **An item that filled its airtime gets a card only when its boundary is late**,
-  after five silent seconds as before, and never before the boundary is due.
+  about 1.5 s or more. Its silence counts from no sooner than 3.5 s before the
+  boundary, when a whole file is all sent, though a cut-off one may have sent
+  everything well before. A next item slow to open gets its card by the same
+  count.
 - **It is the last frame and not black.** FFmpeg's filter makes black even from a
   file with no frame at all, which then aired in place of the card held for it.
   It also keeps a file a few frames short from flashing black.
@@ -225,9 +228,10 @@ viewer what it was short of, for good.
 - **Sound or picture made for a file that lacks it ends with the file's tail.** It
   used to run to the end of the airtime at once, so the card came after all of it:
   a 20 s clip with no sound, cut to 1.5 s, left a 15 s hole in the picture.
-- **What is logged.** A cut-off file is logged only when a card starts for it,
-  as `signal_item_replaced_by_stand_in`, which takes more than about 3.6 s
-  missing. Below that FFmpeg reports success, and the held frame is the only sign.
+- **What is logged.** While boundaries are on time, a cut-off file is logged only
+  when a card fills what it is missing, as `signal_item_replaced_by_stand_in`.
+  That takes more than about 3.6 s missing. Below that FFmpeg reports success,
+  and the held frame is the only sign.
 
 Measured through a signal session as in the amendment above, with x264. The most
 each run took from what the viewer had in hand, and how much further behind the
@@ -250,7 +254,10 @@ schedule the viewer was at its end, one run each:
   viewer tunes again, because a splice only moves later items forward
   ([ADR 0021](0021-continuous-splice-timestamps.md)). What is left is about 0.03 s for each cut-off clip, and 0.01 to 0.02 s for a good one.
 - **A file missing between 3.5 and about 3.7 s gets no card**, and costs the
-  viewer up to 0.15 s each time.
+  viewer up to 0.15 s each time. What the items before it ran over counts as sent,
+  up to half a second, so after a long run of splices the range reaches about
+  4.2 s and the cost about 0.65 s. Most of that takes back time the viewer had
+  gained.
 - **A session's first item is not measured**, because it starts with a backlog.
   Its card still waits for five silent seconds, and it can cost up to about a
   second and a half, or leave the viewer about a second behind, once.
