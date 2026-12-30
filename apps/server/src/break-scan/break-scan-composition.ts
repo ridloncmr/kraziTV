@@ -34,8 +34,8 @@ interface BreakScanCompositionOptions {
 }
 
 /**
- * Builds the checks for breaks, what reports on them, and the previews over one
- * low-priority spawner, so all of them give way to channels and everything else.
+ * Builds the checks for breaks, what reports on them, and the previews. All run
+ * at low priority, so they give way to channels and everything else.
  */
 export function composeBreakScans({
   db,
@@ -51,19 +51,27 @@ export function composeBreakScans({
   breakOverview: BreakScanOverview;
   breakPreviews: BreakPreviewer;
 } {
-  const spawner = new NodeProcessSpawner({
-    lowPriority: {
-      onFailure: (err) =>
-        log.warn({ err }, "Could not lower the priority of FFmpeg or ffprobe"),
-    },
+  const onFailure = (err: unknown) =>
+    log.warn({ err }, "Could not lower the priority of FFmpeg or ffprobe");
+  const spawner = new NodeProcessSpawner({ lowPriority: { onFailure } });
+  // Only what a check decodes, clips' loudness included: an owner waits for a
+  // preview, and reading chapters has a short time limit, so neither may wait
+  // for a busy drive to rest.
+  const decodingSpawner = new NodeProcessSpawner({
+    lowPriority: { onFailure, yieldsDrive: true },
   });
   const now = () => runtime.now();
   const breakScans = new BreakScanService({
     breaks: new BreakScanRepository(db),
     detect: (path, facts, stop) =>
-      detectBreaks(path, facts, { ffmpegPath, spawner }, stop),
+      detectBreaks(path, facts, { ffmpegPath, spawner: decodingSpawner }, stop),
     measureLoudness: (path, facts, stop) =>
-      detectSilences(path, facts, { ffmpegPath, spawner }, stop),
+      detectSilences(
+        path,
+        facts,
+        { ffmpegPath, spawner: decodingSpawner },
+        stop,
+      ),
     readChapters: (path, signal) =>
       readChapters(path, { ...probe, spawner }, signal),
     readState: readFileState,

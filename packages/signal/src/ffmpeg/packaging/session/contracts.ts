@@ -48,7 +48,7 @@ export type FfmpegSignalSessionOptions = {
   initialHardwareTimeout: ReadinessTimeout;
   /** How long a prepared process or a stand-in may stay silent, from its start, before it fails. */
   itemReadinessTimeoutMs: number;
-  /** How long an airing process may stop producing output before a stand-in replaces it. */
+  /** How long the broadcast may stay silent, before or after an item's first output, before a stand-in airs. */
   outputStallTimeoutMs: number;
   /** How much output a prepared process may hold before its commit. */
   preparedOutputLimitBytes: number;

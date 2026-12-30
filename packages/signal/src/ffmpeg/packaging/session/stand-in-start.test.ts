@@ -171,6 +171,55 @@ describe("when the stand-in for an item that fails before it airs starts", () =>
     await expect(session.completion).rejects.toThrow();
   });
 
+  it.each([
+    { held: "for an unreadable file", missing: false },
+    { held: "for a missing file", missing: true },
+  ])(
+    "airs another card when one held $held finishes before a boundary that comes late",
+    async ({ missing }) => {
+      const [second, card, third, nextCard] = [
+        new FakeProcess(),
+        new FakeProcess(),
+        new FakeProcess(),
+        new FakeProcess(),
+      ];
+      const { session, timers, broadcast, started, standIns } =
+        await startAiring(
+          missing ? [card, third, nextCard] : [second, card, third, nextCard],
+          missing
+            ? { isMediaPresent: async (path) => path !== "gone.mkv" }
+            : {},
+        );
+      const completed = trackSettlement(session.completion);
+      const clip = await session.prepare(
+        missing ? { ...nextItem, mediaPath: "gone.mkv" } : nextItem,
+      );
+      if (!missing) await fail(second);
+      timers.advanceBy(3_000);
+      await write(card, usablePacket("card"));
+      clip.commit();
+      const why = session.describe().standIn;
+      const next = await session.prepare(nextItem);
+      await write(third, usablePacket("third"));
+
+      // It started before its clip, so it ends well before the clip does.
+      card.exit({ code: 0, signal: null });
+      await settlePromises(3);
+      timers.advanceBy(5_000);
+      expect(started().at(-1)).toBe("card");
+      expect(session.describe().standIn).toEqual(why);
+      expect(standIns().at(-1)?.context).toMatchObject({ ...why });
+      await write(nextCard, usablePacket("another"));
+      expect(broadcast()).toContain("another");
+
+      next.commit();
+      await settlePromises();
+      expect(broadcast()).toContain("third");
+      expect(completed.settled).toBe(false);
+      await stopSession(session, third, nextCard);
+    },
+  );
+
   it("stops the held card when its preparation is discarded", async () => {
     const [second, card, third] = [
       new FakeProcess(),
@@ -401,6 +450,73 @@ describe("when the stand-in for an item slow to open starts", () => {
     expect(broadcast()).toContain("third");
     expect(broadcast()).not.toContain("opened");
     await stopSession(session, second, card, third);
+  });
+
+  it("keeps the broadcast when the process of an item that never opened cannot be stopped", async () => {
+    const [second, card, third] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { session, timers, broadcast } = await startAiring([
+      second,
+      card,
+      third,
+    ]);
+    const completed = trackSettlement(session.completion);
+    const preparation = await session.prepare(nextItem);
+    timers.advanceBy(3_000);
+    preparation.commit();
+    timers.advanceBy(2_000);
+    await write(card, usablePacket("card"));
+    const next = await session.prepare(nextItem);
+    await write(third, usablePacket("third"));
+    next.commit();
+    card.exit({ code: null, signal: "SIGTERM" });
+
+    // Stuck in a read, it survives the kill past every limit on stopping it.
+    for (let second = 0; second < 12; second += 1) {
+      timers.advanceBy(1_000);
+      await write(third, usablePacket("third"));
+    }
+    expect(second.terminationSignals).toEqual(["SIGTERM", "SIGKILL"]);
+    expect(broadcast()).toContain("third");
+    expect(completed.settled).toBe(false);
+    await stopSession(session, second, third);
+  });
+
+  it("does not take the last packets of a process that hung for new output", async () => {
+    const [hung, second, card] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { session, timers, started } = await startAiring([
+      hung,
+      second,
+      card,
+    ]);
+    (await session.prepare(nextItem)).commit();
+    // A finished sound packet waits behind a video frame still being written.
+    await write(
+      hung,
+      Buffer.concat([
+        usablePacket("hung"),
+        transportPacket({ pid: VIDEO_PID, pesStart: true }),
+        transportPacket({ pid: 257, pesStart: true }),
+        transportPacket({ pid: VIDEO_PID, pesStart: true }),
+        transportPacket({ pid: 257, pesStart: true }),
+      ]),
+    );
+    const preparation = await session.prepare(nextItem);
+    timers.advanceBy(4_000);
+    preparation.commit();
+
+    timers.advanceBy(999);
+    expect(started().at(-1)).toBe("program");
+    timers.advanceBy(1);
+    expect(started().at(-1)).toBe("card");
+    await stopSession(session, hung, second, card);
   });
 
   it("keeps the card when the item it covers fails to open at last", async () => {

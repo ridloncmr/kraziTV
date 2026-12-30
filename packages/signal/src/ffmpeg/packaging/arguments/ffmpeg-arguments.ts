@@ -31,12 +31,6 @@ const READ_AHEAD_MS = 3_500;
 // back: 0.9 s on the reference machine. Kept short, because a program cut late
 // airs past the cut by however far it is ahead, and 2 s took that over a second.
 const ZERO_LATENCY_READ_AHEAD_MS = 1_500;
-// FFmpeg's decoder holds back a frame for each of its threads, by default one
-// per processor. At 10 fps on 12 processors that is over a second of a prepared
-// process's 3 s lead, and the program started 1.3 s late (ADR 0016). So few
-// frames a second need no more than two threads.
-const SLOW_RATE_FPS = 15;
-const SLOW_RATE_DECODER_ARGUMENTS = ["-threads", "2"] as const;
 // What FFmpeg reads at once under `-re` unless told otherwise.
 const FFMPEG_DEFAULT_BURST_MS = 500;
 
@@ -180,9 +174,6 @@ function programArguments(
     // A black tail stops the media read at its span so the output can run on.
     ...(hasBlackTail
       ? ["-t", millisecondsToDecimalSeconds(item.playDurationMs)]
-      : []),
-    ...(plan.frameRate.num <= SLOW_RATE_FPS * plan.frameRate.den
-      ? SLOW_RATE_DECODER_ARGUMENTS
       : []),
     "-i",
     item.mediaPath,

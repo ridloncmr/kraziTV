@@ -132,7 +132,8 @@ and breaks, which put short clips back to back, can repeat them.
   session there.
 - **An item slow to open is watched from the last output, not from its first.**
   The five silent seconds now also run for a prepared item that has written
-  nothing usable by its commit, and they count from the broadcast's last output.
+  nothing usable by its commit, and they count from the broadcast's last output
+  before that commit.
   Delivery already pauses for about three seconds before a boundary, so the card
   starts about two seconds after it. An item that is only a second or so late
   airs with no card. After a card there is no such wait: a next item that is not
@@ -140,6 +141,19 @@ and breaks, which put short clips back to back, can repeat them.
   that went away would end every clip before its card started. A stand-in and a
   session's first process keep their own limits: they start cold, and there is
   nothing better to replace them with.
+- **A card that finishes before its boundary is followed by another.** A card
+  runs for its item's airtime, but a held one starts up to a lead before the item
+  and so ends that much before the boundary. A boundary may itself be 8 s late
+  ([ADR 0018](0018-join-backlog.md#amendment-2026-12-29-eight-seconds-to-cross-a-boundary)),
+  and a silent card used to end the session after five seconds, as a missing
+  file's already did. Now a card whose process ended cleanly is replaced after
+  those five seconds, with the same reason shown. A longer card was not chosen,
+  because each one would put every viewer up to three seconds further behind the
+  schedule. A card that hangs or fails still ends the session.
+- **A set-aside item that cannot be stopped no longer ends the broadcast.** A
+  read on a dead drive can outlast even a kill. The next commit asks the process
+  to stop and airs the next item either way; stopping the session tries again,
+  and still reports a process it could not end.
 - **An item that opens late still airs from its beginning.** Its process is set
   aside behind the card like a stalled one, with no limit but its own airtime,
   and cuts in at its first keyframe. It runs late by that much, so the next
@@ -165,6 +179,10 @@ had 7.6 s in hand at a boundary that is met:
   picture freeze.
 - A clip that dies less than a second or so before its boundary still costs the
   rest of its card's start.
+- **A clip that ends early gets no card, and its missing time is lost for good.**
+  This is a known limit, and was so before. A half-copied clip opens, sends what
+  it has, and finishes cleanly. The five silent seconds after that are longer than
+  the clip. Six 3 s clips cut to half their bytes cost a viewer 5.0 s.
 
 What stays as it was: an item that fails or falls silent once it is on the air
 gets a card that starts cold, and is not restarted.

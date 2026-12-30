@@ -70,8 +70,9 @@ need is missing:
 | `npm run test:vaapi`   | hardware encoder detection or arguments                                            | `ffmpeg` and the reference machine's AMD RX 480 |
 
 `npm run test:break-scan --workspace @krazitv/server` checks that a break scan
-leaves a channel on the air alone. Run it when you change how fast the scan
-works. It takes about 25 minutes, and needs `ffmpeg`, `ffprobe`, and
+and break previews leave a channel on the air alone. Run it when you change how
+fast the scan works. It takes about 25 minutes, in two tests that `-t` can run
+apart, and needs `ffmpeg`, `ffprobe`, and
 `BREAK_SCAN_LIBRARY` set to a folder with at least 160 shows of 15 minutes or
 more, which it only reads. Put it on the slowest drive you have.
 

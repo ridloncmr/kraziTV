@@ -59,7 +59,7 @@ type FfmpegSignalPackagerDependencies = {
   terminationGraceMs?: number;
   /** How long a prepared item's FFmpeg process may stay silent before its preparation fails. */
   itemReadinessTimeoutMs?: number;
-  /** How long an airing FFmpeg process may stop producing output before a stand-in replaces it. */
+  /** How long the broadcast may stay silent, before or after an item's first output, before a stand-in airs. */
   outputStallTimeoutMs?: number;
   /** How much output a prepared process may hold before its commit (ADR 0016). */
   preparedOutputLimitBytes?: number;

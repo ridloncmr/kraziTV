@@ -203,7 +203,10 @@ export class FfmpegSignalSession implements SignalSession {
     // After a card the viewer has waited long enough: a next item that is not
     // open yet either gets its own card at once, or a break of short clips on a
     // mount that went away would end each one before its card (ADR 0020).
-    const followsStandIn = this.active.role === "stand_in";
+    const silentMs =
+      this.active.role === "stand_in"
+        ? this.options.outputStallTimeoutMs
+        : this.options.clock.now() - this.lastOutputAt;
     // The previous process's finished packets go out before anything new.
     // The set-aside item is forgotten before it is retired, because retiring
     // flushes its finished packets into its rejoin gate, which must not
@@ -211,16 +214,13 @@ export class FfmpegSignalSession implements SignalSession {
     this.retire(this.active);
     const suspended = this.suspended;
     this.suspended = undefined;
-    if (suspended !== undefined) this.retire(suspended);
+    // It is off the air already, and may be stuck in a read not even a kill
+    // ends, so failing to stop it must not end the broadcast. `stop` retries.
+    void suspended?.release(() => undefined);
     if (binding.failure === undefined) {
       this.active = binding;
       this.packetOutput.splice();
-      binding.commit(
-        this.packetOutput,
-        followsStandIn
-          ? this.options.outputStallTimeoutMs
-          : this.options.clock.now() - this.lastOutputAt,
-      );
+      binding.commit(this.packetOutput, silentMs);
     } else if (binding.role === "stand_in") {
       const failure = toSignalError(
         binding.failure,
@@ -399,21 +399,25 @@ export class FfmpegSignalSession implements SignalSession {
   }
 
   /**
-   * A silent stand-in ends the session. A silent item airs one, hung, finished
+   * A stand-in that hangs ends the session, but one that finished gives way to
+   * another: a card held since before its item ends that much before the
+   * boundary, which may itself be up to 8 s late (ADR 0018). A silent item airs one, hung, finished
    * early, or still opening after its boundary, since only the next commit may
    * end an item's airtime; one whose process still runs is set aside rather
    * than stopped, since a slow read may recover (ADR 0020).
    */
   private itemStalled(binding: ProcessBinding): void {
     if (binding !== this.active) return;
-    if (binding.role === "stand_in") this.fail(outputStalled());
-    else {
-      this.replaceWithStandIn(
-        binding,
-        binding.usableOutputSeen ? outputStalled() : itemReadinessTimeout(),
-        this.bindings.has(binding.process),
-      );
+    const running = this.bindings.has(binding.process);
+    if (binding.role === "stand_in" && running) {
+      this.fail(outputStalled());
+      return;
     }
+    this.replaceWithStandIn(
+      binding,
+      binding.usableOutputSeen ? outputStalled() : itemReadinessTimeout(),
+      running,
+    );
   }
 
   /**
@@ -447,14 +451,15 @@ export class FfmpegSignalSession implements SignalSession {
 
   /**
    * Logs why an item cannot air and starts the card that covers it, held for
-   * the item's commit when `prepared`. Throws when the card cannot start.
+   * the item's commit when `prepared`. A card following another still gives the
+   * item's own reason. Throws when the card cannot start.
    */
   private startStandIn(
     failed: ProcessBinding,
     error: unknown,
     prepared: boolean,
   ): ProcessBinding {
-    const covers = failureSummary(error);
+    const covers = failed.covers ?? failureSummary(error);
     this.options.logger.warn("signal_item_replaced_by_stand_in", {
       ...failed.context,
       ...covers,

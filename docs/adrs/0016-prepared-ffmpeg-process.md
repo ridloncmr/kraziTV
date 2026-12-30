@@ -43,7 +43,6 @@ Amended again on 2026-12-30: a prepared process that fails before its commit is
 replaced by a held stand-in at once, and one that has written nothing by its
 commit gets a card after five seconds of silence. See
 [ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-card-before-the-viewer-runs-out).
-A program of 15 fps or less is decoded with two threads, so it starts on time.
 
 ## Context
 
@@ -145,10 +144,15 @@ that, less FFmpeg's startup and the time to encode the frames still held:
   made the pause 3.5 s, within the 3.3 to 3.6 s the health checks measured. At
   1080p the first output took 4.0 s, and through a signal session the program
   was 1.3 s late at 10 fps, 0.7 s at 12 fps, and 0.08 s at 15 fps. The viewer
-  lost that once, not at every boundary.
-  A program of 15 fps or less is now decoded with two threads, which saves up to
-  a second at 10 fps: at 1080p it is 0.2 s late at 10 fps, and on time at 12 and
-  15 fps. x264's own threads are left alone, because a slow preset needs them.
+  lost that once, not at every boundary. It is still late: decoding with two
+  threads made the 1080p programs on time or 0.2 s late, but a tune 35 s into a
+  4K 10-bit HEVC file at 10 fps then took 12.1 to 12.3 s instead of 5.9 s, past
+  the server's 12 s limit, because those threads must also decode everything from
+  the keyframe before the tune. So the threads are left alone. At 1080p and
+  10 fps nothing was sent for 4.4 s at such a boundary, near the five seconds
+  that start a card, and a machine with more processors holds back more frames.
+  A card started there is dropped unseen if the program arrives within the 1.2 s
+  the card needs to start, and airs for a moment otherwise.
 
 In hand is media received and not yet played, for a player that starts on its
 first bytes. With 1080p at 23.976 fps, x264 and an ordinary bitrate:

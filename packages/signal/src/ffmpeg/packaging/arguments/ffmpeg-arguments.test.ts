@@ -288,24 +288,6 @@ describe("buildFfmpegArguments", () => {
     expect(atStart).toContain("zerolatency");
   });
 
-  it.each([
-    { fps: "10", frameRate: { num: 10, den: 1 }, limited: true },
-    { fps: "14.985", frameRate: { num: 15_000, den: 1_001 }, limited: true },
-    { fps: "15", frameRate: { num: 15, den: 1 }, limited: true },
-    { fps: "23.976", frameRate: FILM, limited: false },
-  ])(
-    "holds back few decoded frames of a program at $fps fps only when they last long",
-    ({ frameRate, limited }) => {
-      const args = buildFfmpegArguments(item(), packagingPlan({ frameRate }));
-      // Before the input, so it limits the decoder and never the encoder.
-      const input = args.slice(0, args.indexOf("-i"));
-      expect(input.slice(-2)).toEqual(
-        limited ? ["-threads", "2"] : ["-ss", "12.345"],
-      );
-      expect(args.slice(args.indexOf("-i"))).not.toContain("-threads");
-    },
-  );
-
   it("lets any program make up lost time at once where FFmpeg limits it", () => {
     for (const options of [{ startsSession: true, leadMs: 0 }, {}]) {
       const args = defaultArguments(item(), {

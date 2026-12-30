@@ -356,9 +356,18 @@ playing across a break point: 22 trusted points with no chapter mark near them,
 from shows and movies, and 8 movie chapter marks with no black or silence. The
 owner watches it once and names the numbers that felt wrong.
 
-- At most 2 of the 22 found points may be bad.
-- At most 1 of the 8 movie marks may be bad. Otherwise movies with chapter marks
-  are checked instead of skipped.
+| The owner names       | What it means                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 or fewer of the 22  | The rules stay.                                                                                                                                         |
+| More than 2 of the 22 | The trust rules are tuned again, and a new video follows with clips from files no earlier video or accuracy run used.                                   |
+| 1 or none of the 8    | Movies with chapter marks stay skipped.                                                                                                                 |
+| More than 1 of the 8  | Movies with chapter marks are checked instead of skipped. [The skip rule](#skipping-files-with-chapter-marks), this spec, and the code change together. |
+
+The video's `key.json` says which clips are the 22 and which the 8. The two
+limits are judged apart. `scripts/break-accuracy/make-video.mjs` makes the video,
+and BRK-007 in the
+[plan](../../../../implementation_plan/006-breaks-and-branding/0001-break-detection.md)
+says where it is and what an agent saw in it.
 
 Thirty clips show whether the detector is clearly bad. They do not prove an exact
 rate. That is acceptable because unsure points are never used and the owner can
@@ -415,8 +424,12 @@ Of the 24 movies, 15 (63%) had no trusted point.
   an earlier one, and only one trusted point is kept in that time. Thinning
   the marks to one per 60 seconds, as the skip rule does, drops 60 of them and
   gives 121 of 488 (25%).
-- **These files all have marks, so they do get breaks.** Nobody has measured
-  the files without marks, which are the ones that depend on finding them.
+- **These files all have marks, so they do get breaks.** Files with no marks
+  depend on finding them. While choosing clips for the short video, 14 of 32
+  such episodes (44%) had no trusted point, about the same as with marks. Movies
+  did worse: 13 of 16 (81%) had none, against 63% with marks. Checking stopped
+  once there were enough points, and four movies too slow to check were left
+  out, so these are rough figures.
 - **The fixture**, `scripts/break-accuracy/recorded-run.json`, gives each file
   the version its picture was decoded under. 82 files are under version 7. The
   other 52 are under version 5: none had a moment both black and silent under
@@ -469,16 +482,45 @@ What could be tried next, none of it built:
   the owner's request, and takes its usual place in the order, ahead of those
   not yet started. Left to finish, the extra checks held the drive for one to
   two minutes, and four of five such tunes paused for 0.7 to 2.6 s.
-- **Known limit: two at once is not always quiet enough.** With the channel and
-  the scan both on 1080p files of 7 to 14 Mbit/s, eight tunes beside six checks
-  had longest pauses of 192 to 1,254 ms, two of them over 700 ms, after the
-  extra checks had stopped. Two channels tuned in together, tried twice, paused
-  for up to 1,197 ms. These are pauses in delivery to the viewer, who usually
-  has about ten seconds in hand ([ADR
-  0018](../../../../adrs/0018-join-backlog.md)), so one this long should not be
-  seen. A viewer with little in hand, such as the first on a channel that has
-  just started a program, could see it. The suite measures delivery, not a
-  screen.
+- **A check reads the drive only while nothing else wants it**, through Linux's
+  idle disk priority (`ionice -c 3`). Measuring how loud a clip is does the same.
+  Two checks at normal priority were not always quiet enough: with the channel
+  and the scan both on 1080p files of 7 to 14 Mbit/s, delivery paused for up to
+  1,254 ms. With it, over the same files, six tunes of one channel paused for
+  385 ms at most, three of them with one preview made after another, and three
+  tunes of two channels for 503 ms. A channel with no scan beside it was measured
+  only over BRK-017's own files, not these: 502 ms at most in ten minutes.
+- **Known limit: the drive must honor that priority.** Linux's mq-deadline
+  scheduler, its default for hard drives, does from kernel 5.14, and so does
+  BFQ. The published Docker image needs nothing for it on Linux. These ignore
+  it: a drive with no scheduler; a network folder's server; macOS and Windows,
+  Docker Desktop there included, whose folders reach the container through a
+  file-sharing layer; and pooled drives, since mergerfs and Unraid's user shares
+  read in a process of their own and ZFS schedules its own reads. Docker Desktop
+  and pools are from how they work, not measured, and kraziTV cannot tell, so
+  its log says nothing. There a check runs as it did before, two at once while a
+  channel is on the air, and very large files can still pause delivery past
+  700 ms. A viewer usually has about ten seconds in hand ([ADR
+  0018](../../../../adrs/0018-join-backlog.md)), so only one with little, such as
+  the first on a channel that has just started a program, could see it.
+- **Known limit: the channel's own FFmpeg can crash.** Three times on 2026-12-30,
+  each beside a scan with previews being made, it crashed at the same
+  instruction of x264, the last two times on the same episode. The viewer waited
+  12 to 14 s each of those two times for the stand-in. It happened before idle
+  priority too. The cause is most likely the reference machine's processor, as
+  [Crashes on first-generation Ryzen](../../../../knowledge_base/first-generation-ryzen-crashes.md)
+  says. Whether the load beside it plays a part is not known.
+- **Beside a program that never stops reading, a check hardly gets on**: 0.4 to
+  0.8 MB/s against 25 to 38 at normal priority, for the sound pass of one check.
+  Its time limit is therefore the file's length plus six hours, so that a night's
+  backup fails few files. It can still fail a large one: at that rate the sound
+  pass of a two-hour movie at 14 Mbit/s takes 4 to 9 hours, against a limit of 8.
+- **Known limit: a check that hangs holds its place until that limit.** Two that
+  hang while a channel is on the air hold both places, so nothing else is checked
+  for about 6.5 hours with episodes, and each may hang again on its retry, about
+  13 hours in all. A viewer tuning in makes it likelier, since the two checks that
+  have run longest are the ones that go on. A long backup is far commoner than two
+  hung checks, so the limit favors the backup.
 - **There is no stored queue.** What is left is worked out from the catalog, the
   schedules, and the finished rows, then sorted by next airtime. New files, lost
   files, and restarts therefore need no special handling. Only the owner's
@@ -513,11 +555,11 @@ What could be tried next, none of it built:
   [catalog scan dialog](../../001-mvp/specs/0009-background-catalog-scans.md#polling)
   does.
 - **Previews** are made by FFmpeg when asked for, since a browser cannot play
-  many library files directly. Nothing is made ahead of time or kept. **Known
-  limit:** making them is not slowed for a channel on the air. With 29 clips made
-  one after another beside a scan of two files, delivery paused for 1,064 ms in
-  the one run made, over the 700 ms ceiling. The ten seconds a viewer
-  usually has in hand should cover that too.
+  many library files directly. Nothing is made ahead of time or kept. They keep
+  normal disk priority, since the owner waits for them: at idle priority, beside
+  a program reading flat out, a half-minute clip took 46 to 57 s, close to its
+  60 s limit, against 8 to 10 s. With 90 clips made one after another beside a
+  scan, delivery paused for 385 ms at most in three tunes.
 - New break points reach entries generated afterward. They never change the
   entry airing.
 
@@ -590,8 +632,17 @@ Trust is derived from candidates and edits, never stored.
 - A rescan keeps every point the owner added and none they removed.
 - Changing the rules' version updates trust without decoding any file.
 - A break scan running at full speed causes no gap in a channel on the air.
-  **Not fully met:** delivery can still pause for longer than the 700 ms ceiling,
-  as the known limits under [Running](#running) say.
+  **Met on 2026-12-30** on the reference machine, whose drives honor idle
+  priority. `test:break-scan` passed whole, in one run of 24 minutes: ten minutes
+  of a channel alone, and ten beside a scan with previews being made. In both,
+  every delivery pause after the first five seconds was under 700 ms, the picture
+  was less than 2 s behind the schedule at the end, and no FFmpeg crashed. At most
+  two checks were running once the viewer had tuned in. The run did not print its
+  exact pauses.
+  The known limits under [Running](#running) still stand: on a drive that ignores
+  idle priority very large files can pause delivery, and the channel's own FFmpeg
+  can crash, most likely
+  [because of the processor](../../../../knowledge_base/first-generation-ryzen-crashes.md).
 - A file added to a channel with commercials is checked after the next catalog
   scan with no other action, and no unchanged file is decoded again unless the
   owner asks.

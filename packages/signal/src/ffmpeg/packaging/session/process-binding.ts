@@ -75,7 +75,8 @@ export class ProcessBinding {
   readonly item: SignalPlayoutItem;
   readonly plan: PackagingPlan;
   readonly role: ProcessRole;
-  private readonly covers: ItemFailure | undefined;
+  /** Why a stand-in covers its item; none in any other role. */
+  readonly covers: ItemFailure | undefined;
   readonly forwarder: MpegTsPacketForwarder;
   readonly context: LogContext;
   /** Whether it started as a preparation, its output held for a commit. */

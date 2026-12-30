@@ -6,6 +6,9 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createFfmpegSignalPackager, SystemRuntime } from "../src/index.js";
+import { programSignalItem } from "../src/testing/program-signal-item.js";
+import { airItems } from "./aired-items.js";
 import {
   decodeCapture,
   expectSteadyRate,
@@ -14,10 +17,14 @@ import {
 import {
   captureBroadcast,
   expectReadyAt,
+  ffmpegPath,
+  fontFile,
+  hasCatchUpRate,
   longestGapMs,
   makeTonedClip,
   program,
   runFfmpeg,
+  silentLogger,
   STALL_RECOVERY_CEILING_MS,
   videoFacts,
   wait,
@@ -157,6 +164,36 @@ describe("real FFmpeg failed item", () => {
     expect(Number(silences[0]?.[1])).toBeGreaterThan(
       (CLIP_COUNT * CLIP_MS) / 1_000 - 1,
     );
+  }, 60_000);
+
+  it("outlasts a boundary that comes 5 s late after a card held for an unreadable file", async () => {
+    const runtime = new SystemRuntime();
+    const packager = createFfmpegSignalPackager({
+      logger: silentLogger,
+      timers: runtime,
+      clock: runtime,
+      ffmpegPath,
+      hasCatchUpRate,
+      offAirFontFile: fontFile,
+    });
+    const airing = (mediaPath: string, playDurationMs: number) => ({
+      item: programSignalItem({ mediaPath, mediaOffsetMs: 0, playDurationMs }),
+      airtimeMs: playDurationMs,
+    });
+
+    // The card starts before its item does, so it finishes that much early and
+    // is silent past the stall limit when the boundary waits for a scan.
+    const capture = await airItems(packager, [
+      airing(tonedPath, ITEM_MS),
+      airing(unreadablePath, 6_000),
+      { ...airing(tonedPath, 9_000), lateMs: 5_000 },
+    ]);
+
+    // A session that ended would have refused the late commit. Tone, one
+    // silence, then tone again from the program that came late.
+    const { analysis } = decodeCapture(capture);
+    expect(analysis.match(/silence_start/g)).toHaveLength(1);
+    expect(analysis.match(/silence_end/g)).toHaveLength(1);
   }, 60_000);
 
   it("airs a stand-in over a file that never opens, then the next program", async () => {

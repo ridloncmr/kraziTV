@@ -96,6 +96,16 @@ If the card shows for a few seconds and then the program starts from its
 beginning, its file was slow to open. A disk that goes to sleep or a slow
 network share does this.
 
+If the file is fine and plays normally another time, the video converter may
+have stopped or crashed partway:
+
+- First check the drive or network share the file is on. If it was
+  disconnected, asleep, or very slow for a moment, that can be enough.
+- More rarely, the computer's processor is the cause. Some first-generation
+  AMD Ryzen processors, such as the Ryzen 5 1600X, make programs crash at
+  random when they are busy. Other programs crashing now and then is another
+  sign. No kraziTV setting is known to cure it.
+
 See [Off air and other screens](Off-Air).
 
 ## The guide shows "Off air"
