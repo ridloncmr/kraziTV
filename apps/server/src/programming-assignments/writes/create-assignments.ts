@@ -1,11 +1,11 @@
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { memberKey } from "../persistence/assignment-members.js";
 import type { AssignmentRepository } from "../persistence/assignment-repository.js";
 import type {
   AssignmentSettings,
   MemberRepeatedResult,
-  MemberSource,
   SourceAssignment,
 } from "../contracts.js";
 import { BatchCreateRefusedError } from "./batch-create-refused-error.js";
@@ -63,11 +63,4 @@ function findRepeatedMember(
     }
   }
   return undefined;
-}
-
-// Identifies a member by kind and ID, whatever its field order.
-function memberKey(member: MemberSource): string {
-  return member.kind === "collection"
-    ? `collection:${member.mediaCollectionId}`
-    : `media_item:${member.mediaItemId}`;
 }

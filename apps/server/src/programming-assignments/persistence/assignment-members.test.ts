@@ -2,16 +2,25 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   collectionFixture,
+  FIXTURE_TIME,
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
+import {
+  assignmentFixture,
+  channelFixture,
+} from "../../testing/channel-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
 import type { MemberSource } from "../contracts.js";
-import { findUnknownMember } from "./assignment-members.js";
+import {
+  findMemberAssigned,
+  findUnknownMember,
+  writeMembers,
+} from "./assignment-members.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -77,5 +86,79 @@ describe("findUnknownMember", () => {
     await expect(
       findUnknownMember(db, [...known, file("z-lost"), file("a-lost")]),
     ).resolves.toEqual({ kind: "unknown_media_item", mediaItemId: "z-lost" });
+  });
+});
+
+describe("findMemberAssigned", () => {
+  // Two channels, the first with a show of the collection and one of files.
+  async function setupShows(itemIds: string[]) {
+    const db = await setup(itemIds);
+    await db
+      .insertInto("channels")
+      .values([
+        channelFixture,
+        { ...channelFixture, id: "other-channel", number: "70" },
+      ])
+      .execute();
+    const shows = {
+      series: [KNOWN_COLLECTION],
+      films: itemIds.map(file),
+    };
+    for (const [id, members] of Object.entries(shows)) {
+      const show = { ...assignmentFixture, id };
+      await db
+        .insertInto("programming_source_assignments")
+        .values(show)
+        .execute();
+      await writeMembers(db, show, members, FIXTURE_TIME);
+    }
+    return db;
+  }
+
+  it("names the first member already playing in the order given, whichever kind it is", async () => {
+    const db = await setupShows(["film-a", "film-b"]);
+    const find = (members: MemberSource[]) =>
+      findMemberAssigned(db, channelFixture.id, members);
+
+    await expect(
+      find([file("new"), file("film-b"), KNOWN_COLLECTION, file("film-a")]),
+    ).resolves.toEqual({
+      kind: "member_assigned",
+      member: file("film-b"),
+      assignmentId: "films",
+    });
+    await expect(find([KNOWN_COLLECTION, file("film-a")])).resolves.toEqual({
+      kind: "member_assigned",
+      member: KNOWN_COLLECTION,
+      assignmentId: "series",
+    });
+  });
+
+  it("allows members of the show being saved, of another channel, and of the other kind", async () => {
+    const db = await setupShows(["film-a"]);
+
+    await expect(
+      findMemberAssigned(db, channelFixture.id, [file("film-a")], "films"),
+    ).resolves.toBeUndefined();
+    await expect(
+      findMemberAssigned(db, "other-channel", [file("film-a")]),
+    ).resolves.toBeUndefined();
+    await expect(
+      findMemberAssigned(db, channelFixture.id, [collection("film-a")]),
+    ).resolves.toBeUndefined();
+  });
+
+  it("asks about all members at once", async () => {
+    const ids = Array.from({ length: 50 }, (_, index) => `film-${index}`);
+    const counted = countQueries(await setupShows(ids));
+
+    await findMemberAssigned(
+      counted.db,
+      channelFixture.id,
+      ids.map(file),
+      "films",
+    );
+
+    expect(counted.count()).toBe(1);
   });
 });
