@@ -43,7 +43,15 @@ export function useBreakSettings(channelId: string, visible: boolean) {
     if (wasSaving.current && !saving) refresh();
     wasSaving.current = saving;
   }, [saving, refresh]);
-  useEffect(() => () => forgetToldFailure(path), [path]);
+  // A failure is told only once the settings it stands under are in sight. The
+  // tab stays mounted behind the others and in a minimized window, where the
+  // owner sees nothing of it.
+  const told = useRef<typeof failure>(undefined);
+  const inSight = visible && stored !== undefined;
+  useEffect(() => {
+    if (inSight) told.current = failure;
+  }, [inSight, failure]);
+  useEffect(() => () => forgetToldFailure(path, told.current), [path]);
 
   return {
     settings: stored && { ...stored.settings, ...chosen },

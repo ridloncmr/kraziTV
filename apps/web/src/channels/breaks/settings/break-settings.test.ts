@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BreakSettings } from "../../../http/contracts/break-settings.js";
 import { favoritesAssignment } from "../../../testing/admin-fixtures.js";
@@ -10,6 +17,7 @@ import {
 import { BrowserApi } from "../../../testing/browser-api.js";
 import { bucketFile, serveBuckets } from "../../../testing/bucket-api.js";
 import { openChannelTab } from "../../../testing/channel-tabs.js";
+import { ChannelWindows } from "../../../testing/channel-windows.js";
 import { chooseOption, chosenOption } from "../../../testing/choose-option.js";
 import { regainFocus } from "../../../testing/regain-focus.js";
 import { CHECK_THE_SETTINGS, WILL_NOT_LINE_UP } from "../breaks-words.js";
@@ -35,9 +43,9 @@ async function openSettings(
   const buckets = serveBuckets(api, filled);
   const held = serveBreakSettings(api, saved);
   vi.stubGlobal("fetch", api.fetch);
-  const { unmount } = await openChannelTab(api, "Breaks");
+  const { rerender, unmount } = await openChannelTab(api, "Breaks");
   await screen.findByRole("group", { name: "Infomercials" });
-  return { api, buckets, held, unmount };
+  return { api, buckets, held, rerender, unmount };
 }
 
 const setting = (name: string) =>
@@ -337,6 +345,54 @@ it("tells the next window, once, of a save that failed after its window closed",
   await waitFor(async () =>
     expect(chosenOption(await setting("Longest break"))).toBe("3 minutes"),
   );
+  unmount();
+  await openChannelTab(api, "Breaks");
+  await setting("Longest break");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+type Opened = Awaited<ReturnType<typeof openSettings>>;
+
+// Fails a save while `hide` keeps the Breaks tab out of the owner's sight.
+async function failOutOfSight(hide: (opened: Opened) => void) {
+  const opened = await openSettings(COLA);
+  const { api } = opened;
+  const longest = await setting("Longest break");
+  api.hold(SETTINGS, "PATCH");
+  chooseOption(longest, "5 minutes");
+  hide(opened);
+  api.release(SETTINGS, BUSY, "PATCH", 503);
+  await waitFor(() => expect(chosenOption(longest)).toBe("3 minutes"));
+  return opened;
+}
+
+const goToGeneral = () =>
+  void fireEvent.click(screen.getByRole("tab", { name: "General" }));
+
+it.each([
+  ["behind another tab", goToGeneral],
+  [
+    "in a minimized window",
+    ({ rerender }: Opened) =>
+      rerender(createElement(ChannelWindows, { visible: false })),
+  ],
+])(
+  "tells the next window of a save that failed %s, if this one closes from there",
+  async (_where, hide) => {
+    const { api, unmount } = await failOutOfSight(hide);
+    unmount();
+    await openChannelTab(api, "Breaks");
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /busy saving another change/,
+    );
+  },
+);
+
+it("does not tell a failure again once the owner came back to the tab and saw it", async () => {
+  const { api, unmount } = await failOutOfSight(goToGeneral);
+  fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  goToGeneral();
   unmount();
   await openChannelTab(api, "Breaks");
   await setting("Longest break");

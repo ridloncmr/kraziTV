@@ -89,9 +89,13 @@ export async function saveBreakSettings(
 }
 
 /**
- * Drops a failure with the window that told it. One that comes after the
- * window closed is kept, for the next window to tell.
+ * Drops the failure a closing window told. One it never told, because it came
+ * after the window closed or while the tab was out of sight, is kept for the
+ * next window to tell.
  */
-export function forgetToldFailure(path: string): void {
-  if (!savesOf(path).saving) savesByPath.delete(path);
+export function forgetToldFailure(
+  path: string,
+  told: BreakSettingsSaves["failure"],
+): void {
+  if (told && savesOf(path).failure === told) savesByPath.delete(path);
 }
