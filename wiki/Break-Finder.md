@@ -195,10 +195,17 @@ say.
 
 Your processor and drives will be busy the whole time. kraziTV checks several
 files at once but gives way to everything else on the computer. While anyone
-watches a channel it checks only two at a time, so the channel keeps playing
-smoothly. **Checking now** may list more for a few minutes after someone tunes
-in, until the files already started are done. A server that someone watches all
-day takes longer, and the time left goes up while they do.
+watches a channel it checks only two at a time, to keep the channel playing
+smoothly. When someone tunes in, the two files it has been checking longest go
+on. The others stop, go back to the front of the line, and start over later,
+also one you asked for with **Check now**. Being stopped never counts as a
+failed check. A server that someone watches all day takes longer, and the time
+left goes up while they do.
+
+A channel can still stop for a moment now and then, mostly when its shows are
+large files on the same hard drive as the files being checked, or when you play
+several places in a file with **Play from here**. If that bothers you, press
+**Pause** while you watch.
 
 ## Pausing
 

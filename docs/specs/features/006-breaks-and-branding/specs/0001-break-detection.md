@@ -459,11 +459,22 @@ What could be tried next, none of it built:
   than the reverse.
 - **At most two files at once while any channel has a stream worker.** Measured
   on 2026-12-30 with the channel's shows and the files being checked on one hard
-  drive. At full speed delivery paused for up to 1.9 s, over the 700 ms ceiling.
-  The drive was the cause: with the channel's shows on another one, six files at
-  once left no pause over 0.32 s. Three at once still paused for 0.8 s. Two
-  stayed under it, and got through two thirds as many files as six. Checks
-  under way when a viewer tunes in are finished, not stopped.
+  drive, one run of each. At full speed delivery paused for up to 1.9 s, over the
+  700 ms ceiling. That points to the drive: with the channel's shows on another
+  one, six files at once left no pause over 0.32 s. Three at once still paused
+  for 0.8 s. Two got through two thirds as many files as six, and paused for
+  0.50 s at most in ten minutes.
+- **When a channel starts, the two checks that have run longest go on and the
+  others stop**, so the least work is lost. A stopped file counts no try, keeps
+  the owner's request, and takes its usual place in the order, ahead of those not yet
+  started. Left to
+  finish, the extra checks held the drive for one to two minutes, and four of
+  five such tunes paused for 0.7 to 2.6 s.
+- **Known limit: two at once is not always quiet enough.** With the channel and
+  the scan both on 1080p files of 7 to 14 Mbit/s, five tunes beside six
+  checks paused for 192, 497, 651, 684, and 1,192 ms at most, all after the
+  extra checks had stopped. Two channels tuned in together paused for 580 and
+  749 ms.
 - **There is no stored queue.** What is left is worked out from the catalog, the
   schedules, and the finished rows, then sorted by next airtime. New files, lost
   files, and restarts therefore need no special handling. Only the owner's
@@ -487,8 +498,9 @@ What could be tried next, none of it built:
   counts no try, and is looked at again every hour without being decoded. It is
   checked once a media scan has read it or the old file is back. The owner's
   request lasts until then.
-- A try is counted when it starts, and taken back on a pause or a normal
-  shutdown. A file that crashes the server therefore cannot do it forever.
+- A try is counted when it starts, and taken back on a pause, a normal shutdown,
+  or a stop for a channel that starts. A file that crashes the server therefore
+  cannot do it forever.
 - **Time left** is the media minutes remaining, times the seconds each minute
   has recently taken on this machine, divided by the files running at once. Shows
   and movies have separate rates, since movies take longer. It needs 10 finished
@@ -497,7 +509,10 @@ What could be tried next, none of it built:
   [catalog scan dialog](../../001-mvp/specs/0009-background-catalog-scans.md#polling)
   does.
 - **Previews** are made by FFmpeg when asked for, since a browser cannot play
-  many library files directly. Nothing is made ahead of time or kept.
+  many library files directly. Nothing is made ahead of time or kept. **Known
+  limit:** making them is not slowed for a channel on the air. With 29 clips made
+  one after another beside a scan of two files, delivery paused for 1,064 ms in
+  the one run made, over the 700 ms ceiling.
 - New break points reach entries generated afterward. They never change the
   entry airing.
 

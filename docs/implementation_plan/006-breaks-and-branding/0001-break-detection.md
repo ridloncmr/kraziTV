@@ -1076,13 +1076,17 @@ trusted point the owner removed; a web test selects each value.
 
 Complete on 2026-12-30. A break scan at full speed did harm a channel, so the
 runner now checks at most two files at once while any channel has a stream
-worker, asked through the manager's `hasWorkers`. Checks under way when a viewer
-tunes in are finished, not stopped. `npm run test:break-scan` in `apps/server`
-repeats the measurement; `on-air.test.ts` holds the slowing.
+worker, asked through the manager's `hasWorkers`. As a worker starts, the
+manager tells the runner, which stops all but the two checks that have run
+longest and puts their files back. `npm run test:break-scan` in `apps/server`
+repeats the measurement; `on-air.test.ts` holds the slowing. Two at once can
+still pass the ceiling with heavy files, as the second table shows.
 
 The longest delivery pause, against a ceiling of 700 ms, for one 1080p channel
 encoded in software. Every scan had 20,000 more files in the catalog, the whole
-library asked for, and Break Finder open:
+library asked for, and Break Finder open. Each row is a single run, and runs
+vary: six at once gave both 1,949 and 830 ms. The 10-minute rows ran on
+earlier versions of the suite, and all of them before checks were stopped:
 
 | Run                                                  | Longest pause | Files checked |
 | ---------------------------------------------------- | ------------- | ------------- |
@@ -1098,8 +1102,26 @@ library asked for, and Break Finder open:
 | 5 minutes, six at once, the channel on another drive | 316 ms        | 29            |
 | 8 minutes, six at once, with idle disk priority      | 508 ms        | 36            |
 
-The hard drive that the channel and the scan share is what harms it, not the
-processor. In every run but the 10-minute one at six, the scan was at six when
+With the extra checks stopped as a channel starts, beside six checks. The tunes
+lasted 150 seconds each, with the channel and the scan on the heaviest 1080p
+files of the suite's sample (7 to 14 Mbit/s); the first five seconds are left out, as in every
+run. The extra checks had ended within 0.8 s of each tune:
+
+| Run                                   | Longest pause             | Pauses of 700 ms or more |
+| ------------------------------------- | ------------------------- | ------------------------ |
+| Five tunes, one channel               | 1,192, 684, 192, 651, 497 | 4, 0, 0, 0, 0            |
+| One tune of two channels, 1.5 s apart | 749 and 580 ms            | 1 and 0                  |
+| 10 minutes, the suite's own files     | 502 ms                    | 0                        |
+
+Before that change four of five such tunes went over, up to 2,625 ms. The first
+and fourth tunes were the same files, so 1,192 and 651 ms show how much a run
+varies. With only two checks the drive was at times still busy without a break.
+Two
+channels beside the scan used at most 2.2 GB of the 3 GB memory cap, and nothing
+was killed; with the extra checks left running, the same had reached the cap.
+
+The measurements point to the hard drive that the channel and the scan share, not
+the processor. In every run but the 10-minute one at six, the scan was at six when
 the viewer tuned in. Tuning in took 5.8 s beside a scan and 3.0 s without one.
 The server never held for more than 313 ms once the scan was under way, so the
 cost of `findNextRequested` was left alone.
