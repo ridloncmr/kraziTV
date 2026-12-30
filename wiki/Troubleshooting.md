@@ -52,9 +52,9 @@ computer. See
 
 ## Guide times are hours off
 
-The Program Guide uses your browser's timezone and rules use kraziTV's. If
-they differ, set `KRAZITV_PROGRAMMING_TIMEZONE`. See
-[Settings](Settings#the-timezone).
+The Program Guide uses your browser's timezone. Rules and the hours in a
+channel's breaks use kraziTV's. If they differ, set
+`KRAZITV_PROGRAMMING_TIMEZONE`. See [Settings](Settings#the-timezone).
 
 ## A scan is slow or looks stuck
 
@@ -124,7 +124,9 @@ to shrink the gap.
 ## Rules fire at the wrong hour
 
 The programming timezone is wrong, usually because kraziTV runs in Docker
-on UTC. Set `KRAZITV_PROGRAMMING_TIMEZONE`. See [Settings](Settings#the-timezone).
+on UTC. The hours on a channel's [Breaks](Breaks#hours) tab are off by the
+same amount. Set `KRAZITV_PROGRAMMING_TIMEZONE`. See
+[Settings](Settings#the-timezone).
 
 ## I forgot my password
 
