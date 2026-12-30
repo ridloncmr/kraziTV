@@ -469,16 +469,24 @@ What could be tried next, none of it built:
   the owner's request, and takes its usual place in the order, ahead of those
   not yet started. Left to finish, the extra checks held the drive for one to
   two minutes, and four of five such tunes paused for 0.7 to 2.6 s.
-- **Known limit: two at once is not always quiet enough.** With the channel and
-  the scan both on 1080p files of 7 to 14 Mbit/s, eight tunes beside six checks
-  had longest pauses of 192 to 1,254 ms, two of them over 700 ms, after the
-  extra checks had stopped. Two channels tuned in together, tried twice, paused
-  for up to 1,197 ms. These are pauses in delivery to the viewer, who usually
-  has about ten seconds in hand ([ADR
-  0018](../../../../adrs/0018-join-backlog.md)), so one this long should not be
-  seen. A viewer with little in hand, such as the first on a channel that has
-  just started a program, could see it. The suite measures delivery, not a
-  screen.
+- **A check reads the drive only while nothing else wants it**, through Linux's
+  idle disk priority (`ionice -c 3`). Two checks at normal priority were not
+  always quiet enough: with the channel and the scan both on 1080p files of 7 to
+  14 Mbit/s, delivery paused for up to 1,254 ms. With it, over the same files,
+  nine tunes of one channel paused for 408 ms at most, and three tunes of two
+  channels for 503 ms, which is what a channel alone pauses for.
+- **Known limit: the drive must honor that priority.** Linux's mq-deadline
+  scheduler, its default for hard drives, does from kernel 5.14, and so does
+  BFQ. The published Docker image needs nothing for it. A drive with no
+  scheduler, a network folder's server, and macOS and Windows ignore it. There a
+  check runs as it did before, two at once while a channel is on the air, and
+  very large files can still pause delivery past 700 ms. A viewer usually has
+  about ten seconds in hand ([ADR 0018](../../../../adrs/0018-join-backlog.md)),
+  so only one with little, such as the first on a channel that has just started
+  a program, could see it.
+- **Beside a program that never stops reading, a check hardly gets on**: 0.4 to
+  0.8 MB/s against 25 to 38 at normal priority. Its time limit is therefore the
+  file's length plus six hours, so that a night's backup fails no file.
 - **There is no stored queue.** What is left is worked out from the catalog, the
   schedules, and the finished rows, then sorted by next airtime. New files, lost
   files, and restarts therefore need no special handling. Only the owner's
@@ -513,11 +521,11 @@ What could be tried next, none of it built:
   [catalog scan dialog](../../001-mvp/specs/0009-background-catalog-scans.md#polling)
   does.
 - **Previews** are made by FFmpeg when asked for, since a browser cannot play
-  many library files directly. Nothing is made ahead of time or kept. **Known
-  limit:** making them is not slowed for a channel on the air. With 29 clips made
-  one after another beside a scan of two files, delivery paused for 1,064 ms in
-  the one run made, over the 700 ms ceiling. The ten seconds a viewer
-  usually has in hand should cover that too.
+  many library files directly. Nothing is made ahead of time or kept. They keep
+  normal disk priority, since the owner waits for them: at idle priority, beside
+  a program reading flat out, a half-minute clip took 46 to 57 s, close to its
+  60 s limit, against 8 to 10 s. With 90 clips made one after another beside a
+  scan, delivery paused for 385 ms at most in three tunes.
 - New break points reach entries generated afterward. They never change the
   entry airing.
 
@@ -590,8 +598,8 @@ Trust is derived from candidates and edits, never stored.
 - A rescan keeps every point the owner added and none they removed.
 - Changing the rules' version updates trust without decoding any file.
 - A break scan running at full speed causes no gap in a channel on the air.
-  **Not fully met:** delivery can still pause for longer than the 700 ms ceiling,
-  as the known limits under [Running](#running) say.
+  Met, with no delivery pause of 700 ms, where the drive honors idle priority;
+  the known limit under [Running](#running) says where it does not.
 - A file added to a channel with commercials is checked after the next catalog
   scan with no other action, and no unchanged file is decoded again unless the
   owner asks.

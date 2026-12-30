@@ -202,8 +202,13 @@ also one you asked for with **Check now**. Being stopped never counts as a
 failed check. A server that someone watches all day takes longer, and the time
 left goes up while they do.
 
-A very busy or slow drive could still make a channel stutter. If you see that,
-press **Pause** while you watch.
+On Linux and in Docker, kraziTV also reads a drive only while nothing else
+wants it. A long backup or copy on the same drive therefore all but stops the
+work until it ends.
+
+That does not work for files in a network folder, on some drives, or on macOS
+and Windows. A very busy or slow drive could still make a channel stutter there.
+If you see that, press **Pause** while you watch.
 
 ## Pausing
 
