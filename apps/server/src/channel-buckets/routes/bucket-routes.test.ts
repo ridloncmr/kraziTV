@@ -6,6 +6,7 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { loadConfigurationRevision } from "../../schedules/persistence/assignment-sources.js";
 import { ScheduleService } from "../../schedules/schedule-service.js";
 import { send } from "../../testing/api-requests.js";
+import { captureLogLines } from "../../testing/captured-log-lines.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
@@ -330,6 +331,20 @@ describe("bucket writes and the schedule", () => {
     expect(
       regenerated.entries.slice(0, shape.entries.length).map(programs),
     ).toEqual(shape.entries.map(programs));
+  });
+
+  it("logs a regeneration as a bucket's change", async () => {
+    const { lines, stream } = captureLogLines();
+    const { server } = await startScheduleScenarioServer(
+      {},
+      { logger: { level: "info", stream } },
+    );
+
+    await putBucket(server, COMMERCIALS_URL, [itemMember("item-001")]);
+
+    expect(
+      lines.filter((line) => line.reason === "bucket_changed"),
+    ).toMatchObject([{ channelId: CHANNEL_ID }]);
   });
 
   it("regenerates when the last member leaves, and not when nothing changes", async () => {

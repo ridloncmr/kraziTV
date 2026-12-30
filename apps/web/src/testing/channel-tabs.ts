@@ -12,19 +12,24 @@ import { ChannelWindows } from "./channel-windows.js";
  * `tab`, as the owner would. Rules and Preview appear once the lineup has
  * loaded with a show, so the tab is awaited rather than clicked at once.
  * The page reads again when the browser regains focus, as the desktop does.
- * `openProgram` stands for the shell opening another program.
+ * `openProgram` stands for the shell opening another program, and
+ * `onCommercialsChanged` for its tray following a change to the commercials.
  */
 export async function openChannelTab(
   api: BrowserApi,
   tab: string,
   channel: Channel = adminFixtures.channels[0],
   openProgram: (id: ProgramId) => void = () => {},
+  onCommercialsChanged: () => void = () => {},
 ) {
   api.reply("/channels", [channel]);
   api.reply(`/channels/${channel.id}`, channel);
-  const view = render(createElement(ChannelWindows, { openProgram }), {
-    wrapper: PageRefreshScope,
-  });
+  const view = render(
+    createElement(ChannelWindows, { openProgram, onCommercialsChanged }),
+    {
+      wrapper: PageRefreshScope,
+    },
+  );
   fireEvent.doubleClick(
     await screen.findByRole("button", { name: channel.name }),
   );

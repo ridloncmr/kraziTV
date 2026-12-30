@@ -169,15 +169,18 @@ order:
    request did not set `allowUnschedulable` and the impact lists channels left
    unschedulable, return that refusal too.
 2. Set `removed_at` to the effective time on every removed item, and on the
-   root for a root removal. Take the items out of every bucket and collection
-   exclusion, and drop what else was set on them that a scan would leave as it
-   was, such as an own clip type, a bumper's direction, and breaks.
-3. Delete the removed items' collection memberships and rewrite each affected
-   collection's positions as contiguous and zero-based, in their previous
-   order.
-4. Name the affected channels: every channel whose programming block draws
-   from an affected collection, plus every channel with a schedule entry that
-   ends after the effective time and points at a removed item.
+   root for a root removal. Take the items out of every collection exclusion,
+   and drop what else was set on them that a scan would leave as it was, such
+   as an own clip type, a bumper's direction, and breaks.
+3. Take the removed items out of every bucket and collection, and rewrite each
+   affected bucket's and collection's positions as contiguous and zero-based,
+   in their previous order. A channel whose bucket named one advances its
+   configuration revision once.
+4. Name the affected channels, as the impact read them before steps 2 and 3:
+   every channel whose programming draws from an affected collection or that
+   has one in a bucket, every channel with a removed item in a bucket, and
+   every channel with a schedule entry that ends after the effective time and
+   points at a removed item.
 5. Regenerate each affected channel:
    - With `airing: "finish"`, as any input change does: entries from the
      regeneration boundary on are deleted, playback progress is restored, and
@@ -219,7 +222,7 @@ let a removal stop halfway, so it stays whole.
 
 Steps 2 and 3 use set-based statements keyed by root or by a JSON list of item
 IDs, never one statement per item, so removing a root with thousands of items
-stays a handful of statements.
+stays a handful of statements, plus a few for each bucket that named one.
 
 Removing items from a collection changes membership exactly as a membership
 replacement does today. Each affected channel's regeneration works out where
@@ -487,8 +490,8 @@ Server:
   channels left unschedulable, and affected channels, and writes nothing.
 - A removal of a root removes the root and all its items from every catalog
   read in one commit.
-- Removed items leave every collection, and the remaining members' positions
-  are contiguous and zero-based in their previous order.
+- Removed items leave every collection and bucket, and the remaining members'
+  positions are contiguous and zero-based in their previous order.
 - Every affected channel regenerates once, logged with reason
   `media_removed`. No future entry on any channel, enabled or disabled, points
   at a removed item after the commit.

@@ -109,7 +109,7 @@ it("says there is nothing to check yet, and how to change that, with nothing to 
   );
   expect(screen.getByRole("status").textContent).toBe("Nothing to check yet.");
   expect(text()).toContain(
-    "Pick Check the whole library to look for breaks in your shows.",
+    "Add commercials to a channel and its shows are checked.",
   );
   expect(pauseButton()).toBeNull();
   expect(screen.queryByRole("progressbar")).toBeNull();

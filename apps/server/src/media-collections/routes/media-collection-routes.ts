@@ -24,6 +24,7 @@ import {
   listedCriterionSchema,
   newCriterionSchema,
 } from "../criteria/collection-criterion.js";
+import { deletionChange } from "../persistence/delete-collection.js";
 import type { MediaCollectionRepository } from "../persistence/media-collection-repository.js";
 import { membershipChange } from "../persistence/replace-collection-members.js";
 import { conversionChange } from "../maintenance/conversion-change.js";
@@ -188,7 +189,11 @@ export function registerMediaCollectionRoutes(
 
   server.delete("/media-collections/:id", async (request, reply) => {
     const { id } = idParams.parse(request.params);
-    const result = await mediaCollections.delete(id);
+    const result = await schedules.applyInputChange(
+      request.log,
+      "collection_deleted",
+      deletionChange(id),
+    );
     if (result.kind === "not_found") {
       return sendCollectionNotFound(reply, id);
     }

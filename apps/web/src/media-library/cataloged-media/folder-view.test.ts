@@ -267,6 +267,29 @@ it("searches at every level below the open folder, and returns to it when cleare
   expect(screen.queryByText("Zulu")).toBeNull();
 });
 
+it("says nothing about the catalog from a cleared search until every file is read", async () => {
+  const api = await showLibrary();
+  api.reply("/media-items", { items: [], total: 0 });
+  search("nothing");
+  await screen.findByText("No cataloged media matches this search.");
+
+  api.hold("/media-items");
+  const reads = api.requestsTo("/media-items").length;
+  search("");
+  // Before the pause that settles the search, and then while the page is read.
+  expect(screen.queryByText(/The catalog is empty/)).toBeNull();
+  await waitFor(() =>
+    expect(api.requestsTo("/media-items")).toHaveLength(reads + 1),
+  );
+  expect(screen.queryByText(/The catalog is empty/)).toBeNull();
+
+  // The answer may say it: here nothing is there at all.
+  await act(async () => {
+    api.release("/media-items", { items: [], total: 0 });
+  });
+  await screen.findByText(/^The catalog is empty/);
+});
+
 it("filters below the open folder, and returns to it when cleared", async () => {
   const api = await showLibrary();
   chooseOption(view(), "Folders");

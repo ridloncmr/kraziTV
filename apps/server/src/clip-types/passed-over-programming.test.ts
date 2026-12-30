@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { storedCriterion } from "../media-collections/criteria/collection-criterion.js";
 import { send, typeFiles } from "../testing/api-requests.js";
+import { putBucket } from "../testing/bucket-requests.js";
 import { itemAssignment } from "../testing/assignment-bodies.js";
 import {
   collectionFixture,
@@ -283,6 +284,43 @@ describe("what regenerates nothing", () => {
 
     await expect(revision(context)).resolves.toBe(before);
     await expect(airing(context, T0, 3)).resolves.toEqual([ONE, TWO, THREE]);
+  });
+
+  it("typing a file of, or converting, an automatic collection only a bucket holds", async () => {
+    const context = await startServer("manual");
+    const { server } = context;
+    const created = await send(server, "POST", "/media-collections", {
+      name: "Ads",
+      criterion: {
+        kind: "folder",
+        mediaRootId: rootFixture.id,
+        path: rootFixture.path,
+      },
+    });
+    const { id } = created.body as { id: string };
+    const filled = await putBucket(
+      server,
+      `${CHANNEL_URL}/buckets/commercial`,
+      [
+        {
+          source: { kind: "collection", mediaCollectionId: id },
+          hours: null,
+        },
+      ],
+    );
+    expect(filled.status).toBe(200);
+    const before = await revision(context);
+
+    await typeFiles(server, [TWO], "commercial");
+    await expect(revision(context)).resolves.toBe(before);
+
+    const converted = await send(
+      server,
+      "POST",
+      `/media-collections/${id}/conversion`,
+    );
+    expect(converted.body).toMatchObject({ maintenanceMode: "manual" });
+    await expect(revision(context)).resolves.toBe(before);
   });
 });
 

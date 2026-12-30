@@ -3,7 +3,13 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BreakScanStatus } from "../http/contracts/break-scan.js";
 import { openShortcut } from "../testing/auth-fixtures.js";
+import {
+  adminFixtures,
+  collectionWith,
+  favoritesAssignment,
+} from "../testing/admin-fixtures.js";
 import { breakScanStatus } from "../testing/break-scan-fixtures.js";
+import { bucketCollection, serveBuckets } from "../testing/bucket-api.js";
 import { severalRecommendations } from "../testing/collection-api.js";
 import { DAY_MS, elapse } from "../testing/fake-time.js";
 import { regainFocus } from "../testing/regain-focus.js";
@@ -389,3 +395,118 @@ it.each(LATEST)(
     expect(trayBalloon(title)).toBeTruthy();
   },
 );
+
+/** Shows of a channel with commercials that kraziTV has yet to start on. */
+const yetToStart = (state: "running" | "waiting_for_media_scan" = "running") =>
+  breakScanStatus({
+    state,
+    uncheckedShows: { count: 3, channelNumber: "69" },
+  });
+
+/** Opens the first channel's Breaks tab over buckets that hold only `ads`. */
+async function openCommercials(
+  api: Awaited<ReturnType<typeof start>>,
+  ads: Parameters<typeof serveBuckets>[2] = [],
+) {
+  const [channel] = adminFixtures.channels;
+  api.reply("/channels", [channel]);
+  api.reply(`/channels/${channel.id}`, channel);
+  api.reply("/channels/one/programming-assignments", [
+    favoritesAssignment("episode"),
+  ]);
+  api.reply("/media-collections", [
+    collectionWith("retro", "90s ads", { clipTypes: ["commercial"] }),
+  ]);
+  serveBuckets(api, { commercial: [...ads] }, [
+    bucketCollection("retro", "90s ads"),
+  ]);
+  const channels = openShortcut("My Channels");
+  await elapse(0);
+  fireEvent.doubleClick(
+    within(channels).getByRole("button", { name: channel.name }),
+  );
+  await elapse(0);
+  fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
+  await elapse(0);
+  return within(screen.getByRole("group", { name: "Commercials" }));
+}
+
+it("tells of the work a channel's first commercials start, though it starts later than they are saved", async () => {
+  const api = await start(
+    breakScanStatus({ state: "nothing_to_check", totalCount: 0 }),
+  );
+  const commercials = await openCommercials(api);
+  fireEvent.click(commercials.getByRole("button", { name: "Add…" }));
+  await elapse(0);
+  fireEvent.click(screen.getByRole("checkbox", { name: /90s ads/ }));
+
+  // As the real service answers while files the owner asked for go first.
+  api.reply(STATUS, yetToStart());
+  fireEvent.click(screen.getByRole("button", { name: "Add (1)" }));
+  await elapse(0);
+  await elapse(0);
+  commercials.getByText(/kraziTV will look for places to put these/);
+  expect(trayBalloon(LOOKING)).toBeNull();
+
+  api.reply(STATUS, STARTED);
+  await elapse(3_000);
+  await elapse(0);
+  expect(trayBalloon(LOOKING)).toBeTruthy();
+});
+
+it("follows a change to the commercials while paused", async () => {
+  const api = await start(paused(3, "69"));
+  expect(trayBalloon(UNCHECKED)).toBeTruthy();
+  const commercials = await openCommercials(api, [
+    bucketCollection("retro", "90s ads"),
+  ]);
+
+  api.reply(STATUS, paused(0, null));
+  fireEvent.click(
+    commercials.getByRole("button", {
+      name: "Actions for 90s ads in Commercials",
+    }),
+  );
+  fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+  await elapse(0);
+  await elapse(0);
+  expect(trayBalloon(UNCHECKED)).toBeNull();
+  expect(trayIcon(UNCHECKED)).toBeNull();
+});
+
+it.each(["running", "waiting_for_media_scan"] as const)(
+  "reads on while work is still to start and %s, and rests once it has",
+  async (state) => {
+    const api = await start(yetToStart(state));
+    const reads = () => api.requestsTo(STATUS).length;
+    const before = reads();
+    // Each read is timed from the answer to the last.
+    for (let read = 1; read <= 3; read += 1) {
+      await elapse(3_000);
+      await elapse(0);
+      expect(reads()).toBe(before + read);
+    }
+
+    api.reply(STATUS, STARTED);
+    await elapse(3_000);
+    await elapse(0);
+    expect(trayBalloon(LOOKING)).toBeTruthy();
+    const after = reads();
+    await elapse(60_000);
+    expect(reads()).toBe(after);
+  },
+);
+
+it.each([
+  ["only what the owner asked for runs", breakScanStatus()],
+  ["the work is paused", { ...paused(), hasStartedUnasked: false }],
+  [
+    "every show left waits for a retry",
+    { ...yetToStart(), state: "caught_up" as const },
+  ],
+])("does not read on while %s", async (_, status) => {
+  const api = await start(status);
+  const before = api.requestsTo(STATUS).length;
+  await elapse(60_000);
+  expect(api.requestsTo(STATUS)).toHaveLength(before);
+});

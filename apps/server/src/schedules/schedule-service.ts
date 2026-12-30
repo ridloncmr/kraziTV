@@ -84,9 +84,10 @@ interface ScheduleServiceOptions extends RecordSources {
    */
   programmingTimezone?: string | undefined;
   /**
-   * Told once an input change to any channel's programming is applied, since
-   * every such change passes through this service. Deleting a channel does not,
-   * so the route that does it says so itself. Must not throw.
+   * Told once an input change to any channel's programming, its buckets
+   * included, is applied, since every such change passes through this service.
+   * Deleting a channel does not, so the route that does it says so itself. Must
+   * not throw.
    */
   onProgrammingChanged?: (() => void) | undefined;
 }
