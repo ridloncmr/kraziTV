@@ -21,11 +21,13 @@ export interface MediaCollection {
   /** True when the last update kept or skipped items whose TMDB data expired. */
   maintenanceIncomplete: boolean | null;
 }
-/** `GET /media-collections`: one listed collection with how many members it includes. */
+/** `GET /media-collections`: one listed collection with how many members it includes and what they are for. */
 export interface MediaCollectionSummary extends MediaCollection {
   memberCount: number;
   /** Members whose file is missing; they stay included but cannot air. */
   missingCount: number;
+  /** The types its members have, each once. */
+  clipTypes: ClipType[];
 }
 /** `GET /media-collections/tags`: one tag on cataloged items a criterion can name. */
 export interface CatalogTag {

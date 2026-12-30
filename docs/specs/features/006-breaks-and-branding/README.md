@@ -1,6 +1,6 @@
 # Breaks And Branding Feature
 
-Status: Draft
+Status: In Development
 
 This feature makes a channel feel like television between and inside its
 shows: commercials at natural breaks, bumpers, promos, station

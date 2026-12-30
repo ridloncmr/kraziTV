@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { ProgramId } from "../../desktop/contracts.js";
-import type { MediaCollection } from "../../http/contracts/collections.js";
+import type { MediaCollectionSummary } from "../../http/contracts/collections.js";
 import type { AssignmentMember } from "../../http/contracts/programming.js";
 import {
   CollectionOrItemSearch,
@@ -26,7 +26,7 @@ export function MemberRows({
 }: {
   members: readonly AssignmentMember[];
   name: (member: AssignmentMember) => string;
-  collections: MediaCollection[] | undefined;
+  collections: MediaCollectionSummary[] | undefined;
   /** Members other shows play, by member key, which this one cannot add. */
   unavailable: ReadonlyMap<string, string>;
   visible: boolean;

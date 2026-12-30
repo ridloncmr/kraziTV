@@ -1,0 +1,40 @@
+import type { Ref } from "react";
+import { filesWords } from "../../../controls/formatting/files-words.js";
+import { RowMenu } from "../../../controls/popups/row-menu.js";
+import type { ListedBucketMember } from "../../../http/contracts/channel-buckets.js";
+import { leftOutWords, memberKindWords } from "../breaks-words.js";
+
+/** One thing a bucket holds: how much of it can air, why the rest cannot, and its menu. */
+export function BucketRow({
+  ref,
+  member,
+  bucketLabel,
+  locked,
+  onRemove,
+}: {
+  ref: Ref<HTMLTableRowElement>;
+  member: ListedBucketMember;
+  /** The bucket's name, which tells apart the menus of one thing in two buckets. */
+  bucketLabel: string;
+  /** Whether nothing may be changed now, because a write is under way or the list may be old. */
+  locked: boolean;
+  onRemove: () => void;
+}) {
+  const leftOut = leftOutWords(member);
+  return (
+    <tr ref={ref}>
+      <td className="path-cell">
+        {member.name}
+        {leftOut && <div className="warning-label">{leftOut}</div>}
+      </td>
+      <td className="narrow-column">{memberKindWords(member)}</td>
+      <td className="narrow-column">{filesWords(member.clipCount)}</td>
+      <td className="narrow-column">
+        <RowMenu
+          label={`Actions for ${member.name} in ${bucketLabel}`}
+          items={[{ label: "Remove", disabled: locked, onSelect: onRemove }]}
+        />
+      </td>
+    </tr>
+  );
+}
