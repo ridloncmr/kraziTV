@@ -177,8 +177,10 @@ The owner agreed to these on 2026-12-27. All are kraziBrain's.
 - A show whose file is deleted or renamed while it airs plays to its next break,
   and the stand-in airs over its later segments. Without breaks it plays to its
   end.
-- An unreadable clip loses its airtime, pauses delivery for 4.3 s, and slips the
-  timeline by 0.7 s. A clip whose file is cut off loses its remainder and slips
+- An unreadable clip loses its airtime. Its card is held ready before its
+  boundary since 2026-12-30, so it costs the viewer nothing else; it paused
+  delivery for 4.3 s and slipped the timeline by 0.7 s before
+  ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-card-before-the-viewer-runs-out)). A clip whose file is cut off loses its remainder and slips
   it by 2.7 s.
 - The timeline grew about 27 ms at each splice after the first, so a viewer who
   stays tuned slowly falls further behind the live edge.

@@ -102,6 +102,7 @@ export async function listUpcomingCollectionEntries(
  * Inserts one chunk of generated entries in a single multi-row statement. One
  * that airs the same file at the same time as an entry in `replaced` takes that
  * entry's ID, so a worker that has prepared the program can still air it.
+ * Returns the ID of each, in the order given.
  */
 export async function insertEntries(
   trx: Executor,
@@ -110,16 +111,19 @@ export async function insertEntries(
   replaced: readonly DeletedEntry[],
   createId: () => string,
   now: number,
-): Promise<void> {
-  if (entries.length === 0) return;
+): Promise<string[]> {
+  if (entries.length === 0) return [];
   const replacedIds = new Map(
     replaced.map((entry) => [airingKey(entry), entry.id]),
+  );
+  const ids = entries.map(
+    (entry) => replacedIds.get(airingKey(entry)) ?? createId(),
   );
   await trx
     .insertInto("schedule_entries")
     .values(
-      entries.map((entry) => ({
-        id: replacedIds.get(airingKey(entry)) ?? createId(),
+      entries.map((entry, index) => ({
+        id: ids[index] ?? "",
         channel_id: channelId,
         media_item_id: entry.mediaItemId,
         title: entry.title,
@@ -131,11 +135,16 @@ export async function insertEntries(
         media_collection_id: entry.mediaCollectionId,
         playback_mode: entry.playbackMode,
         playback_index: entry.playbackIndex,
+        last_break_media_item_ids:
+          entry.clipProgress === undefined
+            ? null
+            : JSON.stringify(entry.clipProgress.lastBreakMediaItemIds),
         created_at: now,
         updated_at: now,
       })),
     )
     .execute();
+  return ids;
 }
 
 /** Names what airs when, the same for an entry and one generated in its place. */

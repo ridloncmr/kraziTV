@@ -4,7 +4,6 @@ import {
   type Kysely,
   type RawBuilder,
   type Selectable,
-  sql,
 } from "kysely";
 
 import { fromSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
@@ -14,6 +13,10 @@ import {
   loadCollectionMembers,
   loadScheduleMedia,
 } from "../../schedules/persistence/assignment-sources.js";
+import {
+  deleteBreaksFrom,
+  readEntryBreaks,
+} from "../../schedules/persistence/entry-breaks.js";
 import type {
   FromBeginningSource,
   ReservationSourceSettings,
@@ -195,7 +198,9 @@ export async function listBlockingReservations(
  * Writes every cut a reservation made that has already aired into the cut
  * entry's stored end, before the reservation is deleted (ADR 0015): an aired
  * cut can never be withdrawn, and without its reservation nothing would
- * derive it, so history would show the cut program overlapping what aired.
+ * derive it, so history would show the cut program overlapping what aired. An
+ * entry with breaks keeps its media's length, which its segments are worked out
+ * from, and loses the breaks and clips the cut left unaired (ADR 0025).
  */
 export async function settleAiredCuts(
   trx: Executor,
@@ -208,13 +213,30 @@ export async function settleAiredCuts(
   for (const reservation of reservations) {
     for (const cut of [reservation.startsAt, reservation.endsAt]) {
       if (cut > now) continue;
-      await trx
-        .updateTable("schedule_entries")
-        .set({ ends_at: cut, duration_ms: sql<number>`${cut} - starts_at` })
+      const ended = await trx
+        .selectFrom("schedule_entries")
+        .select(["id", "starts_at as startsAt", "duration_ms as durationMs"])
         .where("channel_id", "=", reservation.channelId)
         .where("starts_at", "<", cut)
         .where("ends_at", ">", cut)
         .execute();
+      if (ended.length === 0) continue;
+      const breaks = await readEntryBreaks(
+        trx,
+        ended.map(({ id }) => id),
+      );
+      for (const entry of ended) {
+        const own = breaks.get(entry.id);
+        await trx
+          .updateTable("schedule_entries")
+          .set({
+            ends_at: cut,
+            ...(own === undefined ? { duration_ms: cut - entry.startsAt } : {}),
+          })
+          .where("id", "=", entry.id)
+          .execute();
+        if (own !== undefined) await deleteBreaksFrom(trx, entry, own, cut);
+      }
     }
   }
 }

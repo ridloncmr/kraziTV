@@ -1,5 +1,5 @@
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
-import type { TimerScheduler } from "../../../runtime/clock.js";
+import type { Clock, TimerScheduler } from "../../../runtime/clock.js";
 import type { SignalLogger } from "../../../runtime/signal-logger.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import type { EncoderEvidence } from "../../../video-encoder/contracts.js";
@@ -42,11 +42,13 @@ export type FfmpegSignalSessionOptions = {
   /** Whether a program's media can be read before its process starts. */
   isMediaPresent: (mediaPath: string) => Promise<boolean>;
   timers: TimerScheduler;
+  /** Times how long the broadcast has carried nothing when an item takes over. */
+  clock: Clock;
   /** When a first process on hardware gives way to its software retry. */
   initialHardwareTimeout: ReadinessTimeout;
   /** How long a prepared process or a stand-in may stay silent, from its start, before it fails. */
   itemReadinessTimeoutMs: number;
-  /** How long an airing process may stop producing output before a stand-in replaces it. */
+  /** How long the broadcast may stay silent, before or after an item's first output, before a stand-in airs. */
   outputStallTimeoutMs: number;
   /** How much output a prepared process may hold before its commit. */
   preparedOutputLimitBytes: number;

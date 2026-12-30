@@ -37,6 +37,10 @@ The card can also show for a few seconds between two programs while kraziTV
 saves a scan of many thousands of files. Nothing is wrong with either program,
 and the next one starts from its beginning.
 
+It can also show for a few seconds when a program's file is slow to open, such
+as on a disk that has to wake up. The program starts from its beginning as soon
+as the file opens, and its last seconds are cut if it started too late to finish.
+
 ## Nothing scheduled
 
 If a channel has nothing it can play at all, there is no broadcast: My

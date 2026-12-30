@@ -16,7 +16,7 @@ import {
   HOUR,
   REST_MS,
 } from "../../testing/break-scan-setup.js";
-import { replaceBucket } from "../../testing/bucket-fixtures.js";
+import { itemMember, replaceBucket } from "../../testing/bucket-fixtures.js";
 import { collectionFixture } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { ControlledBreakDetector } from "../../testing/controlled-break-detector.js";
@@ -86,9 +86,7 @@ async function setUp(maxRunning = 1) {
     });
   };
   const hold = (bucket: Bucket, mediaItemId: string) =>
-    replaceBucket(db, channelFixture.id, bucket, [
-      { source: { kind: "media_item", mediaItemId }, hours: null },
-    ]);
+    replaceBucket(db, channelFixture.id, bucket, [itemMember(mediaItemId)]);
   /** Looks again and checks every show, then sees that nothing was measured since. */
   const measuresNothingMore = async () => {
     const before = measured();

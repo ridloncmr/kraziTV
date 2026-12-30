@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import type { Kysely } from "kysely";
+import { type Kysely, sql } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
@@ -184,6 +184,114 @@ describe("purgeRemovedMedia", () => {
   });
 });
 
+describe("purgeRemovedMedia with removed clips", () => {
+  /** Puts one break of these clips after an entry of the `setup` schedule. */
+  async function insertClips(
+    db: Kysely<DatabaseSchema>,
+    entryId: string,
+    mediaItemIds: readonly string[],
+  ) {
+    await db
+      .insertInto("schedule_entry_breaks")
+      .values({ schedule_entry_id: entryId, position: 0, offset_ms: null })
+      .execute();
+    await db
+      .insertInto("schedule_break_clips")
+      .values(
+        mediaItemIds.map((mediaItemId, position) => ({
+          schedule_entry_id: entryId,
+          break_position: 0,
+          position,
+          source_kind: "media_item" as const,
+          media_item_id: mediaItemId,
+          kind: "commercial" as const,
+          duration_ms: 30_000 + position,
+        })),
+      )
+      .execute();
+  }
+
+  /** Lists each clip as `<entry> <file> <length>`, in airing order. */
+  async function readClips(db: Kysely<DatabaseSchema>) {
+    const rows = await db
+      .selectFrom("schedule_break_clips")
+      .selectAll()
+      .orderBy("schedule_entry_id")
+      .orderBy("position")
+      .execute();
+    return rows.map(
+      (row) =>
+        `${row.schedule_entry_id} ${row.media_item_id} ${row.duration_ms}`,
+    );
+  }
+
+  it("keeps one an unended entry airs until it ends, and clears it from ended ones", async () => {
+    const { db } = await setup();
+    // Airs a program of the kept item-003 until a minute after now.
+    await db
+      .updateTable("schedule_entries")
+      .set({ media_item_id: "item-003" })
+      .where("id", "=", "channel-other-entry-1")
+      .execute();
+    await insertClips(db, "channel-other-entry-0", ["item-004", "item-003"]);
+    await insertClips(db, "channel-other-entry-1", ["item-004"]);
+    // Goes with its entry, whose program is purged.
+    await insertClips(db, "entry-0", ["item-003"]);
+    const itemIds = async () =>
+      (
+        await db.selectFrom("media_items").select("id").orderBy("id").execute()
+      ).map(({ id }) => id);
+
+    await purgeRemovedMedia(db, () => NOW);
+
+    await expect(itemIds()).resolves.toEqual(["item-003", "item-004"]);
+    await expect(readClips(db)).resolves.toEqual([
+      "channel-other-entry-0 null 30000",
+      "channel-other-entry-0 item-003 30001",
+      "channel-other-entry-1 item-004 30000",
+    ]);
+
+    await purgeRemovedMedia(db, () => NOW + MINUTE);
+
+    await expect(itemIds()).resolves.toEqual(["item-003"]);
+    await expect(readClips(db)).resolves.toEqual([
+      "channel-other-entry-0 null 30000",
+      "channel-other-entry-0 item-003 30001",
+      "channel-other-entry-1 null 30000",
+    ]);
+  });
+
+  it("clears a long history a part at a time", async () => {
+    const { db } = await setup();
+    await insertClips(
+      db,
+      "channel-other-entry-0",
+      Array.from({ length: 4_500 }, () => "item-004"),
+    );
+    let parts = 0;
+    const counted = countQueries(db, (node) => {
+      if (JSON.stringify(node).includes("update schedule_break_clips")) {
+        parts += 1;
+      }
+    });
+
+    await purgeRemovedMedia(counted.db, () => NOW);
+
+    expect(parts).toBe(2);
+    expect(new Set(await readClips(db)).size).toBe(4_500);
+    expect(
+      (await readClips(db)).filter((clip) => clip.includes("item-004")),
+    ).toEqual([]);
+    await expect(
+      db
+        .selectFrom("media_items")
+        .select("id")
+        .where("id", "=", "item-004")
+        .execute(),
+    ).resolves.toEqual([]);
+  });
+});
+
 describe("purgeRemovedMedia with a long history", () => {
   const LONG = 4_500;
   const SHORT = 100;
@@ -263,6 +371,67 @@ describe("purgeRemovedMedia with a long history", () => {
       { channel_id: channelId, schedule_revision: 4 },
       { channel_id: OTHER_CHANNEL, schedule_revision: 8 },
     ]);
+  });
+
+  it("deletes breaks and clips a part at a time, each in a transaction of its own", async () => {
+    const { db, channelId } = await setupHistory();
+    // With 17 clips in a break, each of these entries has 18 rows.
+    const withClips = db
+      .selectFrom("schedule_entries")
+      .select("id")
+      .where("channel_id", "=", channelId)
+      .where("sequence_number", "<", 500);
+    await db
+      .deleteFrom("schedule_entries")
+      .where("id", "not in", withClips)
+      .execute();
+    const breaks = (await withClips.execute()).map(({ id }) => ({
+      schedule_entry_id: id,
+      position: 0,
+      offset_ms: null,
+    }));
+    await db.insertInto("schedule_entry_breaks").values(breaks).execute();
+    const clips = breaks.flatMap(({ schedule_entry_id }) =>
+      Array.from({ length: 17 }, (_, position) => ({
+        schedule_entry_id,
+        break_position: 0,
+        position,
+        source_kind: "media_item" as const,
+        media_item_id: "item-003",
+        kind: "commercial" as const,
+        duration_ms: 30_000,
+      })),
+    );
+    for (const chunk of parameterChunks(clips)) {
+      await db.insertInto("schedule_break_clips").values(chunk).execute();
+    }
+    const countRows = async () => {
+      const { rows } = await sql<{ n: number }>`select
+        (select count(*) from schedule_entries)
+        + (select count(*) from schedule_entry_breaks)
+        + (select count(*) from schedule_break_clips) as n`.execute(db);
+      return rows[0]?.n ?? 0;
+    };
+    let purging = true;
+    const purge = purgeRemovedMedia(db, () => NOW).finally(() => {
+      purging = false;
+    });
+    // Each read waits for the transaction before it, so it sees every commit.
+    const left = [await countRows()];
+    while (purging) {
+      left.push(await countRows());
+      // Reads settle without the event loop, which the purge waits for.
+      await yieldToEventLoop();
+    }
+    await purge;
+
+    expect(left[0]).toBe(9_500);
+    // 222 entries' breaks fit in a part. The entries themselves go last.
+    const deleted = left
+      .slice(1)
+      .map((rows, index) => (left[index] ?? 0) - rows)
+      .filter((rows) => rows > 0);
+    expect(deleted).toEqual([3_996, 3_996, 1_008, 500]);
   });
 
   it("stops between two channels when told to, leaving the rest for the next purge", async () => {

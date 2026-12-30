@@ -13,8 +13,11 @@ import {
   CHANNEL,
   current,
   expectCleanDecode,
+  longestGapMs,
   program,
   runFfmpeg,
+  STALL_RECOVERY_CEILING_MS,
+  STALL_TIMEOUT_MS,
   startManager,
   wait,
 } from "./real-ffmpeg.js";
@@ -23,8 +26,6 @@ const ITEM_MS = 8_000;
 /** Long enough that a stall detected seconds in still airs its stand-in. */
 const LONG_ITEM_MS = 14_000;
 const PREPARE_LEAD_MS = 3_000;
-/** The packager's own limit on an airing process that writes nothing. */
-const STALL_TIMEOUT_MS = 5_000;
 /**
  * The longest kraziTV may take to start a stand-in's process once the item it
  * replaces cannot air. This is the part kraziTV controls.
@@ -44,11 +45,6 @@ const KILL_GAP_WINDOW_MS = KILL_GAP_CEILING_MS + 1_000;
  * Its process is already warm.
  */
 const RESUME_GAP_CEILING_MS = 2_500;
-/**
- * The longest pause a viewer may see when the airing process goes silent:
- * the stall timeout, then a cold stand-in's start.
- */
-const STALL_RECOVERY_CEILING_MS = STALL_TIMEOUT_MS + 2_500;
 /** What the stand-in's drawtext filter writes, which names its process. */
 const STAND_IN_MARKER = "Programming offline";
 
@@ -145,29 +141,6 @@ async function waitUntil(
     if (Date.now() > deadline) throw new Error("Condition never held");
     await wait(20);
   }
-}
-
-/**
- * The longest pause between chunk arrivals inside `[from, to]`. A pause still
- * running at `to` counts up to there, so one that outlasts the window is not
- * missed.
- */
-function longestGapMs(
-  arrivals: readonly number[],
-  from: number,
-  to: number,
-): number {
-  const inside = arrivals.filter((at) => at >= from && at <= to);
-  inside.push(to);
-  expect(inside.length).toBeGreaterThan(2);
-  let longest = 0;
-  for (let index = 1; index < inside.length; index += 1) {
-    longest = Math.max(
-      longest,
-      (inside[index] ?? 0) - (inside[index - 1] ?? 0),
-    );
-  }
-  return longest;
 }
 
 /**
