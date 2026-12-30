@@ -90,6 +90,7 @@ async function setup(seedDatabase = seed, channelIds: string[] = []) {
         assertListed: detector.assertListed,
         channelsWithCommercials: async () => channelIds,
         maxRunning: 1,
+        isOnAir: () => false,
         isScanning: () => scan.running,
         now: () => FIXTURE_TIME,
         timers: new ManualTimers(),

@@ -119,7 +119,7 @@ export interface BreakScanProgress {
   hasStartedUnasked: boolean;
   /** Whether a media scan is running, which no check starts beside. */
   isScanning: boolean;
-  /** How many files may be checked at once. */
+  /** How many files may be checked at once now, fewer while a channel is on the air. */
   maxRunning: number;
   /** When each check under way started, by media item, oldest first. */
   running: ReadonlyMap<string, number>;

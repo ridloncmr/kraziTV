@@ -65,6 +65,11 @@ type ChannelStreamManagerOptions = {
   timers: TimerScheduler;
   idleGraceMs: number;
   logger: SignalLogger;
+  /**
+   * Hears of each worker as it starts, once `hasWorkers` counts it, so other
+   * work on the machine can give way. It must neither wait nor throw.
+   */
+  onWorkerStarting?: (() => void) | undefined;
 };
 
 /** Serializes channel broadcast creation, publication, and terminal cleanup. */
@@ -253,6 +258,7 @@ export class ChannelStreamManager implements ChannelStreamManagerContract {
         channelId,
         this.startPendingLifecycle(channelId, waiter),
       );
+      this.options.onWorkerStarting?.();
     }
   }
 
