@@ -28,6 +28,10 @@ that has written nothing when its commit comes is now watched for silence too,
 counted from the broadcast's last output. See
 [the amendment](#amendment-2026-12-30-a-card-before-the-viewer-runs-out).
 
+Amended again on 2026-12-30: a file that ends before its cataloged length keeps
+its last frame, in silence, for up to 3.5 s of the airtime it leaves. See
+[that amendment](#amendment-2026-12-30-a-file-that-ends-early).
+
 ## Context
 
 A signal session serves one channel from successive FFmpeg processes, one
@@ -179,10 +183,65 @@ break or the file, and had 7.6 s in hand at a boundary that is met:
   picture freeze.
 - A clip that dies less than a second or so before its boundary still costs the
   rest of its card's start.
-- **A clip that ends early gets no card, and its missing time is lost for good.**
-  This is a known limit, and was so before. A half-copied clip opens, sends what
-  it has, and finishes cleanly. The five silent seconds after that are longer than
-  the clip. Six 3 s clips cut to half their bytes cost a viewer 5.0 s.
 
 What stays as it was: an item that fails or falls silent once it is on the air
 gets a card that starts cold, and is not restarted.
+
+## Amendment 2026-12-30: A File That Ends Early
+
+A half-copied file opens, sends what it has, and finishes cleanly. Nothing filled
+the rest of its airtime. A black tail is planned from the cataloged length, which
+such a file still claims, so FFmpeg was never told to add one, and the card waits
+for five silent seconds, longer than a short clip lasts. Each such clip cost the
+viewer what it was short of, for good.
+
+- **Every program without a black tail repeats its last frame, in silence, for up
+  to 3.5 s after its file ends, and never past its airtime.** A file as long as
+  its airtime adds nothing: the output was the same size, byte for byte, on
+  FFmpeg 6.1, 7.1, and 8.0. FFmpeg writes the tail at once, so it still finishes
+  about three seconds before the boundary.
+- **3.5 s lasts until the card.** The file is all sent about three seconds ahead,
+  five silent seconds follow, and the card needs about 1.2 s, so it airs about
+  3.2 s after the file's end. A longer tail would put the viewer further behind
+  the schedule each time.
+- **It is the last frame and not black.** FFmpeg's filter makes black even from a
+  file with no frame at all, which then aired in place of the card held for it.
+  It also keeps a file a few frames short from flashing black.
+- **An item with sound but no picture to send fails.** Its file is cut off before
+  the part this item airs, as a later segment of a show can be. The sound would
+  only be the silence added here. It gets its card before the boundary, as a file
+  that sends nothing always has. So does a file with no sound of its own, which
+  until now sent silence without a picture. A program whose picture ends well
+  before its sound fails the same way when a segment starts after the picture's
+  end, but only once that segment is all sent, so a card may show for its last
+  second or two.
+- **The five seconds count from the process's end when that came before its
+  boundary**, not from the commit. A clip with a second or so left is all sent
+  before its boundary, so its card would otherwise come up to three seconds too
+  late. How late the boundary itself is does not count.
+
+Measured as in the amendment above, one run each. The most each run took from
+what the viewer had in hand:
+
+| Case                                                         | Before | Now   |
+| ------------------------------------------------------------ | ------ | ----- |
+| Six good 3 s clips                                           | None   | None  |
+| Six 3 s clips cut to half their bytes                        | 5.0 s  | None  |
+| Nine 3 s clips: half, good, unreadable, and never opening    | 6.7 s  | 2.5 s |
+| Three 10 s clips cut to 5 s                                  | 8.5 s  | None  |
+| Three 10 s clips cut to about 1 s                            | 13.6 s | 0.4 s |
+| Three 10 s clips with nothing left to read                   | None   | None  |
+| An unreadable clip, then a boundary 4 s late                 | 3.5 s  | 3.5 s |
+| A 3 s clip cut to half its bytes, then a boundary 7.5 s late | 4.1 s  | 2.6 s |
+
+- What the nine clips still take comes from the two that never open.
+- **A viewer now ends up to about 0.3 s further behind the schedule for each 3 s
+  clip cut off, and about 0.7 s for each 10 s one.** Part of that is the gap that
+  follows any near-silent ending
+  ([ADR 0021](0021-continuous-splice-timestamps.md)); the longer ones also have a
+  card. That time is in hand, not lost.
+- **A session's first program tuned at its start reads only 1.5 s ahead**, so if
+  more than 3.5 s of it is missing, it can still cost about a second and a half
+  before its card. This is worked out, not measured.
+- A cut learned just after the tail was sent airs that much of the held frame
+  before what follows.

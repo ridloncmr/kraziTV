@@ -180,8 +180,10 @@ The owner agreed to these on 2026-12-27. All are kraziBrain's.
 - An unreadable clip loses its airtime. Its card is held ready before its
   boundary since 2026-12-30, so it costs the viewer nothing else; it paused
   delivery for 4.3 s and slipped the timeline by 0.7 s before
-  ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-card-before-the-viewer-runs-out)). A clip whose file is cut off loses its remainder and slips
-  it by 2.7 s.
+  ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-card-before-the-viewer-runs-out)). A clip whose file is cut off loses its remainder too. It slipped
+  the timeline by 2.7 s; since 2026-12-30 its last frame holds until the card or
+  the boundary, so it costs the viewer nothing else
+  ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-file-that-ends-early)).
 - The timeline grew about 27 ms at each splice after the first, so a viewer who
   stays tuned slowly falls further behind the live edge.
 - Changing the prepare lead changes how short a clip may be, and how near an end

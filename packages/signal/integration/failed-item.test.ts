@@ -219,7 +219,11 @@ describe("real FFmpeg failed item", () => {
     const airedS =
       (after?.frames[0]?.atS ?? 0) - (clipped?.frames[0]?.atS ?? 0);
     expect(airedS).toBeGreaterThan((clips.length * CLIP_MS) / 1_000 - 0.5);
-    expect(airedS).toBeLessThan((clips.length * CLIP_MS) / 1_000 + 0.5);
+    // Each clip that ends in silence, a card included, leaves a gap of about a
+    // quarter second after it (ADR 0021). None airs past its boundary otherwise.
+    expect(airedS).toBeLessThan(
+      (clips.length * CLIP_MS) / 1_000 + clips.length * 0.3,
+    );
   }, 60_000);
 
   it("holds a card for a part of a program that its cut-off file no longer reaches", async () => {
@@ -229,6 +233,8 @@ describe("real FFmpeg failed item", () => {
         program("beyond", cutOffPath, at + 2 * ITEM_MS, ITEM_MS, {
           sourceFacts: videoFacts(640, 360),
           startOffsetMs: 60_000,
+          // What the catalog still says of the whole file.
+          durationMs: 120_000,
         }),
         program("last", tonedPath, at + 3 * ITEM_MS, 10_000),
       ],
