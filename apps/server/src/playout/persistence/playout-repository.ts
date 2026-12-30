@@ -91,6 +91,25 @@ export async function listPlayoutEntriesAround(
   return [...latest, ...later].map(toPlayoutEntry);
 }
 
+/** Whether the channel's schedule holds at least `count` entries starting after `at`. */
+export async function hasEntriesAfter(
+  trx: Executor,
+  channelId: string,
+  at: number,
+  count: number,
+): Promise<boolean> {
+  const row = await trx
+    .selectFrom("schedule_entries")
+    .select("id")
+    .where("channel_id", "=", channelId)
+    .where("starts_at", ">", at)
+    .orderBy("starts_at")
+    .limit(1)
+    .offset(count - 1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
 /**
  * Lists the ranges of the channel's reservations ending after `after`, the
  * only ones that can explain off-air time or cut an entry from then on, leaving

@@ -314,10 +314,30 @@ entries are written, never what airs.
 Public responses omit `mediaPath` and `hasAudio`. Instants are UTC ISO 8601
 strings; durations and offsets are integer milliseconds.
 
-Both endpoints ensure schedule coverage before answering. When a read finds
-coverage missing, the server ensures coverage once and retries the read once.
-If coverage is still short, because another writer won the race, the request
-fails with a retryable `503 schedule_busy`.
+Both endpoints ensure the schedule coverage their answer needs before giving
+it. When a read finds that coverage missing, the server ensures coverage once and
+retries the read once. If coverage is still short, because another writer won the
+race, the request fails with a retryable `503 schedule_busy`.
+
+The now endpoint, and the current and following lookups of a channel stream
+worker, need every entry the answer is read from, not a full horizon. While
+coverage has not lapsed and those entries are stored, they answer at once, and a
+horizon that falls short is extended afterwards. The exception is a schedule whose
+first chunk is written and whose others are about to follow: the lookup finishes
+it first, because each chunk advances the revision.
+
+- **When**: 11 seconds later, the longest a worker may take from a lookup to its
+  commit. The extension advances the schedule revision, which would make a
+  prepared item stale. Each worker lookup starts the wait over, for at most a
+  minute; the next lookup then extends first.
+- **How often**: once per channel however many lookups asked, and one channel at
+  a time, because each extension holds the one database connection.
+- **If it does not happen**: a failure is logged and the channel's next lookup
+  asks again. Shutdown waits for a running extension and drops waiting ones;
+  startup ensures every enabled channel's coverage.
+
+Extending first made channels that change programs together wait for each other's
+extensions, past the time a worker has to change programs.
 
 | Channel condition                | `/now`                                   | `/playout`                                    |
 | -------------------------------- | ---------------------------------------- | --------------------------------------------- |

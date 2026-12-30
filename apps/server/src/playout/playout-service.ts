@@ -4,11 +4,13 @@ import {
   type FollowingPlayout,
   type PlayoutCursor,
 } from "@krazitv/krazi-brain";
+import { SystemRuntime, type TimerScheduler } from "@krazitv/signal";
 import type { Kysely } from "kysely";
 
 import { readBroadcastProfile } from "../broadcast-profiles/broadcast-profile-repository.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { ScheduleLog } from "../schedules/contracts.js";
+import { CoverageExtender } from "../schedules/extension/coverage-extender.js";
 import type { ScheduleService } from "../schedules/schedule-service.js";
 import type {
   CoverageRequirement,
@@ -20,6 +22,8 @@ import type {
   PlayoutTimeline,
 } from "./contracts.js";
 import {
+  isChannelStateStored,
+  isFollowingStored,
   readChannelStateAt,
   readFollowing,
   readTimeline,
@@ -29,6 +33,8 @@ import { readPlayoutSnapshot } from "./persistence/playout-snapshot.js";
 interface PlayoutServiceOptions {
   /** Passed to every snapshot; a test pause point. */
   afterRevisionRead?: PlayoutSnapshotOptions["afterRevisionRead"];
+  /** Times the extensions that follow a lookup; defaults to native timers. */
+  timers?: TimerScheduler | undefined;
 }
 
 /**
@@ -36,20 +42,27 @@ interface PlayoutServiceOptions {
  * the only clock playout reads, so a read evaluates the same time the write
  * generates coverage for.
  */
-type CoverageWriter = Pick<ScheduleService, "ensureCoverage" | "now">;
+type CoverageWriter = Pick<
+  ScheduleService,
+  "ensureCoverage" | "isUnfinished" | "now"
+>;
 
 /**
  * Answers what a channel transmits from schedule snapshots. Never writes SQL
- * itself: a snapshot that finds coverage short ends, `ensureCoverage` writes,
- * and exactly one more snapshot answers, so reads of a covered channel never
- * take write authority.
+ * itself. A lookup of what airs now or next answers from what is stored when
+ * that decides it, and a horizon it found short is extended afterwards, so
+ * channels changing programs together never wait for each other's extensions.
+ * Otherwise a snapshot that finds coverage short ends, `ensureCoverage` writes,
+ * and exactly one more snapshot answers.
  */
 export class PlayoutService {
   readonly #db: Kysely<DatabaseSchema>;
   readonly #schedules: CoverageWriter;
+  readonly #extender: CoverageExtender;
   readonly #afterRevisionRead: PlayoutSnapshotOptions["afterRevisionRead"];
 
-  // The snapshot hook is injectable so concurrency tests can pause a read.
+  // The snapshot hook and timers are injectable so tests can pause a read and
+  // step through the wait before an extension.
   constructor(
     db: Kysely<DatabaseSchema>,
     schedules: CoverageWriter,
@@ -57,7 +70,16 @@ export class PlayoutService {
   ) {
     this.#db = db;
     this.#schedules = schedules;
+    this.#extender = new CoverageExtender(
+      schedules,
+      options.timers ?? new SystemRuntime(),
+    );
     this.#afterRevisionRead = options.afterRevisionRead;
+  }
+
+  /** Stops extending schedules, before the database closes. */
+  shutdown(): Promise<void> {
+    return this.#extender.shutdown();
   }
 
   /**
@@ -72,12 +94,19 @@ export class PlayoutService {
     log: ScheduleLog,
   ): Promise<ChannelState | PlayoutFailure> {
     const evaluatedAt = at ?? this.#schedules.now();
-    return this.#readCovered(channelId, log, at, (trx, revision, anchorTime) =>
-      readChannelStateAt(
-        trx,
-        { channelId, scheduleRevision: revision, anchorTime },
-        evaluatedAt,
-      ),
+    return this.#readCovered(
+      channelId,
+      log,
+      {
+        through: at,
+        isStored: (trx) => isChannelStateStored(trx, channelId, evaluatedAt),
+      },
+      (trx, revision, anchorTime) =>
+        readChannelStateAt(
+          trx,
+          { channelId, scheduleRevision: revision, anchorTime },
+          evaluatedAt,
+        ),
     );
   }
 
@@ -91,10 +120,15 @@ export class PlayoutService {
     at: number,
     log: ScheduleLog,
   ): Promise<CurrentBroadcast | PlayoutFailure> {
+    const mayAnswerFirst = this.#extender.postpone(channelId);
     return this.#readCovered(
       channelId,
       log,
-      at,
+      {
+        through: at,
+        isStored: async (trx) =>
+          mayAnswerFirst && isChannelStateStored(trx, channelId, at),
+      },
       async (trx, revision, anchorTime) => ({
         kind: "broadcast",
         state: await readChannelStateAt(
@@ -109,8 +143,7 @@ export class PlayoutService {
 
   /**
    * Selects up to `count` contiguous playable items, programs and planned
-   * off-air time, after the cursor, with a full horizon of coverage ensured
-   * first.
+   * off-air time, after the cursor, for a channel stream worker to prepare.
    */
   async getFollowing(
     channelId: string,
@@ -120,10 +153,14 @@ export class PlayoutService {
   ): Promise<FollowingPlayout | PlayoutFailure> {
     // A bad count is a programming error; reject it before any coverage write.
     assertFollowingCount(count);
+    const mayAnswerFirst = this.#extender.postpone(channelId);
     return this.#readCovered(
       channelId,
       log,
-      undefined,
+      {
+        isStored: async (trx) =>
+          mayAnswerFirst && isFollowingStored(trx, channelId, cursor, count),
+      },
       (trx, revision, anchorTime) =>
         readFollowing(
           trx,
@@ -149,7 +186,7 @@ export class PlayoutService {
     return this.#readCovered(
       channelId,
       log,
-      end,
+      { through: end },
       async (trx, revision, anchorTime) => ({
         kind: "timeline",
         channelId,
@@ -166,21 +203,33 @@ export class PlayoutService {
 
   /**
    * Runs `read` in a snapshot covering a full horizon, or `through` when
-   * later. On a shortfall it ensures coverage once and retries once against
-   * the first snapshot's target, so a moving clock never makes the retry
-   * demand more than the write reached.
+   * later, or in one whose `isStored` says less is enough, which extends the
+   * channel afterwards. On any other shortfall it ensures coverage once and
+   * retries once against the first snapshot's target, so a moving clock never
+   * makes the retry demand more than the write reached.
    */
   async #readCovered<T>(
     channelId: string,
     log: ScheduleLog,
-    through: number | undefined,
+    horizon: Omit<Extract<CoverageRequirement, { kind: "horizon" }>, "kind">,
     read: PlayoutSnapshotRead<T>,
   ): Promise<T | PlayoutFailure> {
+    const { through, isStored } = horizon;
     const first = await this.#snapshot(
       channelId,
-      { kind: "horizon", through },
+      {
+        kind: "horizon",
+        through,
+        isStored: async (trx) =>
+          isStored !== undefined &&
+          !this.#schedules.isUnfinished(channelId) &&
+          isStored(trx),
+      },
       read,
     );
+    if (first.kind === "ok" && first.fallsShort) {
+      this.#extender.extendLater(channelId, log);
+    }
     if (first.kind !== "coverage_needed") return unwrapSnapshot(first);
 
     const coverage = await this.#schedules.ensureCoverage(

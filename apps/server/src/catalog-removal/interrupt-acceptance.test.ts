@@ -50,8 +50,9 @@ function removeAiring(
 }
 
 describe("catalog removal with airing interrupt", () => {
-  it("replaces the airing entry from now, purges the removed item, and stops the worker after the commit", async () => {
-    const { server, db, clock, runtime } = await startInterruptServer();
+  it("replaces the airing entry from now, stops the worker after the commit, and leaves the removed item to the next purge", async () => {
+    const { server, db, clock, runtime, dependencies } =
+      await startInterruptServer();
     const revision = (await readOnlyScheduleState(db)).schedule_revision;
     const [airing] = await readScheduleEntries(db, CHANNEL_ID);
     let entriesAtStop: string[] = [];
@@ -82,7 +83,8 @@ describe("catalog removal with airing interrupt", () => {
     await expect(readOnlyScheduleState(db)).resolves.toMatchObject({
       schedule_revision: revision + 1,
     });
-    // Nothing holds the interrupted item any more, so the same commit purged it.
+    // Nothing holds the interrupted item any more.
+    await dependencies.catalogRemovals.purge(recordingLog());
     await expect(
       db.selectFrom("media_items").select("id").where("id", "=", A).execute(),
     ).resolves.toEqual([]);

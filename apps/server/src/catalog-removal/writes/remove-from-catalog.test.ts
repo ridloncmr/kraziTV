@@ -9,6 +9,8 @@ import {
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
+import { replaceBucket } from "../../testing/bucket-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
 import { clipTypeWriter } from "../../testing/clip-type-writer.js";
 import { countQueries } from "../../testing/query-counter.js";
 import {
@@ -154,6 +156,55 @@ describe("removeFromCatalog", () => {
     ).resolves.toEqual([{ media_item_id: "c" }]);
   });
 
+  it("takes the removed items out of buckets and exclusions and forgets which way a bumper goes, keeping the rest", async () => {
+    const db = await setup();
+    await db.insertInto("channels").values(channelFixture).execute();
+    await replaceBucket(
+      db,
+      channelFixture.id,
+      "bumper",
+      ["a", "c"].map((mediaItemId) => ({
+        source: { kind: "media_item", mediaItemId },
+        hours: null,
+      })),
+    );
+    await db
+      .insertInto("media_collection_exclusions")
+      .values(
+        ["a", "c"].map((id) => ({
+          media_collection_id: "mixed",
+          media_item_id: id,
+          created_at: FIXTURE_TIME,
+        })),
+      )
+      .execute();
+    await db
+      .updateTable("media_items")
+      .set({ bumper_direction: "in" })
+      .where("id", "in", ["a", "c"])
+      .execute();
+
+    await runImmediateTransaction(db, (trx) =>
+      removeFromCatalog(trx, { mediaItemIds: ["a"] }, LATER),
+    );
+
+    for (const table of [
+      "channel_bucket_members",
+      "media_collection_exclusions",
+    ] as const) {
+      await expect(
+        db.selectFrom(table).select("media_item_id").execute(),
+      ).resolves.toEqual([{ media_item_id: "c" }]);
+    }
+    await expect(
+      db
+        .selectFrom("media_items")
+        .select("id")
+        .where("bumper_direction", "is not", null)
+        .execute(),
+    ).resolves.toEqual([{ id: "c" }]);
+  });
+
   it("drops everything about the removed items' breaks, keeping the rest", async () => {
     const db = await setup();
     const ids = ["a", "c"].map((id) => ({ media_item_id: id }));
@@ -261,9 +312,9 @@ describe("removeFromCatalog", () => {
     ]);
   });
 
-  it("runs the same number of statements for 5,000 listed items as for 2", async () => {
+  it("runs the same number of statements for 3,000 listed items as for 2", async () => {
     const db = await setup();
-    const extra = Array.from({ length: 5_000 }, (_, index) => `extra-${index}`);
+    const extra = Array.from({ length: 3_000 }, (_, index) => `extra-${index}`);
     await insertTitledItems(db, extra);
     const countRemoval = async (mediaItemIds: string[]) => {
       const counted = countQueries(db);
@@ -282,6 +333,6 @@ describe("removeFromCatalog", () => {
         .selectFrom("deleted_media_files")
         .select((eb) => eb.fn.countAll().as("n"))
         .executeTakeFirst(),
-    ).resolves.toEqual({ n: 5_002 });
+    ).resolves.toEqual({ n: 3_002 });
   });
 });

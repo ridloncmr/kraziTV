@@ -221,7 +221,14 @@ describe("playout timeline acceptance", () => {
     );
     expect(timeline.status).toBe(200);
     expect(Object.keys(timeline.body).sort()).toEqual(TIMELINE_FIELDS);
-    expect(timeline.body.scheduleRevision).toBe(joined.body.scheduleRevision);
+    // The guide read extended the schedule, which the join before it left for
+    // later: the revision moved on, and what airs stayed.
+    const rejoined = await readNow(first.server, channelId);
+    expect(timeline.body.scheduleRevision).toBe(rejoined.body.scheduleRevision);
+    expect(rejoined.body).toEqual({
+      ...joined.body,
+      scheduleRevision: joined.body.scheduleRevision + 1,
+    });
     for (const playoutItem of timeline.body.items) {
       expectPublicItem(playoutItem, ITEM_FIELDS);
     }

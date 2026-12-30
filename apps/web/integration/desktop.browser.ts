@@ -238,9 +238,13 @@ test("removes selected media through the Media Library against real routes", asy
     media.getByRole("checkbox", { name: "Select Southwoods" }),
   ).not.toBeChecked();
   await expect(remove).toBeDisabled();
-  // Nothing airs it, so the removal purged the row in the same commit.
+  // The row itself goes in a purge some seconds later.
   await expect(
-    db.selectFrom("media_items").select("title").execute(),
+    db
+      .selectFrom("media_items")
+      .select("title")
+      .where("removed_at", "is", null)
+      .execute(),
   ).resolves.toEqual([{ title: "Southwoods" }]);
   expect(errors).toEqual([]);
 });

@@ -72,8 +72,13 @@ steps at that episode and replay everything after it. The limits of the two are:
   from stops the steps, so it airs next, and copies that follow it air again.
   With no aired file left in the list, that can be near the top. A collection
   converted to manual follows this from its next regeneration.
+- In a list arranged by hand that holds the same episode or movie in two files,
+  swapping files can take the show back to replay several programs.
+- In a list arranged by hand whose order was changed after its programs aired,
+  swapping files can take the show back in the same way.
 - An automatic folder collection is in path order. Swapped copies keep the show's
-  place there only when their paths sort where the old files' did.
+  place there only when their paths sort where the old files' did. Otherwise the
+  show goes on from where the copy sorts, and one that sorts last starts it over.
 
 This replaces the recorded position as the fallback for an item that left: once
 items leave a list, their old position numbers skip programs or repeat them. It
@@ -150,10 +155,11 @@ Catalog -> Media collections -> Programming blocks -> Schedule entries -> Playou
   selected and the ordered position it held. When membership or the effective
   order changes, selection resumes after that item in the new order, wrapping
   at the end. If the item has left the collection, the 2026-12-29 amendment says
-  which program or other file takes its place. Position alone is not enough once orders can change
-  under a running channel: it would silently skip or replay content the identity
-  still locates. Content may still replay or skip after a large reorder; kraziTV
-  shows the upcoming selections rather than tracking a watched set.
+  which program or other file takes its place. Position alone is not enough once
+  orders can change under a running channel: it would silently skip or replay
+  content the identity still locates. Content may still replay or skip after a
+  large reorder; kraziTV shows the upcoming selections rather than tracking a
+  watched set.
 - Random selection stays deterministic: it derives from a seed scoped to the
   channel and collection plus that collection's selection index.
 - How a collection was built (manually today; automatically or by rule later)

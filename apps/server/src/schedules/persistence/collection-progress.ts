@@ -9,18 +9,25 @@ import {
   type RestorableEntry,
   restorePlaybackProgress,
 } from "@krazitv/krazi-brain";
-import type { Insertable, Kysely } from "kysely";
+import { type Insertable, type Kysely, sql } from "kysely";
 
 import type { ChannelCollectionProgressTable } from "../../database/schema/channel-collection-progress-table.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { parameterChunks } from "../../database/writes/parameter-chunks.js";
 import type { ProgressScope } from "../contracts.js";
-import { findLatestSwappedProgram } from "./aired-content.js";
+import {
+  findLatestSwappedProgram,
+  readAiredContents,
+} from "./aired-content.js";
 
 // Every function here takes the caller's executor, as the schedule
 // repository's do: progress is written only inside the schedule
 // transaction that writes the entries it describes.
 
 type Executor = Kysely<DatabaseSchema>;
+
+/** One collection in one mode, as one channel plays it. */
+type ShowScope = Omit<ProgressScope, "channelId">;
 
 /**
  * Loads the channel's progress through each collection and mode, leaving
@@ -29,35 +36,41 @@ type Executor = Kysely<DatabaseSchema>;
 export async function loadProgress(
   trx: Executor,
   channelId: string,
-  scopes: readonly Omit<ProgressScope, "channelId">[],
+  scopes: readonly ShowScope[],
 ): Promise<CollectionProgress[]> {
-  const loaded: CollectionProgress[] = [];
-  for (const { mediaCollectionId, playbackMode } of scopes) {
-    const row = await trx
-      .selectFrom("channel_collection_progress")
-      .select([
-        "last_media_item_id",
-        "last_position",
-        "next_selection_index",
-        "reset_count",
-      ])
-      .where("channel_id", "=", channelId)
-      .where("media_collection_id", "=", mediaCollectionId)
-      .where("playback_mode", "=", playbackMode)
-      .executeTakeFirst();
-    if (row === undefined) continue;
-    loaded.push({
-      mediaCollectionId,
-      playbackMode,
-      progress: {
-        lastMediaItemId: row.last_media_item_id,
-        lastPosition: row.last_position,
-        nextSelectionIndex: row.next_selection_index,
-        resetCount: row.reset_count,
-      },
-    });
-  }
-  return loaded;
+  const rows = await trx
+    .selectFrom("channel_collection_progress")
+    .select([
+      "media_collection_id",
+      "playback_mode",
+      "last_media_item_id",
+      "last_position",
+      "next_selection_index",
+      "reset_count",
+    ])
+    .where("channel_id", "=", channelId)
+    .execute();
+  const stored = new Map(
+    rows.map((row) => {
+      const entry: CollectionProgress = {
+        mediaCollectionId: row.media_collection_id,
+        playbackMode: row.playback_mode,
+        progress: {
+          lastMediaItemId: row.last_media_item_id,
+          lastPosition: row.last_position,
+          nextSelectionIndex: row.next_selection_index,
+          resetCount: row.reset_count,
+        },
+      };
+      return [progressKey(entry), entry];
+    }),
+  );
+  return scopes.flatMap((scope) => stored.get(progressKey(scope)) ?? []);
+}
+
+/** Names one collection in one mode, to look a channel's progress up by. */
+export function progressKey(scope: ShowScope): string {
+  return `${scope.mediaCollectionId}\u0000${scope.playbackMode}`;
 }
 
 /**
@@ -76,10 +89,10 @@ export async function restoreProgress(
   // Each comes from its stored row, so the two lists match one to one. Most
   // shows already are where they resume, and a write costs more than a read.
   const stored = await loadProgress(trx, channelId, restored);
-  for (const [index, progress] of restored.entries()) {
-    if (isDeepStrictEqual(progress, stored[index])) continue;
-    await upsertProgress(trx, channelId, progress, now);
-  }
+  const moved = restored.filter(
+    (progress, index) => !isDeepStrictEqual(progress, stored[index]),
+  );
+  await upsertProgress(trx, channelId, moved, now);
 }
 
 /**
@@ -158,12 +171,7 @@ async function readProgressSources(
     ])
     .where("progress.channel_id", "=", channelId)
     .execute();
-  const sources: ProgressSource[] = [];
-  for (const row of rows) {
-    const scope = {
-      mediaCollectionId: row.media_collection_id,
-      playbackMode: row.playback_mode,
-    };
+  const shows = rows.map((row) => {
     const resetSequence = row.reset_sequence_number ?? 0;
     // One from before the reset no longer places the show.
     const latest =
@@ -176,21 +184,33 @@ async function readProgressSources(
             mediaItemId: row.media_item_id,
             playbackIndex: row.playback_index,
           };
-    const swapped =
-      row.playback_mode === "random"
-        ? undefined
-        : await findLatestSwappedProgram(
-            trx,
-            { channelId, ...scope },
-            latest,
-            resetSequence,
-            keptBefore,
-          );
-    const found = swapped ?? latest;
-    sources.push({
-      ...scope,
+    return {
+      mediaCollectionId: row.media_collection_id,
+      playbackMode: row.playback_mode,
       resetSequenceNumber: row.reset_sequence_number,
       resetCount: row.reset_count,
+      latest,
+      fromSequence: Math.max((latest?.sequenceNumber ?? -1) + 1, resetSequence),
+    };
+  });
+  const aired = await readAiredContents(trx, channelId, shows, keptBefore);
+  const sources: ProgressSource[] = [];
+  for (const [index, show] of shows.entries()) {
+    const scope = {
+      mediaCollectionId: show.mediaCollectionId,
+      playbackMode: show.playbackMode,
+    };
+    const swapped = await findLatestSwappedProgram(
+      trx,
+      scope,
+      show.latest,
+      aired.get(index) ?? [],
+    );
+    const found = swapped ?? show.latest;
+    sources.push({
+      ...scope,
+      resetSequenceNumber: show.resetSequenceNumber,
+      resetCount: show.resetCount,
       latestKept: found === undefined ? undefined : { ...scope, ...found },
     });
   }
@@ -198,24 +218,27 @@ async function readProgressSources(
 }
 
 /**
- * Records the channel's progress through a collection in one playback mode,
- * creating the row on first use. Never touches the reset marker or count,
- * which only a reset changes.
+ * Records the channel's progress through each listed collection and mode,
+ * creating a row on first use. Never touches a reset marker or count, which
+ * only a reset changes.
  */
 export async function upsertProgress(
   trx: Executor,
   channelId: string,
-  { mediaCollectionId, playbackMode, progress }: CollectionProgress,
+  entries: readonly CollectionProgress[],
   now: number,
 ): Promise<void> {
   await upsertProgressColumns(
     trx,
-    { channelId, mediaCollectionId, playbackMode },
-    {
-      last_media_item_id: progress.lastMediaItemId,
-      last_position: progress.lastPosition,
-      next_selection_index: progress.nextSelectionIndex,
-    },
+    channelId,
+    entries.map(({ progress, ...scope }) => ({
+      ...scope,
+      columns: {
+        last_media_item_id: progress.lastMediaItemId,
+        last_position: progress.lastPosition,
+        next_selection_index: progress.nextSelectionIndex,
+      },
+    })),
     now,
   );
 }
@@ -239,75 +262,89 @@ export async function resetProgress(
     .where("media_collection_id", "=", scope.mediaCollectionId)
     .where("playback_mode", "=", scope.playbackMode)
     .executeTakeFirst();
+  const columns = {
+    last_media_item_id: NO_PROGRESS.lastMediaItemId,
+    last_position: NO_PROGRESS.lastPosition,
+    next_selection_index: NO_PROGRESS.nextSelectionIndex,
+    reset_sequence_number: resetSequenceNumber,
+    reset_count: (current?.reset_count ?? NO_PROGRESS.resetCount) + 1,
+  };
   await upsertProgressColumns(
     trx,
-    scope,
-    {
-      last_media_item_id: NO_PROGRESS.lastMediaItemId,
-      last_position: NO_PROGRESS.lastPosition,
-      next_selection_index: NO_PROGRESS.nextSelectionIndex,
-      reset_sequence_number: resetSequenceNumber,
-      reset_count: (current?.reset_count ?? NO_PROGRESS.resetCount) + 1,
-    },
+    scope.channelId,
+    [{ ...scope, columns }],
     now,
   );
 }
 
 /**
- * Records the order a channel's schedule follows for a collection in a
- * metadata mode, creating the progress row from the beginning on first
- * use. Never touches progress itself.
+ * Records the order a channel's schedule follows for each listed collection in
+ * a metadata mode, creating a progress row from the beginning on first use.
+ * Never touches progress itself.
  */
-export async function recordOrderFingerprint(
+export async function recordOrderFingerprints(
   trx: Executor,
-  scope: ProgressScope,
-  orderFingerprint: string,
+  channelId: string,
+  orders: readonly (ShowScope & { fingerprint: string })[],
   now: number,
 ): Promise<void> {
   await upsertProgressColumns(
     trx,
-    scope,
-    { order_fingerprint: orderFingerprint },
+    channelId,
+    orders.map(({ fingerprint, ...scope }) => ({
+      ...scope,
+      columns: { order_fingerprint: fingerprint },
+    })),
     now,
   );
 }
 
-// Writes `columns` to one channel, collection, and mode's progress row; a
-// new row starts every column it is not given from the beginning.
-async function upsertProgressColumns(
-  trx: Executor,
-  key: ProgressScope,
-  columns: Partial<
-    Pick<
-      Insertable<ChannelCollectionProgressTable>,
-      | "last_media_item_id"
-      | "last_position"
-      | "next_selection_index"
-      | "reset_sequence_number"
-      | "reset_count"
-      | "order_fingerprint"
-    >
+/**
+ * Writes `columns` to each listed progress row of one channel; a new row starts
+ * every column it is not given from the beginning. One statement for them all,
+ * since a channel can play a hundred shows and every other database read waits
+ * for its transaction.
+ */
+async function upsertProgressColumns<
+  Column extends Exclude<
+    keyof ChannelCollectionProgressTable,
+    "channel_id" | "media_collection_id" | "playback_mode" | "updated_at"
   >,
+>(
+  trx: Executor,
+  channelId: string,
+  rows: readonly (ShowScope & {
+    columns: Pick<Insertable<ChannelCollectionProgressTable>, Column>;
+  })[],
   now: number,
 ): Promise<void> {
-  const written = { ...columns, updated_at: now };
-  await trx
-    .insertInto("channel_collection_progress")
-    .values({
-      channel_id: key.channelId,
-      media_collection_id: key.mediaCollectionId,
-      playback_mode: key.playbackMode,
-      last_media_item_id: NO_PROGRESS.lastMediaItemId,
-      last_position: NO_PROGRESS.lastPosition,
-      next_selection_index: NO_PROGRESS.nextSelectionIndex,
-      ...written,
-    })
-    .onConflict((conflict) =>
-      conflict
-        .columns(["channel_id", "media_collection_id", "playback_mode"])
-        .doUpdateSet(written),
-    )
-    .execute();
+  for (const chunk of parameterChunks(rows)) {
+    const written = ["updated_at", ...Object.keys(chunk[0]?.columns ?? {})];
+    await trx
+      .insertInto("channel_collection_progress")
+      .values(
+        chunk.map(({ mediaCollectionId, playbackMode, columns }) => ({
+          channel_id: channelId,
+          media_collection_id: mediaCollectionId,
+          playback_mode: playbackMode,
+          last_media_item_id: NO_PROGRESS.lastMediaItemId,
+          last_position: NO_PROGRESS.lastPosition,
+          next_selection_index: NO_PROGRESS.nextSelectionIndex,
+          updated_at: now,
+          ...columns,
+        })),
+      )
+      .onConflict((conflict) =>
+        conflict
+          .columns(["channel_id", "media_collection_id", "playback_mode"])
+          .doUpdateSet(
+            Object.fromEntries(
+              written.map((column) => [column, sql.ref(`excluded.${column}`)]),
+            ),
+          ),
+      )
+      .execute();
+  }
 }
 
 /**

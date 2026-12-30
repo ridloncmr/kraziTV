@@ -40,7 +40,7 @@ import {
   warnIfGapRepaired,
 } from "./schedule-coverage.js";
 import {
-  recordOrderFingerprint,
+  recordOrderFingerprints,
   restoreProgress,
   upsertProgress,
 } from "./persistence/collection-progress.js";
@@ -48,8 +48,8 @@ import {
   deleteEmptyBlocks,
   insertBlocks,
 } from "./persistence/generated-blocks.js";
-import { withSharedMembers } from "./persistence/assignment-sources.js";
 import { loadProgrammingInputs } from "./persistence/programming-inputs.js";
+import { withSharedReads } from "./persistence/shared-reads.js";
 import {
   createScheduleState,
   deleteEntriesFrom,
@@ -114,6 +114,8 @@ export class ScheduleService {
   readonly #transactionHooks: ImmediateTransactionHooks | undefined;
   readonly #programmingTimezone: string;
   readonly #onProgrammingChanged: (() => void) | undefined;
+  /** Channels whose latest chunk stopped short of its target. */
+  readonly #unfinished = new Set<string>();
 
   // Clock, IDs, chunk size, hooks, and timezone are injectable so tests stay deterministic.
   constructor(
@@ -166,6 +168,15 @@ export class ScheduleService {
    */
   now(): number {
     return this.#now();
+  }
+
+  /**
+   * Whether more chunks are about to follow the channel's latest. Each one
+   * advances the revision, so an item selected in between would be stale by its
+   * commit. A lookup then finishes the coverage itself.
+   */
+  isUnfinished(channelId: string): boolean {
+    return this.#unfinished.has(channelId);
   }
 
   /**
@@ -273,7 +284,7 @@ export class ScheduleService {
       const changed = await change(trx, effectiveNow);
       const interrupted = new Set(changed.interruptedChannelIds);
       const chunks: ChannelChunk[] = [];
-      await withSharedMembers(trx, async () => {
+      await withSharedReads(trx, async () => {
         for (const channelId of new Set(changed.affectedChannelIds)) {
           // Generating many channels in one turn would hold up every stream.
           if (chunks.length > 0) await yieldToEventLoop();
@@ -309,6 +320,7 @@ export class ScheduleService {
     // A failure here is logged, not thrown: the change already stands, and
     // the next ensure resumes from the committed chunk.
     for (const chunk of chunks) {
+      await yieldToEventLoop();
       try {
         await this.#finishChunk(chunk, reason, log);
       } catch (err) {
@@ -672,6 +684,15 @@ export class ScheduleService {
       maxEntries: this.#entriesPerTransaction,
       createBlockId: this.#createBlockId,
     });
+    // Before the commit, so no lookup can read this chunk without the mark.
+    if (
+      generated.kind !== "unschedulable" &&
+      generated.generatedThrough < target
+    ) {
+      this.#unfinished.add(channelId);
+    } else {
+      this.#unfinished.delete(channelId);
+    }
     if (generated.kind === "unschedulable") return generated;
 
     await insertBlocks(trx, channelId, generated.blocks, effectiveNow);
@@ -682,20 +703,17 @@ export class ScheduleService {
       this.#createId,
       effectiveNow,
     );
-    for (const progress of generated.progress) {
-      await upsertProgress(trx, channelId, progress, effectiveNow);
-    }
+    await upsertProgress(trx, channelId, generated.progress, effectiveNow);
     if (start.recordsOrder) {
-      for (const { members, ...scope } of collections) {
-        const fingerprint = orderFingerprint(members, scope.playbackMode);
-        if (fingerprint === null) continue;
-        await recordOrderFingerprint(
-          trx,
-          { channelId, ...scope },
-          fingerprint,
-          effectiveNow,
-        );
-      }
+      await recordOrderFingerprints(
+        trx,
+        channelId,
+        collections.flatMap(({ members, ...scope }) => {
+          const fingerprint = orderFingerprint(members, scope.playbackMode);
+          return fingerprint === null ? [] : [{ ...scope, fingerprint }];
+        }),
+        effectiveNow,
+      );
     }
     return {
       kind: "written",

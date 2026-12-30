@@ -25,6 +25,7 @@ import {
 import {
   findInterruptionStart,
   findPlayoutEntryById,
+  hasEntriesAfter,
   listPlayoutEntriesAround,
   listPlayoutEntriesInWindow,
   listReservedTimeRanges,
@@ -47,6 +48,10 @@ interface PlayoutReadScope {
   anchorTime: number;
 }
 
+// How many entries after its instant a channel state reads: the next item, or
+// where off-air time ends.
+const ENTRIES_AFTER_CURRENT = 1;
+
 /**
  * Derives what the channel transmits at `at`, a program or planned off-air
  * time, from the entry around it, the next one, and the reservations still to
@@ -57,13 +62,31 @@ export async function readChannelStateAt(
   scope: PlayoutReadScope,
   at: number,
 ): Promise<ChannelState> {
-  const entries = await listPlayoutEntriesAround(trx, scope.channelId, at, 1);
+  const entries = await listPlayoutEntriesAround(
+    trx,
+    scope.channelId,
+    at,
+    ENTRIES_AFTER_CURRENT,
+  );
   return deriveChannelState({
     ...scope,
     reservations: await listRangesFor(trx, scope.channelId, at, entries),
     evaluatedAt: at,
     entries,
   });
+}
+
+/**
+ * Whether every entry `readChannelStateAt` reads for `at` is stored. An
+ * extension only adds entries after the last one, so it cannot change the
+ * answer then.
+ */
+export function isChannelStateStored(
+  trx: Executor,
+  channelId: string,
+  at: number,
+): Promise<boolean> {
+  return hasEntriesAfter(trx, channelId, at, ENTRIES_AFTER_CURRENT);
 }
 
 /**
@@ -77,16 +100,7 @@ export async function readFollowing(
   cursor: PlayoutCursor,
   count: number,
 ): Promise<FollowingPlayout> {
-  const at =
-    cursor.kind === "program"
-      ? (
-          await findPlayoutEntryById(
-            trx,
-            scope.channelId,
-            cursor.scheduleEntryId,
-          )
-        )?.startsAt
-      : cursor.endsAt - 1;
+  const at = await findCursorInstant(trx, scope.channelId, cursor);
   const entries =
     at === undefined
       ? []
@@ -101,6 +115,36 @@ export async function readFollowing(
     entries,
     count,
   });
+}
+
+/**
+ * Whether every entry `readFollowing` reads for the cursor is stored, so that
+ * an extension cannot change its answer. Nor can it bring back a stale cursor's
+ * entry.
+ */
+export async function isFollowingStored(
+  trx: Executor,
+  channelId: string,
+  cursor: PlayoutCursor,
+  count: number,
+): Promise<boolean> {
+  const at = await findCursorInstant(trx, channelId, cursor);
+  return at === undefined || hasEntriesAfter(trx, channelId, at, count + 1);
+}
+
+/** Finds the instant a cursor is read from, or undefined when its entry is gone. */
+async function findCursorInstant(
+  trx: Executor,
+  channelId: string,
+  cursor: PlayoutCursor,
+): Promise<number | undefined> {
+  if (cursor.kind === "off_air") return cursor.endsAt - 1;
+  const entry = await findPlayoutEntryById(
+    trx,
+    channelId,
+    cursor.scheduleEntryId,
+  );
+  return entry?.startsAt;
 }
 
 /**

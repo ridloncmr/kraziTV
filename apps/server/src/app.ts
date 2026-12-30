@@ -411,10 +411,10 @@ export function buildServer(
   // Scan jobs are cancelled first so every ffprobe child closes, and a
   // committing job finishes, before onClose releases the database. The TMDB
   // refresh stops the same way, finishing a commit already under way, and
-  // so does collection maintenance. A check for breaks ends with its FFmpeg
-  // process and starts over at the next boot. A running encoder check ends
-  // with its FFmpeg process, and a running quick look without storing its
-  // answer.
+  // so do collection maintenance, the purge after a removal, and extending
+  // schedules after a lookup. A check for breaks ends with its FFmpeg process
+  // and starts over at the next boot. A running encoder check ends with its
+  // FFmpeg process, and a running quick look without storing its answer.
   // Channel streams shut down here too: a live stream response never ends on
   // its own, so the server could not finish closing while one is open. Both
   // steps settle before the database closes, even when one fails; a failure
@@ -428,7 +428,9 @@ export function buildServer(
       dependencies.breakScans.shutdown(),
       dependencies.quickLook.shutdown(),
       dependencies.collectionMaintenance.shutdown(),
+      dependencies.catalogRemovals.shutdown(),
       dependencies.channelStreams.shutdown(),
+      dependencies.playout.shutdown(),
       dependencies.videoEncoder.stop(),
     ]);
     for (const result of results) {
