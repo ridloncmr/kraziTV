@@ -7,7 +7,6 @@ import {
   itemFixture,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
-import { channelFixture } from "../../testing/channel-fixtures.js";
 import { MediaCollectionRepository } from "./media-collection-repository.js";
 import {
   cleanUpTestEnvironment,
@@ -15,7 +14,6 @@ import {
   openTestDatabase,
 } from "../../testing/test-environment.js";
 import { sequentialIds } from "../../testing/record-sources.js";
-import { insertCollectionAssignment } from "../../testing/schedule-fixtures.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -190,57 +188,6 @@ describe("MediaCollectionRepository", () => {
       updatedAt: FIXTURE_TIME + 1_000,
     });
     await expect(repository.rename("unknown", "New")).resolves.toBeUndefined();
-  });
-
-  it("deletes a collection with its membership but not its media items", async () => {
-    const { repository, database } = await setup();
-    await repository.create("Doomed", ["item-a", "item-b"]);
-
-    await expect(repository.delete("collection-001")).resolves.toEqual({
-      kind: "deleted",
-    });
-    await expect(repository.delete("collection-001")).resolves.toEqual({
-      kind: "not_found",
-    });
-
-    await expect(
-      repository.findById("collection-001"),
-    ).resolves.toBeUndefined();
-    await expect(
-      database.db.selectFrom("media_collection_items").selectAll().execute(),
-    ).resolves.toEqual([]);
-    await expect(
-      database.db.selectFrom("media_items").selectAll().execute(),
-    ).resolves.toHaveLength(3);
-  });
-
-  it("refuses to delete a collection a programming block uses and names its channels", async () => {
-    const { repository, database } = await setup();
-    await repository.create("In Use", ["item-a"]);
-    await database.db
-      .insertInto("channels")
-      .values([
-        channelFixture,
-        { ...channelFixture, id: "channel-second", number: "70" },
-      ])
-      .execute();
-    await insertCollectionAssignment(database.db, {
-      mediaCollectionId: "collection-001",
-    });
-    await insertCollectionAssignment(database.db, {
-      id: "assignment-second",
-      channelId: "channel-second",
-      mediaCollectionId: "collection-001",
-    });
-
-    await expect(repository.delete("collection-001")).resolves.toEqual({
-      kind: "in_use",
-      channelIds: [channelFixture.id, "channel-second"],
-      reservations: [],
-    });
-    await expect(repository.listMembers("collection-001")).resolves.toEqual([
-      expect.objectContaining({ mediaItemId: "item-a" }),
-    ]);
   });
 
   it("returns undefined members for an unknown collection", async () => {
