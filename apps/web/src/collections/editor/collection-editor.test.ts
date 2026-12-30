@@ -302,11 +302,43 @@ it("cannot confirm Add all while the page for a search typed just before is stil
       "POST",
     );
   });
-  await clickWhenEnabled(confirm());
+  await waitFor(() => expect(confirm().disabled).toBe(false));
+  // The count is the one of the page that answers the search now in use.
+  expect(confirm().textContent).toBe("Add 1,234 items");
+  expect(dialog.getByText(/^Add all 1,234 matching items to/)).toBeTruthy();
+  fireEvent.click(confirm());
   expect(screen.queryByRole("dialog", { name: "Add all" })).toBeNull();
   expect(api.requestsTo("/media-items/matches")[0]?.body).toMatchObject({
     q: "show",
   });
+});
+
+it("cannot add all after the page for a new filter could not be read, until one is", async () => {
+  const api = serveEditor([]);
+  api.reply("/media-roots", []);
+  const serve = () =>
+    api.reply("/media-items/search", { items: episodes, total: 2 }, "POST");
+  serve();
+  mountEditor();
+  const addAll = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: /^Add all/ });
+  await screen.findByText("Add all (2)");
+
+  api.reply(
+    "/media-items/search",
+    { error: { code: "internal_error", message: "No" } },
+    "POST",
+    500,
+  );
+  toggleMissing();
+  await screen.findByRole("alert");
+  expect(addAll().disabled).toBe(true);
+  fireEvent.click(addAll());
+  expect(api.requestsTo("/media-items/matches")).toHaveLength(0);
+
+  serve();
+  toggleMissing();
+  await waitFor(() => expect(addAll().disabled).toBe(false));
 });
 
 it("keeps member edits made while an add-all request is pending", async () => {

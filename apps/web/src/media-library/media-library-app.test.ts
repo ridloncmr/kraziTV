@@ -14,6 +14,7 @@ import { WindowDialogFrame } from "../controls/dialogs/window-dialog.js";
 import { displayTime } from "../controls/formatting/display-time.js";
 import type { FolderListing, MediaRoot } from "../http/contracts/media.js";
 import type { ScanStatus } from "../http/contracts/scan.js";
+import { RefreshScope } from "../http/resources/refresh-scope.js";
 import { adminFixtures, UNREADABLE } from "../testing/admin-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
 import {
@@ -461,12 +462,15 @@ function renderScanLibrary(
       "div",
       null,
       createElement("button", null, "Other window"),
-      createElement(WindowDialogFrame, {
+      createElement(RefreshScope, {
         active: true,
-        children: createElement(MediaLibraryApp, {
-          visible,
-          openProgram: () => {},
-          onMediaRootsChanged: jobStarted,
+        children: createElement(WindowDialogFrame, {
+          active: true,
+          children: createElement(MediaLibraryApp, {
+            visible,
+            openProgram: () => {},
+            onMediaRootsChanged: jobStarted,
+          }),
         }),
       }),
     );
@@ -1824,6 +1828,26 @@ it("returns focus to the root's menu when its first scan took the row's Scan but
   await advance();
 
   expect(screen.queryByRole("button", { name: "Scan /media" })).toBeNull();
+  expect(document.activeElement).toBe(actionsButton());
+});
+
+it("returns focus to the root's menu when the row's Scan button went before the dialog closed", async () => {
+  const { api, scan } = renderScanLibrary([mediaRoot()]);
+  await advance();
+  const button = screen.getByRole("button", { name: "Scan /media" });
+  button.focus();
+  fireEvent.click(button);
+  await advance();
+  api.reply("/media-roots", [scannedRoot()]);
+  await complete(scan);
+  // The list is read again behind the dialog, as when the window is refreshed.
+  fireEvent.click(screen.getByText("Refresh"));
+  await advance();
+  expect(button.isConnected).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+
+  expect(document.activeElement).toBe(actionsButton());
+  await advance();
   expect(document.activeElement).toBe(actionsButton());
 });
 

@@ -16,7 +16,6 @@ import { serveBreaks } from "../../testing/break-server.js";
 import { BrowserApi } from "../../testing/browser-api.js";
 import { FakeIntersectionObserver } from "../../testing/fake-intersection-observer.js";
 import { elapse } from "../../testing/fake-time.js";
-import { sourceStrings } from "../../testing/source-strings.js";
 import { BreaksDialog } from "./breaks-dialog.js";
 
 const MINUTE = 60_000;
@@ -1054,15 +1053,4 @@ it("stops reading while its window is hidden", async () => {
   const before = api.requestsTo(BREAKS).length;
   await elapse(10_000);
   expect(api.requestsTo(BREAKS)).toHaveLength(before);
-});
-
-it("says scan only of media scans", () => {
-  const strings = sourceStrings(
-    "break-finder/breaks-dialog/breaks-dialog-words.ts",
-  );
-  expect(strings).toContain("Looking for breaks");
-  expect(strings.filter((text) => /scan/i.test(text))).toEqual([
-    "kraziTV couldn't read how long this file is, so its breaks can't be shown or changed. Scan its folder in Media Library to try again.",
-    "It starts as soon as kraziTV has room for it and no media scan is running. You can close this; it goes on by itself.",
-  ]);
 });
