@@ -8,7 +8,8 @@
 //   score.mjs            prints the figures; update `recorded-run.test.mjs`
 //   explain-misses.mjs   says why marks were missed; decodes media
 //   show-frames.mjs      draws points to look at; decodes media
-// The three that decode follow The FFmpeg Rule, with its lock and memory cap, in
+//   make-video.mjs       makes the owner's short video, from its own two runs
+// Those that decode follow The FFmpeg Rule, with its lock and memory cap, in
 // `docs/implementation_plan/006-breaks-and-branding/README.md`.
 //
 // Needs `npm run build:node` first. The run folder must stay out of the
@@ -17,6 +18,10 @@
 // Usage:
 //   node scripts/break-accuracy/pick.mjs --run <folder> \
 //     --shows "/media/TV Shows" --shows "/media/Cartoons" --movies "/media/Movies"
+//
+// `--without-marks` picks the other files instead: those kraziTV has to decode,
+// because their own marks do not give them enough breaks. `--exclude <folder>`
+// leaves out the files an earlier run picked, and may be given more than once.
 
 import { basename, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
@@ -44,6 +49,8 @@ const { values } = parseArgs({
     "movie-count": { type: "string", default: "24" },
     // Another seed picks other files, for a fresh look after tuning.
     seed: { type: "string", default: "1" },
+    "without-marks": { type: "boolean", default: false },
+    exclude: { type: "string", multiple: true, default: [] },
   },
 });
 if (!values.run || values.shows.length + values.movies.length === 0) {
@@ -56,6 +63,13 @@ if (run.picks.read().length > 0) {
   console.error(`${values.run} already has its picks. Use a new folder.`);
   process.exit(1);
 }
+const earlier = new Set(
+  values.exclude.flatMap((folder) =>
+    openRunFolder(folder)
+      .picks.read()
+      .map(({ path }) => path),
+  ),
+);
 const prober = createMediaProber({
   ffprobePath: process.env.FFPROBE_PATH || "ffprobe",
   ffmpegPath: process.env.FFMPEG_PATH || "ffmpeg",
@@ -64,7 +78,7 @@ const prober = createMediaProber({
 await pick(values.shows, Number(values["episode-count"]), false);
 await pick(values.movies, Number(values["movie-count"]), true);
 
-/** Probes files in a spread order until enough have usable marks. */
+/** Probes files in a spread order until enough have the marks asked for. */
 async function pick(roots, wanted, isMovie) {
   const files = (await Promise.all(roots.map(listFiles))).flat();
   let picked = 0;
@@ -78,7 +92,8 @@ async function pick(roots, wanted, isMovie) {
       continue;
     }
     const { durationMs, hasAudio, chapters } = facts;
-    if (!hasEnoughChapterMarks(chapters, { durationMs, isMovie })) continue;
+    const hasEnough = hasEnoughChapterMarks(chapters, { durationMs, isMovie });
+    if (hasEnough === values["without-marks"]) continue;
     run.picks.add({
       path,
       show,
@@ -100,7 +115,7 @@ async function listFiles(root) {
     const segments = relative(root, path).split(sep);
     // The same show or movie can sit in two roots, so its folder's name is it.
     const show = (segments.length > 1 ? segments[0] : basename(path)) ?? path;
-    return derivePathHints(segments).extra
+    return derivePathHints(segments).extra || earlier.has(path)
       ? []
       : [{ path, show: show.toLowerCase() }];
   });
