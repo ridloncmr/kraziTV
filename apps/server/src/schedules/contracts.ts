@@ -6,6 +6,7 @@ import type {
   MarathonSettings,
   PlaybackMode,
   ProgrammingUnschedulableReason,
+  RestorableEntry,
   ScheduleMedia,
 } from "@krazitv/krazi-brain";
 import type { FastifyBaseLogger } from "fastify";
@@ -137,6 +138,15 @@ export interface ChunkStart extends Pick<
    * may have produced, so it never records one.
    */
   recordsOrder: boolean;
+  /** The entries it generates in place of; none for an extension. */
+  replaced: readonly DeletedEntry[];
+}
+
+/** An entry a regeneration deleted: its bookkeeping, and what aired when. */
+export interface DeletedEntry extends RestorableEntry {
+  id: string;
+  startsAt: number;
+  endsAt: number;
 }
 
 /** Entries and progress one chunk wrote, before the caller records state. */

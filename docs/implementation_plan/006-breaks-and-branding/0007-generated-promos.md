@@ -551,8 +551,9 @@ mapping and to read branding in the snapshot.
 **Implementation notes**:
 
 - Owner: backend-engineer. Use the `tdd` skill.
-- CLOCK-011 relaxes the transition coordinator's revision check inside the airing
-  entry. Keep the strict check for a promo in `sqlite-transition-coordinator.ts`.
+- The transition coordinator checks no schedule revision since FIX-026. Give the
+  candidate its revision back and check it for a promo alone, in
+  `sqlite-transition-coordinator.ts`.
 - One query answers "still there" for every promo of the entries a read
   loads. Never one per promo.
 - Call PROMO-017's function; write no second one. SignalPackager never sees a

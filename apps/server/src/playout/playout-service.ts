@@ -42,10 +42,7 @@ interface PlayoutServiceOptions {
  * the only clock playout reads, so a read evaluates the same time the write
  * generates coverage for.
  */
-type CoverageWriter = Pick<
-  ScheduleService,
-  "ensureCoverage" | "isUnfinished" | "now"
->;
+type CoverageWriter = Pick<ScheduleService, "ensureCoverage" | "now">;
 
 /**
  * Answers what a channel transmits from schedule snapshots. Never writes SQL
@@ -214,17 +211,9 @@ export class PlayoutService {
     horizon: Omit<Extract<CoverageRequirement, { kind: "horizon" }>, "kind">,
     read: PlayoutSnapshotRead<T>,
   ): Promise<T | PlayoutFailure> {
-    const { through, isStored } = horizon;
     const first = await this.#snapshot(
       channelId,
-      {
-        kind: "horizon",
-        through,
-        isStored: async (trx) =>
-          isStored !== undefined &&
-          !this.#schedules.isUnfinished(channelId) &&
-          isStored(trx),
-      },
+      { kind: "horizon", ...horizon },
       read,
     );
     if (first.kind === "ok" && first.fallsShort) {
@@ -235,7 +224,7 @@ export class PlayoutService {
     const coverage = await this.#schedules.ensureCoverage(
       channelId,
       log,
-      through,
+      horizon.through,
     );
     if (coverage.kind === "covered" || coverage.kind === "unschedulable") {
       // An unschedulable channel still transmits whatever entries exist.

@@ -276,14 +276,12 @@ describe("interrupting reservations", () => {
 
   it("refuses at the old boundary a preparation made before the cut, and commits the special at the cut", async () => {
     const { server, db, clock, movie } = await airingFirstEpisode();
-    const before = await readOnlyScheduleState(db);
     const second = (await readScheduleEntries(db, CHANNEL_ID)).find(
       (entry) => entry.starts_at === at(22),
     );
     await reserveItems(server, at(10), [movie], undefined, {
       interrupts: true,
     });
-    const after = await readOnlyScheduleState(db);
     const special = (await readScheduleEntries(db, CHANNEL_ID)).find(
       (entry) => entry.starts_at === at(10),
     );
@@ -297,7 +295,7 @@ describe("interrupting reservations", () => {
       {
         channelId: CHANNEL_ID,
         cursor: { kind: "program", scheduleEntryId: special?.id ?? "" },
-        scheduleRevision: after.schedule_revision,
+        endsAt: special?.ends_at ?? 0,
       },
       () => (committed += 1),
     );
@@ -306,7 +304,7 @@ describe("interrupting reservations", () => {
       {
         channelId: CHANNEL_ID,
         cursor: { kind: "program", scheduleEntryId: second?.id ?? "" },
-        scheduleRevision: before.schedule_revision,
+        endsAt: second?.ends_at ?? 0,
       },
       () => (committed += 1),
     );

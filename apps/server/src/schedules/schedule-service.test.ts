@@ -1774,7 +1774,7 @@ describe("ScheduleService.regenerate", () => {
     expect(result).toEqual(covered(2));
     const after = await readScheduleEntries(db, channelId);
     expect(after.slice(0, 2)).toEqual(before.slice(0, 2));
-    // Restored progress rebuilds identical programming; only the rows are new.
+    // Restored progress rebuilds identical programming.
     const programming = (entries: typeof before) =>
       entries.map(({ media_item_id, starts_at, ends_at }) => ({
         media_item_id,
@@ -1797,6 +1797,50 @@ describe("ScheduleService.regenerate", () => {
         message: expect.any(String),
       },
     ]);
+  });
+
+  it("keeps the ID of a program it schedules again at the same time, and of no other", async () => {
+    const { db, channelId, service, log } = await setup();
+    await service.ensureCoverage(channelId, log);
+    const before = await readScheduleEntries(db, channelId);
+
+    await service.regenerate(channelId, log);
+    const same = await readScheduleEntries(db, channelId);
+    // Without its second item, the third moves up: another file at one time,
+    // and the same file at another.
+    await db
+      .deleteFrom("media_collection_items")
+      .where("position", "=", 1)
+      .execute();
+    await service.regenerate(channelId, log);
+    const changed = await readScheduleEntries(db, channelId);
+
+    const ids = (entries: typeof before) => entries.map(({ id }) => id);
+    expect(ids(same).slice(0, before.length)).toEqual(ids(before));
+    expect(changed[0]?.id).toBe(before[0]?.id);
+    expect(changed[1]?.media_item_id).toBe(before[2]?.media_item_id);
+    expect(ids(before)).not.toContain(changed[1]?.id);
+  });
+
+  it("gives a program that now ends elsewhere a new ID", async () => {
+    const { db, channelId, service, log } = await setup();
+    await service.ensureCoverage(channelId, log);
+    const before = (await readScheduleEntries(db, channelId))[1];
+    await db
+      .updateTable("media_items")
+      .set({ duration_ms: (before?.duration_ms ?? 0) + MINUTE })
+      .where("id", "=", before?.media_item_id ?? "")
+      .execute();
+
+    await service.regenerate(channelId, log);
+
+    const after = (await readScheduleEntries(db, channelId))[1];
+    expect(after).toMatchObject({
+      media_item_id: before?.media_item_id,
+      starts_at: before?.starts_at,
+      ends_at: (before?.ends_at ?? 0) + MINUTE,
+    });
+    expect(after?.id).not.toBe(before?.id);
   });
 
   it("generates the first schedule for a channel without state", async () => {

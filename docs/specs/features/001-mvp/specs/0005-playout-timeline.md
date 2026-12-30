@@ -103,8 +103,11 @@ Because that MVP mapping is one-to-one, `scheduleEntryId` is the stable identity
 and continuation cursor for a derived program playout item. The MVP does not
 create a separate `playoutItemId`. Following-item lookup finds the source
 schedule entry within the channel and continues in channel sequence order.
-Schedule revision revalidation prevents a worker from continuing with a cursor
-into future entries that regeneration has replaced.
+Revalidating the entry prevents a worker from continuing with a cursor into
+future entries that regeneration has replaced. Among the first 500 entries a
+regeneration writes, which always hold the next program, one with the same file
+at the same time keeps its ID, so the cursor into it stays valid. Later entries
+get new IDs.
 
 ### Playout Items
 
@@ -271,7 +274,8 @@ prefetched and SignalPackager-prepared items are only revocable candidates. At
 or after the scheduled boundary, the worker delegates to an injected
 `TransitionCoordinator`. Its production persistence adapter acquires the same
 SQLite immediate-transaction coordination boundary as schedule mutation,
-revalidates the candidate revision and entry, and synchronously invokes the
+revalidates that the candidate's entry still airs and ends where it was prepared
+to, whatever the schedule revision is now, and synchronously invokes the
 valid preparation's commit before releasing that boundary. The worker never
 imports SQLite or Kysely. A mismatch discards every stale preparation and
 requests fresh selected playout from kraziBrain-owned domain logic. The
@@ -322,14 +326,17 @@ race, the request fails with a retryable `503 schedule_busy`.
 The now endpoint, and the current and following lookups of a channel stream
 worker, need every entry the answer is read from, not a full horizon. While
 coverage has not lapsed and those entries are stored, they answer at once, and a
-horizon that falls short is extended afterwards. The exception is a schedule whose
-first chunk is written and whose others are about to follow: the lookup finishes
-it first, because each chunk advances the revision.
+horizon that falls short is extended afterwards.
 
 - **When**: 11 seconds later, the longest a worker may take from a lookup to its
-  commit. The extension advances the schedule revision, which would make a
-  prepared item stale. Each worker lookup starts the wait over, for at most a
-  minute; the next lookup then extends first.
+  commit. The extension holds the one database connection, which would hold up
+  that commit. Each worker lookup starts the wait over, for at most a minute from
+  the first that did; the next lookup then extends first. Time spent waiting for
+  other channels' extensions does not count. A clock set back holds nothing up
+  for longer than 11 seconds.
+- **Reads that still extend at once**: a guide, XMLTV, or playout timeline
+  request. One that lands between a worker's lookup and its commit makes the
+  commit wait for it; the prepared item stays valid.
 - **How often**: once per channel however many lookups asked, and one channel at
   a time, because each extension holds the one database connection.
 - **If it does not happen**: a failure is logged and the channel's next lookup

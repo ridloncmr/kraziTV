@@ -34,8 +34,8 @@ interface CatalogRemovalServiceOptions {
 }
 
 // Longer than the eight seconds a channel stream worker has to change programs.
-// A big removal can hold one up for most of them, and each purge advances the
-// channel's schedule revision, which makes the worker prepare again.
+// A big removal can hold one up for most of them, and a purge holds the database
+// connection the worker needs too.
 const PURGE_DELAY_MS = 10_000;
 
 /**
