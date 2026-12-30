@@ -66,8 +66,8 @@ export const ProgramContents = memo(function ProgramContents({
   onQuickLookSaved: (report: QuickLookReport) => void;
   /**
    * Tells the shell Media Library started a scan or lookup, deleted files, or
-   * enabled or disabled a root, so its tray follows the job and the files
-   * still waiting.
+   * enabled or disabled a root, or that a channel's Breaks tab gave a folder a
+   * type, so its tray follows the job and the files still waiting.
    */
   onMediaRootsChanged: () => void;
   /**
@@ -112,6 +112,7 @@ export const ProgramContents = memo(function ProgramContents({
         openProgram={openProgram}
         onWatch={watchChannel}
         onCommercialsChanged={onBreakWorkChanged}
+        onFolderTyped={onMediaRootsChanged}
       />
     );
   if (target?.kind === "collection-properties")

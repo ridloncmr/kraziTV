@@ -1,0 +1,72 @@
+/* A match or type wraps beside a control pinned to the cell's end, so every row's control lines up. */
+.match-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.match-cell > :is(button, .row-menu) {
+  flex: none;
+  margin-left: auto;
+}
+/* The path to the open folder wraps between folders, and inside a name too long for a line. */
+.folder-path {
+  margin: 6px 0;
+}
+.folder-path:focus-visible {
+  outline: 1px dotted var(--xp-text);
+}
+.folder-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.folder-path li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.folder-path li + li::before {
+  content: "›";
+  margin: 0 6px;
+  color: var(--xp-muted);
+}
+/* Folder names keep a line of text's height, level with the words beside them. */
+.program-page :is(.folder-path, .folder-name) .text-button {
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+/* A folder's icon stays beside the first line of a name that wraps. */
+.folder-name {
+  display: flex;
+  gap: 6px;
+}
+.folder-name svg {
+  flex: none;
+}
+/* A picker's folders scroll inside its dialog rather than growing it, as its other results do. */
+.folder-picker-list {
+  max-height: 200px;
+  overflow: auto;
+}
+/* In a dialog's width a folder's button takes a line of its own before its name is squeezed to a few letters. */
+.folder-picker-list tr {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--xp-menu-surface);
+}
+.folder-picker-list tr:last-child {
+  border: 0;
+}
+.program-page .folder-picker-list td {
+  flex: none;
+  border: 0;
+}
+.program-page .folder-picker-list td:first-child {
+  flex: 1 1 130px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.folder-picker-list td:last-child {
+  margin-left: auto;
+}

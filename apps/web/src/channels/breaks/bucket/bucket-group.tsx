@@ -32,6 +32,8 @@ export function BucketGroup({
   stale,
   visible,
   changed,
+  onDirtyChange,
+  onFolderTyped,
   openProgram,
 }: {
   /** Where this bucket is saved. */
@@ -42,6 +44,10 @@ export function BucketGroup({
   visible: boolean;
   /** Reads the buckets again after a write, whatever came of it. */
   changed: () => void;
+  /** Reports whether a folder is still being added, so closing the window asks first. */
+  onDirtyChange: (dirty: boolean) => void;
+  /** Follows a folder given a type here, which changes what is left to look up. */
+  onFolderTyped: () => void;
   /** Opens another program: the picker needs Media Library, and a note Break Finder. */
   openProgram: (id: ProgramId) => void;
 }) {
@@ -137,6 +143,8 @@ export function BucketGroup({
           locked={locked}
           visible={visible}
           changed={changed}
+          onDirtyChange={onDirtyChange}
+          onFolderTyped={onFolderTyped}
           onClose={() => setAdding(false)}
           openProgram={openProgram}
         />

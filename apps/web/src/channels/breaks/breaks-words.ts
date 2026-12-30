@@ -79,6 +79,11 @@ function lowerFirst(name: string): string {
   return name.charAt(0).toLowerCase() + name.slice(1);
 }
 
+/** Says why nothing can be added while the bucket's list may be out of date. */
+export function waitingForBucketWords(bucket: Bucket): string {
+  return `You can add once kraziTV has read ${bucketName(bucket)} again.`;
+}
+
 /** What one or several of a bucket's clips are called inside a sentence. */
 function clipNoun(bucket: Bucket, count: number): string {
   if (bucket === "commercial") return count === 1 ? "ad" : "ads";

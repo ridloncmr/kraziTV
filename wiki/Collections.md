@@ -66,6 +66,10 @@ inside it, bonus features included. Drop a file in, scan, and it joins; it
 never needs TMDB. Good for things TMDB knows nothing about, such as a folder
 of old commercials.
 
+To make one, open a channel's **Breaks** tab, click **Add…** in a bucket, and
+choose **Folders**. See [Using a whole folder](Breaks#using-a-whole-folder). It is
+named for the folder, and you can use it anywhere else you use a collection.
+
 It has no **Change criterion…** button, and **New automatic collection…** does
 not offer it. Excluding files and **Convert to manual…** work as usual.
 
