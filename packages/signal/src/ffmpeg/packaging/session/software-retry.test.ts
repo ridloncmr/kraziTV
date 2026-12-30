@@ -180,7 +180,7 @@ describe("software retry of a hardware item", () => {
       expect(
         args.slice(args.indexOf("-af"), args.indexOf("-streamid")),
       ).toEqual([
-        ...["-af", "aformat=channel_layouts=5.1"],
+        ...["-af", "aformat=channel_layouts=5.1,apad=pad_dur=3.5"],
         ...["-c:a", "aac", "-ar", "48000", "-ac", "6", "-b:a", "384k"],
       ]);
     }

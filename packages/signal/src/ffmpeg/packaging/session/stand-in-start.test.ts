@@ -253,6 +253,54 @@ describe("when the stand-in for an item that fails before it airs starts", () =>
   });
 });
 
+describe("when the stand-in for an item whose file ends early starts", () => {
+  /** Commits an item due in three seconds whose process ended `earlyMs` before then. */
+  const airEndedEarly = async (earlyMs: number, commitLateMs = 0) => {
+    const [clip, card] = [new FakeProcess(), new FakeProcess()];
+    const aired = await startAiring([clip, card]);
+    const preparation = await aired.session.prepare({
+      ...nextItem,
+      airsAt: aired.timers.now() + 3_000,
+    });
+    await write(clip, usablePacket("clip"));
+    aired.timers.advanceBy(3_000 - earlyMs);
+    clip.exit({ code: 0, signal: null });
+    await settlePromises(3);
+    aired.timers.advanceBy(earlyMs + commitLateMs);
+    preparation.commit();
+    return { ...aired, card };
+  };
+
+  it("counts the silence from the process's end when that came before the boundary", async () => {
+    const { session, timers, started, standIns, card } =
+      await airEndedEarly(2_000);
+
+    timers.advanceBy(2_999);
+    expect(started()).toEqual(["program", "program"]);
+    timers.advanceBy(1);
+    expect(started()).toEqual(["program", "program", "card"]);
+    expect(standIns()[0]?.context).toMatchObject({ reason: "output_stalled" });
+    await stopSession(session, card);
+  });
+
+  it("does not count a boundary that comes late against the item", async () => {
+    const { session, spawner, timers, started, card } = await airEndedEarly(
+      0,
+      8_000,
+    );
+    // The program before it fell silent while the boundary waited.
+    expect(started()).toEqual(["program", "program", "card"]);
+    const clipCard = new FakeProcess();
+    spawner.enqueue(clipCard);
+
+    timers.advanceBy(4_999);
+    expect(started()).toHaveLength(3);
+    timers.advanceBy(1);
+    expect(started()).toHaveLength(4);
+    await stopSession(session, card, clipCard);
+  });
+});
+
 describe("when the stand-in for an item slow to open starts", () => {
   it("counts the silence from the last output, not from the boundary", async () => {
     const [second, card] = [new FakeProcess(), new FakeProcess()];

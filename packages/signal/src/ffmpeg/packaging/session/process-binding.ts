@@ -2,6 +2,7 @@ import type {
   DurationMs,
   ScheduledTask,
   TimerScheduler,
+  TimestampMs,
 } from "../../../runtime/clock.js";
 import type { LogContext } from "../../../runtime/signal-logger.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
@@ -91,6 +92,8 @@ export class ProcessBinding {
   failure: unknown;
   /** Whether it ever produced usable output, which tells a stall from a slow start. */
   usableOutputSeen = false;
+  /** When the process ended, which the session records. */
+  endedAt: TimestampMs | undefined;
   /** Whether output still goes through the readiness inspector. */
   private inspecting = true;
   /**
@@ -168,14 +171,28 @@ export class ProcessBinding {
    * Makes a prepared process live: what it held goes to `output`, then
    * everything after. One with nothing usable yet inherits the broadcast's
    * silence so far, `silentMs`, because the viewer has been playing down what
-   * they hold since then and not since the boundary (ADR 0020).
+   * they hold since then and not since the boundary (ADR 0020). One that
+   * already ended has nothing more to send, so its own silence counts instead.
    */
   commit(output: PacketSink, silentMs: DurationMs): void {
     this.committed = true;
     this.held?.release(output);
     this.held = undefined;
     this.watching = true;
-    this.restartStallTimer(this.usableOutputSeen ? 0 : silentMs);
+    this.restartStallTimer(
+      this.usableOutputSeen ? this.endedBeforeAirtimeMs() : silentMs,
+    );
+  }
+
+  /**
+   * How long before its airtime the process ended. A file cut off near its
+   * start is all sent by then, so its card must come that much sooner. Counted
+   * to the airtime and not to the commit, because a late boundary says nothing
+   * about the file.
+   */
+  private endedBeforeAirtimeMs(): DurationMs {
+    if (this.endedAt === undefined || this.item.kind === "off_air") return 0;
+    return Math.max(0, this.item.airsAt - this.endedAt);
   }
 
   /**

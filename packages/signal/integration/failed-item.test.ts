@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -40,6 +40,8 @@ let fixtureDirectory: string;
 let tonedPath: string;
 let missingPath: string;
 let unreadablePath: string;
+let clipPath: string;
+let cutOffPath: string;
 
 beforeAll(async () => {
   runFfmpeg(["-version"], "FFmpeg is required for test:ffmpeg");
@@ -52,6 +54,14 @@ beforeAll(async () => {
   // There, so the media check passes, but nothing FFmpeg can read.
   unreadablePath = join(fixtureDirectory, "unreadable.mkv");
   await writeFile(unreadablePath, randomBytes(200_000));
+  clipPath = join(fixtureDirectory, "clip.mkv");
+  makeTonedClip(clipPath, "testsrc=s=640x360:r=30", {
+    seconds: CLIP_MS / 1_000,
+  });
+  // Half copied, so it opens and then ends early.
+  cutOffPath = join(fixtureDirectory, "cut-off.mkv");
+  const clip = await readFile(clipPath);
+  await writeFile(cutOffPath, clip.subarray(0, clip.length / 2));
 });
 
 afterAll(async () => {
@@ -165,6 +175,77 @@ describe("real FFmpeg failed item", () => {
       (CLIP_COUNT * CLIP_MS) / 1_000 - 1,
     );
   }, 60_000);
+
+  it("gives a break its whole airtime when some of its clips are cut off", async () => {
+    const breakAt = 2 * ITEM_MS;
+    const clips = [
+      ...[cutOffPath, clipPath, cutOffPath, unreadablePath],
+      ...[cutOffPath, cutOffPath],
+    ];
+    const { capture, commits } = await captureBroadcast(
+      (at) => [
+        program("first", tonedPath, at, breakAt),
+        ...clips.map((path, index) =>
+          program(
+            `clip-${index}`,
+            path,
+            at + breakAt + index * CLIP_MS,
+            CLIP_MS,
+            { sourceFacts: videoFacts(640, 360) },
+          ),
+        ),
+        program(
+          "last",
+          tonedPath,
+          at + breakAt + clips.length * CLIP_MS,
+          10_000,
+        ),
+      ],
+      {
+        captureMs: breakAt + clips.length * CLIP_MS + 3_000,
+        prepareLeadMs: PREPARE_LEAD_MS,
+      },
+    );
+
+    expect(commits).toHaveLength(clips.length + 1);
+    // Only the break is this size. What it falls short of its airtime by is
+    // taken from what the viewer has in hand, and never given back (ADR 0020).
+    const [before, clipped, after] = groupBySize(decodeCapture(capture).frames);
+    expect([before?.size, clipped?.size, after?.size]).toEqual([
+      "1920x1080",
+      "640x360",
+      "1920x1080",
+    ]);
+    const airedS =
+      (after?.frames[0]?.atS ?? 0) - (clipped?.frames[0]?.atS ?? 0);
+    expect(airedS).toBeGreaterThan((clips.length * CLIP_MS) / 1_000 - 0.5);
+    expect(airedS).toBeLessThan((clips.length * CLIP_MS) / 1_000 + 0.5);
+  }, 60_000);
+
+  it("holds a card for a part of a program that its cut-off file no longer reaches", async () => {
+    const { startsAt, capture, arrivals } = await captureBroadcast(
+      (at) => [
+        program("first", tonedPath, at, 2 * ITEM_MS),
+        program("beyond", cutOffPath, at + 2 * ITEM_MS, ITEM_MS, {
+          sourceFacts: videoFacts(640, 360),
+          startOffsetMs: 60_000,
+        }),
+        program("last", tonedPath, at + 3 * ITEM_MS, 10_000),
+      ],
+      {
+        captureMs: 3 * ITEM_MS + 3_000,
+        prepareLeadMs: PREPARE_LEAD_MS,
+      },
+    );
+
+    expectReadyAt(arrivals, startsAt + 2 * ITEM_MS);
+    // The card takes the program's size. Silence with no picture would not show.
+    const [, card, last] = groupBySize(decodeCapture(capture).frames);
+    expect([card?.size, last?.size]).toEqual(["640x360", "1920x1080"]);
+    expect(
+      (last?.frames[0]?.atS ?? 0) - (card?.frames[0]?.atS ?? 0),
+    ).toBeGreaterThan(ITEM_MS / 1_000 - 0.5);
+  }, 45_000);
 
   it("outlasts a boundary that comes 5 s late after a card held for an unreadable file", async () => {
     const runtime = new SystemRuntime();

@@ -312,6 +312,7 @@ export class FfmpegSignalSession implements SignalSession {
   /** Forgets an ended process, which nothing needs to stop or bring back now. */
   private itemExited(binding: ProcessBinding): void {
     this.bindings.delete(binding.process);
+    binding.endedAt = this.options.clock.now();
     if (this.suspended === binding) this.suspended = undefined;
   }
 

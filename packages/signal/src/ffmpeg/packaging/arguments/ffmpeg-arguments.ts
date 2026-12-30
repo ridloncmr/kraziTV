@@ -16,6 +16,17 @@ import {
 
 const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 
+// What a file cut off before its cataloged length gets, up to its airtime: a
+// black tail is only planned from that length, so nothing else fills the time,
+// and a viewer never gets it back (ADR 0020). The last frame stays for the first
+// half second, as a player keeps it, so a file a few frames short never flashes
+// black. FFmpeg writes this at once when the file ends, about three seconds
+// ahead, and the offline card airs about 3.2 s after the file's end, so 3.5 s
+// lasts until the card and a longer tail would only put viewers further behind.
+const CUT_OFF_TAIL_VIDEO_FILTER =
+  "tpad=stop_mode=clone:stop_duration=0.5,tpad=stop_mode=add:stop_duration=3:color=black";
+const CUT_OFF_TAIL_AUDIO_FILTER = "apad=pad_dur=3.5";
+
 // A card's text is this fraction of the canvas width, so the whole message
 // fits at every size: 64 pixels at 1920.
 const CARD_TEXT_FRACTION = 1 / 30;
@@ -156,7 +167,9 @@ function programArguments(
   const backlogMs = startsSession ? sessionBacklogMs(item) : 0;
   const zeroLatency = (startsSession && backlogMs === 0) || hasBlackTail;
   const burstMs = initialBurstMs(item, { backlogMs, leadMs, zeroLatency });
-  const pictureFilter = programVideoFilter(item, plan);
+  const tailFilter = hasBlackTail
+    ? BLACK_TAIL_VIDEO_FILTER
+    : CUT_OFF_TAIL_VIDEO_FILTER;
 
   return [
     "-hide_banner",
@@ -186,11 +199,12 @@ function programArguments(
     videoStream,
     "-map",
     audioStream,
+    // A file cut off before this item's part of it has no picture to give, only
+    // generated silence. Failing then brings in the offline card (ADR 0020).
+    ...["-abort_on", "empty_output_stream"],
     ...encodedOutput(plan, {
       zeroLatency,
-      videoFilter: hasBlackTail
-        ? `${pictureFilter},${BLACK_TAIL_VIDEO_FILTER}`
-        : pictureFilter,
+      videoFilter: `${programVideoFilter(item, plan)},${tailFilter}`,
       // `-re` paces input reads only, so the generated tail needs its own
       // wall-clock pacing. Pacing audio alone holds the interleaved video
       // too; a video `realtime` stage stacks with encoder buffering and can
@@ -200,7 +214,9 @@ function programArguments(
         ? item.hasAudio
           ? "apad,arealtime"
           : "arealtime"
-        : undefined,
+        : item.hasAudio
+          ? CUT_OFF_TAIL_AUDIO_FILTER
+          : undefined,
     }),
   ];
 }
