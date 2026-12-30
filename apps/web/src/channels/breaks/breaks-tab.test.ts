@@ -68,7 +68,9 @@ it("shows the six buckets in order, each reading Nothing yet, for a channel with
     api.reply("/channels/one/programming-assignments", []),
   );
 
-  // The sheet moves to Lineup once it reads that the channel has no shows.
+  // The empty lineup moves the sheet to Lineup once it reads, before or after
+  // the click above, so go there and wait for it before leaving.
+  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
   await screen.findByText(/No shows yet/);
   fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
   await bucket("Commercials");

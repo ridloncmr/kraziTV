@@ -191,7 +191,9 @@ it("shows for a channel whose lineup is empty", async () => {
   api.reply(PROFILE, defaultBroadcastProfile);
   vi.stubGlobal("fetch", api.fetch);
   await openChannelTab(api, "General");
-  // The empty lineup moves the sheet to Lineup once it reads.
+  // The empty lineup moves the sheet to Lineup once it reads, before or after
+  // the click above, so go there and wait for it before leaving.
+  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
   await screen.findByText(/^No shows yet/);
 
   fireEvent.click(screen.getByRole("tab", { name: "Broadcast" }));

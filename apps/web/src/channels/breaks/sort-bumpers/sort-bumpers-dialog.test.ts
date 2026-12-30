@@ -47,6 +47,9 @@ async function openBreaks(bumpers: readonly Bumper[]) {
   const library = serveBumpers(api, bumpers);
   vi.stubGlobal("fetch", api.fetch);
   await openChannelTab(api, "Breaks");
+  // The empty lineup moves the sheet to Lineup once it reads, before or after
+  // the click above, so go there and wait for it before leaving.
+  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
   await screen.findByText(/No shows yet/);
   fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
   const open = await screen.findByRole<HTMLButtonElement>("button", {
