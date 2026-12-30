@@ -1,6 +1,8 @@
 import type { Insertable } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { BreakSettingsRepository } from "../../break-settings/break-settings-repository.js";
+import type { ChannelBreakSettings } from "../../break-settings/contracts.js";
 import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 import { insertMembers } from "../../media-collections/persistence/collection-rows.js";
 import { loadCollectionMembers } from "../../schedules/persistence/assignment-sources.js";
@@ -22,7 +24,7 @@ import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
-import type { Bucket, BucketMember } from "../contracts.js";
+import { BUCKETS, type Bucket, type BucketMember } from "../contracts.js";
 import { resolveBuckets } from "./resolve-buckets.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -263,6 +265,142 @@ describe("resolveBuckets", () => {
         ["bumpers-3", null],
       ],
       filler: [["bumpers-2", "in"]],
+    });
+  });
+
+  describe("the infomercial window", () => {
+    const HOUR_MS = 60 * 60_000;
+
+    /** Fills Infomercials alone, on a channel whose window is as given. */
+    async function resolveInfomercials(
+      { db, fill }: Awaited<ReturnType<typeof setup>>,
+      members: BucketMember[],
+      window?: Partial<ChannelBreakSettings>,
+    ) {
+      if (window !== undefined) {
+        await new BreakSettingsRepository(db).change(
+          db,
+          CHANNEL_ID,
+          window,
+          FIXTURE_TIME,
+        );
+      }
+      await fill("infomercial", members);
+      const [resolved] = await resolveBuckets(db, CHANNEL_ID, ["infomercial"]);
+      return resolved;
+    }
+
+    it("comes from a program exactly as long as it, though others are too long or too short", async () => {
+      const catalog = await setup();
+      await catalog.add("paid", [3 * HOUR_MS, 3 * HOUR_MS + 1, 999, 1_000]);
+      await catalog.add("long", [4 * HOUR_MS]);
+
+      await expect(
+        resolveInfomercials(catalog, [
+          collectionMember("paid"),
+          itemMember("long-1"),
+        ]),
+      ).resolves.toMatchObject({
+        givesWindow: true,
+        members: [
+          {
+            itemCount: 4,
+            clipCount: 2,
+            // Both are under the prepare lead; one is under the floor too.
+            tooShortCount: 2,
+            tooLongForWindowCount: 1,
+            underDurationFloorCount: 1,
+          },
+          { tooLongForWindowCount: 1, underDurationFloorCount: 0 },
+        ],
+      });
+    });
+
+    it.each([
+      ["nothing", [], {}],
+      [
+        "only a clip under the duration floor",
+        [999],
+        { tooLongForWindowCount: 0, underDurationFloorCount: 1 },
+      ],
+      [
+        "only a program longer than it",
+        [3 * HOUR_MS + 1],
+        { tooLongForWindowCount: 1, underDurationFloorCount: 0 },
+      ],
+      // Playable for a second or two, which no bucket airs (ADR 0025).
+      [
+        "only a clip under the prepare lead",
+        [2_000],
+        { tooLongForWindowCount: 0, underDurationFloorCount: 0 },
+      ],
+    ])("does not exist for a bucket holding %s", async (_, lengths, counts) => {
+      const catalog = await setup();
+      await catalog.add("paid", lengths);
+
+      await expect(
+        resolveInfomercials(catalog, [collectionMember("paid")]),
+      ).resolves.toMatchObject({ givesWindow: false, members: [counts] });
+    });
+
+    it("counts no missing file against its member", async () => {
+      const catalog = await setup();
+      await catalog.add("paid", [999, 4 * HOUR_MS]);
+      await catalog.change("paid-1", { status: "missing" });
+      await catalog.change("paid-2", { status: "missing" });
+
+      await expect(
+        resolveInfomercials(catalog, [collectionMember("paid")]),
+      ).resolves.toMatchObject({
+        givesWindow: false,
+        members: [{ tooLongForWindowCount: 0, underDurationFloorCount: 0 }],
+      });
+    });
+
+    it("is as long as the channel's own From and To make it, across midnight too", async () => {
+      const catalog = await setup();
+      await catalog.add("paid", [2 * HOUR_MS]);
+      const members = [collectionMember("paid")];
+
+      await expect(
+        resolveInfomercials(catalog, members, {
+          infomercialStartMinute: 23 * 60 + 30,
+          infomercialEndMinute: 60,
+        }),
+      ).resolves.toMatchObject({ givesWindow: false });
+      await expect(
+        resolveInfomercials(catalog, members, { infomercialEndMinute: 90 }),
+      ).resolves.toMatchObject({ givesWindow: true });
+    });
+
+    it("is said of no other bucket", async () => {
+      const { db, add, fill } = await setup();
+      await add("paid", [30 * 60_000]);
+      for (const bucket of BUCKETS) {
+        await fill(bucket, [collectionMember("paid")]);
+      }
+
+      const all = await resolveBuckets(db, CHANNEL_ID);
+      const plain = { ...all[0], bucket: expect.any(String) as string };
+
+      expect(all.at(-1)).toMatchObject({
+        bucket: "infomercial",
+        givesWindow: true,
+      });
+      expect(Object.keys(all[0]).sort()).toEqual([
+        "bucket",
+        "clips",
+        "members",
+      ]);
+      expect(Object.keys(all[0].members[0]).sort()).toEqual([
+        "clipCount",
+        "hours",
+        "itemCount",
+        "name",
+        "source",
+        "tooShortCount",
+      ]);
+      for (const other of all.slice(0, -1)) expect(other).toEqual(plain);
     });
   });
 
