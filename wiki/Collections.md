@@ -122,7 +122,9 @@ there are. Save your changes before you press it. See
 
 **Rename** and **Delete collection** sit at the top. A collection that a
 channel plays, from its lineup or from a special that has not ended, cannot
-be deleted; remove it from the channel first.
+be deleted; remove it from the channel first. Deleting a collection also takes
+it out of the [Breaks](Breaks) tab of every channel that has it there, and being
+there never stops you from deleting it.
 
 ## Collection types
 
