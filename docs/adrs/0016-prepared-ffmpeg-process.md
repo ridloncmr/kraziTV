@@ -34,6 +34,11 @@ the old one to stop, and FFmpeg first encodes every frame it holds. At 1080p
 beside 24 busy loops on 12 processors that wait took 1.5 to 1.6 s, which put
 the special past its one-second tolerance.
 
+Amended on 2026-12-30: delivery still pauses for about three seconds before
+every boundary, and that pause freezes nobody by itself. What a late item costs a
+viewer is recorded with it. No behavior changed. See
+[the amendment](#amendment-2026-12-30-the-pause-before-a-boundary).
+
 ## Context
 
 A signal session serves one channel's broadcast from successive FFmpeg
@@ -89,7 +94,9 @@ startup time, and the item would end that much early.
 ## Consequences
 
 - Transitions between programs, filler, and black tails no longer pause the
-  signal when the boundary is known a lead ahead.
+  signal when the boundary is known a lead ahead. Delivery does pause
+  [before the boundary](#amendment-2026-12-30-the-pause-before-a-boundary),
+  while the viewer plays media already sent.
 - Two FFmpeg processes run side by side for up to the lead at every
   boundary, so peak CPU rises briefly; memory for held output is bounded.
 - Logs report `signal_prepared_item_ready` when the next process is ready
@@ -97,3 +104,97 @@ startup time, and the item would end that much early.
   `signal_committed_item_ready` is gone.
 - `npm run test:ffmpeg` is the evidence that real processes splice cleanly;
   the glossary's **Signal preparation** now names the held process.
+
+## Amendment 2026-12-30: The Pause Before A Boundary
+
+**Every program finishes sending early, and nothing more is sent until its
+boundary. The viewer already holds what plays meanwhile.** The pause was known:
+[ADR 0018](0018-join-backlog.md) gives 1.5 to 3.4 s, and
+[ADR 0025](0025-breaks-inside-a-schedule-entry.md) and
+[the break splice spike](../knowledge_base/break-splice-spike.md#delivery)
+2.5 to 3.4 s. This amendment adds what sets its length and what a viewer holds
+across it.
+
+A prepared process starts 3 s ahead and `-re` reads its first half second at
+once, so it reads its last frame about 3.5 s before its boundary. The pause is
+that, less FFmpeg's startup and the time to encode the frames still held:
+
+| File, on the reference machine, by its FFmpeg alone | Pause |
+| --------------------------------------------------- | ----- |
+| 320x240, 10 or 24 fps, as long as its program       | 3.4 s |
+| 1080p, 24 fps, as long as its program               | 3.0 s |
+| 1080p, 24 fps, longer than its program              | 2.6 s |
+| 320x240, 10 fps, longer than its program            | 2.2 s |
+
+- **A small picture pauses longer**, because its last frames take almost no time
+  to encode.
+- **So does a file that ends with its program.** FFmpeg's decoder holds a frame
+  for each of its threads and lets them go at the file's end. In a longer file it
+  must first read that many frames past the program's end. With one decoder
+  thread the longer files paused as long as the others.
+- **At 10 fps the next item is also late**, by 0.19 s. FFmpeg holds back a number
+  of frames, not of seconds, so its first output alone took 2.9 s of the 3 s
+  lead. Through a signal session that made the pause 3.5 s, within the 3.3 to
+  3.6 s the health checks measured with a small 10 fps file.
+
+In hand is media received and not yet played, for a player that starts on its
+first bytes. With 1080p at 23.976 fps, x264 and an ordinary bitrate:
+
+| Viewer                                                   | Least in hand | Froze                      |
+| -------------------------------------------------------- | ------------- | -------------------------- |
+| First, tuned 15 s into a program                         | 12.1 s        | No                         |
+| Later, tuned 2.5 s before a boundary, as the pause began | 7.6 s         | No                         |
+| The same, in a run of 3.1 s clips                        | 4.9 s         | No                         |
+| Second, tuned 1 s after a first at a program's start     | 1.0 s         | No                         |
+| Second, tuned 2 s after a first in off-air time          | 0.5 s         | No                         |
+| Second, tuned 2 s after a first in a black-tailed item   | 0.4 s         | No                         |
+| First, tuned at its program's start                      | 0.3 s         | No                         |
+| First, tuned in off-air time                             | 0             | 0.8 s, before the boundary |
+| First, tuned into a program with a black tail            | 0             | 0.4 s, before the boundary |
+
+- **The first viewer has little in hand wherever the channel has no backlog to
+  give**: at a program's start, and anywhere in off-air time or a program with a
+  black tail. A later viewer gets only what the channel has sent so far, so a
+  second viewer soon after the first has little too.
+- **A later viewer gets ten keyframes, not ten seconds.** Tuning as the pause
+  begins leaves the least at the boundary, and clips of 3.1 s each carry four
+  keyframes. Above about 12 Mbps the 16 MiB retained holds less than ten
+  seconds: in a run with a noisy picture, whose bitrate was not recorded, a
+  viewer who tuned 1 s before a boundary held 5.0 s at it.
+- **Boundaries that are met do not add up.** The lowest point is how far the
+  viewer plays behind the schedule, and the next item arrives at the boundary,
+  so it is the same at every one. An item that is late takes its lateness from
+  what the viewer holds, and the runs below show it staying lost.
+- **Unreadable clips in a row do add up.** Each clip's card starts cold at its
+  commit. Through six 3 s clips FFmpeg could not read, a viewer with 8.6 s in
+  hand as they began lost more with each, down to 3.4 s, and never got it back. A
+  missing file costs nothing, because its card is prepared ahead
+  ([ADR 0020](0020-failed-item-stand-in.md)).
+- **A held process that dies just before its boundary costs one such start.**
+  Its card came 1.2 s after the boundary, so a pause of 2.8 s became 4.0 s.
+  Viewers with a backlog kept 7.6 s or more on a quiet machine, 7.0 s beside 24
+  busy loops, and 4.5 s with the noisy picture. The one tuned at a program's
+  start froze: 0.1 s in all, 0.8 s with FFmpeg held to 2 processors, and 2.2 s
+  beside 24 loops.
+- **An item slow to open gets no card.** The five-second stall watch starts only
+  once an item has written something. A file that took 6 s to open, as on a
+  sleeping disk, left 7.7 s without output and no card, and a viewer who tuned
+  2.5 s before went from 7.6 to 2.6 s in hand. By the code, and not measured, a
+  file that never opens gets its card only when its 15 s to become ready run
+  out, about 12 s after the boundary. That is longer than any backlog of ten
+  seconds.
+- **A busy machine shortens the pause**, because the program finishes later.
+  Beside 24 busy loops it was 0.1 to 1.0 s. The next item can then be late
+  instead, by up to 1.4 s here. The viewer tuned at a program's start froze for
+  1.1 s in all, about 0.6 s of it at a late boundary; nobody with a backlog had
+  under 3 s.
+- **The pause itself cuts no viewer off.** The broadcast ends when a transition
+  is 8 s late ([ADR 0018](0018-join-backlog.md)), or when a card fails or falls
+  silent ([ADR 0020](0020-failed-item-stand-in.md)), and a pause is neither. How
+  long Plex waits was not measured.
+- **Release 1.0.0 paused the same way**, for 2.6 s in the same runs. The
+  exception was the first boundary after a tune, where its program ran late and
+  lost its end.
+- **Removing the pause was not worth it.** A shorter lead leaves less time for a
+  slow start, which does freeze the picture. Pacing each program's output at the
+  clock would hold back media a viewer is better off having.
