@@ -52,10 +52,15 @@ export class FakeProcess implements SpawnedProcess {
   }
 }
 
-/** Hands out pre-arranged fake children and records every spawn request. */
+/**
+ * Hands out pre-arranged fake children and records every spawn request. Asked
+ * for its version, the program answers by itself, as FFmpeg and ffprobe do.
+ */
 export class FakeProcessSpawner implements ProcessSpawner {
   readonly spawnCalls: ProcessSpawnRequest[] = [];
   private readonly processes: FakeProcess[] = [];
+  /** Makes the program one that cannot run, which then has no version either. */
+  isProgramDamaged = false;
 
   /** Queues the child returned by the next spawn. */
   enqueue(process: FakeProcess): void {
@@ -65,8 +70,23 @@ export class FakeProcessSpawner implements ProcessSpawner {
   /** Returns the next queued child, failing loudly if a test forgot one. */
   spawn(request: ProcessSpawnRequest): FakeProcess {
     this.spawnCalls.push(request);
+    if (request.args[0] === "-version") return this.answerVersion(request);
     const process = this.processes.shift();
     if (!process) throw new Error("No fake process was arranged");
     return process;
+  }
+
+  /** Prints the version once its caller is listening, or crashes. */
+  private answerVersion({ command }: ProcessSpawnRequest): FakeProcess {
+    const child = new FakeProcess();
+    setImmediate(() => {
+      if (this.isProgramDamaged) {
+        child.exit({ code: null, signal: "SIGSEGV" });
+        return;
+      }
+      child.stdout.write(`${command.replace(/^.*\//, "")} version 6.1.1\n`);
+      child.exit({ code: 0, signal: null });
+    });
+    return child;
   }
 }

@@ -47,7 +47,7 @@ export function willStartUnasked(
   return (
     breakScan !== undefined &&
     !breakScan.hasStartedUnasked &&
-    !breakScan.cannotStartFfmpeg &&
+    !breakScan.cannotUseFfmpeg &&
     breakScan.uncheckedShows.count > 0 &&
     (breakScan.state === "running" ||
       breakScan.state === "waiting_for_media_scan")
@@ -158,7 +158,7 @@ export function trayReminders({
   const newFilesFound = waiting.length > 0 && !jobRunning;
   const lookingForBreaks =
     breakScan?.hasStartedUnasked === true &&
-    !breakScan.cannotStartFfmpeg &&
+    !breakScan.cannotUseFfmpeg &&
     (breakScan.state === "running" ||
       breakScan.state === "waiting_for_media_scan");
   const uncheckedShows = breakScan?.uncheckedShows ?? {

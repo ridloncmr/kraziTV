@@ -89,7 +89,7 @@ it("tells of the first work kraziTV starts by itself once, and never again", asy
 
 it.each([
   ["only what the owner asked for runs", breakScanStatus()],
-  ["FFmpeg can't be started", { ...STARTED, cannotStartFfmpeg: true }],
+  ["FFmpeg can't be started", { ...STARTED, cannotUseFfmpeg: true }],
   ["the work is done", { ...STARTED, state: "caught_up" as const }],
   [
     "nothing is to be checked",

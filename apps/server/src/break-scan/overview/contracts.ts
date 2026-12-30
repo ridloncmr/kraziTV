@@ -93,8 +93,8 @@ export interface BreakScanStatus {
   state: OverviewState;
   /** Whether FFmpeg has started on a file nobody asked for since the server did. */
   hasStartedUnasked: boolean;
-  /** Whether FFmpeg could not be started when last tried, so no file is checked. */
-  cannotStartFfmpeg: boolean;
+  /** Whether FFmpeg did not work when last tried, so no file is checked. */
+  cannotUseFfmpeg: boolean;
   uncheckedShows: UncheckedShows;
   /** How many files each list holds, before any search or filter. */
   counts: Record<FileList, number>;

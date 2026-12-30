@@ -27,8 +27,8 @@ export const WHAT_TO_EXPECT =
 export const NOTHING_CAN_BE_CHECKED = "Nothing can be checked right now";
 
 /** Why the files in line are not being checked, whatever else holds them up. */
-export const CANNOT_START_FFMPEG =
-  "kraziTV can't start FFmpeg, the program it checks files with. Files stay in line until it can. The server log says what went wrong.";
+export const CANNOT_USE_FFMPEG =
+  "kraziTV can't use FFmpeg, the program it checks files with. It may be missing or damaged. Files stay in line until it works. The server log says what went wrong.";
 
 /** What has kraziTV check files by itself, while it has none to check. */
 export const HOW_CHECKING_STARTS =
@@ -79,7 +79,7 @@ export function stateWords(
   switch (status.state) {
     case "running":
       return {
-        title: status.cannotStartFfmpeg
+        title: status.cannotUseFfmpeg
           ? NOTHING_CAN_BE_CHECKED
           : "Looking for breaks",
         detail: `${displayCount(status.counts.checked)} of ${filesWords(status.totalCount)} checked`,

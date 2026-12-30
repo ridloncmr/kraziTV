@@ -20,10 +20,10 @@ export interface BreakScanStatus {
    */
   hasStartedUnasked: boolean;
   /**
-   * Whether FFmpeg could not be started when last tried. Files then stay in line
+   * Whether FFmpeg did not work when last tried. Files then stay in line
    * until it can; it says nothing once none are left.
    */
-  cannotStartFfmpeg: boolean;
+  cannotUseFfmpeg: boolean;
   /** The shows of channels with commercials that checking would still help. */
   uncheckedShows: {
     count: number;
@@ -129,8 +129,8 @@ export interface ItemBreaks extends Pick<
    * a file that was only moved up in line.
    */
   request: "waiting" | "checking" | null;
-  /** As in `BreakScanStatus`: a waiting file then waits until FFmpeg can start. */
-  cannotStartFfmpeg: boolean;
+  /** Whether a waiting file waits for FFmpeg to work; never during a media scan. */
+  cannotUseFfmpeg: boolean;
   /** How long the file is now, or null when no scan could tell. */
   durationMs: number | null;
   /** In file order. */

@@ -998,13 +998,13 @@ it("says why a file asked for is not checked while FFmpeg cannot be started, and
   const heldUp = {
     ...UNCHECKED,
     request: "waiting" as const,
-    cannotStartFfmpeg: true,
+    cannotUseFfmpeg: true,
   };
   acceptCheck(api, heldUp);
   await press("Check now");
   expect(text()).toContain("Nothing can be checked right now");
   expect(text()).toContain(
-    "kraziTV can't start FFmpeg, the program it checks files with. Files stay in line until it can.",
+    "kraziTV can't use FFmpeg, the program it checks files with. It may be missing or damaged. Files stay in line until it works.",
   );
   expect(text()).not.toContain("Looking for breaks");
   expect(text()).not.toContain("It starts as soon as");

@@ -86,21 +86,24 @@ many:
 While finding breaks is paused, both also wait until you press **Resume**. A
 file you [asked for by itself](#asking-for-one-file) doesn't.
 
-### When FFmpeg can't start
+### When FFmpeg doesn't work
 
 FFmpeg is the program kraziTV looks through your files with. If Break Finder
-says **kraziTV can't start FFmpeg**, no file can be checked. FFmpeg may be
-missing, or `FFMPEG_PATH` or `FFPROBE_PATH` in your [settings](Settings) may
-name the wrong place. The server log says what went wrong.
+says **kraziTV can't use FFmpeg**, no file can be checked. FFmpeg may be
+missing, it may be damaged or made for another kind of computer, or
+`FFMPEG_PATH` or `FFPROBE_PATH` in your [settings](Settings) may name the wrong
+file. The server log says what went wrong. Installing FFmpeg again helps if it is
+there but damaged.
 
 This is not your files' fault, so none is marked as failed. They stay in line
 under **Up next**, and so does one you asked for. kraziTV tries again every ten
-minutes and goes on by itself once FFmpeg starts. To have it try right away,
+minutes and goes on by itself once FFmpeg works. To have it try right away,
 press **Check next** on a file, or **Check now** while paused. The message goes
-away a few seconds after FFmpeg starts.
+away a few seconds after FFmpeg starts on a file.
 
 The [**Breaks** window](#correcting-breaks) of a file that is waiting says the
-same, and its **Check now** or **Check again** also tries right away.
+same, and its **Check now** or **Check again** also tries right away. While a
+media scan runs, nothing is tried until the scan is done.
 
 ## The four lists
 

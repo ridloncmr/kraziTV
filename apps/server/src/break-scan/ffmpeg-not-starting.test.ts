@@ -7,6 +7,7 @@ import { MediaItemRepository } from "../media-items/persistence/media-item-repos
 import { setUpBreakScanChannel } from "../testing/break-scan-channel-setup.js";
 import { failure, FOUND, REST_MS } from "../testing/break-scan-setup.js";
 import { ControlledBreakDetector } from "../testing/controlled-break-detector.js";
+import { createBarrier } from "../testing/test-barrier.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 import { BreakScanOverview } from "./overview/break-scan-overview.js";
 
@@ -63,7 +64,7 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     expect(log.lines).toHaveLength(1);
     await expect(overview.status()).resolves.toMatchObject({
       state: "running",
-      cannotStartFfmpeg: true,
+      cannotUseFfmpeg: true,
       counts: { checking: 0, up_next: 2, failed: 0 },
       waiting: { forRetry: 0, forFile: 0 },
     });
@@ -81,7 +82,7 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     expect(context.checked()).toEqual(["a", "a", "a", "a", "b"]);
     await expect(overview.status()).resolves.toMatchObject({
       state: "caught_up",
-      cannotStartFfmpeg: false,
+      cannotUseFfmpeg: false,
       counts: { checked: 2, failed: 0 },
     });
   });
@@ -112,7 +113,7 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     await expect(context.requested()).resolves.toEqual(["d"]);
     await expect(context.upNext()).resolves.toEqual(["d", "a", "b"]);
     await expect(overview.status()).resolves.toMatchObject({
-      cannotStartFfmpeg: true,
+      cannotUseFfmpeg: true,
     });
 
     await context.passRest();
@@ -129,7 +130,7 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     await service.request("d");
     (await context.started(2)).resolve(FOUND);
     await context.settled("d");
-    expect(service.progress().cannotStartFfmpeg).toBe(false);
+    expect(service.progress().cannotUseFfmpeg).toBe(false);
   });
 
   it("says FFmpeg starts again while it still decodes, and after that is called off", async () => {
@@ -139,27 +140,103 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     await context.failToStart(1);
     await expect(service.read("d")).resolves.toMatchObject({
       request: "waiting",
-      cannotStartFfmpeg: true,
+      cannotUseFfmpeg: true,
     });
 
     await service.request("d");
     await context.started(2);
     // One that cannot start would look the same for a moment.
     await expect(overview.status()).resolves.toMatchObject({
-      cannotStartFfmpeg: true,
+      cannotUseFfmpeg: true,
     });
     clock.advance(5_000);
     await expect(overview.status()).resolves.toMatchObject({
-      cannotStartFfmpeg: false,
+      cannotUseFfmpeg: false,
       counts: { checking: 1 },
     });
     await expect(service.read("d")).resolves.toMatchObject({
       request: "checking",
-      cannotStartFfmpeg: false,
+      cannotUseFfmpeg: false,
     });
 
     await service.shutdown();
-    expect(service.progress().cannotStartFfmpeg).toBe(false);
+    expect(service.progress().cannotUseFfmpeg).toBe(false);
+  });
+
+  it("lets a media scan be what a waiting file waits for", async () => {
+    const context = await setUp();
+    const { service, scan } = context;
+    await service.request("d");
+    await context.failToStart(1);
+    scan.running = true;
+
+    await expect(service.read("d")).resolves.toMatchObject({
+      request: "waiting",
+      cannotUseFfmpeg: false,
+    });
+    // The tray still has to know, or it would spend its news as the scan ends.
+    expect(service.progress().cannotUseFfmpeg).toBe(true);
+    scan.running = false;
+    await expect(service.read("d")).resolves.toMatchObject({
+      cannotUseFfmpeg: true,
+    });
+  });
+
+  it("does not take a file ffprobe failed on for a start of FFmpeg", async () => {
+    const context = await setUp();
+    const detector = new ControlledBreakDetector();
+    const service = context.boot(
+      Object.assign(detector, {
+        readChapters: async (path: string) => {
+          if (path.includes("a.mkv"))
+            throw new MediaProbeError("exited_with_error", "Invalid data");
+          return [];
+        },
+      }),
+    );
+    service.lookAgain();
+    await vi.waitFor(() => expect(detector.started).toHaveLength(1));
+    expect(detector.started[0]?.path).toContain("b.mkv");
+    expect(service.progress().hasStartedUnasked).toBe(false);
+    detector.started[0]?.reject(NOT_STARTED());
+    await letItSpin();
+    expect(service.progress()).toMatchObject({
+      cannotUseFfmpeg: true,
+      hasStartedUnasked: false,
+    });
+    await service.shutdown();
+  });
+
+  it("does not take a slow drive after a failed start for a decode", async () => {
+    const context = await setUp();
+    const { service, detector, clock } = context;
+    const drive = createBarrier();
+    let reads = 0;
+    const slow = new ControlledBreakDetector();
+    const booted = context.boot(
+      Object.assign(slow, {
+        readState: async (path: string) => {
+          reads += 1;
+          if (reads === 2) await drive.wait();
+          return detector.readState(path);
+        },
+      }),
+    );
+    await service.shutdown();
+    booted.lookAgain();
+    await vi.waitFor(() => expect(slow.started).toHaveLength(1));
+    slow.started[0]?.reject(NOT_STARTED());
+    await drive.reached;
+    clock.advance(5_000);
+    expect(booted.progress().hasStartedUnasked).toBe(false);
+
+    drive.release();
+    await letItSpin();
+    expect(booted.progress()).toMatchObject({
+      cannotUseFfmpeg: true,
+      hasStartedUnasked: false,
+    });
+    await booted.shutdown();
   });
 
   it("says FFmpeg starts while one check decodes beside one it could not start for", async () => {
@@ -170,7 +247,7 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     context.detector.started[0]?.reject(NOT_STARTED());
     await letItSpin();
     expect(context.service.progress()).toMatchObject({
-      cannotStartFfmpeg: false,
+      cannotUseFfmpeg: false,
       running: new Map([["b", expect.any(Number)]]),
     });
   });
@@ -208,7 +285,7 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     (await context.started(4)).reject(failure());
     await context.settled("d");
     await expect(overview.status()).resolves.toMatchObject({
-      cannotStartFfmpeg: false,
+      cannotUseFfmpeg: false,
       counts: { failed: 1 },
     });
   });
@@ -253,7 +330,7 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     );
     service.lookAgain();
     await vi.waitFor(() =>
-      expect(service.progress().cannotStartFfmpeg).toBe(true),
+      expect(service.progress().cannotUseFfmpeg).toBe(true),
     );
     await letItSpin();
     await expect(context.tries()).resolves.toEqual({ a: 0 });

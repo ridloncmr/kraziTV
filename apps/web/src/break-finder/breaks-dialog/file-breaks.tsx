@@ -9,7 +9,7 @@ import type { MediaItem } from "../../http/contracts/media.js";
 import { refusalWords } from "../../http/refusal-words.js";
 import {
   actionLabel,
-  CANNOT_START_FFMPEG,
+  CANNOT_USE_FFMPEG,
   FILE_CHANGED_NOTE,
   NOTHING_CAN_BE_CHECKED,
   staleRowWords,
@@ -144,9 +144,9 @@ function CheckState({
   onCheck: () => void;
 }) {
   const isHeldUp =
-    !isLooking && breaks.request === "waiting" && breaks.cannotStartFfmpeg;
+    !isLooking && breaks.request === "waiting" && breaks.cannotUseFfmpeg;
   const progress = isHeldUp
-    ? CANNOT_START_FFMPEG
+    ? CANNOT_USE_FFMPEG
     : requestWords(breaks.request, isLooking);
   return (
     <div className="break-check">

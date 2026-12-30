@@ -22,7 +22,6 @@ import type {
 } from "./contracts.js";
 import { checkFile, type FileDecoders } from "./file-check/check-file.js";
 import { CountedTries } from "./file-check/counted-tries.js";
-import { UNREADABLE_REASON } from "./file-check/failure-reasons.js";
 import { isStartFailure } from "./file-check/is-start-failure.js";
 import {
   MediaRootReads,
@@ -87,8 +86,8 @@ interface RunningCheck {
   startedAt: number;
   /** What started it, and stops if it cannot be made or stored. */
   filling: Filling;
-  /** When FFmpeg was asked to decode the file, or undefined before that. */
-  decodingSince?: number;
+  /** When FFmpeg was asked to decode the file; undefined before, or if it could not. */
+  decodingSince?: number | undefined;
   /**
    * Aborted when shutdown, a pause, a channel starting, a removal or a new clip
    * type ends it, so it says nothing about the file.
@@ -149,7 +148,7 @@ export class BreakScanService {
   /** Once loaded, changes only with a call of `#fillPlaces`, which notices it. */
   #isPaused = false;
   /** Whether FFmpeg could not be started by the last check that tried to its end. */
-  #cannotStartFfmpeg = false;
+  #cannotUseFfmpeg = false;
   /** Whether FFmpeg started on a file the owner did not ask for; never unset. */
   #hasStartedUnasked = false;
   #closing = false;
@@ -200,7 +199,7 @@ export class BreakScanService {
         [...this.#running.values()].some(
           (check) => isUnasked(check.target) && this.#isDecoding(check),
         ),
-      cannotStartFfmpeg: this.#isFfmpegUnavailable(),
+      cannotUseFfmpeg: this.#isFfmpegUnavailable(),
       isScanning: this.#options.isScanning(),
       maxRunning: this.#placeCount(),
       running: new Map(
@@ -353,7 +352,9 @@ export class BreakScanService {
     const isChecking = running?.target.isLoudnessOnly === false;
     return {
       ...breaks,
-      cannotStartFfmpeg: this.#isFfmpegUnavailable(),
+      // During a media scan that is what holds it up, whatever FFmpeg does.
+      cannotUseFfmpeg:
+        this.#isFfmpegUnavailable() && !this.#options.isScanning(),
       request: isChecking ? "checking" : isRequested ? "waiting" : null,
     };
   }
@@ -641,14 +642,14 @@ export class BreakScanService {
   /** Whether FFmpeg could not be started and has not been seen to start since. */
   #isFfmpegUnavailable(): boolean {
     return (
-      this.#cannotStartFfmpeg &&
+      this.#cannotUseFfmpeg &&
       ![...this.#running.values()].some((check) => this.#isDecoding(check))
     );
   }
 
   /** Remembers that FFmpeg started on a check, once the check itself has ended. */
   #noteFfmpegStarted({ target }: RunningCheck): void {
-    this.#cannotStartFfmpeg = false;
+    this.#cannotUseFfmpeg = false;
     if (isUnasked(target)) this.#hasStartedUnasked = true;
   }
 
@@ -780,7 +781,7 @@ export class BreakScanService {
   /**
    * Opens the file for one check. Undefined says nothing about the file: the
    * check was called off or not needed, or the file or its media root could not
-   * be reached. Rejects when FFmpeg could not be started, which ends the filling
+   * be reached. Rejects when FFmpeg or ffprobe does not work, which ends the filling
    * as failing storage does: it would most likely go wrong for every file.
    */
   async #lookThrough<Found>(
@@ -790,17 +791,27 @@ export class BreakScanService {
     const { breaks, readChapters, timers, now } = this.#options;
     const { target, calledOff } = check;
     const end = await checkFile<Found>(target, calledOff.signal, {
-      decode: (...file) => {
+      decode: async (...file) => {
         check.decodingSince = now();
-        return decode(...file);
+        try {
+          return await decode(...file);
+        } catch (error) {
+          // The drive may be slow to answer yet, and it does not run meanwhile.
+          if (isStartFailure(error)) check.decodingSince = undefined;
+          throw error;
+        }
       },
       readChapters,
       timers,
       roots: this.#roots,
       saveChapters: (id, chapters) => breaks.saveChapters(id, chapters),
     });
-    // Also of one called off, or the repair would be forgotten with it.
-    if (this.#isDecoding(check)) this.#noteFfmpegStarted(check);
+    // Also of one called off, or the repair would be forgotten with it. Only a
+    // decode that ended by itself proves it sooner.
+    const hasStarted = calledOff.signal.aborted
+      ? this.#isDecoding(check)
+      : check.decodingSince !== undefined;
+    if (hasStarted) this.#noteFfmpegStarted(check);
     if (
       calledOff.signal.aborted ||
       end.kind === "not_needed" ||
@@ -814,17 +825,10 @@ export class BreakScanService {
       return undefined;
     }
     if (end.kind === "failed" && isStartFailure(end.error)) {
-      this.#cannotStartFfmpeg = true;
+      this.#cannotUseFfmpeg = true;
       // The file left the order as it started, and stays in line.
       this.#left.putOutOfDate();
       throw end.error;
-    }
-    // Nothing was run on a file that changed or could not be read.
-    if (
-      end.kind === "found" ||
-      (end.kind === "failed" && end.reason !== UNREADABLE_REASON)
-    ) {
-      this.#noteFfmpegStarted(check);
     }
     return end;
   }

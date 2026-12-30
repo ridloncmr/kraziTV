@@ -159,7 +159,7 @@ export function useItemBreaks({ id }: MediaItem, visible: boolean) {
       breaks?.request === "checking" ||
       check.pending ||
       (asked !== undefined &&
-        ((breaks?.request === "waiting" && !breaks.cannotStartFfmpeg) ||
+        ((breaks?.request === "waiting" && !breaks.cannotUseFfmpeg) ||
           asked.over === read.data)),
     isLoading: read.loading && breaks === undefined && !read.error,
     isEditing: editCount > 0,

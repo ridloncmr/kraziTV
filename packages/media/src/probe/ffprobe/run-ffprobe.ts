@@ -82,7 +82,7 @@ export function stopError(
 }
 
 /** Words every ffprobe that could not be run alike, however that was noticed. */
-function spawnError(cause: unknown): MediaProbeError {
+export function spawnError(cause: unknown): MediaProbeError {
   const detail = cause instanceof Error ? cause.message : String(cause);
   return new MediaProbeError(
     "spawn_failed",

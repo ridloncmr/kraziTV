@@ -182,11 +182,11 @@ Below, four tabs, each with a count and a search field:
   only such files left, nothing is being checked, and the top reads **Nothing can
   be checked right now**: 12 files checked, in place of **All caught up**, which
   would sound finished while thousands wait on an unplugged drive.
-- While FFmpeg cannot be started, the top reads **Nothing can be checked right
-  now** too, unless it is paused or waits for a media scan. In place of the
-  estimates it says why: **kraziTV can't start FFmpeg, the program it checks
-  files with. Files stay in line until it can. The server log says what went
-  wrong.** Every file keeps its place in Up next, one the owner asked for too.
+- While FFmpeg does not work, the top reads **Nothing can be checked right now**
+  too, unless it is paused. In place of the estimates it says why: **kraziTV
+  can't use FFmpeg, the program it checks files with. It may be missing or
+  damaged. Files stay in line until it works. The server log says what went
+  wrong.** While it waits for a media scan it says only that. Every file keeps its place in Up next, one the owner asked for too.
   It says so no longer once FFmpeg has run on a file for a few seconds.
 - **Check next** on an Up next row moves it to the front.
 - **Check again** on a Checked row checks that one file again, as below.
@@ -246,9 +246,10 @@ on a file that has not been checked yet, so the owner need not wait.
 **Check again** puts the file ahead of everything waiting, and it starts as soon
 as a place is free. It runs even while Break Finder is paused, and the rest stay
 paused. It still waits for a media scan. The dialog shows **Looking for breaks**
-until it finishes, then the new results. While FFmpeg cannot be started it says
+until it finishes, then the new results. While FFmpeg does not work it says
 **Nothing can be checked right now** and why, in Break Finder's words, and the
-button stays usable, since pressing it tries at once. The old breaks stay in use until then,
+button stays usable, since pressing it tries at once. During a media scan it
+says that it waits for that instead. The old breaks stay in use until then,
 and stay if the check fails.
 
 The owner's edits always win. A later scan never changes a point the owner set
@@ -550,13 +551,16 @@ What could be tried next, none of it built:
   waiting and no try is counted. The same goes for a file that is not on the
   disk while its root can be read: it is checked once it is back. A file that is
   there but cannot be read, as when kraziTV lacks permission, is a failed file.
-- **FFmpeg or ffprobe that cannot be started is not the file's fault either**, as
-  when it is missing, may not be run, lacks a library, or the system is out of
-  processes. No try
-  is counted, and the file keeps its turn and the owner's request. No more checks
+- **FFmpeg or ffprobe that does not work is not the file's fault either**, as when
+  it is missing, may not be run, lacks a library, is cut off, empty or built for
+  another processor, or the system is out of processes. How it ends does not tell,
+  so after a failure kraziTV asks it for its version, and one that has none could
+  get through no file. An FFmpeg that says nothing at all about a file does not
+  work either. A healthy check runs nothing more. No try is counted, nothing is
+  stored, and the file keeps its turn and the owner's request. No more checks
   start; kraziTV tries again every ten minutes, or at once when the owner asks
-  for a file, and goes on by itself once FFmpeg starts. A file that FFmpeg starts
-  on and cannot get through is still a failed file.
+  for a file, and goes on by itself once FFmpeg works. A file that a working FFmpeg
+  cannot get through, or crashes on, is still a failed file.
 - A file that is no longer the one the catalog describes says so as its reason,
   counts no try, and is looked at again every hour without being decoded. It is
   checked once a media scan has read it or the old file is back. The owner's
@@ -670,7 +674,7 @@ Trust is derived from candidates and edits, never stored.
 - A file that fails once is tried again without the owner and can still succeed.
   One that fails twice is not tried again until the owner asks or it changes.
 - Files on an unreadable media root use up no tries.
-- While FFmpeg cannot be started no file uses up a try, Break Finder says why
+- While FFmpeg is missing or damaged no file uses up a try, Break Finder says why
   nothing is checked, and checking goes on by itself once it can.
 - A pause survives a restart, and resuming continues with the remaining files.
 - The owner can remove a trusted break, and no later scan brings it back.

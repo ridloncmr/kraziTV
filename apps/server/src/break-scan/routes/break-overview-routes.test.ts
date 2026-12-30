@@ -47,7 +47,7 @@ describe("break overview routes", () => {
       body: {
         state: "caught_up",
         hasStartedUnasked: false,
-        cannotStartFfmpeg: false,
+        cannotUseFfmpeg: false,
         uncheckedShows: { count: 0, channelNumber: null },
         counts: { checking: 0, upNext: 0, checked: 1, failed: 0 },
         waiting: { forRetry: 0, forFile: 0 },

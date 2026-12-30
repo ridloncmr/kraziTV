@@ -128,7 +128,7 @@ export class BreakScanOverview implements BreakScanWatcher {
           lists.waiting.forRetry + lists.waiting.forFile > 0,
       }),
       hasStartedUnasked: progress.hasStartedUnasked,
-      cannotStartFfmpeg: progress.cannotStartFfmpeg,
+      cannotUseFfmpeg: progress.cannotUseFfmpeg,
       uncheckedShows: {
         count: lists.uncheckedShowCount,
         channelNumber: onlyOne([...survey.decidingChannels.values()]),

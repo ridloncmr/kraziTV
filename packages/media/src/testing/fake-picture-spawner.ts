@@ -40,7 +40,7 @@ export class FakePictureSpawner implements ProcessSpawner {
     const child = new FakeProcess();
     const report = args.includes("-af") ? this.sound : this.pictureReport(args);
     setImmediate(() => {
-      child.stderr.write(report);
+      child.stderr.write(`Input #0, matroska,webm\n${report}`);
       child.exit({ code: 0, signal: null });
     });
     return child;

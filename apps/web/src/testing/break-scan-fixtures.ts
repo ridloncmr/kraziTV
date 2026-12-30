@@ -13,7 +13,7 @@ export function breakScanStatus(
   return {
     state: "running",
     hasStartedUnasked: false,
-    cannotStartFfmpeg: false,
+    cannotUseFfmpeg: false,
     uncheckedShows: { count: 0, channelNumber: null },
     counts: { checking: 6, upNext: 11_245, checked: 1_204, failed: 3 },
     waiting: { forRetry: 0, forFile: 0 },
@@ -74,7 +74,7 @@ export function itemBreaks(overrides: Partial<ItemBreaks> = {}): ItemBreaks {
     failureKind: null,
     failureReason: null,
     request: null,
-    cannotStartFfmpeg: false,
+    cannotUseFfmpeg: false,
     durationMs: 40 * 60_000,
     breakPoints: [],
     ...overrides,
