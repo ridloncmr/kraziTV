@@ -472,7 +472,7 @@ describe("BreakScanService, measuring loudness", () => {
     const run = await context.measuring(1);
     run?.reject(new FfmpegStartError("spawn ENOENT"));
 
-    // The next file would fare the same, so it is left for the next look.
+    // Any file would fare the same, so all are left for the next look.
     await vi.waitFor(() => expect(context.timers.delays).toContain(REST_MS));
     await flushMicrotasks(50);
     expect(context.measured()).toEqual(["c"]);
@@ -482,11 +482,10 @@ describe("BreakScanService, measuring loudness", () => {
 
     context.timers.fire(REST_MS);
     (await context.measuring(2))?.resolve({ loudnessLufs: -14 });
-    await context.checkAll();
-    context.service.lookAgain();
     (await context.measuring(3))?.resolve({ loudnessLufs: -14 });
-    await context.stored("c");
-    expect(context.measured()).toEqual(["c", "d", "c"]);
+    await context.stored("d");
+    expect(context.measured()).toEqual(["c", "c", "d"]);
+    await context.checkAll();
   });
 
   it("gives up a clip that ended the server twice, until it changes", async () => {

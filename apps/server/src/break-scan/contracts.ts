@@ -131,6 +131,11 @@ export interface BreakScanProgress {
    * It is not stored: whatever is left starts again after a restart.
    */
   hasStartedUnasked: boolean;
+  /**
+   * Whether FFmpeg could not be started when last tried. Nothing can be checked
+   * then, and the files wait without using up a try.
+   */
+  cannotStartFfmpeg: boolean;
   /** Whether a media scan is running, which no check starts beside. */
   isScanning: boolean;
   /** How many files may be checked at once now, fewer while a channel is on the air. */

@@ -1,6 +1,5 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import { FfmpegStartError } from "@krazitv/media";
 import type { ScheduledTask, TimerScheduler } from "@krazitv/signal";
 import type { FastifyBaseLogger } from "fastify";
 
@@ -23,6 +22,8 @@ import type {
 } from "./contracts.js";
 import { checkFile, type FileDecoders } from "./file-check/check-file.js";
 import { CountedTries } from "./file-check/counted-tries.js";
+import { UNREADABLE_REASON } from "./file-check/failure-reasons.js";
+import { isStartFailure } from "./file-check/is-start-failure.js";
 import {
   MediaRootReads,
   type MediaRootReadsOptions,
@@ -33,9 +34,9 @@ import { FilesLeftOrder, type FilesLeft } from "./order/files-left-order.js";
 import type { BreakScanRepository } from "./persistence/break-scan-repository.js";
 
 /**
- * How long after storage failed, or FFmpeg could not be started to measure a
- * file, the service looks again. Not less than a media root rests, since each
- * look tries the roots that cannot be read again.
+ * How long after storage failed, or FFmpeg could not be started, the service
+ * looks again. Not less than a media root rests, since each look tries the roots
+ * that cannot be read again.
  */
 const STORAGE_REST_MS = 10 * 60_000;
 
@@ -104,12 +105,12 @@ interface RunningCheck {
  * of all but a file the owner wants at once, to have their loudness measured;
  * no list or count tells of them. A failed file gets one retry an hour later.
  * One that is not on the disk, or whose media root cannot be read, waits until
- * it is back. Once a check cannot be stored, or FFmpeg cannot be started to
- * measure a file, no more start until another check ends well or a while has
- * passed. While paused, only the files the owner wants checked even then are.
- * Only requests, tries and the pause are stored. What is left is worked out from
- * the catalog, so a shutdown, a pause or a channel starting loses only the work
- * of the checks it stops.
+ * it is back. Once a check cannot be stored, or FFmpeg cannot be started, no
+ * more start until another check ends well or a while has passed. While paused,
+ * only the files the owner wants checked even then are. Only requests, tries and
+ * the pause are stored. What is left is worked out from the catalog, so a
+ * shutdown, a pause or a channel starting loses only the work of the checks it
+ * stops.
  */
 export class BreakScanService {
   readonly #options: BreakScanOptions;
@@ -139,6 +140,8 @@ export class BreakScanService {
   #retry: ScheduledTask | undefined;
   /** Once loaded, changes only with a call of `#fillPlaces`, which notices it. */
   #isPaused = false;
+  /** Whether FFmpeg could not be started when last tried. */
+  #cannotStartFfmpeg = false;
   /** Whether a check the owner did not ask for has started; never unset. */
   #hasStartedUnasked = false;
   #closing = false;
@@ -185,6 +188,7 @@ export class BreakScanService {
     return {
       isPaused: this.#isPaused,
       hasStartedUnasked: this.#hasStartedUnasked,
+      cannotStartFfmpeg: this.#cannotStartFfmpeg,
       isScanning: this.#options.isScanning(),
       maxRunning: this.#placeCount(),
       running: new Map(
@@ -640,14 +644,15 @@ export class BreakScanService {
       this.#end(check);
       this.#fillPlaces();
     } catch (err) {
-      // Storage failed, or FFmpeg could not be started to measure a file. The
-      // place stays empty until another check ends well or the next look, which
-      // then passes this file over: taken first again, it would be decoded over
-      // and over and hold up the others.
+      // Storage failed, or FFmpeg could not be started. The place stays empty
+      // until another check ends well or the next look. After storage failed,
+      // that passes this file over: taken first again, it would be decoded over
+      // and over and hold up the others. One FFmpeg could not be started for was
+      // not decoded, and the others would fare the same, so it keeps its turn.
       check.filling.isStopped = true;
       this.#restStorage();
       // One that was called off was not decoded, and starts over as it should.
-      if (!check.calledOff.signal.aborted) {
+      if (!check.calledOff.signal.aborted && !isStartFailure(err)) {
         this.#resting.add(mediaItemId, "not_made");
       }
       this.#end(check);
@@ -673,7 +678,8 @@ export class BreakScanService {
    * Checks the file and saves how it went. Its try is given back unless that
    * was saved: a check that was called off, was not needed, or could not be
    * stored says nothing about the file, nor does one whose file or media root
-   * could not be reached. A request then stays for its own turn.
+   * could not be reached, or that FFmpeg could not be started for. A request
+   * then stays for its own turn.
    */
   async #check(check: RunningCheck): Promise<void> {
     const { breaks, now } = this.#options;
@@ -712,9 +718,7 @@ export class BreakScanService {
    * Measures one file and stores its loudness, or that it has none: one that
    * fails is left alone until it changes. One that was called off, could not be
    * reached or was replaced on the disk stays listed, its try given back, since
-   * the cataloged version was not heard and may come back. So does one FFmpeg
-   * could not be started for: that would most likely go wrong for every file,
-   * so it ends the filling as failing storage does.
+   * the cataloged version was not heard and may come back.
    */
   async #measure(check: RunningCheck): Promise<void> {
     const { breaks, measureLoudness, now, log } = this.#options;
@@ -730,7 +734,6 @@ export class BreakScanService {
         return false;
       }
       if (end.kind === "failed") {
-        if (end.error instanceof FfmpegStartError) throw end.error;
         log.warn(
           { err: end.error, mediaItemId: target.mediaItemId },
           "Measuring how loud a file is failed",
@@ -745,7 +748,8 @@ export class BreakScanService {
   /**
    * Opens the file for one check. Undefined says nothing about the file: the
    * check was called off or not needed, or the file or its media root could not
-   * be reached.
+   * be reached. Rejects when FFmpeg could not be started, which ends the filling
+   * as failing storage does: it would most likely go wrong for every file.
    */
   async #lookThrough<Found>(
     check: RunningCheck,
@@ -771,6 +775,19 @@ export class BreakScanService {
       // It may be back since, so it is looked for once more first.
       if (!check.isAskedAgain) this.#resting.add(target.mediaItemId, "missing");
       return undefined;
+    }
+    if (end.kind === "failed" && isStartFailure(end.error)) {
+      this.#cannotStartFfmpeg = true;
+      // The file left the order as it started, and stays in line.
+      this.#left.putOutOfDate();
+      throw end.error;
+    }
+    // Nothing was run on a file that changed or could not be read.
+    if (
+      end.kind === "found" ||
+      (end.kind === "failed" && end.reason !== UNREADABLE_REASON)
+    ) {
+      this.#cannotStartFfmpeg = false;
     }
     return end;
   }

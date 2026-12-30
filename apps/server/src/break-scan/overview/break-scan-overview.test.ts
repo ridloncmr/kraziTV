@@ -125,6 +125,7 @@ describe("BreakScanOverview.status", () => {
     await expect(overview.status()).resolves.toEqual({
       state: "nothing_to_check",
       hasStartedUnasked: false,
+      cannotStartFfmpeg: false,
       uncheckedShows: { count: 0, channelNumber: null },
       counts: { checking: 0, up_next: 0, checked: 0, failed: 0 },
       waiting: { forRetry: 0, forFile: 0 },
@@ -1092,6 +1093,7 @@ describe("BreakScanOverview, read every second", () => {
         progress: () => ({
           isPaused: false,
           hasStartedUnasked: false,
+          cannotStartFfmpeg: false,
           isScanning: false,
           maxRunning: 1,
           running: new Map(),

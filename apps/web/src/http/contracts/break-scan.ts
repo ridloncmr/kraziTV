@@ -19,6 +19,11 @@ export interface BreakScanStatus {
    * started. Whatever is left then starts again by itself.
    */
   hasStartedUnasked: boolean;
+  /**
+   * Whether FFmpeg could not be started when last tried. Files then stay in line
+   * until it can; it says nothing once none are left.
+   */
+  cannotStartFfmpeg: boolean;
   /** The shows of channels with commercials that checking would still help. */
   uncheckedShows: {
     count: number;

@@ -24,6 +24,12 @@ export const PROGRESS_LABEL = "Files checked";
 export const WHAT_TO_EXPECT =
   "This can take days for a large library and keeps your processor busy. Faster computers finish sooner, and your channels keep playing.";
 
+const NOTHING_CAN_BE_CHECKED = "Nothing can be checked right now";
+
+/** Why the files in line are not being checked, whatever else holds them up. */
+export const CANNOT_START_FFMPEG =
+  "kraziTV can't start FFmpeg, the program it checks files with. Files stay in line until it can. The server log says what went wrong.";
+
 /** What has kraziTV check files by itself, while it has none to check. */
 export const HOW_CHECKING_STARTS =
   "Add commercials to a channel and its shows are checked.";
@@ -73,7 +79,9 @@ export function stateWords(
   switch (status.state) {
     case "running":
       return {
-        title: "Looking for breaks",
+        title: status.cannotStartFfmpeg
+          ? NOTHING_CAN_BE_CHECKED
+          : "Looking for breaks",
         detail: `${displayCount(status.counts.checked)} of ${filesWords(status.totalCount)} checked`,
       };
     case "waiting_for_media_scan":
@@ -88,7 +96,7 @@ export function stateWords(
     }
     case "caught_up":
       if (status.waiting.forRetry + status.waiting.forFile > 0)
-        return { title: "Nothing can be checked right now", detail: checked };
+        return { title: NOTHING_CAN_BE_CHECKED, detail: checked };
       return {
         title: "All caught up",
         detail:

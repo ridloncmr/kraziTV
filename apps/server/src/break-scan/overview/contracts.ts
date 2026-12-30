@@ -93,6 +93,8 @@ export interface BreakScanStatus {
   state: OverviewState;
   /** Whether kraziTV has started a check nobody asked for since the server started. */
   hasStartedUnasked: boolean;
+  /** Whether FFmpeg could not be started when last tried, so no file is checked. */
+  cannotStartFfmpeg: boolean;
   uncheckedShows: UncheckedShows;
   /** How many files each list holds, before any search or filter. */
   counts: Record<FileList, number>;

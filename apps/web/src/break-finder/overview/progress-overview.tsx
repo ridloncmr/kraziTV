@@ -4,6 +4,7 @@ import { SegmentedProgressBar } from "../../controls/segmented-progress-bar/segm
 import type { BreakScanStatus } from "../../http/contracts/break-scan.js";
 import { useMutation } from "../../http/resources/use-resource.js";
 import {
+  CANNOT_START_FFMPEG,
   estimateWords,
   HOW_CHECKING_STARTS,
   PAUSE_LABEL,
@@ -102,7 +103,11 @@ export function ProgressOverview({
             label={PROGRESS_LABEL}
             progress={{ value: status.counts.checked, max: status.totalCount }}
           />
-          {estimateWords(status).map((line) => (
+          {/* No time can be told while nothing gets done. */}
+          {(status.cannotStartFfmpeg
+            ? [CANNOT_START_FFMPEG]
+            : estimateWords(status)
+          ).map((line) => (
             <p key={line}>{line}</p>
           ))}
         </>

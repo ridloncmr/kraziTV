@@ -64,6 +64,40 @@ it("says it is working out the time until enough files have finished", async () 
   expect(text()).not.toContain("ready in");
 });
 
+it("says why nothing is checked while FFmpeg cannot be started, and promises no time", async () => {
+  const { text } = await openBreakFinder(
+    breakScanStatus({ cannotStartFfmpeg: true }),
+  );
+  expect(screen.getByRole("status").textContent).toBe(
+    "Nothing can be checked right now",
+  );
+  expect(text()).toContain("1,204 of 12,455 files checked");
+  expect(text()).toContain(
+    "kraziTV can't start FFmpeg, the program it checks files with. Files stay in line until it can.",
+  );
+  expect(text()).not.toContain("ready in");
+});
+
+it("still says it is paused while FFmpeg cannot be started", async () => {
+  const { text } = await openBreakFinder(
+    breakScanStatus({ state: "paused", cannotStartFfmpeg: true }),
+  );
+  expect(screen.getByRole("status").textContent).toBe("Paused");
+  expect(text()).toContain("kraziTV can't start FFmpeg");
+});
+
+it("says nothing of FFmpeg once no file is left that needs it", async () => {
+  const { text } = await openBreakFinder(
+    breakScanStatus({
+      state: "caught_up",
+      counts: NOTHING_LEFT,
+      cannotStartFfmpeg: true,
+    }),
+  );
+  expect(text()).toContain("All caught up");
+  expect(text()).not.toContain("FFmpeg");
+});
+
 it("says it waits for a media scan", async () => {
   await openBreakFinder(breakScanStatus({ state: "waiting_for_media_scan" }));
   expect(screen.getByRole("status").textContent).toBe(

@@ -36,7 +36,7 @@ it and then goes on by itself.
 | **Waiting for a media scan to finish** | It goes on once the scan is done                                                                             |
 | **Paused**                             | You paused it. Only files you ask for one at a time are checked until you press **Resume**                   |
 | **All caught up**                      | Nothing is left to check. A file that failed twice is not tried again by itself unless it changes or you ask |
-| **Nothing can be checked right now**   | The only files left are waiting for something, which the lines below it say                                  |
+| **Nothing can be checked right now**   | The files left are waiting for something, which the lines below it say                                       |
 | **Nothing to check yet.**              | No channel has commercials, and nothing was checked. See [Having files checked](#having-files-checked)       |
 
 ## Having files checked
@@ -85,6 +85,18 @@ many:
 
 While finding breaks is paused, both also wait until you press **Resume**. A
 file you [asked for by itself](#asking-for-one-file) doesn't.
+
+### When FFmpeg can't start
+
+FFmpeg is the program kraziTV looks through your files with. If Break Finder
+says **kraziTV can't start FFmpeg**, no file can be checked. FFmpeg may be
+missing, or `FFMPEG_PATH` or `FFPROBE_PATH` in your [settings](Settings) may
+name the wrong place. The server log says what went wrong.
+
+This is not your files' fault, so none is marked as failed. They stay in line
+under **Up next**, and so does one you asked for. kraziTV tries again every ten
+minutes and goes on by itself once FFmpeg starts. To have it try right away,
+press **Check next** on a file, or **Check now** while paused.
 
 ## The four lists
 
