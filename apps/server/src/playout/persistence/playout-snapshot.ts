@@ -44,15 +44,43 @@ export async function readPlayoutSnapshot<T>(
     if (!enabled) return { kind: "disabled" };
 
     const shortfall = findCoverageShortfall(options.coverage, state, now);
-    if (shortfall !== undefined) return shortfall;
+    if (
+      shortfall !== undefined &&
+      !(await isAnswerStored(trx, options.coverage, state, now))
+    ) {
+      return shortfall;
+    }
 
     const scheduleRevision = scheduleRevisionOrZero(state);
     return {
       kind: "ok",
       scheduleRevision,
+      fallsShort: shortfall !== undefined,
       value: await read(trx, scheduleRevision, state?.anchorTime ?? 0),
     };
   });
+}
+
+/**
+ * Whether a horizon that falls short need not hold up the answer. Lapsed
+ * coverage always does: its repair may change what airs now.
+ */
+async function isAnswerStored(
+  trx: Kysely<DatabaseSchema>,
+  requirement: CoverageRequirement,
+  state: ScheduleState | undefined,
+  now: number,
+): Promise<boolean> {
+  if (requirement.kind !== "horizon" || requirement.isStored === undefined) {
+    return false;
+  }
+  if (
+    state === undefined ||
+    state.lastGeneratedThrough <= effectiveNow(now, state.updatedAt)
+  ) {
+    return false;
+  }
+  return requirement.isStored(trx);
 }
 
 /**

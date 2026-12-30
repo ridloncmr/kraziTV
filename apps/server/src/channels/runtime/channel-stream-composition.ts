@@ -12,16 +12,11 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { PlayoutService } from "../../playout/playout-service.js";
 import type { ChannelRepository } from "../repository/channel-repository.js";
 import { PREPARE_LEAD_MS } from "./prepare-lead.js";
+import { RECOVERY_TIMEOUT_MS } from "./recovery-timeout.js";
 import { toSignalLogger } from "./signal-log.js";
 import { SignalPlayoutAdapter } from "./signal-playout-adapter.js";
 import { SqliteTransitionCoordinator } from "./sqlite-transition-coordinator.js";
 
-// How far past a boundary a transition, and its wait for write authority, may
-// run before the worker gives up and every viewer is disconnected. A big first
-// scan's commit holds the server's one connection for seconds, so this outlasts
-// it, yet stays inside the ten seconds a viewer holds from the join backlog
-// (ADR 0018).
-const RECOVERY_TIMEOUT_MS = 8_000;
 // A first viewer's tune waits for the burst backlog, for at most the
 // packager's 10 s hold (ADR 0018); Plex waited out 15 s tunes in testing.
 const STARTUP_TIMEOUT_MS = 12_000;

@@ -114,6 +114,8 @@ export class ScheduleService {
   readonly #transactionHooks: ImmediateTransactionHooks | undefined;
   readonly #programmingTimezone: string;
   readonly #onProgrammingChanged: (() => void) | undefined;
+  /** Channels whose latest chunk stopped short of its target. */
+  readonly #unfinished = new Set<string>();
 
   // Clock, IDs, chunk size, hooks, and timezone are injectable so tests stay deterministic.
   constructor(
@@ -166,6 +168,15 @@ export class ScheduleService {
    */
   now(): number {
     return this.#now();
+  }
+
+  /**
+   * Whether more chunks are about to follow the channel's latest. Each one
+   * advances the revision, so an item selected in between would be stale by its
+   * commit. A lookup then finishes the coverage itself.
+   */
+  isUnfinished(channelId: string): boolean {
+    return this.#unfinished.has(channelId);
   }
 
   /**
@@ -673,6 +684,15 @@ export class ScheduleService {
       maxEntries: this.#entriesPerTransaction,
       createBlockId: this.#createBlockId,
     });
+    // Before the commit, so no lookup can read this chunk without the mark.
+    if (
+      generated.kind !== "unschedulable" &&
+      generated.generatedThrough < target
+    ) {
+      this.#unfinished.add(channelId);
+    } else {
+      this.#unfinished.delete(channelId);
+    }
     if (generated.kind === "unschedulable") return generated;
 
     await insertBlocks(trx, channelId, generated.blocks, effectiveNow);

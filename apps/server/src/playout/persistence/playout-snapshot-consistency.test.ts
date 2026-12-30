@@ -149,6 +149,7 @@ describe("readPlayoutSnapshot across two connections", () => {
       await expect(reading).resolves.toEqual({
         kind: "ok",
         scheduleRevision: revisionBefore,
+        fallsShort: false,
         value: { scheduleRevision: revisionBefore, entryIds: before },
       });
     });
@@ -168,6 +169,7 @@ describe("readPlayoutSnapshot across two connections", () => {
       ).resolves.toEqual({
         kind: "ok",
         scheduleRevision: revisionAfter,
+        fallsShort: false,
         value: { scheduleRevision: revisionAfter, entryIds: after },
       });
     });

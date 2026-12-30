@@ -30,7 +30,16 @@ export interface CurrentBroadcast {
 /** How far a snapshot requires the channel's schedule coverage to reach. */
 export type CoverageRequirement =
   /** A full horizon past the effective current time, or `through` when later. */
-  | { kind: "horizon"; through?: number | undefined }
+  | {
+      kind: "horizon";
+      through?: number | undefined;
+      /**
+       * Whether what is stored already decides the answer, whatever an
+       * extension adds. Coverage that has not lapsed may then fall short.
+       */
+      isStored?:
+        ((trx: Kysely<DatabaseSchema>) => Promise<boolean>) | undefined;
+    }
   /** An exact target from an earlier snapshot, so a retry never recomputes it. */
   | { kind: "target"; target: number }
   /** Serve whatever entries exist. */
@@ -59,13 +68,14 @@ export type PlayoutSnapshotRead<T> = (
 /**
  * What one snapshot found. `coverage_needed` carries the target a coverage
  * write must reach before a retry; nothing is ever written inside a snapshot.
+ * `fallsShort` says an answer was served before its horizon was covered.
  */
 export type PlayoutSnapshot<T> =
   | { kind: "not_found" }
   | { kind: "disabled" }
   | { kind: "coverage_needed"; target: number }
   | { kind: "through_out_of_range"; latestThrough: number }
-  | { kind: "ok"; scheduleRevision: number; value: T };
+  | { kind: "ok"; scheduleRevision: number; fallsShort: boolean; value: T };
 
 /**
  * Why a playout read returned no kraziBrain value. `unavailable` means

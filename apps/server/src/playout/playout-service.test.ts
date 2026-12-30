@@ -3,11 +3,16 @@ import { DEFAULT_BROADCAST_PROFILE } from "@krazitv/signal";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BroadcastProfileRepository } from "../broadcast-profiles/broadcast-profile-repository.js";
+import { PREPARE_LEAD_MS } from "../channels/runtime/prepare-lead.js";
+import { RECOVERY_TIMEOUT_MS } from "../channels/runtime/recovery-timeout.js";
+import { SqliteTransitionCoordinator } from "../channels/runtime/sqlite-transition-coordinator.js";
+import { EXTENSION_DELAY_MS } from "../schedules/extension/coverage-extender.js";
 import { SCHEDULE_REQUEST_LIMIT_MS } from "../schedules/schedule-coverage.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { savedProfileFixture } from "../testing/broadcast-profile-fixtures.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { manualClock } from "../testing/manual-clock.js";
+import { ManualTimers } from "../testing/manual-timers.js";
 import { openRacingSchedule } from "../testing/racing-schedule.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { recordingLog } from "../testing/recording-log.js";
@@ -37,7 +42,7 @@ const EPISODES = [22, 23, 24].map((minutes) => ({
 }));
 
 // Three chronological episodes on a manual clock, with the service under test
-// sharing the schedule service's clock.
+// sharing the schedule service's clock and extending when the test fires a timer.
 async function setup(scenario: Partial<ScheduleScenarioOptions> = {}) {
   const { db } = await openTestDatabase();
   const { channelId } = await seedScheduleScenario(db, {
@@ -50,8 +55,10 @@ async function setup(scenario: Partial<ScheduleScenarioOptions> = {}) {
     now: clock.now,
     createId: sequentialIds("entry"),
   });
-  const playout = new PlayoutService(db, schedules);
-  return { db, channelId, clock, schedules, playout, log: recordingLog() };
+  const timers = new ManualTimers();
+  const playout = new PlayoutService(db, schedules, { timers });
+  const log = recordingLog();
+  return { db, channelId, clock, timers, schedules, playout, log };
 }
 
 describe("PlayoutService.getCurrent", () => {
@@ -121,6 +128,7 @@ describe("PlayoutService.getCurrent", () => {
         clock.advance(HOUR);
         return result;
       },
+      isUnfinished: (id) => schedules.isUnfinished(id),
       now: clock.now,
     });
 
@@ -337,6 +345,201 @@ describe("PlayoutService.getFollowing", () => {
     ).resolves.toEqual({ kind: "disabled" });
   });
 });
+
+describe("PlayoutService lookups of a channel short of its horizon", () => {
+  // The cursor of the episode airing from T0, whose next starts at 22 minutes.
+  const FIRST = {
+    kind: "program",
+    scheduleEntryId: "entry-001",
+    position: 0,
+  } as const;
+
+  // A channel covered for a horizon from T0 and read five minutes later, so every
+  // lookup finds the horizon short. `lookups` names each kind of lookup.
+  async function setupShort() {
+    const context = await setup();
+    const { channelId, clock, schedules, playout, log } = context;
+    await schedules.ensureCoverage(channelId, log);
+    clock.advance(5 * MINUTE);
+    const lookups = {
+      current: () => playout.getCurrent(channelId, undefined, log),
+      broadcast: () => playout.getCurrentBroadcast(channelId, clock.now(), log),
+      following: () => playout.getFollowing(channelId, FIRST, 1, log),
+    };
+    return { ...context, lookups };
+  }
+
+  it.each(["current", "broadcast", "following"] as const)(
+    "answers the %s lookup from what is stored, then extends the channel once",
+    async (kind) => {
+      const { db, channelId, clock, timers, schedules, lookups } =
+        await setupShort();
+      const ensureCoverage = vi.spyOn(schedules, "ensureCoverage");
+      const before = await readScheduleEntries(db, channelId);
+
+      const answer = await lookups[kind]();
+      await lookups[kind]();
+
+      expect(ensureCoverage).not.toHaveBeenCalled();
+      expect(timers.delays).toEqual([EXTENSION_DELAY_MS]);
+      clock.advance(EXTENSION_DELAY_MS);
+      timers.fire(EXTENSION_DELAY_MS);
+      await vi.waitFor(async () => {
+        const state = await readOnlyScheduleState(db);
+        expect(state.schedule_revision).toBe(2);
+        expect(state.last_generated_through).toBeGreaterThanOrEqual(
+          clock.now() + SCHEDULE_HORIZON_MS,
+        );
+      });
+      expect(ensureCoverage).toHaveBeenCalledTimes(1);
+      const after = await readScheduleEntries(db, channelId);
+      expect(after.slice(0, before.length)).toEqual(before);
+      clock.advance(-EXTENSION_DELAY_MS);
+      // The extension changed nothing the lookup answered but the revision.
+      expect(withoutRevisions(await lookups[kind]())).toEqual(
+        withoutRevisions(answer),
+      );
+    },
+  );
+
+  it("extends first when the item after the airing one is not stored", async () => {
+    const { db, channelId, clock, playout, log, timers } = await setupShort();
+    const entries = await readScheduleEntries(db, channelId);
+    const last = entries.at(-1)!;
+    clock.set(last.starts_at + MINUTE);
+
+    const state = await playout.getCurrent(channelId, undefined, log);
+
+    expect(state).toMatchObject({
+      kind: "current",
+      scheduleRevision: 2,
+      currentItem: { scheduleEntryId: last.id },
+      nextItem: { startsAt: last.ends_at },
+    });
+    expect(timers.delays).toEqual([]);
+  });
+
+  it("extends first when the entry that may end the following item is not stored", async () => {
+    const { db, channelId, clock, playout, log } = await setupShort();
+    const entries = await readScheduleEntries(db, channelId);
+    const [cursor, last] = entries.slice(-2);
+    clock.set(cursor.ends_at - MINUTE);
+
+    const following = await playout.getFollowing(
+      channelId,
+      { kind: "program", scheduleEntryId: cursor.id, position: 0 },
+      1,
+      log,
+    );
+
+    expect(following).toMatchObject({
+      status: "selected",
+      scheduleRevision: 2,
+      items: [{ scheduleEntryId: last.id }],
+    });
+  });
+
+  it("commits a transition prepared from stored entries at the last moment its worker may", async () => {
+    const { db, channelId, clock, timers, playout, lookups, log } =
+      await setupShort();
+    // A tune whose extension would be due between the lookup and the commit.
+    const boundary = T0 + 22 * MINUTE;
+    clock.set(boundary - 8_000);
+    await lookups.broadcast();
+    clock.set(boundary - PREPARE_LEAD_MS);
+    const following = await playout.getFollowing(channelId, FIRST, 1, log);
+    const next = "items" in following ? following.items[0] : undefined;
+
+    clock.set(boundary - 8_000 + EXTENSION_DELAY_MS);
+    timers.fire(EXTENSION_DELAY_MS);
+    // The timer only looks again; the lookup put the extension off.
+    await vi.waitFor(() => expect(timers.delays).toEqual([5_000]));
+    clock.set(boundary + RECOVERY_TIMEOUT_MS - 1);
+    const commit = vi.fn();
+    const outcome = await new SqliteTransitionCoordinator(db, clock.now, {
+      writeAuthorityWaitMs: 1_000,
+    }).commitPreparedTransition(
+      {
+        channelId,
+        cursor: { kind: "program", scheduleEntryId: "entry-002" },
+        scheduleRevision: next!.scheduleRevision,
+      },
+      commit,
+    );
+
+    expect(outcome).toBe("committed");
+    expect(commit).toHaveBeenCalledTimes(1);
+    clock.advance(1);
+    timers.fire(5_000);
+    await vi.waitFor(async () =>
+      expect((await readOnlyScheduleState(db)).schedule_revision).toBe(2),
+    );
+  });
+
+  it("extends first once a worker's lookups have put the extension off for a minute", async () => {
+    const { db, clock, lookups } = await setupShort();
+    await lookups.following();
+    clock.advance(10_000);
+    await expect(lookups.following()).resolves.toMatchObject({
+      scheduleRevision: 1,
+    });
+
+    clock.advance(50_000);
+
+    await expect(lookups.following()).resolves.toMatchObject({
+      scheduleRevision: 2,
+    });
+    expect((await readOnlyScheduleState(db)).schedule_revision).toBe(2);
+  });
+
+  it("finishes a schedule first when only its first chunk is written", async () => {
+    const { db, channelId, clock, log } = await setup();
+    const schedules = new ScheduleService(db, {
+      now: clock.now,
+      entriesPerTransaction: 40,
+      createId: sequentialIds("entry"),
+    });
+    const playout = new PlayoutService(db, schedules);
+    let following: ReturnType<PlayoutService["getFollowing"]> | undefined;
+
+    // The lookup starts once the first chunk stands, before the others follow.
+    await schedules.applyInputChange(
+      log,
+      "assignment_changed",
+      async () => ({ value: undefined, affectedChannelIds: [channelId] }),
+      () => void (following = playout.getFollowing(channelId, FIRST, 1, log)),
+    );
+
+    // Nothing was written after it, so the revision it selected at stands.
+    const { schedule_revision } = await readOnlyScheduleState(db);
+    expect(schedule_revision).toBeGreaterThan(1);
+    await expect(following).resolves.toMatchObject({
+      status: "selected",
+      scheduleRevision: schedule_revision,
+    });
+  });
+
+  it("still answers after shutdown, without extending any more", async () => {
+    const { timers, schedules, playout, lookups } = await setupShort();
+    await lookups.current();
+    const ensureCoverage = vi.spyOn(schedules, "ensureCoverage");
+
+    await playout.shutdown();
+
+    await expect(lookups.current()).resolves.toMatchObject({ kind: "current" });
+    expect(timers.delays).toEqual([]);
+    expect(ensureCoverage).not.toHaveBeenCalled();
+  });
+});
+
+/** Drops the revision, which alone an extension may change in an answer. */
+function withoutRevisions(answer: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(answer, (key, value: unknown) =>
+      key === "scheduleRevision" ? undefined : value,
+    ),
+  );
+}
 
 describe("PlayoutService.getTimeline", () => {
   it("ensures coverage, then returns the playable items overlapping the window in order", async () => {
