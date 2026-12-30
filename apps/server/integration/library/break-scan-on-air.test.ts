@@ -272,8 +272,9 @@ function makePreviews({ server, db }: Channel, files: readonly LibraryFile[]) {
   let isWanted = true;
   const tookMs: number[] = [];
   const making = (async () => {
-    for (let index = FILES / 2; isWanted; index = (index + 1) % FILES) {
-      const file = files[index];
+    // The second half only: the first files are listed as shorter than they are.
+    for (let made = 0; isWanted; made += 1) {
+      const file = files[FILES / 2 + (made % (FILES / 2))];
       if (file === undefined) throw new Error("No file to preview");
       const { id } = await db
         .selectFrom("media_items")
