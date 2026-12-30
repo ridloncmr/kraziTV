@@ -198,10 +198,10 @@ itself. The second shows while the scan is paused and shows on a channel with
 commercials have not been checked. The quip answers "didn't I just do that?";
 the sentence says it plainly too.
 
-- The first counts as shown once its balloon has opened, so it offers only its
-  action and ✕, and never keeps the tray icon. The balloon then stays until the
-  owner closes it, even if the work ends first: nobody may have been there to
-  read it. Only pausing closes it, so the second can take its place.
+- The first counts as shown once its balloon has been in sight, so it offers
+  only its action and ✕, and never keeps the tray icon. The balloon then stays
+  until the owner closes it, even if the work ends first: nobody may have been
+  there to read it. Only pausing closes it, so the second can take its place.
 - With more than one channel with commercials, the second says "some channels"
   in place of "channel 12".
 - Both open only while no media scan or lookup runs, after which an earlier
@@ -457,6 +457,28 @@ What could be tried next, none of it built:
 - Several files at once, up to half the processor's threads, at low priority. It
   waits while a catalog scan runs, and slows for a channel on the air rather
   than the reverse.
+- **At most two files at once while any channel has a stream worker.** Measured
+  on 2026-12-30 with the channel's shows and the files being checked on one hard
+  drive, one run of each. At full speed delivery paused for up to 1.9 s, over the
+  700 ms ceiling. That points to the drive: with the channel's shows on another
+  one, six files at once left no pause over 0.32 s. Three at once still paused
+  for 0.8 s. Two got through two thirds as many files as six, and paused for
+  0.50 s at most in ten minutes.
+- **When a channel starts, the two checks that have run longest go on and the
+  others stop**, so the least work is lost. A stopped file counts no try, keeps
+  the owner's request, and takes its usual place in the order, ahead of those
+  not yet started. Left to finish, the extra checks held the drive for one to
+  two minutes, and four of five such tunes paused for 0.7 to 2.6 s.
+- **Known limit: two at once is not always quiet enough.** With the channel and
+  the scan both on 1080p files of 7 to 14 Mbit/s, eight tunes beside six checks
+  had longest pauses of 192 to 1,254 ms, two of them over 700 ms, after the
+  extra checks had stopped. Two channels tuned in together, tried twice, paused
+  for up to 1,197 ms. These are pauses in delivery to the viewer, who usually
+  has about ten seconds in hand ([ADR
+  0018](../../../../adrs/0018-join-backlog.md)), so one this long should not be
+  seen. A viewer with little in hand, such as the first on a channel that has
+  just started a program, could see it. The suite measures delivery, not a
+  screen.
 - **There is no stored queue.** What is left is worked out from the catalog, the
   schedules, and the finished rows, then sorted by next airtime. New files, lost
   files, and restarts therefore need no special handling. Only the owner's
@@ -480,8 +502,9 @@ What could be tried next, none of it built:
   counts no try, and is looked at again every hour without being decoded. It is
   checked once a media scan has read it or the old file is back. The owner's
   request lasts until then.
-- A try is counted when it starts, and taken back on a pause or a normal
-  shutdown. A file that crashes the server therefore cannot do it forever.
+- A try is counted when it starts, and taken back on a pause, a normal shutdown,
+  or a stop for a channel that starts. A file that crashes the server therefore
+  cannot do it forever.
 - **Time left** is the media minutes remaining, times the seconds each minute
   has recently taken on this machine, divided by the files running at once. Shows
   and movies have separate rates, since movies take longer. It needs 10 finished
@@ -490,7 +513,11 @@ What could be tried next, none of it built:
   [catalog scan dialog](../../001-mvp/specs/0009-background-catalog-scans.md#polling)
   does.
 - **Previews** are made by FFmpeg when asked for, since a browser cannot play
-  many library files directly. Nothing is made ahead of time or kept.
+  many library files directly. Nothing is made ahead of time or kept. **Known
+  limit:** making them is not slowed for a channel on the air. With 29 clips made
+  one after another beside a scan of two files, delivery paused for 1,064 ms in
+  the one run made, over the 700 ms ceiling. The ten seconds a viewer
+  usually has in hand should cover that too.
 - New break points reach entries generated afterward. They never change the
   entry airing.
 
@@ -529,8 +556,6 @@ Trust is derived from candidates and edits, never stored.
 
 ## Open Questions
 
-- Does pausing for a channel on the air matter in practice? The timing test ran
-  with nothing on the air.
 - Can listening get cheaper? It is now most of the scan.
 - Is a sudden drop in volume worth adding for shows with background noise through
   their fades? The chapter mark
@@ -565,6 +590,8 @@ Trust is derived from candidates and edits, never stored.
 - A rescan keeps every point the owner added and none they removed.
 - Changing the rules' version updates trust without decoding any file.
 - A break scan running at full speed causes no gap in a channel on the air.
+  **Not fully met:** delivery can still pause for longer than the 700 ms ceiling,
+  as the known limits under [Running](#running) say.
 - A file added to a channel with commercials is checked after the next catalog
   scan with no other action, and no unchanged file is decoded again unless the
   owner asks.
