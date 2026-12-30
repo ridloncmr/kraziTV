@@ -1,14 +1,4 @@
-import { availableParallelism } from "node:os";
-
-import {
-  assertStillListed,
-  BreakPreviewer,
-  createMediaProber,
-  detectBreaks,
-  readChapters,
-  readFileState,
-  TmdbClient,
-} from "@krazitv/media";
+import { createMediaProber, TmdbClient } from "@krazitv/media";
 import { NodeProcessSpawner } from "@krazitv/process";
 import { detectCatchUpRate, SystemRuntime } from "@krazitv/signal";
 import { pino } from "pino";
@@ -34,7 +24,6 @@ import { ClipTypeRepository } from "./clip-types/persistence/clip-type-repositor
 import { ClipTypeSuggestionRepository } from "./clip-types/suggestions/clip-type-suggestion-repository.js";
 import { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import { BucketRepository } from "./channel-buckets/persistence/bucket-repository.js";
-import { findChannelsWithCommercials } from "./channel-buckets/persistence/find-channels-with-commercials.js";
 import { BreakSettingsRepository } from "./break-settings/break-settings-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { composeVideoEncoding } from "./video-encoder/video-encoding-composition.js";
@@ -50,9 +39,7 @@ import { SavedProbeRepository } from "./catalog-scan/progress/saved-probe-reposi
 import { CatalogScanWriter } from "./catalog-scan/writer/catalog-scan-writer.js";
 import { CatalogScanner } from "./catalog-scan/scanner/catalog-scanner.js";
 import { ConcurrencyLimitedProber } from "./catalog-scan/scanner/concurrency-limited-prober.js";
-import { BreakScanService } from "./break-scan/break-scan-service.js";
-import { BreakScanOverview } from "./break-scan/overview/break-scan-overview.js";
-import { BreakScanRepository } from "./break-scan/persistence/break-scan-repository.js";
+import { composeBreakScans } from "./break-scan/break-scan-composition.js";
 import { CatalogRemovalService } from "./catalog-removal/catalog-removal-service.js";
 import { QuickLookService } from "./quick-look/quick-look-service.js";
 import { parseProbeConfig } from "./config/probe.js";
@@ -188,52 +175,17 @@ const quickLook = new QuickLookService({
   now: () => runtime.now(),
   log: logger,
 });
-// Checks and previews give way to channels and everything else.
-const breakDecodeSpawner = new NodeProcessSpawner({
-  lowPriority: {
-    onFailure: (err) =>
-      logger.warn({ err }, "Could not lower the priority of FFmpeg or ffprobe"),
-  },
-});
 // Never starts a check beside a scan; the closure resolves the scanner when a
 // check could start, and the scanner tells it when a scan ends.
-const breakScans = new BreakScanService({
-  breaks: new BreakScanRepository(database.db),
-  detect: (path, facts, stop) =>
-    detectBreaks(
-      path,
-      facts,
-      { ffmpegPath, spawner: breakDecodeSpawner },
-      stop,
-    ),
-  readChapters: (path, signal) =>
-    readChapters(
-      path,
-      {
-        ffprobePath: probeConfig.ffprobePath,
-        timeoutMs: probeConfig.timeoutMs,
-        spawner: breakDecodeSpawner,
-      },
-      signal,
-    ),
-  readState: readFileState,
-  assertListed: assertStillListed,
-  channelsWithCommercials: () => findChannelsWithCommercials(database.db),
-  maxRunning: Math.max(1, Math.floor(availableParallelism() / 2)),
-  isScanning: (): boolean => scanner.isAnyRootScanning(),
-  timers: runtime,
-  now: () => runtime.now(),
-  log: logger,
-});
-const breakOverview = new BreakScanOverview({
+const { breakScans, breakOverview, breakPreviews } = composeBreakScans({
   db: database.db,
-  breakScans,
   mediaItems,
-  now: () => runtime.now(),
-});
-const breakPreviews = new BreakPreviewer({
+  log: logger,
+  runtime,
   ffmpegPath,
-  spawner: breakDecodeSpawner,
+  probe: probeConfig,
+  isScanning: (): boolean => scanner.isAnyRootScanning(),
+  isOnAir: (): boolean => channelStreams.hasWorkers(),
 });
 // One limited prober serves every scan so the ffprobe budget is process-wide.
 // Built after schedules and the logger: each completed scan job ensures schedules.
@@ -287,6 +239,8 @@ const channelStreams = composeChannelStreamManager({
   programmingTimezone,
   packager,
   runtime,
+  // The checks share the drives with the channel.
+  onWorkerStarting: () => breakScans.giveWay(),
 });
 
 const server = buildServer(

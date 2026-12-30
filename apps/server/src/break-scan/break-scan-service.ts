@@ -34,6 +34,13 @@ import type { BreakScanRepository } from "./persistence/break-scan-repository.js
  */
 const STORAGE_REST_MS = 10 * 60_000;
 
+/**
+ * How many files may be checked at once while a channel is on the air. Low
+ * priority does not hold for a hard drive the channel reads from too: three at
+ * once paused a channel for 0.8 s on the reference machine, and six for 1.9 s.
+ */
+const MAX_RUNNING_ON_AIR = 2;
+
 interface BreakScanOptions
   extends
     FileDecoders,
@@ -41,8 +48,10 @@ interface BreakScanOptions
   breaks: BreakScanRepository;
   /** The channels whose shows are checked without the owner asking. */
   channelsWithCommercials: () => Promise<readonly string[]>;
-  /** How many files may be checked at once. */
+  /** How many files may be checked at once while no channel is on the air. */
   maxRunning: number;
+  /** Whether any channel stream worker is active, which slows the checks. */
+  isOnAir: () => boolean;
   /** Whether a catalog scan of any root is running, which no check starts beside. */
   isScanning: () => boolean;
   now: () => number;
@@ -63,8 +72,8 @@ interface RunningCheck {
   /** What started it, and stops if it cannot be stored. */
   filling: Filling;
   /**
-   * Aborted when shutdown, a pause, a removal or a new clip type ends it, so it
-   * says nothing about the file.
+   * Aborted when shutdown, a pause, a channel starting, a removal or a new clip
+   * type ends it, so it says nothing about the file.
    */
   calledOff: AbortController;
   /**
@@ -79,15 +88,16 @@ interface RunningCheck {
 }
 
 /**
- * Checks files for breaks, a few at once and never starting one while a catalog
- * scan runs: first those the owner asked for, then what is left of the shows of
- * channels with commercials, soonest to air first. A failed file gets one retry
- * an hour later. One that is not on the disk, or whose media root cannot be
- * read, waits until it is back. Once a check cannot be stored, no more start
- * until another one can be or a while has passed. While paused, only the files
- * the owner wants checked even then are. Only requests, tries and the pause are
- * stored. What is left is worked out from the catalog, so a shutdown or a pause
- * loses only the checks under way.
+ * Checks files for breaks, a few at once, fewer while a channel is on the air,
+ * and never starting one while a catalog scan runs: first those the owner asked
+ * for, then what is left of the shows of channels with commercials, soonest to
+ * air first. A failed file gets one retry an hour later. One that is not on the
+ * disk, or whose media root cannot be read, waits until it is back. Once a check
+ * cannot be stored, no more start until another one can be or a while has
+ * passed. While paused, only the files the owner wants checked even then are.
+ * Only requests, tries and the pause are stored. What is left is worked out from
+ * the catalog, so a shutdown, a pause or a channel starting loses only the work
+ * of the checks it stops.
  */
 export class BreakScanService {
   readonly #options: BreakScanOptions;
@@ -154,7 +164,7 @@ export class BreakScanService {
       isPaused: this.#isPaused,
       hasStartedUnasked: this.#hasStartedUnasked,
       isScanning: this.#options.isScanning(),
-      maxRunning: this.#options.maxRunning,
+      maxRunning: this.#placeCount(),
       running: new Map(
         [...this.#running].map(([id, { startedAt }]) => [id, startedAt]),
       ),
@@ -266,6 +276,23 @@ export class BreakScanService {
     this.#wake();
   }
 
+  /**
+   * Stops the checks under way beyond those that may run beside a channel, giving
+   * their tries back. Call it as a channel starts, once `isOnAir` says so: left
+   * to end, they would share its drive for minutes. Those that have run longest
+   * go on, so the least work is lost. The others keep their requests and their
+   * place in the order, ahead of every file that has not started.
+   */
+  giveWay(): void {
+    // In the order they started. One called off already is ending by itself.
+    const goingOn = [...this.#running.values()].filter(
+      ({ calledOff }) => !calledOff.signal.aborted,
+    );
+    for (const { calledOff } of goingOn.slice(this.#placeCount())) {
+      calledOff.abort();
+    }
+  }
+
   /** Stores one owner's edit, even while a check of the item is under way. */
   async edit(mediaItemId: string, edit: BreakEdit): Promise<BreakEditResult> {
     const result = await this.#options.breaks.edit(mediaItemId, edit);
@@ -362,8 +389,14 @@ export class BreakScanService {
         await this.#stopNonShows();
         while (this.#mayStart()) {
           const target = await this.#findNext();
-          // Asked again after the wait: a scan or shutdown may have begun.
-          if (target === undefined || !this.#mayStart()) return;
+          if (target === undefined) return;
+          // Asked again after the wait: a channel, a scan or a shutdown may have
+          // begun. The file left the order as it was chosen, so it is put back:
+          // nothing else would do so once the channel stops.
+          if (!this.#mayStart()) {
+            this.#left.putOutOfDate();
+            return;
+          }
           // One found just before a pause is found again once it ends.
           if (this.#isPaused && !target.runsWhilePaused) continue;
           this.#start(target);
@@ -402,9 +435,19 @@ export class BreakScanService {
     return (
       !this.#closing &&
       !this.#filling.isStopped &&
-      this.#running.size < this.#options.maxRunning &&
+      this.#running.size < this.#placeCount() &&
       !this.#options.isScanning()
     );
+  }
+
+  /**
+   * How many files may be checked at once now. It is asked as each check would
+   * start, so the first to end once no channel is on the air fills the other
+   * places again.
+   */
+  #placeCount(): number {
+    const { maxRunning, isOnAir } = this.#options;
+    return isOnAir() ? Math.min(maxRunning, MAX_RUNNING_ON_AIR) : maxRunning;
   }
 
   /**
@@ -528,7 +571,7 @@ export class BreakScanService {
     const { mediaItemId } = check.target;
     try {
       await this.#check(check);
-      this.#end(mediaItemId);
+      this.#end(check);
       this.#fillPlaces();
     } catch (err) {
       // Only storage can fail here. The place stays empty until another check
@@ -540,14 +583,16 @@ export class BreakScanService {
       if (!check.calledOff.signal.aborted) {
         this.#resting.add(mediaItemId, "not_stored");
       }
-      this.#end(mediaItemId);
+      this.#end(check);
       this.#options.log.error({ err, mediaItemId }, "Saving breaks failed");
     }
   }
 
   /** Gives up an ended check's place, and has what it left behind read. */
-  #end(mediaItemId: string): void {
+  #end({ target: { mediaItemId }, calledOff }: RunningCheck): void {
     this.#running.delete(mediaItemId);
+    // It left the order as it started, and waits in it again.
+    if (calledOff.signal.aborted) this.#left.putOutOfDate();
     this.#watcher?.itemChanged(mediaItemId);
   }
 
