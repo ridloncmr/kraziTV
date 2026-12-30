@@ -1343,7 +1343,8 @@ the owner can watch is listed for the end of the run.
 - Prove the two criteria BKT-011 handed on: a clip with hours airs only inside
   them, on both daylight-saving days; and removing a bucket's last member
   stops that kind from airing. Confirm the repetition estimate reads as spec
-  0003 words it.
+  0003 words it. Then set spec 0003's `Status:` line to Implemented, which BKT-011
+  left for these.
 - Show a break airing and the show resuming on TV: a browser-suite test on
   committed fixtures, or CLOCK-014's recorded signal played through TV, linked
   from the Status block. Do not run the demo library.

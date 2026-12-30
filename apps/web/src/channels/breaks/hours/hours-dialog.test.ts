@@ -20,8 +20,13 @@ import {
 import { openChannelTab } from "../../../testing/channel-tabs.js";
 import { clickWhenEnabled } from "../../../testing/click-when-enabled.js";
 
+// jsdom lays nothing out, so it has no scrolling to stand in for.
+const scrollIntoView = vi.fn<(this: Element) => void>();
+Element.prototype.scrollIntoView = scrollIntoView;
+
 afterEach(() => {
   cleanup();
+  scrollIntoView.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -178,6 +183,8 @@ it("keeps the choice and the focus over a refused save, then sets the hours in t
   );
   expect(waiting?.contains(alert)).toBe(true);
   expect(document.activeElement).toBe(waiting);
+  // Below the hours, the reason could otherwise appear out of sight.
+  expect(scrollIntoView.mock.contexts).toEqual([waiting]);
   expect(dialog.getByLabelText<HTMLInputElement>("From").value).toBe("22:00");
 
   await clickWhenEnabled(ok(dialog));
