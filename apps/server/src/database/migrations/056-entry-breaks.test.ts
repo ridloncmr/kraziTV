@@ -1,4 +1,4 @@
-import { type Insertable, type Kysely, sql } from "kysely";
+import type { Insertable, Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -15,7 +15,6 @@ import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
-import type { DatabaseSchema } from "../schema/database-schema.js";
 import type { ScheduleBreakClipTable } from "../schema/schedule-break-clip-table.js";
 import type { ScheduleEntryTable } from "../schema/schedule-entry-table.js";
 import { entryBreaksMigration } from "./056-entry-breaks.js";
@@ -61,53 +60,20 @@ async function seededBreak() {
   return db;
 }
 
-/** Reads the stored SQL of schedule_entries and of its indexes. */
-async function readEntriesSql(db: Kysely<DatabaseSchema>) {
-  const { rows } = await sql<{ type: string; sql: string }>`
-    select type, sql from sqlite_master
-    where tbl_name = 'schedule_entries' and sql is not null
-    order by name`.execute(db);
-  return {
-    table: rows.find(({ type }) => type === "table")?.sql,
-    indexes: rows.filter(({ type }) => type === "index"),
-  };
-}
-
 describe("056_entry_breaks", () => {
-  it("keeps every entry, its block, and every index, and changes only the end check", async () => {
+  // migrate-database.test.ts compares the table's constraints and indexes.
+  it("keeps every entry and its block", async () => {
     const db = await seeded();
     const legacy = db as Kysely<unknown>;
     await entryBreaksMigration.down?.(legacy);
     const { last_break_media_item_ids: _, ...oldEntry } = ENTRY;
     await db.insertInto("schedule_entries").values(oldEntry).execute();
-    const before = await readEntriesSql(db);
 
     await entryBreaksMigration.up(legacy);
 
     await expect(
       db.selectFrom("schedule_entries").selectAll().execute(),
     ).resolves.toEqual([ENTRY]);
-    const after = await readEntriesSql(db);
-    expect(before.indexes).toHaveLength(7);
-    expect(after.indexes).toEqual(before.indexes);
-    // The upgrade tests cannot see a check go, so the whole statement is
-    // compared here.
-    expect(
-      before.table?.split("ends_at = starts_at + duration_ms"),
-    ).toHaveLength(2);
-    expect(after.table).toBe(
-      before.table
-        ?.replace(
-          "ends_at = starts_at + duration_ms",
-          `typeof(ends_at) = 'integer'
-            and ends_at between 1 and 9007199254740991
-            and ends_at > starts_at`,
-        )
-        .replace(
-          '"updated_at" integer not null,',
-          '"updated_at" integer not null, last_break_media_item_ids text,',
-        ),
-    );
   });
 
   it("still clears a deleted block from its entries", async () => {

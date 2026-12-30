@@ -299,6 +299,35 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
     expect(version).toBeGreaterThan(LAST_IN_1_0 + 1);
   });
 
+  // The test above leaves out check constraints, and 056 rebuilds a table to
+  // change one. Version 55 is made here by itself, so nothing 056 drops can be
+  // missing from both sides.
+  it("changes only the end check of schedule_entries in 056, and adds a column", async () => {
+    const copy = await databaseFrom1_0();
+    const path = await copy("entries");
+    const entriesSql = () =>
+      readAll(path).schema.find(({ name }) => name === "schedule_entries")?.sql;
+    await applyMigrations(path, LAST_IN_1_0 + 1, 55);
+    const before = entriesSql();
+    const oldCheck = "ends_at = starts_at + duration_ms";
+    const lastColumn = '"updated_at" integer not null,';
+    expect(before?.split(oldCheck)).toHaveLength(2);
+    expect(before?.split(lastColumn)).toHaveLength(2);
+
+    await applyMigrations(path, 56, 56);
+
+    expect(entriesSql()).toBe(
+      before
+        ?.replace(
+          oldCheck,
+          `typeof(ends_at) = 'integer'
+            and ends_at between 1 and 9007199254740991
+            and ends_at > starts_at`,
+        )
+        .replace(lastColumn, `${lastColumn} last_break_media_item_ids text,`),
+    );
+  });
+
   // A stopped server leaves only what it had committed, and a second connection
   // reads exactly that, so one upgrade shows what every stop would leave.
   it("changes nothing when it is stopped before any statement", async () => {

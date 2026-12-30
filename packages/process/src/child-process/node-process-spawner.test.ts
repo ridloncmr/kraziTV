@@ -1,9 +1,11 @@
 import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { constants, getPriority } from "node:os";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { constants, getPriority, tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NodeProcessSpawner } from "./node-process-spawner.js";
 
@@ -17,6 +19,10 @@ function fakeNodeChild() {
     kill: vi.fn(() => true),
   });
 }
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("NodeProcessSpawner", () => {
   it("spawns a real executable and exposes both output streams", async () => {
@@ -179,4 +185,70 @@ describe("NodeProcessSpawner", () => {
     expect(getPriority()).toBe(before);
     expect(onFailure).not.toHaveBeenCalled();
   });
+
+  it.runIf(process.platform === "linux")(
+    "leaves the drive to everything else only when asked, on Linux",
+    async () => {
+      const onFailure = vi.fn();
+      // Without arguments, ionice prints the class it runs in itself.
+      const drivePriority = async (yieldsDrive: boolean) => {
+        const child = new NodeProcessSpawner({
+          lowPriority: { onFailure, yieldsDrive },
+        }).spawn({ command: "ionice", args: [] });
+        const stdout: Buffer[] = [];
+        child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+        await child.exited;
+        return collect(stdout).trim();
+      };
+
+      await expect(drivePriority(true)).resolves.toBe("idle");
+      await expect(drivePriority(false)).resolves.not.toBe("idle");
+      expect(onFailure).not.toHaveBeenCalled();
+    },
+  );
+
+  it.runIf(process.platform === "linux")(
+    "still runs a child where ionice is missing, and reports it once",
+    async () => {
+      vi.stubEnv("PATH", "/nonexistent");
+      const onFailure = vi.fn();
+      const spawner = new NodeProcessSpawner({
+        lowPriority: { onFailure, yieldsDrive: true },
+      });
+      const run = () =>
+        spawner.spawn({ command: process.execPath, args: ["-e", ""] }).exited;
+
+      await expect(run()).resolves.toEqual({ code: 0, signal: null });
+      await expect(run()).resolves.toEqual({ code: 0, signal: null });
+      expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ code: "ENOENT" }),
+      );
+    },
+  );
+
+  it.runIf(process.platform === "linux")(
+    "still runs a child where the system refuses ionice, and says why",
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), "krazitv-ionice-"));
+      try {
+        await writeFile(
+          join(directory, "ionice"),
+          "#!/bin/sh\necho 'not permitted' >&2\nexit 1\n",
+          { mode: 0o755 },
+        );
+        vi.stubEnv("PATH", directory);
+        const onFailure = vi.fn();
+        const { exited } = new NodeProcessSpawner({
+          lowPriority: { onFailure, yieldsDrive: true },
+        }).spawn({ command: process.execPath, args: ["-e", ""] });
+
+        await expect(exited).resolves.toEqual({ code: 0, signal: null });
+        expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+          new Error("ionice exited with code 1: not permitted"),
+        );
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    },
+  );
 });

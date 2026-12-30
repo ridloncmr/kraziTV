@@ -1207,6 +1207,19 @@ direction.
   | 4 minutes, up to 500 entries   | 1 ms      | 320 ms      | 840-900 ms        |
   | 4 minutes, up to 2,000 entries | 3 ms      | 550-610 ms  | 1,720-1,780 ms    |
 
+- CLOCK-009 added storing the breaks, 23 to 58 ms of a regeneration. Its
+  challenger timed one whole regeneration of one channel over 72 hours on
+  2026-12-30, with other agents on the machine:
+
+  | Clips                                                         | 22-minute programs | 5-minute programs |
+  | ------------------------------------------------------------- | ------------------ | ----------------- |
+  | 40 ads, 5 promos                                              | 107-137 ms         | 275-402 ms        |
+  | 2,000 ads, 500 filler, 200 promos, 40 bumpers, 10 station IDs | 171-238 ms         | 607-688 ms        |
+
+  One input change over 20 channels held its transaction for 1.8 s with 22-minute
+  programs and 4.1 s with 5-minute ones, close to the 5 s at which a stream counts
+  as stalled.
+
 - Three callers hold longer than one chunk:
   - `applyInputChange` in `schedules/schedule-service.ts` generates a first
     chunk for every affected channel in one transaction, with no yield in the

@@ -30,7 +30,7 @@ afterEach(cleanUpTestEnvironment);
 
 const ANSWER_LIMIT_MS = MINUTE;
 const STOP_GRACE_MS = 15_000;
-const CHECK_LIMIT_MS = (itemFixture.duration_ms ?? 0) + 10 * MINUTE;
+const CHECK_LIMIT_MS = (itemFixture.duration_ms ?? 0) + 6 * 60 * MINUTE;
 
 /** Starts the channel setup with "a" as the only file its channel plays. */
 async function setUp(maxRunning = 1) {

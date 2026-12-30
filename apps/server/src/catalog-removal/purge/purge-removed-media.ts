@@ -18,11 +18,12 @@ const ROWS_PER_TURN = 4_000;
 /**
  * Deletes every removed item that no schedule entry holds past `now`, as its
  * program or as a clip in its breaks, with its entries, all of which have
- * ended, and then every removed root left without items. Each channel's entries
- * go in a transaction of their own, clips a part at a time, and the items and
- * roots in a last one, so a channel due to change programs waits for one
- * channel's history, never for them all. Stopping between two leaves every
- * channel whole and the items still removed, so the next purge goes on from
+ * ended, and then every removed root left without items. The breaks of those
+ * entries go first, a part at a time, then each channel's entries in a
+ * transaction of their own, clips a part at a time, and the items and roots in a
+ * last one, so a channel due to change programs waits for one channel's history,
+ * never for them all. Stopping between two leaves at most some ended entries
+ * without their breaks, and the items still removed, so the next purge goes on from
  * there, as it does after `stop`, which is looked at before each transaction.
  * Reads the clock in each transaction, once it holds write authority.
  */
@@ -31,6 +32,7 @@ export async function purgeRemovedMedia(
   now: () => number,
   stop?: AbortSignal,
 ): Promise<void> {
+  await purgeBreaks(db, now, stop);
   const channels = await db
     .selectFrom("schedule_entries")
     .select("channel_id")
@@ -64,6 +66,101 @@ export async function purgeRemovedMedia(
   await yieldToEventLoop();
   if (stop?.aborted) return;
   await runImmediateTransaction(db, (trx) => purgeItemsAndRoots(trx, now()));
+}
+
+/**
+ * Deletes the breaks and clips of every ended entry of a removed item, each part
+ * in a transaction of its own. An entry can have dozens, and the commit of a
+ * transaction that deleted them all would hold every stream up.
+ */
+async function purgeBreaks(
+  db: Kysely<DatabaseSchema>,
+  now: () => number,
+  stop?: AbortSignal,
+): Promise<void> {
+  const entries = await db
+    .selectFrom("schedule_entries")
+    .select("id")
+    .where("media_item_id", "in", (eb) =>
+      eb
+        .selectFrom("media_items")
+        .select("id")
+        .where("removed_at", "is not", null),
+    )
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom("schedule_entry_breaks")
+          .select("position")
+          .whereRef("schedule_entry_id", "=", "schedule_entries.id"),
+      ),
+    )
+    .execute();
+  const entryIds = entries.map(({ id }) => id);
+  for (const chunk of parameterChunks(entryIds, ROWS_PER_TURN)) {
+    await yieldToEventLoop();
+    for (const turn of await splitIntoTurns(db, chunk)) {
+      await yieldToEventLoop();
+      if (stop?.aborted) return;
+      await runImmediateTransaction(db, (trx) =>
+        trx
+          .deleteFrom("schedule_entry_breaks")
+          .where("schedule_entry_id", "in", (eb) =>
+            eb
+              .selectFrom("schedule_entries")
+              .select("id")
+              .where("id", "in", jsonIdList(turn))
+              .where("ends_at", "<=", now()),
+          )
+          .execute(),
+      );
+    }
+  }
+}
+
+/**
+ * Splits entries so that deleting the breaks and clips of one part deletes a
+ * turn's worth of rows at most. An entry is never split, so one with more than
+ * that is a part of its own.
+ */
+async function splitIntoTurns(
+  db: Kysely<DatabaseSchema>,
+  entryIds: readonly string[],
+): Promise<string[][]> {
+  const ids = jsonIdList(entryIds);
+  const counts = await db
+    .selectFrom("schedule_entry_breaks")
+    .select((eb) => ["schedule_entry_id", eb.fn.countAll<number>().as("rows")])
+    .where("schedule_entry_id", "in", ids)
+    .groupBy("schedule_entry_id")
+    .unionAll((eb) =>
+      eb
+        .selectFrom("schedule_break_clips")
+        .select((clips) => [
+          "schedule_entry_id",
+          clips.fn.countAll<number>().as("rows"),
+        ])
+        .where("schedule_entry_id", "in", ids)
+        .groupBy("schedule_entry_id"),
+    )
+    .execute();
+  const rowsWith = new Map<string, number>();
+  for (const { schedule_entry_id: id, rows } of counts) {
+    rowsWith.set(id, (rowsWith.get(id) ?? 0) + rows);
+  }
+
+  const turns: string[][] = [];
+  let left = 0;
+  for (const id of entryIds) {
+    const rows = rowsWith.get(id) ?? 0;
+    if (turns.length === 0 || rows > left) {
+      turns.push([]);
+      left = ROWS_PER_TURN;
+    }
+    turns.at(-1)?.push(id);
+    left -= rows;
+  }
+  return turns;
 }
 
 /**
