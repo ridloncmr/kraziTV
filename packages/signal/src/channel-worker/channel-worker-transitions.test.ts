@@ -91,7 +91,7 @@ const harness = (): Harness => {
   const clock = new FakeClock(1_000);
   const provider = new FakePlayoutProvider();
   const coordinator = new InMemoryTransitionCoordinator(clock);
-  coordinator.setSchedule(CHANNEL, 7, [
+  coordinator.setSchedule(CHANNEL, [
     entry("entry-1", 0),
     entry("entry-2", 10_000),
     entry("entry-3", 20_000),
@@ -205,7 +205,7 @@ describe("ChannelWorker following-item transitions", () => {
         candidate: {
           channelId: CHANNEL,
           cursor: { kind: "program", scheduleEntryId: "entry-2" },
-          scheduleRevision: 7,
+          endsAt: 20_000,
         },
         atMs: 10_000,
       },
@@ -248,10 +248,7 @@ describe("ChannelWorker following-item transitions", () => {
     await advanceTo(setup.clock, 8_000);
 
     const regenerated = entry("entry-2b", 10_000, { scheduleRevision: 8 });
-    setup.coordinator.setSchedule(CHANNEL, 8, [
-      entry("entry-1", 0),
-      regenerated,
-    ]);
+    setup.coordinator.setSchedule(CHANNEL, [entry("entry-1", 0), regenerated]);
     setup.provider.enqueueCurrent(current(regenerated, 10_000));
     await advanceTo(setup.clock, 10_000);
 
@@ -411,7 +408,7 @@ describe("ChannelWorker following-item transitions", () => {
   it("gives up after repeated stale recovery attempts", async () => {
     const setup = harness();
     setup.provider.enqueueFollowing(following());
-    setup.coordinator.setSchedule(CHANNEL, 9, []);
+    setup.coordinator.setSchedule(CHANNEL, []);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       setup.provider.enqueueCurrent(current(entry("entry-2", 10_000), 10_000));
     }
@@ -492,18 +489,15 @@ describe("ChannelWorker following-item transitions", () => {
   });
 
   it.each([
-    ["revision", 8, "entry-2"],
-    ["entry", 7, "entry-2b"],
+    ["end", "entry-2", { endsAt: 15_000 }],
+    ["entry", "entry-2b", {}],
   ])(
     "discards a preparation made stale by its %s alone",
-    async (_label, revision, nextEntryId) => {
+    async (_label, nextEntryId, changed) => {
       const setup = harness();
       setup.provider.enqueueFollowing(following(entry("entry-2", 10_000)));
-      const fresh = entry(nextEntryId, 10_000, { scheduleRevision: revision });
-      setup.coordinator.setSchedule(CHANNEL, revision, [
-        entry("entry-1", 0),
-        fresh,
-      ]);
+      const fresh = entry(nextEntryId, 10_000, changed);
+      setup.coordinator.setSchedule(CHANNEL, [entry("entry-1", 0), fresh]);
       setup.provider.enqueueCurrent(current(fresh, 10_000));
       const { worker, session } = await startWorker(setup);
 
@@ -515,6 +509,26 @@ describe("ChannelWorker following-item transitions", () => {
       await worker.stop();
     },
   );
+
+  it("commits the item it prepared however often the schedule changed around it", async () => {
+    const setup = harness();
+    setup.provider.enqueueFollowing(following(entry("entry-2", 10_000)));
+    const { worker, session } = await startWorker(setup);
+    await advanceTo(setup.clock, 8_000);
+
+    setup.coordinator.setSchedule(CHANNEL, [
+      entry("entry-1", 0, { scheduleRevision: 9 }),
+      entry("entry-2", 10_000, { scheduleRevision: 9 }),
+      entry("entry-3b", 20_000, { scheduleRevision: 9 }),
+    ]);
+    await advanceTo(setup.clock, 10_000);
+
+    expect(session.prepareCalls.map(signalItemLabel)).toEqual(["entry-2"]);
+    expect(session.discardedItems).toEqual([]);
+    expect(committedEntries(session)).toEqual(["entry-1", "entry-2"]);
+
+    await worker.stop();
+  });
 
   it("stop settles once the session ends an in-flight preparation, not at the deadline", async () => {
     const setup = harness();
@@ -609,7 +623,7 @@ describe("ChannelWorker following-item transitions", () => {
   it("shares an in-flight stale discard with a stop that lands during it", async () => {
     const setup = harness();
     setup.provider.enqueueFollowing(following(entry("entry-2", 10_000)));
-    setup.coordinator.setSchedule(CHANNEL, 8, [entry("entry-1", 0)]);
+    setup.coordinator.setSchedule(CHANNEL, [entry("entry-1", 0)]);
     const { worker, session } = await startWorker(setup);
     await advanceTo(setup.clock, 8_000);
     const gate = session.pauseNextDiscard();
@@ -751,7 +765,7 @@ describe("ChannelWorker following-item transitions", () => {
   it("fails the worker when a stale discard stalls, then lets session stop release it", async () => {
     const setup = harness();
     setup.provider.enqueueFollowing(following(entry("entry-2", 10_000)));
-    setup.coordinator.setSchedule(CHANNEL, 8, [entry("entry-1", 0)]);
+    setup.coordinator.setSchedule(CHANNEL, [entry("entry-1", 0)]);
     const { worker, session } = await startWorker(setup);
     await advanceTo(setup.clock, 8_000);
     session.pauseNextDiscard();
@@ -864,7 +878,7 @@ describe("ChannelWorker planned off-air time", () => {
 
   it("transmits a program, its off-air interval, and the reserved program on one session", async () => {
     const setup = harness();
-    setup.coordinator.setSchedule(CHANNEL, 7, [
+    setup.coordinator.setSchedule(CHANNEL, [
       entry("entry-1", 0),
       offAir(10_000, 15_000),
       entry("reserved", 15_000),
@@ -902,7 +916,7 @@ describe("ChannelWorker planned off-air time", () => {
     const clock = new FakeClock(12_000);
     const provider = new FakePlayoutProvider();
     const coordinator = new InMemoryTransitionCoordinator(clock);
-    coordinator.setSchedule(CHANNEL, 7, [
+    coordinator.setSchedule(CHANNEL, [
       offAir(10_000, 15_000),
       entry("reserved", 15_000),
     ]);
@@ -949,7 +963,7 @@ describe("ChannelWorker planned off-air time", () => {
     // An edit moved the reservation: no off-air interval ends at 15s any more.
     const shortened = { ...offAir(10_000, 12_000), scheduleRevision: 8 };
     const moved = { ...entry("reserved", 12_000), scheduleRevision: 8 };
-    setup.coordinator.setSchedule(CHANNEL, 8, [
+    setup.coordinator.setSchedule(CHANNEL, [
       entry("entry-1", 0),
       shortened,
       moved,
@@ -989,10 +1003,7 @@ describe("ChannelWorker schedule-change notices", () => {
 
   /** Publishes a revision where an interrupting reservation starts at `cutAt`. */
   const cutSchedule = (setup: Harness, cutAt: number): void => {
-    setup.coordinator.setSchedule(CHANNEL, 8, [
-      cutEntry(cutAt),
-      special(cutAt),
-    ]);
+    setup.coordinator.setSchedule(CHANNEL, [cutEntry(cutAt), special(cutAt)]);
   };
 
   it("crosses into the next item at an earlier end it learns of before the prepare lead", async () => {
@@ -1151,7 +1162,7 @@ describe("ChannelWorker schedule-change notices", () => {
     };
     const { worker, session } = await startWorker(setup);
 
-    coordinator.setSchedule(CHANNEL, 8, [cut, special(15_000)]);
+    coordinator.setSchedule(CHANNEL, [cut, special(15_000)]);
     provider.enqueueCurrent(atOffAir(cut));
     provider.enqueueCurrent(atOffAir(cut));
     provider.enqueueFollowing(following(special(15_000)));
@@ -1181,7 +1192,7 @@ describe("ChannelWorker schedule-change notices", () => {
     worker.scheduleChanged();
     await settlePromises(5);
     // The owner deletes the special before it starts.
-    setup.coordinator.setSchedule(CHANNEL, 9, [
+    setup.coordinator.setSchedule(CHANNEL, [
       entry("entry-1", 0, { scheduleRevision: 9 }),
       entry("entry-2", 10_000, { scheduleRevision: 9 }),
     ]);

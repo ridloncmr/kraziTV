@@ -99,8 +99,14 @@ describe("CoverageExtender", () => {
   it("puts an extension off for a minute at most, then leaves it to the lookup", async () => {
     const { extender, extended, timers, clock, log } = setup();
     extender.extendLater("a", log);
+    expect(extender.postpone("a")).toBe(true);
 
-    clock.advance(60 * SECOND - 1);
+    // Each lookup comes before the wait is over.
+    for (let lookup = 1; lookup < 6; lookup += 1) {
+      clock.advance(10 * SECOND);
+      expect(extender.postpone("a")).toBe(true);
+    }
+    clock.advance(10 * SECOND - 1);
     expect(extender.postpone("a")).toBe(true);
     clock.advance(1);
     expect(extender.postpone("a")).toBe(false);
@@ -110,6 +116,76 @@ describe("CoverageExtender", () => {
     timers.fire(EXTENSION_DELAY_MS);
     await extender.shutdown();
     expect(extended).toEqual([]);
+  });
+
+  it("still puts off an extension that waited a minute for its turn", async () => {
+    const barrier = createBarrier();
+    const { extender, extended, clock, log, pass } = setup((id) =>
+      id === "a" ? barrier.wait() : Promise.resolve(),
+    );
+    extender.extendLater("a", log);
+    extender.extendLater("b", log);
+    pass(EXTENSION_DELAY_MS);
+    await barrier.reached;
+
+    clock.advance(60 * SECOND);
+
+    expect(extender.postpone("b")).toBe(true);
+    barrier.release();
+    await extender.shutdown();
+    expect(extended).toEqual(["a"]);
+  });
+
+  it("does not count a wait for its turn after a lookup put the extension off", async () => {
+    const barrier = createBarrier();
+    const { extender, extended, clock, log, pass } = setup((id) =>
+      id === "a" ? barrier.wait() : Promise.resolve(),
+    );
+    extender.extendLater("a", log);
+    extender.extendLater("b", log);
+    pass(EXTENSION_DELAY_MS);
+    await barrier.reached;
+    expect(extender.postpone("b")).toBe(true);
+
+    // Due after one delay, then a minute behind the other channel.
+    clock.advance(EXTENSION_DELAY_MS + 60 * SECOND);
+    expect(extender.postpone("b")).toBe(true);
+
+    // The delay before that wait still counts.
+    for (let waited = 0; waited < 40; waited += 10) {
+      clock.advance(10 * SECOND);
+      expect(extender.postpone("b")).toBe(true);
+    }
+    clock.advance(9 * SECOND);
+    expect(extender.postpone("b")).toBe(false);
+    barrier.release();
+    await extender.shutdown();
+    expect(extended).toEqual(["a"]);
+  });
+
+  it("extends every waiting channel within a delay of the clock being set back", async () => {
+    const { extender, extended, timers, clock, log } = setup();
+    extender.extendLater("a", log);
+    clock.advance(-60 * 60 * SECOND);
+    extender.extendLater("b", log);
+
+    timers.fire(EXTENSION_DELAY_MS);
+    await vi.waitFor(() => expect(extended).toEqual(["a"]));
+    await vi.waitFor(() => expect(timers.delays).toEqual([EXTENSION_DELAY_MS]));
+    clock.advance(EXTENSION_DELAY_MS);
+    timers.fire(EXTENSION_DELAY_MS);
+
+    await vi.waitFor(() => expect(extended).toEqual(["a", "b"]));
+  });
+
+  it("extends first when the clock was set back after a lookup put the extension off", () => {
+    const { extender, clock, log } = setup();
+    extender.extendLater("a", log);
+    expect(extender.postpone("a")).toBe(true);
+
+    clock.advance(-60 * 60 * SECOND);
+
+    expect(extender.postpone("a")).toBe(false);
   });
 
   it("logs a failed extension, goes on, and extends the channel after its next lookup", async () => {

@@ -18,16 +18,14 @@ export type CoordinatedScheduleEntry =
     }
   | { kind: "off_air"; startsAt: TimestampMs; endsAt: TimestampMs };
 
-type CoordinatedSchedule = {
-  revision: number;
-  entries: readonly CoordinatedScheduleEntry[];
-};
-
 /** Mirrors the persistence adapter's observable revalidation without SQLite. */
 export class InMemoryTransitionCoordinator implements TransitionCoordinator {
   readonly calls: Array<{ candidate: TransitionCandidate; atMs: TimestampMs }> =
     [];
-  private readonly schedules = new Map<ChannelId, CoordinatedSchedule>();
+  private readonly schedules = new Map<
+    ChannelId,
+    readonly CoordinatedScheduleEntry[]
+  >();
 
   /** Uses the injected clock as the coordinator's boundary time source. */
   constructor(private readonly clock: Clock) {}
@@ -35,15 +33,14 @@ export class InMemoryTransitionCoordinator implements TransitionCoordinator {
   /** Replaces the persisted schedule snapshot, as a regeneration commit would. */
   setSchedule(
     channelId: ChannelId,
-    revision: number,
     entries: readonly CoordinatedScheduleEntry[],
   ): void {
-    this.schedules.set(channelId, { revision, entries });
+    this.schedules.set(channelId, entries);
   }
 
   /**
-   * Commits only a candidate that covers boundary time under the current
-   * revision: a program by its entry, an off-air interval by its end.
+   * Commits only a candidate that covers boundary time and ends where it was
+   * prepared to: a program by its entry, an off-air interval by its end.
    */
   async commitPreparedTransition(
     candidate: TransitionCandidate,
@@ -51,25 +48,20 @@ export class InMemoryTransitionCoordinator implements TransitionCoordinator {
   ): Promise<"committed" | "stale"> {
     const boundaryTime = this.clock.now();
     this.calls.push({ candidate, atMs: boundaryTime });
-    const schedule = this.schedules.get(candidate.channelId);
-    const covering = schedule?.entries.find(
-      (entry) => entry.startsAt <= boundaryTime && boundaryTime < entry.endsAt,
-    );
-    const { cursor } = candidate;
+    const covering = this.schedules
+      .get(candidate.channelId)
+      ?.find(
+        (entry) =>
+          entry.startsAt <= boundaryTime && boundaryTime < entry.endsAt,
+      );
+    const { cursor, endsAt } = candidate;
     const matches =
-      covering?.kind === "program"
-        ? cursor.kind === "program" &&
+      covering?.endsAt === endsAt &&
+      (cursor.kind === "program"
+        ? covering.kind === "program" &&
           covering.scheduleEntryId === cursor.scheduleEntryId
-        : covering?.kind === "off_air" &&
-          cursor.kind === "off_air" &&
-          covering.endsAt === cursor.endsAt;
-    if (
-      schedule === undefined ||
-      schedule.revision !== candidate.scheduleRevision ||
-      !matches
-    ) {
-      return "stale";
-    }
+        : covering.kind === "off_air");
+    if (!matches) return "stale";
     commit();
     return "committed";
   }

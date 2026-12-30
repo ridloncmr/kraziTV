@@ -213,10 +213,8 @@ describe("break settings and the schedule", () => {
     const after = await readProgramming(db);
     expect(before.entries[0]).toMatchObject({ starts_at: FIXTURE_TIME });
     expect(after.entries[0]).toEqual(before.entries[0]);
-    const replaced = new Set(before.entries.map(({ id }) => id));
-    expect(after.entries.length).toBeGreaterThan(1);
-    expect(after.entries.slice(1).some(({ id }) => replaced.has(id))).toBe(
-      false,
+    expect(after.entries[1].sequence_number).toBeGreaterThan(
+      before.entries.at(-1)!.sequence_number,
     );
     expect(after.state.schedule_revision).toBe(
       before.state.schedule_revision + 1,

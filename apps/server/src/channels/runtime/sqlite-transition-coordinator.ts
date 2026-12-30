@@ -11,10 +11,7 @@ import {
   runImmediateTransaction,
 } from "../../database/writes/immediate-transaction.js";
 import { readAiringAt } from "../../playout/persistence/playout-reads.js";
-import {
-  findChannelEnabled,
-  loadScheduleState,
-} from "../../schedules/persistence/schedule-repository.js";
+import { findChannelEnabled } from "../../schedules/persistence/schedule-repository.js";
 
 interface SqliteTransitionCoordinatorOptions {
   /**
@@ -36,9 +33,9 @@ const POLL_MS = 50;
 /**
  * Gives schedule regeneration and a worker's prepared transition one
  * deterministic winner. It holds the same write authority every schedule
- * mutation takes, so a regeneration either commits before revalidation and
- * makes the candidate stale, or waits until the worker has committed and
- * then sees the new item as the one airing.
+ * mutation takes, so a regeneration either commits before revalidation, which
+ * makes the candidate stale unless it is still what airs, or waits until the
+ * worker has committed and then sees the new item as the one airing.
  */
 export class SqliteTransitionCoordinator implements TransitionCoordinator {
   readonly #db: Kysely<DatabaseSchema>;
@@ -99,24 +96,24 @@ export class SqliteTransitionCoordinator implements TransitionCoordinator {
 
 /**
  * Whether the candidate is still what should air at `boundaryTime`: its channel
- * still exists and is enabled, the schedule revision it was prepared under is
- * still current, and its program's entry covers `boundaryTime`, or the planned
- * off-air interval airing then ends where its cursor says (ADR 0024). Both are
- * read with their cuts, so a preparation made before a cut, or before one was
- * withdrawn, is stale (ADR 0015).
+ * still exists and is enabled, and its program's entry, or the planned off-air
+ * interval its cursor names, covers `boundaryTime` and ends where it was
+ * prepared to (ADR 0024). Both are read with their cuts, so a preparation made
+ * before a cut, or before one was withdrawn, is stale (ADR 0015). A new schedule
+ * revision alone is not: changes that follow each other quickly would make a
+ * worker prepare the same program until its viewers are cut off (ADR 0008).
  */
 async function isStillCurrent(
   trx: Kysely<DatabaseSchema>,
   candidate: TransitionCandidate,
   boundaryTime: number,
 ): Promise<boolean> {
-  const { channelId, cursor } = candidate;
+  const { channelId, cursor, endsAt } = candidate;
   if ((await findChannelEnabled(trx, channelId)) !== true) return false;
-  const state = await loadScheduleState(trx, channelId);
-  if (state?.scheduleRevision !== candidate.scheduleRevision) return false;
   const airing = await readAiringAt(trx, channelId, boundaryTime);
+  if (airing?.endsAt !== endsAt) return false;
   return cursor.kind === "program"
-    ? airing?.kind === "program" &&
+    ? airing.kind === "program" &&
         airing.scheduleEntryId === cursor.scheduleEntryId
-    : airing?.kind === "off_air" && airing.endsAt === cursor.endsAt;
+    : airing.kind === "off_air";
 }

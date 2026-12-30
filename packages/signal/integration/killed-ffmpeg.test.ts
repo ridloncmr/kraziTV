@@ -186,7 +186,7 @@ async function tuneViewer(
     });
   }
   const coordinator = new InMemoryTransitionCoordinator(runtime);
-  coordinator.setSchedule(CHANNEL, 7, [episode, next, after]);
+  coordinator.setSchedule(CHANNEL, [episode, next, after]);
   const manager = startManager(runtime, {
     provider,
     coordinator,

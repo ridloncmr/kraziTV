@@ -148,7 +148,7 @@ describe("planned off-air time on the signal port", () => {
   });
 
   it("commits a prepared off-air interval at its boundary while it still ends where its cursor says", async () => {
-    const { coordinator, clock, db } = await reservedAtSixty();
+    const { coordinator, clock } = await reservedAtSixty();
     clock.set(at(45));
     const commit = vi.fn();
 
@@ -157,7 +157,7 @@ describe("planned off-air time on the signal port", () => {
         {
           channelId: CHANNEL_ID,
           cursor: { kind: "off_air", endsAt: at(60) },
-          scheduleRevision: (await readOnlyScheduleState(db)).schedule_revision,
+          endsAt: at(60),
         },
         commit,
       ),
@@ -166,12 +166,12 @@ describe("planned off-air time on the signal port", () => {
   });
 
   it("reports an off-air preparation stale after a reservation edit moves its end", async () => {
-    const { coordinator, clock, db, server, reservationUrl } =
+    const { coordinator, clock, server, reservationUrl } =
       await reservedAtSixty();
     const prepared = {
       channelId: CHANNEL_ID,
       cursor: { kind: "off_air" as const, endsAt: at(60) },
-      scheduleRevision: (await readOnlyScheduleState(db)).schedule_revision,
+      endsAt: at(60),
     };
     // The worker prepared the off-air interval; then the owner moved the movie
     // to 75.
@@ -184,16 +184,6 @@ describe("planned off-air time on the signal port", () => {
 
     await expect(
       coordinator.commitPreparedTransition(prepared, commit),
-    ).resolves.toBe("stale");
-    // Even under the new revision, no off-air interval ends at 60 any more.
-    await expect(
-      coordinator.commitPreparedTransition(
-        {
-          ...prepared,
-          scheduleRevision: (await readOnlyScheduleState(db)).schedule_revision,
-        },
-        commit,
-      ),
     ).resolves.toBe("stale");
     expect(commit).not.toHaveBeenCalled();
   });

@@ -12,7 +12,11 @@ import {
 import type { ChannelScheduleStateTable } from "../../database/schema/channel-schedule-state-table.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { ScheduleEntryTable } from "../../database/schema/schedule-entry-table.js";
-import type { ScheduleEntry, ScheduleState } from "../contracts.js";
+import type {
+  DeletedEntry,
+  ScheduleEntry,
+  ScheduleState,
+} from "../contracts.js";
 
 // Every function here takes the caller's executor: schedule mutations run
 // only inside immediate transactions, ScheduleService's or catalog purge's,
@@ -94,20 +98,28 @@ export async function listUpcomingCollectionEntries(
   return rows.map(toScheduleEntry);
 }
 
-/** Inserts one chunk of generated entries in a single multi-row statement. */
+/**
+ * Inserts one chunk of generated entries in a single multi-row statement. One
+ * that airs the same file at the same time as an entry in `replaced` takes that
+ * entry's ID, so a worker that has prepared the program can still air it.
+ */
 export async function insertEntries(
   trx: Executor,
   channelId: string,
   entries: readonly GeneratedScheduleEntry[],
+  replaced: readonly DeletedEntry[],
   createId: () => string,
   now: number,
 ): Promise<void> {
   if (entries.length === 0) return;
+  const replacedIds = new Map(
+    replaced.map((entry) => [airingKey(entry), entry.id]),
+  );
   await trx
     .insertInto("schedule_entries")
     .values(
       entries.map((entry) => ({
-        id: createId(),
+        id: replacedIds.get(airingKey(entry)) ?? createId(),
         channel_id: channelId,
         media_item_id: entry.mediaItemId,
         title: entry.title,
@@ -124,6 +136,13 @@ export async function insertEntries(
       })),
     )
     .execute();
+}
+
+/** Names what airs when, the same for an entry and one generated in its place. */
+function airingKey(
+  entry: Pick<DeletedEntry, "mediaItemId" | "startsAt" | "endsAt">,
+): string {
+  return `${entry.startsAt}-${entry.endsAt} ${entry.mediaItemId}`;
 }
 
 /**
@@ -147,21 +166,21 @@ export async function listRestorableEntriesFrom(
 
 /**
  * Deletes the channel's entries starting at or after `boundary` and returns
- * their collection bookkeeping, so regeneration can restore progress from
- * exactly what it removed.
+ * them, so regeneration can restore progress from exactly what it removed and
+ * keep the ID of what it generates again.
  */
 export async function deleteEntriesFrom(
   trx: Executor,
   channelId: string,
   boundary: number,
-): Promise<RestorableEntry[]> {
+): Promise<DeletedEntry[]> {
   const rows = await trx
     .deleteFrom("schedule_entries")
     .where("channel_id", "=", channelId)
     .where("starts_at", ">=", boundary)
-    .returning(RESTORABLE_COLUMNS)
+    .returning(DELETED_COLUMNS)
     .execute();
-  return rows.map(toRestorableEntry);
+  return rows.map(toDeletedEntry);
 }
 
 /**
@@ -175,7 +194,7 @@ export async function deleteWithdrawnCutEntries(
   trx: Executor,
   channelId: string,
   now: number,
-): Promise<RestorableEntry[]> {
+): Promise<DeletedEntry[]> {
   const rows = await trx
     .deleteFrom("schedule_entries")
     .where("channel_id", "=", channelId)
@@ -203,9 +222,9 @@ export async function deleteWithdrawnCutEntries(
           ]),
         ),
     )
-    .returning(RESTORABLE_COLUMNS)
+    .returning(DELETED_COLUMNS)
     .execute();
-  return rows.map(toRestorableEntry);
+  return rows.map(toDeletedEntry);
 }
 
 /** Creates a channel's state; its creation time is the mutation's effective time. */
@@ -330,6 +349,26 @@ const RESTORABLE_COLUMNS = [
   "playback_mode",
   "playback_index",
 ] as const;
+
+// What a deletion returns of each entry.
+const DELETED_COLUMNS = [
+  ...RESTORABLE_COLUMNS,
+  "id",
+  "starts_at",
+  "ends_at",
+] as const;
+
+// Keeps the entry row shape inside this module.
+function toDeletedEntry(
+  row: Pick<Selectable<ScheduleEntryTable>, (typeof DELETED_COLUMNS)[number]>,
+): DeletedEntry {
+  return {
+    ...toRestorableEntry(row),
+    id: row.id,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+  };
+}
 
 // Keeps the entry row shape inside this module.
 function toRestorableEntry(
