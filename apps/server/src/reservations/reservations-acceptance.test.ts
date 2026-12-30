@@ -20,10 +20,7 @@ import {
   channelFixture,
 } from "../testing/channel-fixtures.js";
 import { insertMovie, reserveItems } from "../testing/reservation-fixtures.js";
-import {
-  readOnlyScheduleState,
-  readScheduleEntries,
-} from "../testing/schedule-fixtures.js";
+import { readScheduleEntries } from "../testing/schedule-fixtures.js";
 import {
   startScheduleScenarioServer,
   startScheduleServer,
@@ -251,13 +248,13 @@ describe("spec 0006 acceptance", () => {
     expect(shapes[0]?.offAir).toEqual([`${iso(at(45))}/${iso(at(60))}`]);
   });
 
-  it("invalidates a stale off-air preparation while preserving what airs", async () => {
+  it("keeps an off-air preparation, and what airs, through an edit that moves neither", async () => {
     const { server, db, clock } = await reservedMovie();
     clock.set(at(50));
     const prepared = {
       channelId: CHANNEL_ID,
       cursor: { kind: "off_air" as const, endsAt: at(60) },
-      scheduleRevision: (await readOnlyScheduleState(db)).schedule_revision,
+      endsAt: at(60),
     };
 
     await send(
@@ -271,7 +268,7 @@ describe("spec 0006 acceptance", () => {
       new SqliteTransitionCoordinator(db, clock.now, {
         writeAuthorityWaitMs: 1_000,
       }).commitPreparedTransition(prepared, () => undefined),
-    ).resolves.toBe("stale");
+    ).resolves.toBe("committed");
     expect((await nowAt(server, 50)).currentItem).toMatchObject({
       type: "off_air",
       endsAt: iso(at(60)),

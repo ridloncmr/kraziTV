@@ -7,6 +7,10 @@ reads it, and watches a channel with breaks on Plex, once the breaks and
 branding feature is built. A Plex failure there reopens the choice of
 [one FFmpeg process per clip](#transmission).
 
+Amended on 2026-12-29: an entry's first item and off-air time no longer keep
+the strict revision check either; only a promo does. See the 2026-12-29
+amendment of [ADR 0008](0008-shared-active-channel-stream-workers.md).
+
 Amends [ADR 0003](0003-materialized-schedule-entries.md)'s entry end and
 transition revalidation,
 [ADR 0008](0008-shared-active-channel-stream-workers.md)'s rule that a new schedule
@@ -96,9 +100,8 @@ process per clip with one for a whole break. Every measurement below is from it.
     wait for the lock never airs.
 
   Otherwise saving any change during a break would throw away a good preparation
-  and pay for an unprepared start. The strict revision check stays for an
-  entry's first item, for off-air time, and for a promo, whose words depend on
-  later entries.
+  and pay for an unprepared start. The strict revision check stays for a promo,
+  whose words depend on later entries.
 
 ### Transmission
 

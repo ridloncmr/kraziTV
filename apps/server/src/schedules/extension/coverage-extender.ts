@@ -9,21 +9,21 @@ import type { ScheduleService } from "../schedule-service.js";
 
 /**
  * How long an extension waits after a lookup: the longest a worker may take
- * from selecting an item to committing it. An extension advances the schedule
- * revision, so one in between would make the worker prepare the item again,
- * after the boundary.
+ * from selecting an item to committing it. An extension holds the server's one
+ * database connection, so one in between would hold up the commit.
  */
 export const EXTENSION_DELAY_MS = PREPARE_LEAD_MS + RECOVERY_TIMEOUT_MS;
 
 // A channel of very short items is looked up again before each wait is over.
-// After this long a lookup extends first, so its coverage cannot run out.
+// This long after the first lookup that put an extension off, not counting its
+// wait for its turn, one extends first, so its coverage cannot run out.
 const LONGEST_EXTENSION_DELAY_MS = 60_000;
 
 interface WaitingChannel {
   log: ScheduleLog;
   dueAt: number;
-  /** From when a lookup no longer puts it off. */
-  overdueAt: number;
+  /** When a lookup first put it off, moved on by the time it then queued. */
+  postponedAt?: number;
 }
 
 /**
@@ -49,26 +49,27 @@ export class CoverageExtender {
   /** Extends the channel's coverage later, unless that is already waiting. */
   extendLater(channelId: string, log: ScheduleLog): void {
     if (this.#closed || this.#waiting.has(channelId)) return;
-    const now = this.schedules.now();
-    this.#waiting.set(channelId, {
-      log,
-      dueAt: now + EXTENSION_DELAY_MS,
-      overdueAt: now + LONGEST_EXTENSION_DELAY_MS,
-    });
+    const dueAt = this.schedules.now() + EXTENSION_DELAY_MS;
+    this.#waiting.set(channelId, { log, dueAt });
     this.#arm();
   }
 
   /**
    * Starts a waiting extension's delay over for a worker's lookup, and returns
-   * whether it could. When it has waited too long already, it is dropped and
-   * the lookup must extend first. Called before the lookup, not after it, so
-   * none can start while the lookup waits for the connection.
+   * whether it could. When lookups have put it off for too long already, it is
+   * dropped and this one must extend first. Called before the lookup, not after
+   * it, so none can start while the lookup waits for the connection.
    */
   postpone(channelId: string): boolean {
     const waiting = this.#waiting.get(channelId);
     if (waiting === undefined) return true;
     const now = this.schedules.now();
-    if (now >= waiting.overdueAt) {
+    // Overdue, it has been waiting for its turn, which no lookup caused.
+    const queuedFor = Math.max(0, now - waiting.dueAt);
+    waiting.postponedAt =
+      waiting.postponedAt === undefined ? now : waiting.postponedAt + queuedFor;
+    // Either way: a clock set back must not put it off for longer.
+    if (Math.abs(now - waiting.postponedAt) >= LONGEST_EXTENSION_DELAY_MS) {
       this.#waiting.delete(channelId);
       return false;
     }
@@ -88,8 +89,9 @@ export class CoverageExtender {
   }
 
   /**
-   * Sets the one timer for the earliest extension. One added or postponed later
-   * is never due before it, so an armed timer is never too late.
+   * Sets the one timer for the earliest extension, never for longer than one
+   * delay, so a clock set back holds nothing up. While the clock runs forward,
+   * one added or postponed later is never due before it.
    */
   #arm(): void {
     if (this.#closed || this.#waiting.size === 0) return;
@@ -104,7 +106,7 @@ export class CoverageExtender {
           this.#arm();
         });
       },
-      Math.max(0, dueAt - this.schedules.now()),
+      Math.min(EXTENSION_DELAY_MS, Math.max(0, dueAt - this.schedules.now())),
     );
   }
 
@@ -116,7 +118,7 @@ export class CoverageExtender {
   async #extendDue(): Promise<void> {
     for (;;) {
       const now = this.schedules.now();
-      const due = [...this.#waiting].find(([, { dueAt }]) => dueAt <= now);
+      const due = [...this.#waiting].find(([, { dueAt }]) => isDue(dueAt, now));
       if (due === undefined) return;
       const [channelId, { log }] = due;
       this.#waiting.delete(channelId);
@@ -129,4 +131,12 @@ export class CoverageExtender {
       await yieldToEventLoop();
     }
   }
+}
+
+/**
+ * Whether an extension's wait is over. One further away than a whole delay was
+ * set before the clock went back, and has waited since.
+ */
+function isDue(dueAt: number, now: number): boolean {
+  return dueAt <= now || dueAt - now > EXTENSION_DELAY_MS;
 }

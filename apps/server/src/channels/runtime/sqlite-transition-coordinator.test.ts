@@ -13,6 +13,7 @@ import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
 import { holdWriteAuthority } from "../../testing/hold-write-authority.js";
 import { manualClock } from "../../testing/manual-clock.js";
 import {
+  dropSecondEpisode,
   openRacingSchedule,
   RACING_EPISODE_MS,
   racingRegenerator,
@@ -57,12 +58,13 @@ async function setup() {
   const candidate: TransitionCandidate = {
     channelId,
     cursor: { kind: "program", scheduleEntryId: "original-002" },
-    scheduleRevision,
+    endsAt: BOUNDARY + RACING_EPISODE_MS,
   };
   return {
     writer,
     other,
     channelId,
+    scheduleRevision,
     clock,
     coordinator: coordinatorWith(),
     coordinatorWith,
@@ -94,10 +96,10 @@ describe("SqliteTransitionCoordinator", () => {
 
   it.each([
     {
-      name: "a revision that has since moved on",
+      name: "an entry that ends elsewhere now",
       change: (c: TransitionCandidate) => ({
         ...c,
-        scheduleRevision: c.scheduleRevision - 1,
+        endsAt: c.endsAt + MINUTE,
       }),
     },
     {
@@ -240,10 +242,17 @@ describe("SqliteTransitionCoordinator", () => {
   });
 
   describe("racing a regeneration on another connection", () => {
-    it("never commits stale output when regeneration takes write authority first", async () => {
-      const { writer, channelId, coordinatorWith, candidate } = await setup();
+    /**
+     * Regenerates a minute before the boundary, holding write authority until
+     * the coordinator has found it busy, and returns how the commit ended.
+     */
+    async function commitAfterRegeneration({
+      writer,
+      channelId,
+      coordinatorWith,
+      candidate,
+    }: Awaited<ReturnType<typeof setup>>) {
       const regenerationHeld = createBarrier();
-      // Regenerates a minute before the boundary, replacing the prepared entry.
       const regenerating = racingRegenerator(writer, BOUNDARY - MINUTE, {
         afterBegin: () => regenerationHeld.wait(),
       }).regenerate(channelId, recordingLog());
@@ -252,27 +261,53 @@ describe("SqliteTransitionCoordinator", () => {
         SETTLE_MS,
         "regeneration taking write authority",
       );
-
-      const coordinator = coordinatorWith({
-        onBusy: () => regenerationHeld.release(),
-      });
       const commit = vi.fn();
-      const outcome = coordinator.commitPreparedTransition(candidate, commit);
-
+      const outcome = coordinatorWith({
+        onBusy: () => regenerationHeld.release(),
+      }).commitPreparedTransition(candidate, commit);
       await expect(
         settleWithin(regenerating, SETTLE_MS, "regeneration"),
       ).resolves.toMatchObject({ kind: "covered" });
-      await expect(
-        settleWithin(outcome, SETTLE_MS, "transition commit"),
-      ).resolves.toBe("stale");
+      return {
+        commit,
+        outcome: await settleWithin(outcome, SETTLE_MS, "transition commit"),
+      };
+    }
+
+    it("never commits stale output when a regeneration that replaces the program takes write authority first", async () => {
+      const scene = await setup();
+      const { writer, channelId } = scene;
+      await dropSecondEpisode(writer);
+
+      const { outcome, commit } = await commitAfterRegeneration(scene);
+
+      expect(outcome).toBe("stale");
       expect(commit).not.toHaveBeenCalled();
       expect(await coveringEntry(writer, channelId, BOUNDARY)).toMatchObject({
         id: "regenerated-001",
       });
     });
 
+    it("commits the prepared program when the regeneration that went first schedules it again", async () => {
+      const scene = await setup();
+      const { writer, scheduleRevision } = scene;
+
+      const { outcome, commit } = await commitAfterRegeneration(scene);
+
+      expect(outcome).toBe("committed");
+      expect(commit).toHaveBeenCalledOnce();
+      const { schedule_revision } = await readOnlyScheduleState(writer);
+      expect(schedule_revision).toBeGreaterThan(scheduleRevision);
+    });
+
     it("commits once and keeps the new item through its endsAt when the transition takes write authority first", async () => {
-      const { writer, channelId, coordinatorWith, candidate } = await setup();
+      const {
+        writer,
+        channelId,
+        scheduleRevision,
+        coordinatorWith,
+        candidate,
+      } = await setup();
       const transitionHeld = createBarrier();
       const coordinator = coordinatorWith({
         afterBegin: () => transitionHeld.wait(),
@@ -298,16 +333,13 @@ describe("SqliteTransitionCoordinator", () => {
         settleWithin(regenerating, SETTLE_MS, "regeneration"),
       ).resolves.toMatchObject({ kind: "covered" });
       const { schedule_revision } = await readOnlyScheduleState(writer);
-      expect(schedule_revision).toBeGreaterThan(candidate.scheduleRevision);
+      expect(schedule_revision).toBeGreaterThan(scheduleRevision);
       expect(
         await coveringEntry(writer, channelId, BOUNDARY + MINUTE),
       ).toMatchObject({
         id: "original-002",
         ends_at: BOUNDARY + RACING_EPISODE_MS,
       });
-      expect(
-        await coveringEntry(writer, channelId, BOUNDARY + RACING_EPISODE_MS),
-      ).toMatchObject({ id: "regenerated-001" });
     });
   });
 });

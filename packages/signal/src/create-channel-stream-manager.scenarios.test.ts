@@ -97,7 +97,7 @@ const scenario = ({ idleGraceMs = IDLE_GRACE_MS } = {}) => {
   const coordinator = new InMemoryTransitionCoordinator(clock);
   const authorization = new ScriptedAuthorization();
   const viewers: Viewer[] = [];
-  coordinator.setSchedule(CHANNEL, 7, [
+  coordinator.setSchedule(CHANNEL, [
     entry("entry-1", 0),
     entry("entry-2", 10_000),
     entry("entry-3", 20_000),
@@ -506,10 +506,7 @@ describe("createChannelStreamManager scenarios", () => {
       await run.advanceTo(8_000);
 
       const regenerated = { ...entry("entry-2b", 10_000), scheduleRevision: 8 };
-      run.coordinator.setSchedule(CHANNEL, 8, [
-        entry("entry-1", 0),
-        regenerated,
-      ]);
+      run.coordinator.setSchedule(CHANNEL, [entry("entry-1", 0), regenerated]);
       run.provider.enqueueCurrent(current(regenerated, 10_000));
       await run.advanceTo(10_000);
 

@@ -7,7 +7,6 @@ import {
   findRegenerationBoundary,
   generateProgramming,
   orderFingerprint,
-  type RestorableEntry,
   SCHEDULE_HORIZON_MS,
 } from "@krazitv/krazi-brain";
 import { assertPositiveSafeInteger } from "@krazitv/process";
@@ -25,6 +24,7 @@ import type {
   ChannelChunk,
   ChunkResult,
   ChunkStart,
+  DeletedEntry,
   EnsureCoverageResult,
   ScheduleChangeReason,
   ScheduleInputChange,
@@ -115,8 +115,6 @@ export class ScheduleService {
   readonly #transactionHooks: ImmediateTransactionHooks | undefined;
   readonly #programmingTimezone: string;
   readonly #onProgrammingChanged: (() => void) | undefined;
-  /** Channels whose latest chunk stopped short of its target. */
-  readonly #unfinished = new Set<string>();
 
   // Clock, IDs, chunk size, hooks, and timezone are injectable so tests stay deterministic.
   constructor(
@@ -169,15 +167,6 @@ export class ScheduleService {
    */
   now(): number {
     return this.#now();
-  }
-
-  /**
-   * Whether more chunks are about to follow the channel's latest. Each one
-   * advances the revision, so an item selected in between would be stale by its
-   * commit. A lookup then finishes the coverage itself.
-   */
-  isUnfinished(channelId: string): boolean {
-    return this.#unfinished.has(channelId);
   }
 
   /**
@@ -490,7 +479,7 @@ export class ScheduleService {
       startsAt: number;
       interruptedFrom?: number;
       /** Entries the caller already deleted, whose progress restores here too. */
-      alreadyDeleted?: RestorableEntry[];
+      alreadyDeleted?: DeletedEntry[];
     },
     effectiveNow: number,
     target: number,
@@ -515,6 +504,7 @@ export class ScheduleService {
             startsAt: boundary,
             nextSequenceNumber: state.nextSequenceNumber,
             recordsOrder: true,
+            replaced: deleted,
           },
           target,
           effectiveNow,
@@ -624,6 +614,7 @@ export class ScheduleService {
         startsAt: state?.lastGeneratedThrough ?? anchorTime,
         nextSequenceNumber: state?.nextSequenceNumber ?? 0,
         recordsOrder: state === undefined,
+        replaced: [],
       },
       target,
       effectiveNow,
@@ -685,15 +676,6 @@ export class ScheduleService {
       maxEntries: this.#entriesPerTransaction,
       createBlockId: this.#createBlockId,
     });
-    // Before the commit, so no lookup can read this chunk without the mark.
-    if (
-      generated.kind !== "unschedulable" &&
-      generated.generatedThrough < target
-    ) {
-      this.#unfinished.add(channelId);
-    } else {
-      this.#unfinished.delete(channelId);
-    }
     if (generated.kind === "unschedulable") return generated;
 
     await insertBlocks(trx, channelId, generated.blocks, effectiveNow);
@@ -701,6 +683,7 @@ export class ScheduleService {
       trx,
       channelId,
       generated.entries,
+      start.replaced,
       this.#createId,
       effectiveNow,
     );

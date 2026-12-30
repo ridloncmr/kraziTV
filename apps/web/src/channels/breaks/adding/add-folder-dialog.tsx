@@ -26,7 +26,7 @@ import {
   markFolderWords,
 } from "./folder-words.js";
 import { holdsCollection, useAddFolder } from "./use-add-folder.js";
-import { useOutcomeFocus } from "./use-outcome-focus.js";
+import { useOutcomeFocus } from "../bucket/use-outcome-focus.js";
 
 /** Keeps files whose TMDB match was accepted, which are likely real shows. */
 const MATCHED: MediaFilter = { matchState: ["matched"] };
@@ -36,8 +36,9 @@ const MATCHED: MediaFilter = { matchState: ["matched"] };
  * collection joins the end of the bucket and keeps itself up to date. A folder
  * whose files count as shows can be given the bucket's type along with it,
  * ticked from the start unless a file in it is matched on TMDB. A failure keeps
- * the dialog, says how far it got, and lets the owner try the rest again. So
- * that no failure goes unseen, closing the window while it saves asks first.
+ * the dialog, says how far it got, and lets the owner try the rest again.
+ * Closing the window while it saves asks first, since a failure after that has
+ * nowhere to show.
  */
 export function AddFolderDialog({
   folder,

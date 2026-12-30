@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
 import {
+  dropSecondEpisode,
   openRacingSchedule,
   RACING_EPISODE_MS,
   racingRegenerator,
@@ -122,6 +123,7 @@ async function setup() {
     scheduleRevision: revisionBefore,
   } = await openRacingSchedule();
   const regenerate = async () => {
+    await dropSecondEpisode(writer);
     await racingRegenerator(writer, NOW).regenerate(channelId, recordingLog());
     return (await readOnlyScheduleState(writer)).schedule_revision;
   };

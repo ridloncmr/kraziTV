@@ -64,8 +64,12 @@ async function readRevisions(db: Kysely<DatabaseSchema>) {
   };
 }
 
-async function entryIds(db: Kysely<DatabaseSchema>, channelId: string) {
-  return (await readScheduleEntries(db, channelId)).map(({ id }) => id);
+// Every regenerated entry gets a new sequence number, though it keeps its ID
+// when it airs the same program at the same time.
+async function entrySequence(db: Kysely<DatabaseSchema>, channelId: string) {
+  return (await readScheduleEntries(db, channelId)).map(
+    ({ sequence_number }) => sequence_number,
+  );
 }
 
 describe("channel bucket routes", () => {
@@ -226,7 +230,7 @@ describe("channel bucket routes", () => {
     const saved = [itemMember("ads-1"), collectionMember()];
     await putBucket(server, COMMERCIALS_URL, saved);
     const before = await readRevisions(db);
-    const ids = await entryIds(db, CHANNEL_ID);
+    const sequence = await entrySequence(db, CHANNEL_ID);
 
     // An unknown item in the same write is not what the owner hears about.
     for (const member of [itemMember("ads-2"), itemMember("gone")]) {
@@ -245,7 +249,7 @@ describe("channel bucket routes", () => {
       body: [{ members: saved }, {}, {}, {}, {}, {}],
     });
     await expect(readRevisions(db)).resolves.toEqual(before);
-    await expect(entryIds(db, CHANNEL_ID)).resolves.toEqual(ids);
+    await expect(entrySequence(db, CHANNEL_ID)).resolves.toEqual(sequence);
   });
 
   it("refuses a write that does not say which list it was built from", async () => {
@@ -315,8 +319,10 @@ describe("bucket writes and the schedule", () => {
 
     const after = await readScheduleEntries(db, CHANNEL_ID);
     expect(after[0]).toEqual(entries[0]);
-    const kept = new Set(entries.map(({ id }) => id));
-    expect(after.slice(1).some(({ id }) => kept.has(id))).toBe(false);
+    // Every later entry is numbered on from the last.
+    expect(after[1].sequence_number).toBeGreaterThan(
+      entries.at(-1)!.sequence_number,
+    );
     await expect(readRevisions(db)).resolves.toEqual({
       schedule: before.schedule + 1,
       configuration: before.configuration + 1,
@@ -347,26 +353,29 @@ describe("bucket writes and the schedule", () => {
     ).toMatchObject([{ channelId: CHANNEL_ID }]);
   });
 
-  it("regenerates when the last member leaves, and not when nothing changes", async () => {
+  it("regenerates after the airing entry when the last member leaves, and not when nothing changes", async () => {
     const { server, db } = await midEpisode();
     const put = (members: unknown[]) =>
       putBucket(server, COMMERCIALS_URL, members);
     await put([collectionMember()]);
     const filled = await readRevisions(db);
-    const ids = await entryIds(db, CHANNEL_ID);
+    const sequence = await entrySequence(db, CHANNEL_ID);
 
     await expect(put([collectionMember()])).resolves.toMatchObject({
       status: 200,
       body: { members: [collectionMember()] },
     });
     await expect(readRevisions(db)).resolves.toEqual(filled);
-    await expect(entryIds(db, CHANNEL_ID)).resolves.toEqual(ids);
+    await expect(entrySequence(db, CHANNEL_ID)).resolves.toEqual(sequence);
 
     await put([]);
     await expect(readRevisions(db)).resolves.toEqual({
       schedule: filled.schedule + 1,
       configuration: filled.configuration + 1,
     });
+    const [kept, next] = await entrySequence(db, CHANNEL_ID);
+    expect(kept).toBe(sequence[0]);
+    expect(next).toBeGreaterThan(sequence.at(-1)!);
   });
 
   it("holds one collection in the same bucket on two channels, regenerating only the one written", async () => {
@@ -383,16 +392,16 @@ describe("bucket writes and the schedule", () => {
     await send(server, "POST", "/channels/second/schedule/generate");
     const members = [collectionMember()];
     await putBucket(server, COMMERCIALS_URL, members);
-    const first = await entryIds(db, CHANNEL_ID);
-    const second = await entryIds(db, "second");
+    const first = await entrySequence(db, CHANNEL_ID);
+    const second = await entrySequence(db, "second");
     expect(second.length).toBeGreaterThan(1);
 
     await expect(
       putBucket(server, "/channels/second/buckets/commercial", members),
     ).resolves.toMatchObject({ status: 200 });
 
-    await expect(entryIds(db, CHANNEL_ID)).resolves.toEqual(first);
-    await expect(entryIds(db, "second")).resolves.not.toEqual(second);
+    await expect(entrySequence(db, CHANNEL_ID)).resolves.toEqual(first);
+    await expect(entrySequence(db, "second")).resolves.not.toEqual(second);
     await expect(send(server, "GET", BUCKETS_URL)).resolves.toMatchObject({
       body: [{ members }, {}, {}, {}, {}, {}],
     });

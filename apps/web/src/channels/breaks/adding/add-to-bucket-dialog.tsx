@@ -21,7 +21,7 @@ import {
 } from "../breaks-words.js";
 import { useBucketWrite } from "../bucket/use-bucket-write.js";
 import { AddFolderDialog } from "./add-folder-dialog.js";
-import { useOutcomeFocus } from "./use-outcome-focus.js";
+import { useOutcomeFocus } from "../bucket/use-outcome-focus.js";
 
 /**
  * Adds collections and single files to the end of one bucket, in the order

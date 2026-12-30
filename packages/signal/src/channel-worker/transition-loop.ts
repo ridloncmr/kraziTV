@@ -51,7 +51,6 @@ type TransitionLoopOptions = {
 type PlannedTransition = {
   candidate: TransitionCandidate;
   item: SignalPlayoutItem;
-  endsAt: TimestampMs;
 };
 
 /**
@@ -166,10 +165,9 @@ export class TransitionLoop {
           candidate: {
             channelId: this.options.channelId,
             cursor: cursorOf(following),
-            scheduleRevision: following.scheduleRevision,
+            endsAt: following.endsAt,
           },
           item: toFollowingSignalItem(following),
-          endsAt: following.endsAt,
         },
         boundaryAt,
         deadlineAt,
@@ -205,10 +203,9 @@ export class TransitionLoop {
           candidate: {
             channelId: this.options.channelId,
             cursor: cursorOf(current.item),
-            scheduleRevision: current.item.scheduleRevision,
+            endsAt: current.item.endsAt,
           },
           item: toSignalItem(current, this.options.channelId),
-          endsAt: current.item.endsAt,
         },
         // Already past; provider evaluatedAt is never trusted as a wait target.
         this.airing.endsAt,
@@ -279,11 +276,9 @@ export class TransitionLoop {
       if (this.preparation === preparation) {
         throw committedWithoutCommit(this.options.channelId);
       }
-      this.airing = {
-        cursor: planned.candidate.cursor,
-        endsAt: planned.endsAt,
-      };
-      this.playsUntil = planned.endsAt;
+      const { cursor, endsAt } = planned.candidate;
+      this.airing = { cursor, endsAt };
+      this.playsUntil = endsAt;
       return "committed";
     }
     await this.releasePreparation(deadlineAt);

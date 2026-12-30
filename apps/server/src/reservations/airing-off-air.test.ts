@@ -91,8 +91,10 @@ describe("edits while the channel is off air", () => {
     const kept = (entries: typeof before) =>
       entries.filter((entry) => entry.starts_at < at(60)).map(({ id }) => id);
     expect(kept(after)).toEqual(kept(before));
-    expect(after.find((entry) => entry.starts_at === at(60))?.id).not.toBe(
-      before.find((entry) => entry.starts_at === at(60))?.id,
+    const reserved = (entries: typeof before) =>
+      entries.find((entry) => entry.starts_at === at(60));
+    expect(reserved(after)?.programming_block_id).not.toBe(
+      reserved(before)?.programming_block_id,
     );
   });
 
@@ -177,12 +179,11 @@ describe("edits while the channel is off air", () => {
     expect((await now()).currentItem).toMatchObject(AIRING_OFF_AIR);
   });
 
-  it("reports an off-air interval or program prepared before an edit as stale", async () => {
-    const { server, db, clock, revision } = await duringOffAir();
+  it("still airs an off-air interval and a program prepared before an edit that left them alone", async () => {
+    const { server, db, clock } = await duringOffAir();
     const coordinator = new SqliteTransitionCoordinator(db, clock.now, {
       writeAuthorityWaitMs: 1_000,
     });
-    const preparedUnder = await revision();
     const movieEntry = (await readScheduleEntries(db, CHANNEL_ID)).find(
       (entry) => entry.starts_at === at(60),
     );
@@ -200,11 +201,11 @@ describe("edits while the channel is off air", () => {
         {
           channelId: CHANNEL_ID,
           cursor: { kind: "off_air", endsAt: at(60) },
-          scheduleRevision: preparedUnder,
+          endsAt: at(60),
         },
         commit,
       ),
-    ).resolves.toBe("stale");
+    ).resolves.toBe("committed");
     clock.set(at(60));
     await expect(
       coordinator.commitPreparedTransition(
@@ -214,12 +215,12 @@ describe("edits while the channel is off air", () => {
             kind: "program",
             scheduleEntryId: movieEntry?.id ?? "",
           },
-          scheduleRevision: preparedUnder,
+          endsAt: movieEntry?.ends_at ?? 0,
         },
         commit,
       ),
-    ).resolves.toBe("stale");
-    expect(commit).not.toHaveBeenCalled();
+    ).resolves.toBe("committed");
+    expect(commit).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the airing off-air interval and the reserved movie when the last assignment is deleted", async () => {

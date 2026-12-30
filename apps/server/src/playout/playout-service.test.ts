@@ -128,7 +128,6 @@ describe("PlayoutService.getCurrent", () => {
         clock.advance(HOUR);
         return result;
       },
-      isUnfinished: (id) => schedules.isUnfinished(id),
       now: clock.now,
     });
 
@@ -462,7 +461,7 @@ describe("PlayoutService lookups of a channel short of its horizon", () => {
       {
         channelId,
         cursor: { kind: "program", scheduleEntryId: "entry-002" },
-        scheduleRevision: next!.scheduleRevision,
+        endsAt: next!.endsAt,
       },
       commit,
     );
@@ -479,44 +478,20 @@ describe("PlayoutService lookups of a channel short of its horizon", () => {
   it("extends first once a worker's lookups have put the extension off for a minute", async () => {
     const { db, clock, lookups } = await setupShort();
     await lookups.following();
-    clock.advance(10_000);
-    await expect(lookups.following()).resolves.toMatchObject({
-      scheduleRevision: 1,
-    });
+    // The first of these puts it off, and each comes before the wait is over.
+    for (let lookup = 0; lookup < 6; lookup += 1) {
+      clock.advance(10_000);
+      await expect(lookups.following()).resolves.toMatchObject({
+        scheduleRevision: 1,
+      });
+    }
 
-    clock.advance(50_000);
+    clock.advance(10_000);
 
     await expect(lookups.following()).resolves.toMatchObject({
       scheduleRevision: 2,
     });
     expect((await readOnlyScheduleState(db)).schedule_revision).toBe(2);
-  });
-
-  it("finishes a schedule first when only its first chunk is written", async () => {
-    const { db, channelId, clock, log } = await setup();
-    const schedules = new ScheduleService(db, {
-      now: clock.now,
-      entriesPerTransaction: 40,
-      createId: sequentialIds("entry"),
-    });
-    const playout = new PlayoutService(db, schedules);
-    let following: ReturnType<PlayoutService["getFollowing"]> | undefined;
-
-    // The lookup starts once the first chunk stands, before the others follow.
-    await schedules.applyInputChange(
-      log,
-      "assignment_changed",
-      async () => ({ value: undefined, affectedChannelIds: [channelId] }),
-      () => void (following = playout.getFollowing(channelId, FIRST, 1, log)),
-    );
-
-    // Nothing was written after it, so the revision it selected at stands.
-    const { schedule_revision } = await readOnlyScheduleState(db);
-    expect(schedule_revision).toBeGreaterThan(1);
-    await expect(following).resolves.toMatchObject({
-      status: "selected",
-      scheduleRevision: schedule_revision,
-    });
   });
 
   it("still answers after shutdown, without extending any more", async () => {

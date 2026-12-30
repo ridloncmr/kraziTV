@@ -2,10 +2,11 @@
 // composition and a real temporary SQLite file, on a manual clock.
 import type { Kysely } from "kysely";
 import { recordingLog } from "../testing/recording-log.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectRefusal } from "../testing/refusal-details.js";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import { SqliteTransitionCoordinator } from "../channels/runtime/sqlite-transition-coordinator.js";
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
 import { iso, send } from "../testing/api-requests.js";
 import { putBucket } from "../testing/bucket-requests.js";
@@ -140,6 +141,78 @@ describe("catalog removal of media items", () => {
     ).resolves.toMatchObject({
       status: 200,
       body: { currentItem: { mediaItemId: A, offsetMs: 5 * MINUTE } },
+    });
+  });
+
+  describe("while a worker holds a prepared program", () => {
+    const BOUNDARY = T0 + 20 * MINUTE;
+
+    // Six files of 20 minutes, the first of them on the air, and the worker's
+    // lookup and commit of the program at a given time.
+    async function setup() {
+      const { server, db, clock, dependencies } =
+        await startScheduleScenarioServer({
+          items: Array.from({ length: 6 }, () => ({
+            durationMs: 20 * MINUTE,
+          })),
+        });
+      const coordinator = new SqliteTransitionCoordinator(db, clock.now, {
+        writeAuthorityWaitMs: 1_000,
+      });
+      const prepareAt = async (at: number) => {
+        const state = await dependencies.playout.getCurrent(
+          CHANNEL_ID,
+          at,
+          recordingLog(),
+        );
+        if (state.kind !== "current" || state.currentItem.type !== "program") {
+          throw new Error(`no program at ${at}`);
+        }
+        const { scheduleEntryId, mediaItemId, endsAt } = state.currentItem;
+        const commit = vi.fn();
+        return {
+          mediaItemId,
+          commit: () =>
+            coordinator.commitPreparedTransition(
+              {
+                channelId: CHANNEL_ID,
+                cursor: { kind: "program", scheduleEntryId },
+                endsAt,
+              },
+              commit,
+            ),
+        };
+      };
+      return { server, clock, prepareAt };
+    }
+
+    it("airs it after removals of other files, before and after its start", async () => {
+      const { server, clock, prepareAt } = await setup();
+      clock.set(BOUNDARY - 1_000);
+      const prepared = await prepareAt(BOUNDARY);
+
+      await removeItems(server, ["item-004"]);
+      clock.set(BOUNDARY + 1_000);
+      await removeItems(server, ["item-005"]);
+
+      expect(prepared.mediaItemId).toBe(B);
+      await expect(prepared.commit()).resolves.toBe("committed");
+    });
+
+    it("never airs it once its own file was removed before its start, but airs its replacement", async () => {
+      const { server, clock, prepareAt } = await setup();
+      clock.set(BOUNDARY - 1_000);
+      const removed = await prepareAt(BOUNDARY);
+
+      await removeItems(server, [B]);
+      clock.set(BOUNDARY + 1_000);
+      await expect(removed.commit()).resolves.toBe("stale");
+      const replacement = await prepareAt(BOUNDARY + 1_000);
+      expect(replacement.mediaItemId).toBe(C);
+      // It has started, so the next removal lets it finish.
+      await removeItems(server, [C]);
+
+      await expect(replacement.commit()).resolves.toBe("committed");
     });
   });
 
