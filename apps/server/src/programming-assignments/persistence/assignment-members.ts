@@ -1,6 +1,10 @@
 import type { Kysely, Selectable } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import {
+  jsonIdList,
+  parameterChunks,
+} from "../../database/writes/parameter-chunks.js";
 import type { ProgrammingAssignmentMemberTable } from "../../database/schema/programming-assignment-member-table.js";
 import type { ProgrammingSourceAssignmentTable } from "../../database/schema/programming-source-assignment-table.js";
 import { collectionExists } from "../../media-collections/persistence/collection-rows.js";
@@ -29,18 +33,19 @@ export async function writeMembers(
   members: readonly MemberSource[],
   now: number,
 ): Promise<void> {
-  await trx
-    .insertInto("programming_assignment_members")
-    .values(
-      members.map((member, position) => ({
-        assignment_id: assignment.id,
-        channel_id: assignment.channel_id,
-        position,
-        ...toMemberColumns(member),
-        created_at: now,
-      })),
-    )
-    .execute();
+  const rows = members.map((member, position) => ({
+    assignment_id: assignment.id,
+    channel_id: assignment.channel_id,
+    position,
+    ...toMemberColumns(member),
+    created_at: now,
+  }));
+  for (const chunk of parameterChunks(rows)) {
+    await trx
+      .insertInto("programming_assignment_members")
+      .values(chunk)
+      .execute();
+  }
 }
 
 // Flattens a member into the columns every table of members stores it in.
@@ -74,36 +79,46 @@ export function toMemberSource(
   throw new Error("A member row names neither a collection nor a media item");
 }
 
+// Identifies a member by kind and ID, whatever its field order.
+export function memberKey(member: MemberSource): string {
+  return member.kind === "collection"
+    ? `collection:${member.mediaCollectionId}`
+    : `media_item:${member.mediaItemId}`;
+}
+
 // Reports the first member another assignment on the channel already
-// plays; the per-channel unique indexes remain the final guard.
+// plays; the per-channel unique indexes remain the final guard. Only the
+// members asked about are read, however many files the channel holds.
 export async function findMemberAssigned(
   executor: Executor,
   channelId: string,
   members: readonly MemberSource[],
   exceptAssignmentId?: string,
 ): Promise<MemberAssignedResult | undefined> {
-  for (const member of members) {
+  const assigned = new Map<string, string>();
+  // One statement per kind: SQLite answers both in one `or` by walking every
+  // member of the channel, not by index.
+  for (const column of ["media_item_id", "media_collection_id"] as const) {
+    const ids = members.flatMap(
+      (member) => toMemberColumns(member)[column] ?? [],
+    );
+    if (ids.length === 0) continue;
     let query = executor
       .selectFrom("programming_assignment_members")
-      .select("assignment_id")
+      .select(["assignment_id", "media_collection_id", "media_item_id"])
       .where("channel_id", "=", channelId)
-      .where(
-        member.kind === "collection" ? "media_collection_id" : "media_item_id",
-        "=",
-        member.kind === "collection"
-          ? member.mediaCollectionId
-          : member.mediaItemId,
-      );
+      .where(column, "in", jsonIdList(ids));
     if (exceptAssignmentId !== undefined) {
       query = query.where("assignment_id", "!=", exceptAssignmentId);
     }
-    const row = await query.executeTakeFirst();
-    if (row !== undefined) {
-      return {
-        kind: "member_assigned",
-        member,
-        assignmentId: row.assignment_id,
-      };
+    for (const row of await query.execute()) {
+      assigned.set(memberKey(toMemberSource(row)), row.assignment_id);
+    }
+  }
+  for (const member of members) {
+    const assignmentId = assigned.get(memberKey(member));
+    if (assignmentId !== undefined) {
+      return { kind: "member_assigned", member, assignmentId };
     }
   }
   return undefined;

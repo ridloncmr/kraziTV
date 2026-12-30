@@ -12,6 +12,7 @@ import {
 import {
   collectionFixture,
   FIXTURE_TIME,
+  insertTitledItems,
 } from "../../testing/catalog-fixtures.js";
 import {
   channelFixture,
@@ -94,6 +95,32 @@ describe("programming assignment routes", () => {
     await expect(send(server, "GET", ASSIGNMENTS_URL)).resolves.toEqual({
       status: 200,
       body: [],
+    });
+  });
+
+  it("creates and edits a show of more files than one statement can bind", async () => {
+    const ids = Array.from({ length: 5_000 }, (_, index) => `film-${index}`);
+    const { server, db } = await startServer();
+    await insertTitledItems(db, ids);
+    const body = (mediaItemIds: string[]) => ({
+      ...itemAssignment(ITEM_ID),
+      members: mediaItemIds.map((mediaItemId) => ({
+        kind: "media_item",
+        mediaItemId,
+      })),
+    });
+
+    await expect(
+      send(server, "POST", ASSIGNMENTS_URL, body(ids)),
+    ).resolves.toMatchObject({ status: 201 });
+    const edited = body(ids.toReversed());
+    await expect(
+      send(server, "PATCH", ASSIGNMENT_URL, edited),
+    ).resolves.toMatchObject({ status: 200 });
+
+    await expect(send(server, "GET", ASSIGNMENTS_URL)).resolves.toMatchObject({
+      status: 200,
+      body: [{ members: edited.members }],
     });
   });
 
