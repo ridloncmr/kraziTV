@@ -175,8 +175,20 @@ describe("BreakScanOverview.status", () => {
     await db
       .insertInto("media_break_scans")
       .values([
-        { ...ended, media_item_id: "a", state: "checked", rules_version: 1 },
-        { ...ended, media_item_id: "b", state: "failed", tries: 2 },
+        {
+          ...ended,
+          media_item_id: "a",
+          state: "checked",
+          rules_version: 1,
+          took_ms: MINUTE,
+        },
+        {
+          ...ended,
+          media_item_id: "b",
+          state: "failed",
+          failure_reason: "FFmpeg failed",
+          tries: 2,
+        },
       ])
       .execute();
     service.lookAgain();
