@@ -1,3 +1,4 @@
+import type { ScheduledTask, TimerScheduler } from "@krazitv/signal";
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
@@ -29,8 +30,7 @@ interface CatalogRemovalServiceOptions {
   collections: Pick<CollectionMaintenance, "request">;
   /** Told what left after a removal commits, so no check goes on decoding it. */
   breakScans: Pick<BreakScanService, "stopRemoved">;
-  /** How long after a removal its purge starts; defaults to ten seconds. */
-  purgeDelayMs?: number | undefined;
+  timers: TimerScheduler;
 }
 
 // Longer than the eight seconds a channel stream worker has to change programs.
@@ -52,10 +52,14 @@ export class CatalogRemovalService {
   readonly #isScanning: (rootId: string) => boolean;
   readonly #collections: Pick<CollectionMaintenance, "request">;
   readonly #breakScans: CatalogRemovalServiceOptions["breakScans"];
-  readonly #purgeDelayMs: number;
-  #purgeTimer: NodeJS.Timeout | undefined;
+  readonly #timers: TimerScheduler;
+  /** Removals still at work; a purge waits until there are none. */
+  #removing = 0;
+  #purgeTimer: ScheduledTask | undefined;
   /** The latest purge a removal started, for shutdown to wait on. */
   #purging: Promise<void> = Promise.resolve();
+  /** Stops that purge between two of its transactions. */
+  #purgeStop = new AbortController();
   #closed = false;
 
   // The scan check is a function so this domain never depends on how scans run.
@@ -68,31 +72,41 @@ export class CatalogRemovalService {
     this.#isScanning = options.isScanning;
     this.#collections = options.collections;
     this.#breakScans = options.breakScans;
-    this.#purgeDelayMs = options.purgeDelayMs ?? PURGE_DELAY_MS;
+    this.#timers = options.timers;
   }
 
   /**
-   * Starts no purge after a removal any more and lets a running one finish, so
-   * the database can close afterwards. Startup purges what is left.
+   * Starts no purge after a removal any more and lets a running one finish the
+   * transaction it is in, so the database can close afterwards. Startup purges
+   * what is left.
    */
   async shutdown(): Promise<void> {
     this.#closed = true;
-    clearTimeout(this.#purgeTimer);
+    this.#holdPurge();
     await this.#purging;
   }
 
   /**
-   * Purges once every channel the removal held up has changed programs. Another
-   * removal starts the wait over, and one purge then does for both.
+   * Cancels the purge that is waiting to start, or stops the one running at its
+   * next transaction, so none follows a removal straight away.
+   */
+  #holdPurge(): void {
+    this.#purgeTimer?.cancel();
+    this.#purgeStop.abort();
+  }
+
+  /**
+   * Purges once every channel the removals held up has changed programs. The
+   * last of several removals to end starts the wait, and one purge then does
+   * for them all. A refused one starts it too, since it held an earlier one's
+   * purge.
    */
   #purgeLater(log: ScheduleLog): void {
-    clearTimeout(this.#purgeTimer);
-    if (this.#closed) return;
-    this.#purgeTimer = setTimeout(() => {
-      this.#purging = this.purge(log);
-    }, this.#purgeDelayMs);
-    // Never keeps the process alive: startup purges what is left.
-    this.#purgeTimer.unref();
+    if (this.#closed || this.#removing > 0) return;
+    this.#purgeTimer = this.#timers.setTimeout(() => {
+      this.#purgeStop = new AbortController();
+      this.#purging = this.purge(log, this.#purgeStop.signal);
+    }, PURGE_DELAY_MS);
   }
 
   /**
@@ -114,10 +128,13 @@ export class CatalogRemovalService {
    * Purges removed media whose airing has ended: a while after a removal, after
    * a scan commits, and at startup. Takes write authority
    * only when removed rows exist, so a catalog without removals pays one
-   * read. Never throws; a failure is logged and the next trigger goes on from
-   * where it stopped, as nothing waits on it.
+   * read. Never throws; after a failure, which is logged, or a `stop`, the next
+   * trigger goes on from where it stopped, as nothing waits on it.
    */
-  async purge(log: Pick<ScheduleLog, "warn">): Promise<void> {
+  async purge(
+    log: Pick<ScheduleLog, "warn">,
+    stop?: AbortSignal,
+  ): Promise<void> {
     try {
       const waiting = await this.#db
         .selectFrom("media_items")
@@ -132,7 +149,7 @@ export class CatalogRemovalService {
         .limit(1)
         .executeTakeFirst();
       if (waiting === undefined) return;
-      await purgeRemovedMedia(this.#db, () => this.#schedules.now());
+      await purgeRemovedMedia(this.#db, () => this.#schedules.now(), stop);
     } catch (err) {
       log.warn({ err }, "Purging removed media failed");
     }
@@ -180,45 +197,59 @@ export class CatalogRemovalService {
    * committed the removal stands, whatever becomes of the purge after it. With
    * `interrupt`, each channel airing removed media is rebuilt from now
    * instead of finishing; its worker is the caller's to stop after the commit.
+   * No purge starts while it runs, nor goes on beyond its current transaction.
    */
   async remove(
     request: CatalogRemovalRequest,
     log: ScheduleLog,
   ): Promise<CatalogRemovalOutcome> {
-    const outcome =
-      await this.#schedules.applyInputChange<CatalogRemovalOutcome>(
-        log,
-        "media_removed",
-        async (trx, effectiveNow) => {
-          const checked = checkRemoval(
-            await readRemovalImpact(
-              trx,
-              request.target,
-              effectiveNow,
-              this.#isScanning,
-            ),
-            request,
-          );
-          if (checked.kind !== "impact") {
-            return { value: checked, affectedChannelIds: [] };
-          }
-
-          const { impact } = checked;
-          const removal = toRemoval(impact, request.airing);
-          await removeFromCatalog(trx, request.target, effectiveNow);
-          return {
-            value: { kind: "removed", removal },
-            affectedChannelIds: impact.affectedChannelIds,
-            interruptedChannelIds: removal.interruptedChannelIds,
-          };
-        },
-      );
-    if (outcome.kind === "removed") {
+    this.#holdPurge();
+    this.#removing += 1;
+    try {
+      const outcome = await this.#removeAsInputChange(request, log);
+      if (outcome.kind === "removed") {
+        void this.#collections.request();
+        this.#breakScans.stopRemoved(request.target);
+      }
+      return outcome;
+    } finally {
+      this.#removing -= 1;
       this.#purgeLater(log);
-      void this.#collections.request();
-      this.#breakScans.stopRemoved(request.target);
     }
-    return outcome;
+  }
+
+  /** Checks and writes a removal and regenerates its channels, all in one transaction. */
+  #removeAsInputChange(
+    request: CatalogRemovalRequest,
+    log: ScheduleLog,
+  ): Promise<CatalogRemovalOutcome> {
+    return this.#schedules.applyInputChange<CatalogRemovalOutcome>(
+      log,
+      "media_removed",
+      async (trx, effectiveNow) => {
+        const checked = checkRemoval(
+          await readRemovalImpact(
+            trx,
+            request.target,
+            effectiveNow,
+            this.#isScanning,
+          ),
+          request,
+        );
+        if (checked.kind !== "impact") {
+          return { value: checked, affectedChannelIds: [] };
+        }
+
+        const { impact } = checked;
+        const removal = toRemoval(impact, request.airing);
+        await removeFromCatalog(trx, request.target, effectiveNow);
+        return {
+          value: { kind: "removed", removal },
+          affectedChannelIds: impact.affectedChannelIds,
+          interruptedChannelIds: removal.interruptedChannelIds,
+        };
+      },
+    );
   }
 }
 

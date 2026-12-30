@@ -147,6 +147,7 @@ const trackMappings = new TrackMappingService(
   tmdb,
   collectionMaintenance,
 );
+const runtime = new SystemRuntime();
 // Removal asks the scanner whether a root is scanning, and every completed
 // scan purges; removal also stops a check for breaks in what it removed. The
 // closures resolve the scanner and the checks when a removal runs.
@@ -155,8 +156,8 @@ const catalogRemovals = new CatalogRemovalService(database.db, {
   isScanning: (rootId): boolean => scanner.isScanning(rootId),
   collections: collectionMaintenance,
   breakScans: { stopRemoved: (removed) => breakScans.stopRemoved(removed) },
+  timers: runtime,
 });
-const runtime = new SystemRuntime();
 // Shares the TMDB client with scans and never refreshes a root a scan or
 // retry job holds; the closure resolves the scanner when a pass runs, and
 // the scanner asks for a pass whenever a job ends.

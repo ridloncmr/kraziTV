@@ -22,11 +22,13 @@ const ROWS_PER_TURN = 4_000;
  * and roots in a last one, so a channel due to change programs waits for one
  * channel's history, never for them all. Stopping between two leaves every
  * channel whole and the items still removed, so the next purge goes on from
- * there. Reads the clock in each transaction, once it holds write authority.
+ * there, as it does after `stop`, which is looked at before each transaction.
+ * Reads the clock in each transaction, once it holds write authority.
  */
 export async function purgeRemovedMedia(
   db: Kysely<DatabaseSchema>,
   now: () => number,
+  stop?: AbortSignal,
 ): Promise<void> {
   const channels = await db
     .selectFrom("schedule_entries")
@@ -42,11 +44,13 @@ export async function purgeRemovedMedia(
     .execute();
   for (const { channel_id: channelId } of channels) {
     await yieldToEventLoop();
+    if (stop?.aborted) return;
     await runImmediateTransaction(db, (trx) =>
       purgeChannelEntries(trx, channelId, now()),
     );
   }
   await yieldToEventLoop();
+  if (stop?.aborted) return;
   await runImmediateTransaction(db, (trx) => purgeItemsAndRoots(trx, now()));
 }
 

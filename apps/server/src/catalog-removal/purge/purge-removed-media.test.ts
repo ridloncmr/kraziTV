@@ -265,6 +265,28 @@ describe("purgeRemovedMedia with a long history", () => {
     ]);
   });
 
+  it("stops between two channels when told to, leaving the rest for the next purge", async () => {
+    const { db } = await setupHistory();
+    const stop = new AbortController();
+    // The clock is read inside the first channel's transaction.
+    const stopInFirst = () => {
+      stop.abort();
+      return NOW;
+    };
+
+    await purgeRemovedMedia(db, stopInFirst, stop.signal);
+
+    const channelsLeft = db
+      .selectFrom("schedule_entries")
+      .select("channel_id")
+      .distinct();
+    await expect(channelsLeft.execute()).resolves.toEqual([
+      { channel_id: OTHER_CHANNEL },
+    ]);
+    await purgeRemovedMedia(db, () => NOW);
+    await expect(channelsLeft.execute()).resolves.toEqual([]);
+  });
+
   it("lets other work use the database between two channels", async () => {
     const { db, channelId } = await setupHistory();
     let purging = true;

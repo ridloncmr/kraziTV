@@ -207,6 +207,7 @@ export async function startTestServer(
       isScanning,
       collections,
       breakScans: breakScansPort,
+      timers: new SystemRuntime(),
     });
   // Built per dependency set, so maintenance follows an overridden schedule
   // service. Real, so server suites see automatic collections maintained.

@@ -1,8 +1,9 @@
-import { setTimeout as delay } from "node:timers/promises";
+import { dirname } from "node:path";
 
-import type { RootOperationNode } from "kysely";
+import type { Kysely, RootOperationNode } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { RecordingCollectionMaintenance } from "../testing/recording-collection-maintenance.js";
 import {
   collectionFixture,
@@ -11,7 +12,9 @@ import {
   rootFixture,
 } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
+import { holdWriteAuthority } from "../testing/hold-write-authority.js";
 import { manualClock } from "../testing/manual-clock.js";
+import { ManualTimers } from "../testing/manual-timers.js";
 import { countQueries } from "../testing/query-counter.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { recordingLog } from "../testing/recording-log.js";
@@ -19,6 +22,7 @@ import {
   insertCollectionAssignment,
   seedScheduleScenario,
 } from "../testing/schedule-fixtures.js";
+import { createBarrier } from "../testing/test-barrier.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
@@ -47,6 +51,7 @@ async function setup() {
     isScanning: (rootId) => rootId === rootFixture.id,
     collections: new RecordingCollectionMaintenance(),
     breakScans: { stopRemoved: () => {} },
+    timers: new ManualTimers(),
   });
   return { db, removals };
 }
@@ -67,6 +72,7 @@ describe("CatalogRemovalService follow-ups", () => {
       isScanning: () => false,
       collections,
       breakScans: { stopRemoved: (removed) => void stopped.push(removed) },
+      timers: new ManualTimers(),
     });
     const remove = (mediaItemIds: string[]) =>
       removals.remove(
@@ -92,54 +98,145 @@ describe("CatalogRemovalService follow-ups", () => {
 });
 
 describe("CatalogRemovalService purge after a removal", () => {
-  // Removes an item no channel plays, with the purge due `purgeDelayMs` later.
-  async function removeWithDelay(purgeDelayMs: number | undefined) {
-    const { db } = await openTestDatabase();
-    await seedScheduleScenario(db, {
-      items: [{ durationMs: 60_000 }, { durationMs: 60_000 }],
-      source: "media_item",
-    });
+  // The wait before a purge. A channel has eight seconds to change programs,
+  // and no purge may hold it up meanwhile.
+  const WAIT_MS = 10_000;
+
+  // Catalogs item-001 to item-003, none of which a channel plays, with a
+  // service whose purge waits on manual timers. `onClockRead` runs whenever a
+  // removal or a purge reads the clock, which it does inside its transaction.
+  async function setupPurges(onClockRead: () => void = () => {}) {
+    const database = await openTestDatabase();
+    const { db } = database;
+    await db.insertInto("media_roots").values(rootFixture).execute();
+    await insertTitledItems(db, ["item-001", "item-002", "item-003"]);
+    const timers = new ManualTimers();
     const removals = new CatalogRemovalService(db, {
       schedules: new ScheduleService(db, {
-        now: manualClock(FIXTURE_TIME).now,
+        now: () => {
+          onClockRead();
+          return FIXTURE_TIME;
+        },
       }),
       isScanning: () => false,
       collections: new RecordingCollectionMaintenance(),
       breakScans: { stopRemoved: () => {} },
-      purgeDelayMs,
+      timers,
     });
-    const outcome = await removals.remove(
-      {
-        target: { mediaItemIds: ["item-002"] },
-        airing: "finish",
-        allowUnschedulable: false,
-      },
-      recordingLog(),
-    );
-    expect(outcome.kind).toBe("removed");
-    const storedItems = async () =>
-      (
-        await db.selectFrom("media_items").select("id").orderBy("id").execute()
-      ).map(({ id }) => id);
-    return { removals, storedItems };
+    const remove = async (mediaItemId: string) => {
+      const { kind } = await removals.remove(
+        {
+          target: { mediaItemIds: [mediaItemId] },
+          airing: "finish",
+          allowUnschedulable: false,
+        },
+        recordingLog(),
+      );
+      return kind;
+    };
+    return { database, db, timers, removals, remove };
   }
 
-  it("answers before the purge, which follows by itself", async () => {
-    const { storedItems } = await removeWithDelay(50);
+  // Reads the items with a row, removed or not.
+  async function storedItems(db: Kysely<DatabaseSchema>) {
+    const rows = await db
+      .selectFrom("media_items")
+      .select("id")
+      .orderBy("id")
+      .execute();
+    return rows.map(({ id }) => id);
+  }
 
-    await expect(storedItems()).resolves.toEqual(["item-001", "item-002"]);
+  it("follows by itself, once every channel had time to change programs", async () => {
+    const { db, timers, remove } = await setupPurges();
+
+    await expect(remove("item-002")).resolves.toBe("removed");
+
+    expect(timers.delays).toEqual([WAIT_MS]);
+    await expect(storedItems(db)).resolves.toContain("item-002");
+    timers.fire(WAIT_MS);
     await vi.waitFor(async () =>
-      expect(await storedItems()).toEqual(["item-001"]),
+      expect(await storedItems(db)).toEqual(["item-001", "item-003"]),
     );
   });
 
-  it("starts none once shut down", async () => {
-    const { removals, storedItems } = await removeWithDelay(20);
+  it("waits anew after the last removal, and never while one is at work", async () => {
+    const { db, timers, remove } = await setupPurges();
+    await remove("item-001");
+    const held = await holdWriteAuthority(db);
+
+    // Neither gets the database yet, so the first removal's wait could end now.
+    const second = remove("item-002").then(() => timers.delays);
+    const third = remove("item-003");
+    expect(timers.delays).toEqual([]);
+    await held.release();
+
+    await expect(second).resolves.toEqual([]);
+    await third;
+    expect(timers.delays).toEqual([WAIT_MS]);
+    await expect(storedItems(db)).resolves.toHaveLength(3);
+  });
+
+  it("still follows an earlier removal when a later one is refused or fails", async () => {
+    let failing = false;
+    const { timers, remove } = await setupPurges(() => {
+      if (failing) throw new Error("no clock");
+    });
+    await remove("item-001");
+
+    await expect(remove("unknown")).resolves.toBe("unknown_media_items");
+    expect(timers.delays).toEqual([WAIT_MS]);
+
+    failing = true;
+    await expect(remove("item-002")).rejects.toThrow("no clock");
+    expect(timers.delays).toEqual([WAIT_MS]);
+  });
+
+  it("stops for a removal that starts while it runs, and leaves the rest to the next", async () => {
+    const { db, timers, removals, remove } = await setupPurges();
+    await remove("item-001");
+
+    timers.fire(WAIT_MS);
+    await remove("item-002");
+    expect(timers.delays).toEqual([WAIT_MS]);
+    // Waits for the purge that was running, which had not begun to delete.
     await removals.shutdown();
 
-    await delay(60);
+    await expect(storedItems(db)).resolves.toHaveLength(3);
+    await removals.purge(recordingLog());
+    await expect(storedItems(db)).resolves.toEqual(["item-003"]);
+  });
 
-    await expect(storedItems()).resolves.toEqual(["item-001", "item-002"]);
+  it("starts none once shut down, not even for a removal that ends later", async () => {
+    const { timers, removals, remove } = await setupPurges();
+    await remove("item-001");
+    await removals.shutdown();
+    expect(timers.delays).toEqual([]);
+
+    await remove("item-002");
+
+    expect(timers.delays).toEqual([]);
+  });
+
+  it("finishes the transaction it is in before shutdown ends", async () => {
+    const inTransaction = createBarrier();
+    let purging = false;
+    const { database, timers, removals, remove } = await setupPurges(() => {
+      if (purging) void inTransaction.wait();
+    });
+    await remove("item-001");
+    purging = true;
+    timers.fire(WAIT_MS);
+    await inTransaction.reached;
+
+    await removals.shutdown();
+    await database.close();
+
+    const reopened = await openTestDatabase(dirname(database.databasePath));
+    await expect(storedItems(reopened.db)).resolves.toEqual([
+      "item-002",
+      "item-003",
+    ]);
   });
 });
 
@@ -206,6 +303,7 @@ describe("CatalogRemovalService preview", () => {
         isScanning: () => false,
         collections: new RecordingCollectionMaintenance(),
         breakScans: { stopRemoved: () => {} },
+        timers: new ManualTimers(),
       });
       const mediaItemIds = Array.from(
         { length: 200 },
@@ -274,6 +372,7 @@ describe("CatalogRemovalService root removal", () => {
       isScanning: () => false,
       collections: new RecordingCollectionMaintenance(),
       breakScans: { stopRemoved: () => {} },
+      timers: new ManualTimers(),
     });
 
     const outcome = await removals.remove(
