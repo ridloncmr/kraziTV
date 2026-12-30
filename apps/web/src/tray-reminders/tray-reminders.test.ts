@@ -311,7 +311,7 @@ describe("beside a window's dialog", () => {
     boxes = new Map([["tray-balloon", new DOMRect(700, 500, 300, 200)]]);
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
       function (this: Element) {
-        return boxes.get(this.classList[0]!) ?? new DOMRect();
+        return boxes.get(this.classList[0]) ?? new DOMRect();
       },
     );
   });
