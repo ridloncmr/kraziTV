@@ -1192,14 +1192,19 @@
   color: #000;
   font: 11px var(--xp-font-ui);
   text-shadow: none;
-  white-space: nowrap;
+  /* One line unless the screen is narrower than the note. */
+  width: max-content;
+  max-width: calc(100vw - 8px);
+  white-space: normal;
+  overflow-wrap: anywhere;
   box-shadow: 1px 1px 3px rgb(0 0 0 / 30%);
   pointer-events: none;
   opacity: 0;
-  visibility: hidden;
+  /* Out of the layout while hidden, so a long tip never widens what holds it. */
+  display: none;
   transition:
     opacity var(--xp-duration-fast) ease,
-    visibility 0s linear var(--xp-duration-fast);
+    display var(--xp-duration-fast) allow-discrete;
 }
 .tooltip-above,
 .tooltip-above-end {
@@ -1223,8 +1228,12 @@
 }
 .tooltip[data-shown="true"] {
   opacity: 1;
-  visibility: visible;
-  transition-delay: 0s;
+  display: block;
+}
+@starting-style {
+  .tooltip[data-shown="true"] {
+    opacity: 0;
+  }
 }
 .tooltip[data-instant="true"] {
   transition: none;
