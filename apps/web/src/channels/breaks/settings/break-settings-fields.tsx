@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { ChoiceField } from "../../../controls/choice-field/choice-field.js";
 import { RequestFeedback } from "../../../controls/dialogs/request-feedback.js";
 import {
@@ -19,8 +18,8 @@ import { useBreakSettings } from "./use-break-settings.js";
  * The settings of a channel's breaks, each saved as it is chosen. While the
  * clock decides how many ads a show gets, that field says so in place of the
  * stored amount, which is back once the clock is on Never. A failed save is
- * told under the field last changed, since the end of the group can be out of
- * sight of it.
+ * told under every field it puts back, since the end of the group, or another
+ * field, can be out of sight of it.
  */
 export function BreakSettingsFields({
   channelId,
@@ -32,20 +31,14 @@ export function BreakSettingsFields({
   hasCommercials: boolean;
   visible: boolean;
 }) {
-  const { settings, adsPerHourMs, loading, readError, saveError, choose } =
+  const { settings, adsPerHourMs, loading, readError, failure, choose } =
     useBreakSettings(channelId, visible);
   const isSetByClock = settings?.clockAlignment !== "never";
-  const [lastChanged, setLastChanged] = useState<string>();
-  /** Saves one field's new choice, and remembers where to tell a failure. */
-  const change = (changes: Partial<BreakSettings>) => {
-    setLastChanged(Object.keys(changes)[0]);
-    void choose(changes);
-  };
-  /** Why the last save failed, under the field it belongs to. */
+  /** Why the last save failed, under each field whose choice it lost. */
   const failureUnder = (setting: keyof BreakSettings) =>
-    saveError &&
-    lastChanged === setting && (
-      <RequestFeedback error={saveError} message={CHECK_THE_SETTINGS} />
+    failure &&
+    setting in failure.changes && (
+      <RequestFeedback error={failure.error} message={CHECK_THE_SETTINGS} />
     );
   return (
     <fieldset>
@@ -57,7 +50,7 @@ export function BreakSettingsFields({
             choices={BREAK_SETTING_CHOICES.clockAlignment}
             value={settings.clockAlignment}
             hint={CLOCK_HINT}
-            onChange={(clockAlignment) => change({ clockAlignment })}
+            onChange={(clockAlignment) => choose({ clockAlignment })}
           />
           {failureUnder("clockAlignment")}
           {hasCommercials && (
@@ -66,7 +59,7 @@ export function BreakSettingsFields({
                 label="Commercials air"
                 choices={BREAK_SETTING_CHOICES.commercialsAir}
                 value={settings.commercialsAir}
-                onChange={(commercialsAir) => change({ commercialsAir })}
+                onChange={(commercialsAir) => choose({ commercialsAir })}
               />
               {failureUnder("commercialsAir")}
             </>
@@ -85,7 +78,7 @@ export function BreakSettingsFields({
                 ? SET_BY_THE_CLOCK_HINT
                 : adAmountWords(adsPerHourMs, "episode")
             }
-            onChange={(adsInShows) => change({ adsInShows })}
+            onChange={(adsInShows) => choose({ adsInShows })}
           />
           {failureUnder("adsInShows")}
           <ChoiceField
@@ -93,7 +86,7 @@ export function BreakSettingsFields({
             choices={BREAK_SETTING_CHOICES.adsInMovies}
             value={settings.adsInMovies}
             hint={adAmountWords(adsPerHourMs, "movie")}
-            onChange={(adsInMovies) => change({ adsInMovies })}
+            onChange={(adsInMovies) => choose({ adsInMovies })}
           />
           {failureUnder("adsInMovies")}
           <ChoiceField
@@ -105,7 +98,7 @@ export function BreakSettingsFields({
                 ? BEFORE_AND_AFTER_HINT
                 : undefined
             }
-            onChange={(movieBreaks) => change({ movieBreaks })}
+            onChange={(movieBreaks) => choose({ movieBreaks })}
           />
           {failureUnder("movieBreaks")}
           <ChoiceField
@@ -113,7 +106,7 @@ export function BreakSettingsFields({
             choices={BREAK_SETTING_CHOICES.longestBreakMinutes}
             value={settings.longestBreakMinutes}
             hint={LONGEST_BREAK_HINT}
-            onChange={(longestBreakMinutes) => change({ longestBreakMinutes })}
+            onChange={(longestBreakMinutes) => choose({ longestBreakMinutes })}
           />
           {failureUnder("longestBreakMinutes")}
         </div>

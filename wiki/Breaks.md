@@ -196,7 +196,8 @@ A channel with only promos, bumpers, or station IDs won't line up with the clock
 and the tab says so where the settings would be. Those clips are too short to fill
 the time to the next half hour. Add commercials or filler to line up.
 
-If a choice can't be saved, the tab says why and shows what is stored.
+If a choice can't be saved, the tab says why and shows what is stored. If you had
+already closed the window, it says so the next time you open the tab.
 
 ## Taking something out
 

@@ -257,7 +257,7 @@ export const BREAK_SETTING_CHOICES: {
   ],
   longestBreakMinutes: Array.from({ length: 10 }, (_, index) => ({
     value: index + 1,
-    label: minutesWords(index + 1),
+    label: spelledOutMinutes(index + 1),
   })),
 };
 
@@ -278,7 +278,7 @@ export function adAmountWords(
   const { minutes, name } = EXAMPLE_PROGRAMS[example];
   const [first, ...rest] = AD_AMOUNTS.map(
     ({ value, label }) =>
-      `${label}: about ${minutesWords(roundMinutes((adsPerHourMs[value] / 3_600_000) * minutes))}`,
+      `${label}: about ${spelledOutMinutes(roundMinutes((adsPerHourMs[value] / 3_600_000) * minutes))}`,
   );
   return `${first} in ${name}. ${rest.join(". ")}.`;
 }
@@ -288,7 +288,7 @@ function roundMinutes(minutes: number): number {
   return minutes < 2 ? Math.round(minutes * 2) / 2 : Math.round(minutes);
 }
 
-/** Names a length in minutes. */
-function minutesWords(minutes: number): string {
+/** Names a length in minutes, in full, where a lineup size abbreviates it. */
+function spelledOutMinutes(minutes: number): string {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }

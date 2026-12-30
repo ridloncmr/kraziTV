@@ -1,70 +1,57 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { resourcePath } from "../../../http/api-client.js";
 import type {
   BreakSettings,
   ChannelBreakSettings,
 } from "../../../http/contracts/break-settings.js";
+import { useResource } from "../../../http/resources/use-resource.js";
 import {
-  useMutation,
-  useResource,
-} from "../../../http/resources/use-resource.js";
+  forgetToldFailure,
+  saveBreakSettings,
+  useBreakSettingsSaves,
+} from "./break-settings-saves.js";
 
 /**
  * Reads a channel's break settings and saves each choice as it is made. The
- * choice shows at once. One made while another is being saved waits its turn,
- * so an older answer can never put an older choice back, and nothing is locked
- * under an owner stepping through a list with the keyboard. A choice that
- * could not be saved goes back to what is stored. Closing the window does not
- * take a choice back.
+ * choice shows at once, and nothing is locked under an owner stepping through
+ * a list with the keyboard. A choice that could not be saved goes back to what
+ * is stored. Closing the window does not take a choice back, and a window
+ * opened before it is stored shows it too.
  */
 export function useBreakSettings(channelId: string, visible: boolean) {
   const path = `${resourcePath("channels", channelId)}/break-settings`;
   const read = useResource<ChannelBreakSettings>(path, visible);
-  const { run, pending, error } = useMutation({ outlivesClose: true });
-  // What the server last said, whether to a read or a write.
+  const { saving, chosen, answer, failure } = useBreakSettingsSaves(path);
+  // What the server last said, whether to a read or a write. An answer from
+  // before this window opened is older than its read, so it is passed over.
   const [lastRead, setLastRead] = useState<ChannelBreakSettings>();
+  const [lastAnswer, setLastAnswer] = useState(answer);
   const [stored, setStored] = useState<ChannelBreakSettings>();
   if (read.data && read.data !== lastRead) {
     setLastRead(read.data);
     setStored(read.data);
   }
-  // What the owner chose that is not yet known to be stored.
-  const [chosen, setChosen] = useState<Partial<BreakSettings>>({});
-  const saving = useRef(false);
-  const waiting = useRef<Partial<BreakSettings>>(undefined);
-
-  /**
-   * Saves what changed, and nothing else, so a choice made in another browser
-   * stands. A failed save is tried again only with a choice that was waiting
-   * behind it; what fails last is what the owner is told.
-   */
-  async function choose(change: Partial<BreakSettings>): Promise<void> {
-    setChosen((current) => ({ ...current, ...change }));
-    waiting.current = { ...waiting.current, ...change };
-    if (saving.current) return;
-    saving.current = true;
-    let unsaved: Partial<BreakSettings> = {};
-    while (waiting.current) {
-      const changes: Partial<BreakSettings> = {
-        ...unsaved,
-        ...waiting.current,
-      };
-      waiting.current = undefined;
-      const wrong = await run(path, "PATCH", changes, setStored);
-      unsaved = wrong ? changes : {};
-    }
-    saving.current = false;
-    setChosen({});
-    // Also drops a read that began before the save and would answer without it.
-    read.refresh();
+  if (answer && answer !== lastAnswer) {
+    setLastAnswer(answer);
+    setStored(answer);
   }
+  // Reads again once the saves are done, whichever window began them. It also
+  // drops a read that began before a save and would answer without it.
+  const { refresh } = read;
+  const wasSaving = useRef(saving);
+  useEffect(() => {
+    if (wasSaving.current && !saving) refresh();
+    wasSaving.current = saving;
+  }, [saving, refresh]);
+  useEffect(() => () => forgetToldFailure(path), [path]);
 
   return {
     settings: stored && { ...stored.settings, ...chosen },
     adsPerHourMs: stored?.adsPerHourMs,
-    loading: read.loading || pending,
+    loading: read.loading || saving,
     readError: read.error,
-    saveError: error,
-    choose,
+    failure,
+    choose: (change: Partial<BreakSettings>) =>
+      void saveBreakSettings(path, change),
   };
 }

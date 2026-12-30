@@ -238,22 +238,107 @@ it("tries a failed save again with the choice made behind it", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("finishes a save whose window closed, and the choice waiting behind it", async () => {
-  const { api, unmount } = await openSettings(COLA);
+it("tells a save that failed twice under each setting it put back, and only there", async () => {
+  const { api } = await openSettings(COLA);
   const longest = await setting("Longest break");
+  const movies = await setting("Movie breaks");
   api.hold(SETTINGS, "PATCH");
+  chooseOption(longest, "5 minutes");
+  chooseOption(movies, "Before and after only");
+  api.release(SETTINGS, BUSY, "PATCH", 503);
+  await waitFor(() => expect(saves(api)).toHaveLength(2));
+  api.release(SETTINGS, BUSY, "PATCH", 503);
+
+  const [underMovies, underLongest, ...others] =
+    await screen.findAllByRole("alert");
+  expect(others).toEqual([]);
+  const below = Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(movies.compareDocumentPosition(underMovies!) & below).toBeTruthy();
+  expect(underMovies!.compareDocumentPosition(longest) & below).toBeTruthy();
+  expect(longest.compareDocumentPosition(underLongest!) & below).toBeTruthy();
+  expect(chosenOption(longest)).toBe("3 minutes");
+  expect(chosenOption(movies)).toBe("Throughout");
+});
+
+// Closes the window over a held save of 4 minutes, with 5 chosen behind it.
+async function closeWhileSaving() {
+  const opened = await openSettings(COLA);
+  const longest = await setting("Longest break");
+  opened.api.hold(SETTINGS, "PATCH");
   chooseOption(longest, "4 minutes");
   chooseOption(longest, "5 minutes");
-  unmount();
-  const [first] = api
-    .requestsTo(SETTINGS)
-    .filter(({ method }) => method === "PATCH");
-  expect(first?.signal?.aborted).toBe(false);
-  api.release(SETTINGS, breakSettings({ longestBreakMinutes: 4 }), "PATCH");
+  opened.unmount();
+  return opened;
+}
+
+// Answers the held save as the server does, storing what it named.
+function store(api: BrowserApi, held: BreakSettings) {
+  Object.assign(held, saves(api).at(-1));
+  api.release(SETTINGS, breakSettings(held), "PATCH");
+}
+
+it("finishes a save whose window closed, and the choice waiting behind it", async () => {
+  const { api, held } = await closeWhileSaving();
+  expect(
+    api.requestsTo(SETTINGS).find(({ method }) => method === "PATCH")?.signal
+      ?.aborted,
+  ).toBe(false);
+  store(api, held);
   await waitFor(() =>
     expect(saves(api)).toEqual([
       { longestBreakMinutes: 4 },
       { longestBreakMinutes: 5 },
     ]),
   );
+  store(api, held);
+});
+
+it("stores the choice of a reopened window after those of the closed one", async () => {
+  const { api, held } = await closeWhileSaving();
+  await openChannelTab(api, "Breaks");
+  const longest = await setting("Longest break");
+  expect(chosenOption(longest)).toBe("5 minutes");
+  chooseOption(longest, "8 minutes");
+  expect(saves(api)).toHaveLength(1);
+
+  store(api, held);
+  await waitFor(() => expect(saves(api)).toHaveLength(2));
+  store(api, held);
+  await waitFor(() => expect(api.readAfterLastWrite(SETTINGS)).toBe(true));
+  expect(saves(api)).toEqual([
+    { longestBreakMinutes: 4 },
+    { longestBreakMinutes: 8 },
+  ]);
+  expect(held.longestBreakMinutes).toBe(8);
+  expect(chosenOption(longest)).toBe("8 minutes");
+});
+
+it("shows a reopened window what the closed one's save stored", async () => {
+  const { api, held } = await closeWhileSaving();
+  await openChannelTab(api, "Breaks");
+  const longest = await setting("Longest break");
+  store(api, held);
+  await waitFor(() => expect(saves(api)).toHaveLength(2));
+  store(api, held);
+  await waitFor(() => expect(api.readAfterLastWrite(SETTINGS)).toBe(true));
+  expect(chosenOption(longest)).toBe("5 minutes");
+});
+
+it("tells the next window, once, of a save that failed after its window closed", async () => {
+  const { api } = await closeWhileSaving();
+  api.release(SETTINGS, BUSY, "PATCH", 503);
+  await waitFor(() => expect(saves(api)).toHaveLength(2));
+  api.release(SETTINGS, BUSY, "PATCH", 503);
+
+  const { unmount } = await openChannelTab(api, "Breaks");
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /busy saving another change/,
+  );
+  await waitFor(async () =>
+    expect(chosenOption(await setting("Longest break"))).toBe("3 minutes"),
+  );
+  unmount();
+  await openChannelTab(api, "Breaks");
+  await setting("Longest break");
+  expect(screen.queryByRole("alert")).toBeNull();
 });
