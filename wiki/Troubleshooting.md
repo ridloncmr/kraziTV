@@ -92,6 +92,13 @@ If the card shows for only a few seconds between two programs while kraziTV is
 saving a very large scan, nothing is wrong with either file. The next program
 starts from its beginning once the scan is saved.
 
+If the file is fine and plays normally another time, the video converter
+itself crashed. On a computer with a first-generation AMD Ryzen processor
+(such as a Ryzen 5 1600X), the processor may be the cause: some of them make
+programs crash at random when they are busy, and no kraziTV setting prevents
+it. Other programs crashing now and then is another sign. A Ryzen 2000 or
+newer does not have this fault.
+
 See [Off air and other screens](Off-Air).
 
 ## The guide shows "Off air"
