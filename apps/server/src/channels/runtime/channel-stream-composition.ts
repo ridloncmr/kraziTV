@@ -40,6 +40,8 @@ interface ChannelStreamCompositionOptions {
   packager: SignalPackager;
   /** One source for both, so worker sleeps and transition checks agree. */
   runtime: Clock & TimerScheduler;
+  /** Hears of each worker as it starts; it must neither wait nor throw. */
+  onWorkerStarting?: () => void;
   /**
    * Tests shorten this to reach the readiness timeout quickly, or lengthen it
    * when startup latency is not what they check. Only startup uses it.
@@ -80,6 +82,7 @@ export function composeChannelStreamManager(
     prepareLeadMs: PREPARE_LEAD_MS,
     idleGraceMs: IDLE_GRACE_MS,
     logger: toSignalLogger(options.log),
+    onWorkerStarting: options.onWorkerStarting,
     subscriberBufferLimitBytes: SUBSCRIBER_BUFFER_LIMIT_BYTES,
     retentionLimitBytes: RETENTION_LIMIT_BYTES,
   });

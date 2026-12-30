@@ -239,6 +239,8 @@ const channelStreams = composeChannelStreamManager({
   programmingTimezone,
   packager,
   runtime,
+  // The checks share the drives with the channel.
+  onWorkerStarting: () => breakScans.giveWay(),
 });
 
 const server = buildServer(

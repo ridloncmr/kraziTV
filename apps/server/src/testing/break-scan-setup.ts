@@ -52,9 +52,9 @@ export const FOUND: BreakDetection = {
 
 /**
  * Starts a break scan service over cataloged items "a" and "b", whose chapters
- * no scan has read, with a detector the test settles, and a scan and a
- * channel on the air it holds. One
- * file is checked at a time and no channel has commercials, unless given.
+ * no scan has read, with a detector the test settles, and a scan and a channel
+ * on the air it holds. One file is checked at a time and no channel has
+ * commercials, unless given.
  */
 export async function setUpBreakScans({
   maxRunning = 1,

@@ -183,22 +183,24 @@ async function startChannel(library: string, files: readonly LibraryFile[]) {
         programmingTimezone: "UTC",
         packager,
         runtime,
+        onWorkerStarting: () => breaks.breakScans.giveWay(),
+      });
+      const breaks = composeBreakScans({
+        db,
+        mediaItems: defaults.mediaItems,
+        log,
+        runtime,
+        ffmpegPath,
+        probe,
+        isScanning: () => false,
+        isOnAir: () => channelStreams.hasWorkers(),
       });
       return {
         schedules,
         playout,
         channelStreams,
         channelRuntime: channelStreams,
-        ...composeBreakScans({
-          db,
-          mediaItems: defaults.mediaItems,
-          log,
-          runtime,
-          ffmpegPath,
-          probe,
-          isScanning: () => false,
-          isOnAir: () => channelStreams.hasWorkers(),
-        }),
+        ...breaks,
       };
     },
   });
@@ -274,6 +276,7 @@ async function watch(
     `${baseUrl}/channels/${channelFixture.id}/stream`,
   );
   const tunedAt = Date.now();
+  const checksTuned = breakScans.progress().running.size;
   expect(response.statusCode, "stream status").toBe(200);
   const capturePath = join(await createTemporaryDirectory(), "capture.ts");
   const capture = createWriteStream(capturePath);
@@ -321,7 +324,8 @@ async function watch(
     ),
     videoOffScheduleMs: (await videoMs(capturePath)) - expectedVideoMs,
     longestServerHoldMs: Math.round(holds.max / 1e6),
-    checksRunning: `${checksBefore} before the tune, ${checksAfter} at the end`,
+    checksRunning: `${checksBefore} before the tune, ${checksTuned} after it, ${checksAfter} at the end`,
+    checksTuned,
     isScannedThroughout: checksBefore > 0 && checksAfter > 0,
     filesChecked: checked.length,
     load: loadavg().map((load) => load.toFixed(1)),
@@ -371,7 +375,7 @@ async function videoMs(path: string): Promise<number> {
 }
 
 it(
-  "delivers a channel as steadily beside a break scan at full speed as without one",
+  "delivers a channel without a long pause, alone and beside a break scan at full speed",
   async () => {
     const library = process.env.BREAK_SCAN_LIBRARY;
     if (!library) {
@@ -384,6 +388,7 @@ it(
 
     // Otherwise the run proves nothing.
     expect(beside.isScannedThroughout, "files left to check").toBe(true);
+    expect(beside.checksTuned, "checks left running").toBeLessThanOrEqual(2);
     for (const { longestPauseMs, videoOffScheduleMs } of [alone, beside]) {
       expect(longestPauseMs).toBeLessThan(DELIVERY_GAP_CEILING_MS);
       // Ahead is only what FFmpeg read early.
