@@ -5,9 +5,8 @@
 
 import { deriveBreakPoints, usableChapterMarks } from "@krazitv/media";
 import { compareWithMarks } from "./compare-with-marks.mjs";
+import { asChapters, NO_EDITS } from "./judge-file.mjs";
 import { spreadPicks } from "./spread-picks.mjs";
-
-const NO_EDITS = { addedMs: [], removedMs: [], noBreaks: false };
 
 /**
  * The points kraziTV would use in one checked file with no chapter mark near
@@ -51,9 +50,4 @@ export function spreadInstants(files, instantsOf, seed) {
     ),
     seed,
   );
-}
-
-/** Reads bare times as the marks of a file. */
-function asChapters(marksMs) {
-  return marksMs.map((startMs) => ({ startMs, title: null }));
 }

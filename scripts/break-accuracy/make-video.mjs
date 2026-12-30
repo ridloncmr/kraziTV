@@ -6,8 +6,9 @@
 //
 // It takes two runs, both of files no earlier video or run used:
 //   --found   picked with `--without-marks`, then decoded by check-files.mjs.
-//             Under half the episodes and movies have a point to show, so pick
-//             about three for each clip.
+//             About half the episodes and a quarter of the movies have a point
+//             to show, so pick three times as many episodes as clips and five
+//             times as many movies.
 //   --marks   movies picked with their marks; they need no decoding first.
 //
 // Needs `npm run build:node` first. It decodes media, so it follows The FFmpeg
