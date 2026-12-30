@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Bumper } from "../../../http/contracts/channel-buckets.js";
+import { favoritesAssignment } from "../../../testing/admin-fixtures.js";
 import { applyStylesheet } from "../../../testing/apply-stylesheet.js";
 import { BrowserApi } from "../../../testing/browser-api.js";
 import { bucketCollection, serveBuckets } from "../../../testing/bucket-api.js";
@@ -35,7 +36,10 @@ const CLIPS = "/channels/one/buckets/bumper/clips";
 // Opens the Breaks tab over a Bumpers bucket holding one collection of `bumpers`.
 async function openBreaks(bumpers: readonly Bumper[]) {
   const api = new BrowserApi();
-  api.reply("/channels/one/programming-assignments", []);
+  // An empty lineup would move the sheet to Lineup, perhaps after the click.
+  api.reply("/channels/one/programming-assignments", [
+    favoritesAssignment("episode"),
+  ]);
   const buckets = serveBuckets(api, {
     bumper: [
       bucketCollection("bumps", "Bumps", {
@@ -47,11 +51,6 @@ async function openBreaks(bumpers: readonly Bumper[]) {
   const library = serveBumpers(api, bumpers);
   vi.stubGlobal("fetch", api.fetch);
   await openChannelTab(api, "Breaks");
-  // The empty lineup moves the sheet to Lineup once it reads, before or after
-  // the click above, so go there and wait for it before leaving.
-  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
-  await screen.findByText(/No shows yet/);
-  fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
   const open = await screen.findByRole<HTMLButtonElement>("button", {
     name: "Sort bumpers…",
   });

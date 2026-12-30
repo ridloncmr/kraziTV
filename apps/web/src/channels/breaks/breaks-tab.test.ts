@@ -15,7 +15,10 @@ import {
   bucketFile,
   serveBuckets,
 } from "../../testing/bucket-api.js";
-import { openChannelTab } from "../../testing/channel-tabs.js";
+import {
+  openChannelProperties,
+  openChannelTab,
+} from "../../testing/channel-tabs.js";
 import { CHECK_THE_LIST } from "./breaks-words.js";
 
 afterEach(() => {
@@ -26,8 +29,8 @@ afterEach(() => {
 const BUCKETS = "/channels/one/buckets";
 const COMMERCIALS = `${BUCKETS}/commercial`;
 
-// Opens the Breaks tab over `filled`, on a channel with a show unless told
-// otherwise; `setup` replaces replies before the tab reads them. `held` is what
+// Opens the Breaks tab over `filled`, on a channel with a show;
+// `setup` replaces replies before the tab reads them. `held` is what
 // the server stores, to change as another browser would.
 async function openBreaks(
   filled: Parameters<typeof serveBuckets>[1] = {},
@@ -64,13 +67,12 @@ const writes = (api: BrowserApi) =>
   api.requests.filter(({ method }) => method === "PUT");
 
 it("shows the six buckets in order, each reading Nothing yet, for a channel with no shows", async () => {
-  await openBreaks({}, (api) =>
-    api.reply("/channels/one/programming-assignments", []),
-  );
-
-  // The empty lineup moves the sheet to Lineup once it reads, before or after
-  // the click above, so go there and wait for it before leaving.
-  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
+  const api = new BrowserApi();
+  api.reply("/channels/one/programming-assignments", []);
+  serveBuckets(api, {});
+  vi.stubGlobal("fetch", api.fetch);
+  await openChannelProperties(api);
+  // Only the sheet's own move to Lineup shows this, so it is over by the click.
   await screen.findByText(/No shows yet/);
   fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
   await bucket("Commercials");
