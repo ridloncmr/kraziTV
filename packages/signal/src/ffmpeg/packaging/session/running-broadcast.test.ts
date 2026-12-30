@@ -13,7 +13,6 @@ import {
   VAAPI,
   write,
 } from "../../../testing/packager-harness.js";
-import { settlePromises } from "../../../testing/settle-promises.js";
 import { transportPacket } from "../../../testing/transport-packet.js";
 import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 
