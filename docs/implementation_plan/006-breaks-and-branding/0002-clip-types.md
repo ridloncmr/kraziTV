@@ -79,9 +79,9 @@ The first three are this plan's. The owner answered the fourth on 2026-12-27.
 
 This plan does not build buckets or the rule that clips in them skip the
 duration floor (spec 0003), nor the break scan's own exclusion of clips
-(BRK-024). The quick look (MVP spec 0013) was built before it: its new-files
-scan writes through the same scan writer CLIP-006 changes, and its LOOK-005
-edited the Media Library file CLIP-003 splits.
+(BRK-024). The quick look (MVP spec 0013) was built alongside it: its
+new-files scan writes through the same scan writer CLIP-006 changes, and its
+LOOK-005 had already edited the Media Library file CLIP-003 splits.
 
 Test helpers to reuse: `apps/server/src/testing/catalog-fixtures.ts`,
 `controlled-prober.ts`, `api-requests.ts`, and `test-environment.ts`;
