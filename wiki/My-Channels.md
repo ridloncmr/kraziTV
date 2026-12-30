@@ -13,8 +13,8 @@ open its own window. The row menu and the buttons underneath also offer
 
 Disabling a channel stops its broadcast and takes it out of Plex, but keeps
 everything you set up. Enable it again and it picks up from now. Deleting
-a channel removes its lineup, rules, and specials for good. Collections and
-files are never touched.
+a channel removes its lineup, rules, specials, and what is on its
+[Breaks](Breaks) tab for good. Collections and files are never touched.
 
 ## Creating a channel
 

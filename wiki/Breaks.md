@@ -108,8 +108,9 @@ late-night ads that don't belong beside the cartoons:
 
 The row now reads **10 PM–4 AM** under its name. Hours that end before they
 start run past midnight, as these do. They follow the server's programming
-timezone, not your browser's, and the window says which one that is. **Any
-time** takes the hours off again, and is how everything starts out.
+timezone, not your browser's, and the window says which one that is. See
+[Settings](Settings#the-timezone) if it is not yours. **Any time** takes the
+hours off again, and is how everything starts out.
 
 The hours belong to that row, in that bucket, on that channel. A file that is in
 two rows of a bucket can air in the hours of either one, or at any time if one of
