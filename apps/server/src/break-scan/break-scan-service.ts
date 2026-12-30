@@ -88,8 +88,8 @@ interface RunningCheck {
 }
 
 /**
- * Checks files for breaks, a few at once and never starting one while a catalog
- * scan runs: first those the owner asked for, then what is left of the shows of
+ * Checks files for breaks, a few at once, fewer while a channel is on the air,
+ * and never starting one while a catalog scan runs: first those the owner asked for, then what is left of the shows of
  * channels with commercials, soonest to air first. A failed file gets one retry
  * an hour later. One that is not on the disk, or whose media root cannot be
  * read, waits until it is back. Once a check cannot be stored, no more start

@@ -461,8 +461,8 @@ What could be tried next, none of it built:
   on 2026-12-30 with the channel's shows and the files being checked on one hard
   drive. At full speed delivery paused for up to 1.9 s, over the 700 ms ceiling.
   The drive was the cause: with the channel's shows on another one, six files at
-  once left no pause over 0.32 s. Three at once still paused for 0.8 s. Two did
-  not pass the ceiling, and got through two thirds as many files as six. Checks
+  once left no pause over 0.32 s. Three at once still paused for 0.8 s. Two
+  stayed under it, and got through two thirds as many files as six. Checks
   under way when a viewer tunes in are finished, not stopped.
 - **There is no stored queue.** What is left is worked out from the catalog, the
   schedules, and the finished rows, then sorted by next airtime. New files, lost

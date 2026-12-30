@@ -196,7 +196,7 @@ say.
 Your processor and drives will be busy the whole time. kraziTV checks several
 files at once but gives way to everything else on the computer. While anyone
 watches a channel it checks only two at a time, so the channel keeps playing
-smoothly. **Checking now** may list more for a minute or so after someone tunes
+smoothly. **Checking now** may list more for a few minutes after someone tunes
 in, until the files already started are done. A server that someone watches all
 day takes longer, and the time left goes up while they do.
 
