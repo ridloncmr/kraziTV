@@ -1,6 +1,10 @@
 // HTTP request helpers for route and acceptance tests only; production code must never import this module.
+import { join } from "node:path";
+
 import type { ClipType } from "@krazitv/media";
 import type { FastifyInstance, InjectOptions } from "fastify";
+
+import { rootFixture } from "./catalog-fixtures.js";
 
 /**
  * Sends one JSON request and returns the status with the parsed body, if any.
@@ -33,6 +37,28 @@ export async function typeFiles(
     { mediaItemIds, clipType },
   );
   if (status !== 200) throw new Error(`Typing files answered ${status}`);
+}
+
+/**
+ * Types a folder of the fixture root through the route. `folder` is its path
+ * below the root; an empty one is the root itself.
+ */
+export async function typeFolder(
+  server: FastifyInstance,
+  folder: string,
+  clipType: ClipType,
+): Promise<void> {
+  const { status } = await send(
+    server,
+    "PUT",
+    "/media-items/folder/clip-type",
+    {
+      mediaRootId: rootFixture.id,
+      path: join(rootFixture.path, folder),
+      clipType,
+    },
+  );
+  if (status !== 200) throw new Error(`Typing a folder answered ${status}`);
 }
 
 /**

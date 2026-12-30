@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { itemSource } from "../../testing/assignment-bodies.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
@@ -19,10 +20,6 @@ import { createAssignments } from "./create-assignments.js";
 
 afterEach(cleanUpTestEnvironment);
 
-function file(mediaItemId: string): MemberSource {
-  return { kind: "media_item", mediaItemId };
-}
-
 function show(...members: MemberSource[]): AssignmentSettings {
   return {
     name: null,
@@ -41,7 +38,7 @@ async function setup(playing: string[], picks: string[]) {
   await db.insertInto("channels").values(channelFixture).execute();
   await db.insertInto("media_roots").values(rootFixture).execute();
   await insertTitledItems(db, [...playing, ...picks]);
-  await insertMixedAssignment(db, "playing", playing.map(file));
+  await insertMixedAssignment(db, "playing", playing.map(itemSource));
   return db;
 }
 
@@ -55,7 +52,7 @@ describe("createAssignments", () => {
       new AssignmentRepository(counted.db),
       counted.db,
       channelFixture.id,
-      picks.map((id) => show(file(id))),
+      picks.map((id) => show(itemSource(id))),
       FIXTURE_TIME,
     );
 
@@ -66,15 +63,19 @@ describe("createAssignments", () => {
   it.each<[string, AssignmentSettings[], object]>([
     [
       "a playing file before a later show's unknown one",
-      [show(file("pick")), show(file("film")), show(file("lost"))],
+      [
+        show(itemSource("pick")),
+        show(itemSource("film")),
+        show(itemSource("lost")),
+      ],
       {
         index: 1,
-        refusal: { kind: "member_assigned", member: file("film") },
+        refusal: { kind: "member_assigned", member: itemSource("film") },
       },
     ],
     [
       "an unknown file before a later show's playing one",
-      [show(file("pick"), file("lost")), show(file("film"))],
+      [show(itemSource("pick"), itemSource("lost")), show(itemSource("film"))],
       {
         index: 0,
         refusal: { kind: "unknown_media_item", mediaItemId: "lost" },
@@ -83,7 +84,7 @@ describe("createAssignments", () => {
     [
       "within one show, an unknown collection before a playing file",
       [
-        show(file("film"), {
+        show(itemSource("film"), {
           kind: "collection",
           mediaCollectionId: collectionFixture.id,
         }),

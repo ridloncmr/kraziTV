@@ -5,7 +5,11 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import { loadConfigurationRevision } from "../../schedules/persistence/assignment-sources.js";
-import { replaceBucket } from "../../testing/bucket-fixtures.js";
+import {
+  collectionMember,
+  itemMember,
+  replaceBucket,
+} from "../../testing/bucket-fixtures.js";
 import { FIXTURE_TIME, rootFixture } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
@@ -44,13 +48,7 @@ async function setup() {
       db,
       channelId,
       bucket,
-      ids.map((id) => ({
-        source:
-          id === "ads"
-            ? { kind: "collection", mediaCollectionId: id }
-            : { kind: "media_item", mediaItemId: id },
-        hours: null,
-      })),
+      ids.map((id) => (id === "ads" ? collectionMember(id) : itemMember(id))),
     );
   return { db, fill };
 }

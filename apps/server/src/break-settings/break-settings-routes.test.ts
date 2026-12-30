@@ -19,7 +19,7 @@ import {
   readOnlyScheduleState,
   readScheduleEntries,
 } from "../testing/schedule-fixtures.js";
-import { startScheduleScenarioServer } from "../testing/schedule-server.js";
+import { startMidEpisode } from "../testing/schedule-server.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -35,13 +35,6 @@ const CHOSEN: BreakSettings = {
   movieBreaks: "before_and_after_only",
   longestBreakMinutes: 7,
 };
-
-/** A channel ten minutes into its first episode, which is 22 minutes long. */
-async function midEpisode() {
-  const context = await startScheduleScenarioServer();
-  context.clock.set(minutesAfterFixtureTime(10));
-  return context;
-}
 
 function readRows(db: Kysely<DatabaseSchema>) {
   return db.selectFrom("channel_break_settings").selectAll().execute();
@@ -62,7 +55,7 @@ async function readProgramming(db: Kysely<DatabaseSchema>) {
 
 describe("break settings routes", () => {
   it("reads the defaults and kraziBrain's amounts without storing a row", async () => {
-    const { server, db } = await midEpisode();
+    const { server, db } = await startMidEpisode();
 
     await expect(send(server, "GET", SETTINGS_URL)).resolves.toEqual({
       status: 200,
@@ -98,7 +91,7 @@ describe("break settings routes", () => {
     { longestBreakMinutes: 1 },
     { longestBreakMinutes: 10 },
   ])("saves %o and leaves the other settings alone", async (change) => {
-    const { server } = await midEpisode();
+    const { server } = await startMidEpisode();
     // From a base each choice differs from, so every one is really written.
     const [field] = Object.keys(change) as (keyof BreakSettings)[];
     const base =
@@ -116,7 +109,7 @@ describe("break settings routes", () => {
   });
 
   it("keeps Ads in shows while the clock sets the amount", async () => {
-    const { server } = await midEpisode();
+    const { server } = await startMidEpisode();
     await send(server, "PATCH", SETTINGS_URL, CHOSEN);
 
     await send(server, "PATCH", SETTINGS_URL, { clockAlignment: "every_show" });
@@ -144,7 +137,7 @@ describe("break settings routes", () => {
     ["a break over ten", { longestBreakMinutes: 11 }, "longestBreakMinutes"],
     ["part of a minute", { longestBreakMinutes: 2.5 }, "longestBreakMinutes"],
   ])("refuses %s and writes nothing", async (_, change, path) => {
-    const { server, db } = await midEpisode();
+    const { server, db } = await startMidEpisode();
     await send(server, "PATCH", SETTINGS_URL, CHOSEN);
     const before = await readProgramming(db);
 
@@ -163,7 +156,7 @@ describe("break settings routes", () => {
   });
 
   it.each([{}, { station: "ABC" }])("refuses the body %o", async (body) => {
-    const { server } = await midEpisode();
+    const { server } = await startMidEpisode();
 
     await expect(
       send(server, "PATCH", SETTINGS_URL, body),
@@ -176,7 +169,7 @@ describe("break settings routes", () => {
   it.each(["GET", "PATCH"] as const)(
     "refuses an unknown channel on %s",
     async (method) => {
-      const { server } = await midEpisode();
+      const { server } = await startMidEpisode();
 
       const { status, body } = await send(
         server,
@@ -191,7 +184,7 @@ describe("break settings routes", () => {
   );
 
   it("deletes the settings with their channel", async () => {
-    const { server, db } = await midEpisode();
+    const { server, db } = await startMidEpisode();
     await send(server, "PATCH", SETTINGS_URL, CHOSEN);
     await expect(readRows(db)).resolves.toHaveLength(1);
 
@@ -205,7 +198,7 @@ describe("break settings routes", () => {
 
 describe("break settings and the schedule", () => {
   it("regenerates from the boundary and never touches the airing entry", async () => {
-    const { server, db } = await midEpisode();
+    const { server, db } = await startMidEpisode();
     const before = await readProgramming(db);
 
     await send(server, "PATCH", SETTINGS_URL, { adsInMovies: "heavy" });
@@ -223,7 +216,7 @@ describe("break settings and the schedule", () => {
   });
 
   it("changes nothing when a write names what already holds, saved or default", async () => {
-    const { server, db, clock } = await midEpisode();
+    const { server, db, clock } = await startMidEpisode();
     const unsaved = await readProgramming(db);
 
     await expect(
@@ -247,7 +240,7 @@ describe("break settings and the schedule", () => {
   });
 
   it("keeps when the settings were first saved", async () => {
-    const { server, db, clock } = await midEpisode();
+    const { server, db, clock } = await startMidEpisode();
     await send(server, "PATCH", SETTINGS_URL, CHOSEN);
     clock.advance(1_000);
 
