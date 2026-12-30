@@ -9,12 +9,8 @@ import type { Kysely, Selectable } from "kysely";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { ProgrammingSourceAssignmentTable } from "../../database/schema/programming-source-assignment-table.js";
 import type { RecordSources } from "../../database/writes/record-sources.js";
-import {
-  findMemberAssigned,
-  findUnknownMember,
-  toMemberSource,
-  writeMembers,
-} from "./assignment-members.js";
+import { toMemberSource, writeMembers } from "./assignment-members.js";
+import { findCreateRefusal, findMemberRefusal } from "./member-refusals.js";
 import { isPassedOver } from "../../media-collections/persistence/passed-over-members.js";
 import { endStartedTurn } from "../../schedules/persistence/generated-blocks.js";
 import { findRuleStretchConflict } from "../../programming-rules/rule-rows.js";
@@ -26,6 +22,7 @@ import {
 import type {
   AssignmentSettings,
   CreateAssignmentResult,
+  CreateManyAssignmentsResult,
   DeleteAssignmentResult,
   MemberSource,
   ReorderAssignmentsResult,
@@ -207,16 +204,41 @@ export class AssignmentRepository {
     settings: AssignmentSettings,
     now: number,
   ): Promise<CreateAssignmentResult> {
-    const channel = await trx
-      .selectFrom("channels")
-      .select("id")
-      .where("id", "=", channelId)
-      .executeTakeFirst();
-    if (channel === undefined) return { kind: "channel_not_found" };
-    const refused =
-      (await findUnknownMember(trx, settings.members)) ??
-      (await findMemberAssigned(trx, channelId, settings.members));
-    if (refused !== undefined) return refused;
+    const refused = await findCreateRefusal(trx, channelId, [settings]);
+    if (refused !== undefined) return refused.refusal;
+    return {
+      kind: "created",
+      assignment: await this.#append(trx, channelId, settings, now),
+    };
+  }
+
+  /**
+   * Adds several assignments in request order, all or none: every one is
+   * checked, as `create` checks its one, before the first is written. The
+   * caller refuses a member that two of them share.
+   */
+  async createMany(
+    trx: Executor,
+    channelId: string,
+    settings: readonly AssignmentSettings[],
+    now: number,
+  ): Promise<CreateManyAssignmentsResult> {
+    const refused = await findCreateRefusal(trx, channelId, settings);
+    if (refused !== undefined) return { kind: "refused", ...refused };
+    const assignments: SourceAssignment[] = [];
+    for (const entry of settings) {
+      assignments.push(await this.#append(trx, channelId, entry, now));
+    }
+    return { kind: "created", assignments };
+  }
+
+  // Writes one checked assignment last in saved order.
+  async #append(
+    trx: Executor,
+    channelId: string,
+    settings: AssignmentSettings,
+    now: number,
+  ): Promise<SourceAssignment> {
     const last = await trx
       .selectFrom("programming_source_assignments")
       .select((eb) => eb.fn.max("assignment_order").as("order"))
@@ -237,7 +259,7 @@ export class AssignmentRepository {
       .returningAll()
       .executeTakeFirstOrThrow();
     await writeMembers(trx, row, settings.members, now);
-    return { kind: "created", assignment: await readAssignment(trx, row) };
+    return readAssignment(trx, row);
   }
 
   /**
@@ -276,8 +298,7 @@ export class AssignmentRepository {
       return { kind: "renamed", assignment: await readAssignment(trx, row) };
     }
     const refused =
-      (await findUnknownMember(trx, settings.members)) ??
-      (await findMemberAssigned(
+      (await findMemberRefusal(
         trx,
         channelId,
         settings.members,
