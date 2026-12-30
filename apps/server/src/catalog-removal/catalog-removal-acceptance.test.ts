@@ -6,15 +6,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import { expectRefusal } from "../testing/refusal-details.js";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
 import { iso, send } from "../testing/api-requests.js";
+import { putBucket } from "../testing/bucket-requests.js";
 import { captureLogLines } from "../testing/captured-log-lines.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
   itemFixtureAt,
+  rootFixture,
 } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { holdWriteAuthority } from "../testing/hold-write-authority.js";
+import { candidate } from "../testing/metadata-match-fixtures.js";
 import {
   insertCollectionAssignment,
   insertCollectionOfItems,
@@ -164,6 +168,64 @@ describe("catalog removal of media items", () => {
         .orderBy("path_key")
         .execute(),
     ).resolves.toEqual(files);
+  });
+
+  it("puts a deleted file in no bucket and leaves it out of no collection, even once a scan brings it back before the purge", async () => {
+    const { server, db, dependencies } = await startScheduleScenarioServer();
+    const paths = (
+      await db.selectFrom("media_items").select("path_key").execute()
+    ).map((row) => row.path_key);
+    const created = await send(server, "POST", "/media-collections", {
+      name: "Everything",
+      criterion: {
+        kind: "folder",
+        mediaRootId: rootFixture.id,
+        path: rootFixture.path,
+      },
+    });
+    const { id } = created.body as { id: string };
+    const exclusions = `/media-collections/${id}/exclusions`;
+    await send(server, "PUT", `${exclusions}/${C}`);
+    const buckets = `/channels/${CHANNEL_ID}/buckets`;
+    const saved = await putBucket(server, `${buckets}/commercial`, [
+      { source: { kind: "media_item", mediaItemId: C } },
+    ]);
+    expect(saved.status).toBe(200);
+    const readPlaces = async () => ({
+      bucketMembers: (
+        (await send(server, "GET", buckets)).body as { members: unknown[] }[]
+      ).flatMap(({ members }) => members),
+      everything: (
+        await db
+          .selectFrom("media_collection_items")
+          .select("media_item_id")
+          .where("media_collection_id", "=", id)
+          .orderBy("position")
+          .execute()
+      ).map((row) => row.media_item_id),
+    });
+    await expect(readPlaces()).resolves.toMatchObject({
+      bucketMembers: [{ source: { mediaItemId: C } }],
+      everything: [A, B],
+    });
+
+    await removeItems(server, [C]);
+
+    await expect(readPlaces()).resolves.toEqual({
+      bucketMembers: [],
+      everything: [A, B],
+    });
+    await new CatalogScanWriter(db).commit({
+      rootId: rootFixture.id,
+      scannedAt: T0 + MINUTE,
+      candidates: paths.map(candidate),
+    });
+    await dependencies.collectionMaintenance.request();
+    // It kept its row, so the purge had not run.
+    await expect(readPlaces()).resolves.toEqual({
+      bucketMembers: [],
+      everything: [A, B, C],
+    });
   });
 
   it("deletes a disabled channel's future entries on removed media and generates none", async () => {

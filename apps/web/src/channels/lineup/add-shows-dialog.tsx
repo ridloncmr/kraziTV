@@ -3,7 +3,7 @@ import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { WindowDialog } from "../../controls/dialogs/window-dialog.js";
 import type { ProgramId } from "../../desktop/contracts.js";
 import { ApiError } from "../../http/api-error.js";
-import type { MediaCollection } from "../../http/contracts/collections.js";
+import type { MediaCollectionSummary } from "../../http/contracts/collections.js";
 import type {
   SourceAssignment,
   StretchSuggestion,
@@ -68,7 +68,7 @@ export function AddShowsDialog({
   openProgram,
 }: {
   assignmentsPath: string;
-  collections: MediaCollection[] | undefined;
+  collections: MediaCollectionSummary[] | undefined;
   /** Members the lineup already plays, by member key, left out of the results. */
   inLineup: ReadonlySet<string>;
   visible: boolean;

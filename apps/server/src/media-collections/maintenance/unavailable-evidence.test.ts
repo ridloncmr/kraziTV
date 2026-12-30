@@ -3,6 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import { CatalogRemovalService } from "../../catalog-removal/catalog-removal-service.js";
 import type { MetadataRefreshService } from "../../content-metadata/refresh/metadata-refresh-service.js";
 import { ScheduleService } from "../../schedules/schedule-service.js";
+import { ManualTimers } from "../../testing/manual-timers.js";
 import { scannedLibrary } from "../../testing/metadata-refresh-fixtures.js";
 import { RecordingCollectionMaintenance } from "../../testing/recording-collection-maintenance.js";
 import { cleanUpTestEnvironment } from "../../testing/test-environment.js";
@@ -100,6 +101,7 @@ it("still removes an expired member the owner removes from the catalog", async (
     isScanning: () => false,
     collections: new RecordingCollectionMaintenance(),
     breakScans: { stopRemoved: () => {} },
+    timers: new ManualTimers(),
   });
 
   await removals.remove(

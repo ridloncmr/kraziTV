@@ -16,10 +16,11 @@ const ITEMS_PER_TURN = 4_000;
 
 /**
  * Marks the target removed at `now`, a root together with its items, drops
- * the items' source hints, own clip types, declined suggestions, chapters, and
- * breaks, so a scan that brings a file back starts without them, and takes the items out of
- * every collection, leaving each affected collection's remaining members at
- * contiguous zero-based positions in their previous order. Items removed on
+ * what the owner or a scan set on the items, such as their clip types, bucket
+ * places, collection exclusions, and breaks, so a scan that brings a file back
+ * starts without them, and takes the items out of every collection, leaving
+ * each affected collection's remaining members at contiguous zero-based
+ * positions in their previous order. Items removed on
  * their own are remembered as deleted files, since a purge deletes their rows
  * and their root stays to be looked at; a removed root's would go with it.
  * Opens no transaction: removal is a schedule input change, so this runs inside
@@ -88,7 +89,11 @@ export async function removeFromCatalog(
   await yieldToEventLoop();
 }
 
-/** Marks the listed items removed at `now` and drops what a scan would restore. */
+/**
+ * Marks the listed items removed at `now` and drops what a scan that finds
+ * their files again would leave as it was. Waiting for the purge to delete it
+ * would bring it back with the file.
+ */
 async function clearRemovedItems(
   trx: Kysely<DatabaseSchema>,
   items: RawBuilder<string>,
@@ -97,7 +102,7 @@ async function clearRemovedItems(
   await trx
     .updateTable("media_items")
     // Without its chapters an item is one whose chapters were never read.
-    .set({ removed_at: now, chapters_version: null })
+    .set({ removed_at: now, chapters_version: null, bumper_direction: null })
     .where("id", "in", items)
     .where("removed_at", "is", null)
     .execute();
@@ -109,6 +114,8 @@ async function clearRemovedItems(
     "media_break_requests",
     "media_break_edits",
     "clip_type_suggestion_decisions",
+    "channel_bucket_members",
+    "media_collection_exclusions",
   ] as const) {
     await trx.deleteFrom(table).where("media_item_id", "in", items).execute();
   }

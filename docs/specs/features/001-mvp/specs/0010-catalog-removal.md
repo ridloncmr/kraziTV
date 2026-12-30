@@ -169,7 +169,9 @@ order:
    request did not set `allowUnschedulable` and the impact lists channels left
    unschedulable, return that refusal too.
 2. Set `removed_at` to the effective time on every removed item, and on the
-   root for a root removal.
+   root for a root removal. Take the items out of every bucket and collection
+   exclusion, and drop what else was set on them that a scan would leave as it
+   was, such as an own clip type, a bumper's direction, and breaks.
 3. Delete the removed items' collection memberships and rewrite each affected
    collection's positions as contiguous and zero-based, in their previous
    order.
@@ -196,6 +198,24 @@ waiting until its viewers are cut off. A failure before the commit changes
 nothing and answers `500`. A failure after it leaves the removal in force: the
 files are gone from every list and no future program plays them, and the next
 purge deletes what is left of their history.
+
+A removal holds the database connection from its first read to its commit, and
+a channel due to change programs waits for it. Measured on 2026-12-29 on a
+12-core desktop, removing 10,000 or 19,500 of 20,000 files in 100 shows on 30
+channels, with one viewer whose program ends 1 s into the removal and an FFmpeg
+that takes 1.7 s to start:
+
+| The machine                     | Load     | Connection held | Next program      | Viewer cut off |
+| ------------------------------- | -------- | --------------- | ----------------- | -------------- |
+| Cores free                      | 13 to 22 | 2.5 to 2.9 s    | 3.4 to 3.7 s late | 0 of 4 runs    |
+| Every core kept busy on purpose | 13 to 17 | 4.3 to 7.7 s    | 5.7 to 6.2 s late | 1 of 4 runs    |
+| Beside other test runs          | 11 to 27 | 2.8 to 13.0 s   | 4.2 to 7.1 s late | 2 of 6 runs    |
+
+Load is the one-minute average around the removal, which lags behind what the
+machine is doing. A viewer is cut off when the next program is not ready eight
+seconds after the last one ends. No one step takes most of the time: about half
+is regenerating the channels, some 35 ms each. Splitting the transaction would
+let a removal stop halfway, so it stays whole.
 
 Steps 2 and 3 use set-based statements keyed by root or by a JSON list of item
 IDs, never one statement per item, so removing a root with thousands of items
@@ -271,7 +291,9 @@ everything. Only **Let it finish** leaves rows waiting.
 
 Purge runs:
 
-- ten seconds after a removal commits, or after the last of several;
+- ten seconds after a removal ends, or after the last of several. One that
+  starts before then cancels the wait, or stops the purge that is running at its
+  next transaction, and the wait starts anew when it ends, refused or not;
 - after every completed scan commit;
 - at startup, before `ensureAllEnabled`;
 - inside `POST /media-roots` when the new path matches a removed root (below).
@@ -295,7 +317,8 @@ end; see [Decisions](#decisions).
 - A scan that rediscovers a removed item's file treats it as newly discovered:
   a removed row that is not yet purged has its `removed_at` cleared and is
   updated like any rescanned item, and a purged one is inserted with a new ID.
-  Either way it has no collection memberships.
+  Either way it has no collection memberships, bucket places, or collection
+  exclusions.
 - The scan writer treats a root removed before its commit like a deleted root:
   the job fails with `media_root_not_found`, as
   [0009](0009-background-catalog-scans.md) already defines.
@@ -437,8 +460,8 @@ Resolved on 2026-12-29:
   schedule revision of the channels it touches, so a channel stream worker
   preparing its next program has to prepare again. A worker has eight seconds to
   change programs, and a big removal can use up most of them, so the purge stays
-  out of the way until they are over. A server that stops first purges at its
-  next start.
+  out of the way until they are over. A server that stops first, or while a
+  purge runs, purges the rest at its next start.
 
 Resolved on 2026-10-07:
 
@@ -495,7 +518,8 @@ Server:
   items, and returns `409` `media_root_removal_pending` with `airingUntil`
   while something does.
 - A scan that rediscovers a removed item's file returns it to the catalog with
-  no collection memberships.
+  no collection memberships, bucket places, or collection exclusions, whether or
+  not the purge has run.
 - A scan job of a root removed before the commit ends in `failed` with
   `media_root_not_found`.
 - Removing every item of a 10,000-item root runs a fixed number of catalog
