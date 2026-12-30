@@ -215,6 +215,9 @@ it("deletes a collection only after confirmation and closes its window", async (
   expect(api.requests.some((request) => request.method === "DELETE")).toBe(
     false,
   );
+  expect(
+    screen.getByText(/leaves the Breaks tab of every channel that has it/),
+  ).toBeTruthy();
 
   fireEvent.click(
     screen.getByRole("button", { name: "Delete collection permanently" }),
