@@ -41,6 +41,11 @@ It can also show for a few seconds when a program's file is slow to open, such
 as on a disk that has to wake up. The program starts from its beginning as soon
 as the file opens, and its last seconds are cut if it started too late to finish.
 
+A file that ends sooner than it should, such as one that was only partly copied,
+holds its last picture without sound for up to three and a half seconds. If more
+than that is missing, the card shows after it. Copy the file again and scan the
+root.
+
 ## Nothing scheduled
 
 If a channel has nothing it can play at all, there is no broadcast: My

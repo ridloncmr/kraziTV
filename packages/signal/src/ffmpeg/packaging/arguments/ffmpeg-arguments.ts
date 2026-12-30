@@ -16,15 +16,14 @@ import {
 
 const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 
-// What a file cut off before its cataloged length gets, up to its airtime: a
+// What a file cut off before its cataloged length gets, up to its airtime. A
 // black tail is only planned from that length, so nothing else fills the time,
-// and a viewer never gets it back (ADR 0020). The last frame stays for the first
-// half second, as a player keeps it, so a file a few frames short never flashes
-// black. FFmpeg writes this at once when the file ends, about three seconds
-// ahead, and the offline card airs about 3.2 s after the file's end, so 3.5 s
-// lasts until the card and a longer tail would only put viewers further behind.
-const CUT_OFF_TAIL_VIDEO_FILTER =
-  "tpad=stop_mode=clone:stop_duration=0.5,tpad=stop_mode=add:stop_duration=3:color=black";
+// and a viewer never gets it back (ADR 0020). It repeats the last frame, because
+// FFmpeg makes black even for a file with no frame left, which would then air
+// instead of the card held for it. FFmpeg writes all this as the file ends, about
+// three seconds ahead, and the card airs about 3.2 s after the file's end, so
+// 3.5 s lasts until the card and more would only put viewers further behind.
+const CUT_OFF_TAIL_VIDEO_FILTER = "tpad=stop_mode=clone:stop_duration=3.5";
 const CUT_OFF_TAIL_AUDIO_FILTER = "apad=pad_dur=3.5";
 
 // A card's text is this fraction of the canvas width, so the whole message

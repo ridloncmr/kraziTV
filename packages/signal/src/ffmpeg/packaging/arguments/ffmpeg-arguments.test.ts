@@ -89,8 +89,7 @@ const factsWith = (
 });
 
 /** What every program without a black tail adds in case its file is cut off. */
-const CUT_OFF_TAIL =
-  "tpad=stop_mode=clone:stop_duration=0.5,tpad=stop_mode=add:stop_duration=3:color=black";
+const CUT_OFF_TAIL = "tpad=stop_mode=clone:stop_duration=3.5";
 
 describe("buildFfmpegArguments", () => {
   it("builds the paced 1080p MPEG-TS command for a program with unknown facts", () => {
@@ -371,7 +370,7 @@ describe("buildFfmpegArguments", () => {
     expect(args).toEqual(expect.arrayContaining(["-map", "1:a:0"]));
   });
 
-  it("fills the airtime a cut-off file leaves with its last frame, then black, and silence", () => {
+  it("fills the airtime a cut-off file leaves with its last frame and silence", () => {
     const args = defaultArguments(item());
 
     expect(args[args.indexOf("-vf") + 1]).toMatch(
