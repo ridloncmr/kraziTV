@@ -140,6 +140,7 @@ The server keeps one folder per domain under `apps/server/src/`:
 | `media-roots/`, `media-items/`                                    | The catalog's roots and items                                           |
 | `catalog-scan/`, `catalog-removal/`                               | Scan jobs and lookup retries; removal and purge                         |
 | `quick-look/`                                                     | The daily look for new files and its setting                            |
+| `clip-types/`                                                     | Folder and file types, and the suggestions the owner reviews            |
 | `content-metadata/`                                               | TMDB matches, corrections, tags, refreshes, and the stored TMDB key     |
 | `media-collections/`                                              | Collections, automatic membership, exclusions, and recommendations      |
 | `channels/`                                                       | Channels and their channel stream workers                               |
@@ -173,6 +174,7 @@ sit beside it), and `main.tsx` mounts it.
 | `channel-tuning/`                          | The channel TV and Live Monitor open on, the channel up and down steps, and the channels this browser remembers                                                               |
 | `catalog-filter/`, `catalog-options/`      | The catalog Filter dialog, and the series, franchise, tag, and genre options it lists                                                                                         |
 | `collection-types/`, `media-availability/` | Collection type and media status labels shared across programs                                                                                                                |
+| `clip-types/`                              | The words for each clip type, shared across programs                                                                                                                          |
 | `media-search/`                            | The media and collection pickers                                                                                                                                              |
 | `source-facts/`, `video-encoder/`          | Words for what a scan learned about a file, and the video encoder setting, shared by the programs that show them                                                              |
 | `account-fields/`, `password-check/`       | Name and password checks shared by setup, the logon screen, and Account Settings                                                                                              |
