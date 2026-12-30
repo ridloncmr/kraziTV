@@ -235,19 +235,19 @@ viewer what it was short of, for good.
 
 Measured through a signal session as in the amendment above, with x264. The most
 each run took from what the viewer had in hand, and how much further behind the
-schedule the viewer was at its end, one run each:
+schedule the viewer was at its end. One run each; a range is two:
 
-| Case, 1080p unless noted                                     | Taken before | Taken now | Behind now |
-| ------------------------------------------------------------ | ------------ | --------- | ---------- |
-| Six good 3 s clips                                           | None         | None      | 0.1 s      |
-| Six 3 s clips cut to half their bytes                        | 5.0 s        | None      | 0.1 s      |
-| Nine 3 s clips: half, good, unreadable, and never opening    | 6.7 s        | 3.5 s     | None       |
-| Three 10 s clips cut to 5 s                                  | 8.5 s        | 0.3 s     | None       |
-| Three 10 s clips cut to about 1 s                            | 13.6 s       | 0.3 s     | 0.2 s      |
-| Twelve 10 s clips cut to 5 s, 640x360                        | 25.0 s       | 0.7 s     | 0.3 s      |
-| Twenty-four 3 s clips cut to half, 640x360                   | 23.3 s       | None      | 0.8 s      |
-| An unreadable clip, then a boundary 4 s late                 | 3.5 s        | 3.5 s     | None       |
-| A 3 s clip cut to half its bytes, then a boundary 7.5 s late | 5.3 s        | 4.4 s     | None       |
+| Case, 1080p unless noted                                     | Taken before | Taken now     | Behind now   |
+| ------------------------------------------------------------ | ------------ | ------------- | ------------ |
+| Six good 3 s clips                                           | None         | None          | 0.1 s        |
+| Six 3 s clips cut to half their bytes                        | 5.0 s        | None          | 0.1 s        |
+| Nine 3 s clips: half, good, unreadable, and never opening    | 6.7 s        | 3.5 s         | None         |
+| Three 10 s clips cut to 5 s                                  | 8.5 s        | 0.3 s         | None         |
+| Three 10 s clips cut to about 1 s                            | 13.6 s       | 0.3 s         | 0.2 s        |
+| Twelve 10 s clips cut to 5 s, 640x360                        | 25.0 s       | None to 0.7 s | 0.3 to 0.6 s |
+| Twenty-four 3 s clips cut to half, 640x360                   | 23.3 s       | None          | 0.8 s        |
+| An unreadable clip, then a boundary 4 s late                 | 3.5 s        | 3.5 to 3.7 s  | None         |
+| A 3 s clip cut to half its bytes, then a boundary 7.5 s late | 5.3 s        | 4.4 s         | None         |
 
 - What the nine clips still take comes from the two that never open.
 - **Being behind the schedule adds up, and nothing catches it up** until the
