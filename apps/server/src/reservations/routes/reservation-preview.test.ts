@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { iso, send, windowUrl } from "../../testing/api-requests.js";
 import {
+  collectionFixture,
   FIXTURE_TIME,
   minutesAfterFixtureTime,
 } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
+import { recordingLog } from "../../testing/recording-log.js";
 import { expectRefusal } from "../../testing/refusal-details.js";
 import {
   FILM_MS,
@@ -104,6 +106,42 @@ describe("POST /channels/:id/reservations/preview", () => {
       { mediaItemId: movie, startsAt: iso(at(60)) },
       { mediaItemId: "item-003", startsAt: iso(at(150)) },
     ]);
+  });
+
+  it("continues a random order nothing on the channel plays any more, as saving does", async () => {
+    const { server, db, clock, dependencies } =
+      await startScheduleScenarioServer({
+        items: Array.from({ length: 12 }, () => ({ durationMs: 60 * MINUTE })),
+        source: "random",
+      });
+    clock.set(at(5 * 60));
+    await db
+      .updateTable("programming_source_assignments")
+      .set({ playback_mode: "chronological" })
+      .execute();
+    await dependencies.schedules.regenerate(CHANNEL_ID, recordingLog());
+    const special = {
+      startsAt: iso(at(10 * 60)),
+      endsAt: iso(at(14 * 60)),
+      source: {
+        kind: "collection",
+        mediaCollectionId: collectionFixture.id,
+        playbackMode: "random",
+      },
+    };
+
+    const preview = await send(server, "POST", PREVIEW, special);
+    await saveReservation(server, "POST", RESERVATIONS, special);
+
+    const aired = (await readScheduleEntries(db, CHANNEL_ID)).filter(
+      (entry) => entry.playback_mode === "random" && entry.starts_at >= at(600),
+    );
+    expect(aired).toHaveLength(4);
+    expect(
+      (preview.body.programs as { mediaItemId: string }[]).map(
+        ({ mediaItemId }) => mediaItemId,
+      ),
+    ).toEqual(aired.map((entry) => entry.media_item_id));
   });
 
   it("writes nothing and leaves the schedule revision unchanged", async () => {

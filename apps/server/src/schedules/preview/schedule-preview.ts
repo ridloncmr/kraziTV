@@ -325,6 +325,7 @@ export class SchedulePreview {
       channelId,
       boundary,
       boundary,
+      added,
     );
     const kept = stored.reservations.filter(
       (reservation) => reservation.id !== replaced,

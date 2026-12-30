@@ -10,7 +10,6 @@ import { RecordingCollectionMaintenance } from "../testing/recording-collection-
 import { CatalogScanner } from "../catalog-scan/scanner/catalog-scanner.js";
 import { SavedProbeRepository } from "../catalog-scan/progress/saved-probe-repository.js";
 import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
-import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { iso, send, waitForScan } from "../testing/api-requests.js";
 import { FIXTURE_TIME, rootFixture } from "../testing/catalog-fixtures.js";
@@ -102,9 +101,7 @@ describe("catalog removal of a media root", () => {
     });
     await expect(deletedFiles()).resolves.toEqual(earlier);
 
-    await runImmediateTransaction(db, (trx) =>
-      purgeRemovedMedia(trx, T0 + 22 * MINUTE),
-    );
+    await purgeRemovedMedia(db, () => T0 + 22 * MINUTE);
     await expect(
       db.selectFrom("media_roots").select("id").execute(),
     ).resolves.toEqual([]);

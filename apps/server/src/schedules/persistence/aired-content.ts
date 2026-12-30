@@ -1,16 +1,14 @@
 import { isSchedulableMedia, type RestorableEntry } from "@krazitv/krazi-brain";
-import type { Kysely, RawBuilder } from "kysely";
+import { sql, type Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import {
-  jsonIdList,
-  parameterChunks,
-} from "../../database/writes/parameter-chunks.js";
+import { jsonIdList } from "../../database/writes/parameter-chunks.js";
 import {
   contentKey,
   selectContentColumns,
 } from "../../media-items/persistence/content-key.js";
 import type { ProgressScope } from "../contracts.js";
+import { sharedReads } from "./shared-reads.js";
 
 // A better copy of a file is another media item. These follow what a channel
 // aired by its content, so a show keeps its place when files are swapped.
@@ -18,88 +16,46 @@ import type { ProgressScope } from "../contracts.js";
 type Executor = Kysely<DatabaseSchema>;
 
 /**
- * Remembers by content what each ordered show aired of the items in
- * `purgeable`, a subquery of their IDs, before a purge deletes their entries
- * and facts. An item whose facts do not say what it holds leaves nothing, and
- * neither does random, which resumes after no program. Runs inside the purge's
- * transaction.
+ * Remembers by content what each ordered show aired in `entries` before a purge
+ * deletes them and their items' facts. An item whose facts do not say what it
+ * holds leaves nothing, and neither does random, which resumes after no
+ * program. Runs inside the purge's transaction, in two statements however many
+ * entries there are.
  */
 export async function recordPurgedAirings(
   trx: Executor,
-  purgeable: RawBuilder<string>,
+  entries: readonly { id: string; mediaItemId: string }[],
 ): Promise<void> {
-  const aired = await selectContentColumns(trx)
-    .innerJoin(
-      "schedule_entries as entry",
-      "entry.media_item_id",
-      "media_items.id",
-    )
-    .select((eb) => [
-      "entry.channel_id",
-      "entry.media_collection_id",
-      "entry.playback_mode",
-      // SQLite reads the row's other columns from the entry the maximum is of.
-      "entry.playback_index",
-      eb.fn.max<number>("entry.sequence_number").as("sequence_number"),
-    ])
-    .where("media_items.id", "in", purgeable)
-    .where("entry.playback_mode", "<>", "random")
-    .where("entry.media_collection_id", "is not", null)
-    .where("entry.playback_index", "is not", null)
-    .groupBy([
-      "entry.channel_id",
-      "entry.media_collection_id",
-      "entry.playback_mode",
-      "media_items.id",
-    ])
-    .$narrowType<{
-      media_collection_id: string;
-      playback_mode: ProgressScope["playbackMode"];
-      playback_index: number;
-    }>()
-    .execute();
-  const rows = aired.flatMap((row) => {
-    const content = contentKey(row);
-    return content === null
-      ? []
-      : [
-          {
-            channel_id: row.channel_id,
-            media_collection_id: row.media_collection_id,
-            playback_mode: row.playback_mode,
-            content_key: content,
-            sequence_number: row.sequence_number,
-            playback_index: row.playback_index,
-          },
-        ];
+  const contents = await readContents(trx, [
+    ...new Set(entries.map(({ mediaItemId }) => mediaItemId)),
+  ]);
+  const airings = entries.flatMap(({ id, mediaItemId }) => {
+    const content = contents.get(mediaItemId) ?? null;
+    return content === null ? [] : [{ id, content }];
   });
-  // The latest airing of a content comes last, so it is the one kept. One an
-  // earlier purge recorded can be later still, when an older copy goes last.
-  rows.sort((a, b) => a.sequence_number - b.sequence_number);
-  for (const chunk of parameterChunks(rows)) {
-    await trx
-      .insertInto("purged_airings")
-      .values(chunk)
-      .onConflict((conflict) =>
-        conflict
-          .columns([
-            "channel_id",
-            "media_collection_id",
-            "playback_mode",
-            "content_key",
-          ])
-          .doUpdateSet((eb) => ({
-            sequence_number: eb.ref("excluded.sequence_number"),
-            playback_index: eb.ref("excluded.playback_index"),
-          }))
-          .whereRef(
-            "excluded.sequence_number",
-            ">",
-            "purged_airings.sequence_number",
-          ),
-      )
-      .execute();
-  }
+  // SQLite reads the playback index from the row the maximum is of, so each
+  // content keeps its latest airing. One an earlier purge recorded can be later
+  // still, when an older copy goes last.
+  await sql`
+    insert into purged_airings (
+      channel_id, media_collection_id, playback_mode, content_key,
+      sequence_number, playback_index
+    )
+    select
+      entry.channel_id, entry.media_collection_id, entry.playback_mode,
+      airing.value ->> 'content', max(entry.sequence_number), entry.playback_index
+    from json_each(${JSON.stringify(airings)}) as airing
+    cross join schedule_entries as entry on entry.id = airing.value ->> 'id'
+    where entry.playback_mode <> 'random'
+      and entry.media_collection_id is not null
+      and entry.playback_index is not null
+    group by 1, 2, 3, 4
+    on conflict (channel_id, media_collection_id, playback_mode, content_key)
+    do update set
+      sequence_number = excluded.sequence_number,
+      playback_index = excluded.playback_index
+    where excluded.sequence_number > purged_airings.sequence_number
+  `.execute(trx);
 }
 
 /** What a show aired, told by its content, and the sequence number it aired at. */
@@ -119,24 +75,44 @@ type SwappedProgram = Pick<
  * Finds the program a show resumes after when files it aired have left the
  * collection and other files of the same content are in it, and names that
  * other file. `latest` is the show's latest program whose own file is still in
- * the collection, if any. Only what aired after it, and from `fromSequence`
- * on, is looked for, so only a show that lost programs pays for reading its
- * collection. Undefined when no other file moves the show on.
+ * the collection, if any, and `aired` what it aired after that, latest first,
+ * so only a show that lost programs pays for reading its collection. Undefined
+ * when no other file moves the show on.
  */
 export async function findLatestSwappedProgram(
   trx: Executor,
-  scope: ProgressScope,
+  scope: Omit<ProgressScope, "channelId">,
   latest: { mediaItemId: string; sequenceNumber: number } | undefined,
-  fromSequence: number,
-  keptBefore: number | undefined,
+  aired: readonly AiredContent[],
 ): Promise<SwappedProgram | undefined> {
-  const aired = await readAiredContent(
-    trx,
-    scope,
-    Math.max((latest?.sequenceNumber ?? -1) + 1, fromSequence),
-    keptBefore,
-  );
   if (aired.length === 0) return undefined;
+  const { files, isManual } = await readCollectionFiles(
+    trx,
+    scope.mediaCollectionId,
+  );
+  // Only a manual collection in its saved order is arranged by hand. Every
+  // other order is sorted, by facts or, for a folder, by path.
+  return scope.playbackMode === "chronological" && isManual
+    ? stepOverCopies(files, aired, latest?.mediaItemId)
+    : findLatestCopy(files, aired);
+}
+
+/** A collection's files, in saved order, and whether the owner arranges them. */
+interface CollectionFiles {
+  files: readonly CollectionFile[];
+  isManual: boolean;
+}
+
+const sharedFiles = sharedReads<CollectionFiles>();
+
+/** Reads what each file of a collection holds, for every channel that plays it. */
+async function readCollectionFiles(
+  trx: Executor,
+  mediaCollectionId: string,
+): Promise<CollectionFiles> {
+  const shared = sharedFiles(trx);
+  const known = shared.get(mediaCollectionId);
+  if (known !== undefined) return known;
   const members = await selectContentColumns(trx)
     .innerJoin(
       "media_collection_items as member",
@@ -153,7 +129,7 @@ export async function findLatestSwappedProgram(
       "media_items.duration_ms",
       "collection.maintenance_mode",
     ])
-    .where("member.media_collection_id", "=", scope.mediaCollectionId)
+    .where("member.media_collection_id", "=", mediaCollectionId)
     .orderBy("member.position")
     .execute();
   const files = members.map((row) => ({
@@ -164,65 +140,86 @@ export async function findLatestSwappedProgram(
       durationMs: row.duration_ms,
     }),
   }));
-  // Only a manual collection in its saved order is arranged by hand. Every
-  // other order is sorted, by facts or, for a folder, by path.
-  return scope.playbackMode === "chronological" &&
-    members[0]?.maintenance_mode === "manual"
-    ? stepOverCopies(files, aired, latest?.mediaItemId)
-    : findLatestCopy(files, aired);
+  const read = { files, isManual: members[0]?.maintenance_mode === "manual" };
+  shared.set(mediaCollectionId, read);
+  return read;
+}
+
+const sharedContents = sharedReads<string | null>();
+
+/** Reads what each listed item holds, by ID, asking only for those not known yet. */
+async function readContents(
+  trx: Executor,
+  mediaItemIds: readonly string[],
+): Promise<ReadonlyMap<string, string | null>> {
+  const contents = sharedContents(trx);
+  const unknown = mediaItemIds.filter((id) => !contents.has(id));
+  if (unknown.length === 0) return contents;
+  const rows = await selectContentColumns(trx)
+    .where("media_items.id", "in", jsonIdList(unknown))
+    .execute();
+  for (const row of rows) contents.set(row.id, contentKey(row));
+  return contents;
+}
+
+/** One of a channel's shows, and the sequence number to read what it aired from. */
+interface AiredShow extends Omit<ProgressScope, "channelId"> {
+  fromSequence: number;
 }
 
 /**
- * Reads what a show aired from `fromSequence` on, latest first, from the
- * entries it still has and from what purges remembered. Leaves out programs
- * whose facts do not say what they held.
+ * Reads what each ordered one of a channel's `shows` aired, latest first, from
+ * the entries it still has and from what purges remembered, by its place in the
+ * list. Leaves out random shows, which resume after no program, and programs
+ * whose facts do not say what they held. One read for them all, since a channel
+ * can play a hundred shows and every other database read waits meanwhile.
  */
-async function readAiredContent(
+export async function readAiredContents(
   trx: Executor,
-  { channelId, mediaCollectionId, playbackMode }: ProgressScope,
-  fromSequence: number,
+  channelId: string,
+  shows: readonly AiredShow[],
   keptBefore: number | undefined,
-): Promise<AiredContent[]> {
-  const kept = await trx
-    .selectFrom("schedule_entries")
-    .select(["media_item_id", "sequence_number", "playback_index"])
-    .where("channel_id", "=", channelId)
-    .where("media_collection_id", "=", mediaCollectionId)
-    .where("playback_mode", "=", playbackMode)
-    .where("sequence_number", ">=", fromSequence)
-    .$if(keptBefore !== undefined, (query) =>
-      query.where("starts_at", "<", keptBefore ?? 0),
-    )
-    .execute();
-  const purged = await trx
-    .selectFrom("purged_airings")
-    .select(["content_key", "sequence_number", "playback_index"])
-    .where("channel_id", "=", channelId)
-    .where("media_collection_id", "=", mediaCollectionId)
-    .where("playback_mode", "=", playbackMode)
-    .where("sequence_number", ">=", fromSequence)
-    .execute();
-  if (kept.length === 0) {
-    return purged.sort((a, b) => b.sequence_number - a.sequence_number);
-  }
-  const keptContent = new Map(
-    (
-      await selectContentColumns(trx)
-        .where(
-          "media_items.id",
-          "in",
-          jsonIdList(kept.map((entry) => entry.media_item_id)),
-        )
-        .execute()
-    ).map((row) => [row.id, contentKey(row)]),
-  );
-  return [
+): Promise<ReadonlyMap<number, AiredContent[]>> {
+  const wanted = sql`json_each(${JSON.stringify(
+    shows.map(({ mediaCollectionId, playbackMode, fromSequence }) => ({
+      mediaCollectionId,
+      playbackMode,
+      fromSequence,
+    })),
+  )}) as show`;
+  // Joined from the shows, so SQLite seeks each one's airings by its index.
+  const airedByShow = sql`
+    aired.channel_id = ${channelId}
+    and aired.media_collection_id = show.value ->> 'mediaCollectionId'
+    and aired.playback_mode = show.value ->> 'playbackMode'
+    and aired.sequence_number >= show.value ->> 'fromSequence'
+    and aired.playback_mode <> 'random'
+  `;
+  const { rows: kept } = await sql<
+    Omit<AiredContent, "content_key"> & { show: number; media_item_id: string }
+  >`
+    select show.key as show, aired.media_item_id, aired.sequence_number,
+      aired.playback_index
+    from ${wanted}
+    cross join schedule_entries as aired on ${airedByShow}
+      and aired.starts_at < ${keptBefore ?? Number.MAX_SAFE_INTEGER}
+  `.execute(trx);
+  const { rows: purged } = await sql<AiredContent & { show: number }>`
+    select show.key as show, aired.content_key, aired.sequence_number,
+      aired.playback_index
+    from ${wanted} cross join purged_airings as aired on ${airedByShow}
+  `.execute(trx);
+  const contents = await readContents(trx, [
+    ...new Set(kept.map((entry) => entry.media_item_id)),
+  ]);
+  const aired = [
     ...purged,
     ...kept.flatMap((entry) => {
-      const content = keptContent.get(entry.media_item_id) ?? null;
+      const content = contents.get(entry.media_item_id) ?? null;
       return content === null ? [] : [{ ...entry, content_key: content }];
     }),
   ].sort((a, b) => b.sequence_number - a.sequence_number);
+  return Map.groupBy(aired, ({ show }) => show);
 }
 
 /** One file of a collection, in saved order. */
