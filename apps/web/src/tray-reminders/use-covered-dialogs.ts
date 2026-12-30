@@ -21,8 +21,9 @@ function overlaps(a: DOMRect, b: DOMRect): boolean {
  * first paint and again whenever that may have changed, for as long as `open`.
  * It watches the page instead of being told, because a program opens, fills
  * and closes its dialogs without the desktop shell knowing. Any change of the
- * page can move or size a dialog; the page's own size and the end of a zoom
- * can too, and change no element. `report` must be stable.
+ * page can move or size a dialog; the page's own size, the end of a zoom and
+ * a poster that arrives can too, and change no element. `report` must be
+ * stable.
  */
 export function useCoveredDialogs(
   popup: RefObject<HTMLElement | null>,
@@ -51,10 +52,13 @@ export function useCoveredDialogs(
     });
     globalThis.addEventListener("resize", measure);
     document.addEventListener("transitionend", measure);
+    // An image's load does not bubble, so it is caught on its way down.
+    document.addEventListener("load", measure, true);
     return () => {
       observer.disconnect();
       globalThis.removeEventListener("resize", measure);
       document.removeEventListener("transitionend", measure);
+      document.removeEventListener("load", measure, true);
     };
   }, [popup, open, report]);
 }

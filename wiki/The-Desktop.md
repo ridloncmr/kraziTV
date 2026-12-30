@@ -77,7 +77,8 @@ the next one takes its turn, even if the first still applies; when you have
 answered them all, the icon goes back to the highest one that still applies.
 A balloon that is open stays until you answer or close it, or it no longer
 applies. If it would cover a dialog you are using, it steps out of the way and
-comes back when the dialog closes; click Gregg to see it sooner. The numbers in the titles are examples:
+comes back once it no longer would; click Gregg to see it sooner. The numbers
+in the titles are examples:
 
 | Balloon                                       | When                                                                                                                                                                 | First button                                                                                                                 |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |

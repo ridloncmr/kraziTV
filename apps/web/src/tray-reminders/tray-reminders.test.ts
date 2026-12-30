@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -334,7 +335,7 @@ describe("beside a window's dialog", () => {
     dialog.className = "window-dialog";
     frame.append(dialog);
     document.body.append(frame);
-    return { frame, close: () => dialog.remove() };
+    return { frame, dialog, close: () => dialog.remove() };
   }
   const first = () => render(tray(reminder("first")));
   const tray = (...reminders: TrayReminder[]) =>
@@ -374,6 +375,26 @@ describe("beside a window's dialog", () => {
     boxes.set("tray-balloon", new DOMRect(1000, 700, 300, 200));
     fireEvent(window, new Event("resize"));
     await inSight();
+  });
+
+  it.each([
+    [
+      "a poster loads in it",
+      (poster: Element) => poster.dispatchEvent(new Event("load")),
+    ],
+    ["its zoom ends", (poster: Element) => fireEvent.transitionEnd(poster)],
+  ])("steps aside for a dialog that reaches it once %s", async (_, happen) => {
+    const { dialog } = openDialog({ covered: false });
+    const poster = dialog.appendChild(document.createElement("img"));
+    first();
+    // Rendering changed the page, which measures once more before the growth.
+    await act(async () => {});
+    expect(trayBalloon()).toBeTruthy();
+
+    // Only the layout changes, so nothing but the event can tell of it.
+    boxes.set("window-dialog", new DOMRect(280, 300, 440, 300));
+    happen(poster);
+    await aside();
   });
 
   it("opens over the dialog when the owner asks, and still steps aside for the next one", async () => {

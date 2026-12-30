@@ -65,7 +65,7 @@ function leadingReminder(
 
 /**
  * Records **Remind me later** and whatever counts as it. One told once was
- * recorded as it opened, and a snooze would bring it back.
+ * recorded when it came in sight, and a snooze would bring it back.
  */
 function snooze({ storageKey, count, once }: TrayReminder): void {
   if (!once) snoozeReminder(storageKey, Date.now(), count);
