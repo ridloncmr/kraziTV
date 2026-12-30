@@ -403,6 +403,40 @@ it("searches once the owner pauses, and keeps the search while another tab is op
   expect(text()).toContain("No files here match this search.");
 });
 
+it("says nothing of the whole list from a cleared search or filter until it is read", async () => {
+  const { api, text } = await openList(/^Checked/, []);
+  const NONE_CHECKED = "No files have been checked yet.";
+  const search = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Find a file"), {
+      target: { value },
+    });
+  const filter = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Show"), { target: { value } });
+  expect(text()).toContain(NONE_CHECKED);
+
+  search("pil");
+  await elapse(250);
+  expect(text()).toContain("No files here match this search.");
+  api.hold(FILES);
+  search("");
+  // Before the pause that settles the search, and then while the list is read.
+  expect(text()).not.toContain(NONE_CHECKED);
+  await elapse(250);
+  expect(text()).not.toContain(NONE_CHECKED);
+  api.release(FILES, { items: [], total: 0 });
+  await elapse(0);
+  expect(text()).toContain(NONE_CHECKED);
+
+  api.reply(FILES, { items: [], total: 0 });
+  filter("edited");
+  await elapse(0);
+  expect(text()).toContain("You haven't changed any file's breaks.");
+  api.hold(FILES);
+  filter("");
+  await elapse(0);
+  expect(text()).not.toContain(NONE_CHECKED);
+});
+
 it("keeps rows, focus and page through a refresh, and shows no file twice", async () => {
   const [a, b, c] = ["A1", "B2", "C3"].map((title) => listedBreakFile(title));
   const { api, lastQuery } = await openList(/^Checked/, [a, b], {
