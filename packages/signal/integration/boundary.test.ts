@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { decodeCapture } from "./captured-frames.js";
 import { longestSoundHoleMs } from "./captured-sound.js";
+import { leastInHandMs } from "./media-in-hand.js";
 import {
   captureBroadcast,
   expectNoDeliveryPause,
@@ -47,13 +48,14 @@ afterAll(async () => {
 
 describe("real FFmpeg boundary", () => {
   it("crosses a boundary known a lead ahead without pausing delivery", async () => {
-    const { startsAt, capture, arrivals, commits } = await captureBroadcast(
-      (at) => [
-        program("first", firstPath, at, FIRST_MS),
-        program("second", secondPath, at + FIRST_MS, SECOND_MS),
-      ],
-      { captureMs: CAPTURE_MS, prepareLeadMs: PREPARE_LEAD_MS },
-    );
+    const { startsAt, capture, chunks, arrivals, commits } =
+      await captureBroadcast(
+        (at) => [
+          program("first", firstPath, at, FIRST_MS),
+          program("second", secondPath, at + FIRST_MS, SECOND_MS),
+        ],
+        { captureMs: CAPTURE_MS, prepareLeadMs: PREPARE_LEAD_MS },
+      );
     const boundaryAt = startsAt + FIRST_MS;
 
     expect(commits.map((commit) => commit.cursor)).toEqual([
@@ -62,6 +64,17 @@ describe("real FFmpeg boundary", () => {
     const committedAt = commits[0]?.atMs ?? Number.NaN;
     expect(Math.abs(committedAt - boundaryAt)).toBeLessThan(1_000);
     expectNoDeliveryPause(arrivals, boundaryAt);
+    // Delivery does pause before the boundary, because the first program was
+    // read ahead and finishes early. This viewer tuned at the start of a program
+    // and has no backlog, and must still have something to play throughout.
+    expect(
+      leastInHandMs(
+        chunks,
+        arrivals,
+        boundaryAt - PREPARE_LEAD_MS,
+        boundaryAt + 3_000,
+      ),
+    ).toBeGreaterThan(0);
 
     // Tone on both sides of the boundary: the timeline has no hole, and the
     // splice left no corrupt frame.
