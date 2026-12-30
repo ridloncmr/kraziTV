@@ -75,6 +75,10 @@ describe("readChapters", () => {
       spawner.enqueue(child);
       const broken = expect(read()).rejects.toMatchObject({
         code: "spawn_failed",
+        // The log is where an owner finds out what is wrong with it.
+        message: expect.stringMatching(
+          /^ffprobe could not be started: it does not work at all: asked for its version, it gave none within 30 seconds \(.+\)$/,
+        ),
       });
       child.exit(exit);
       await broken;

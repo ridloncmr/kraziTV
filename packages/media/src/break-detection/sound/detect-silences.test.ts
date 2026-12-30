@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakeProcess, FakeProcessSpawner } from "../../testing/fake-process.js";
 import { soundReport } from "../../testing/sound-report.js";
@@ -23,6 +23,10 @@ beforeEach(() => {
   child = new FakeProcess();
   spawner.enqueue(child);
   stop = new AbortController();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 // Starts one detection on the fake child.
@@ -192,6 +196,33 @@ describe("detectSilences", () => {
     await expect(detection).rejects.toThrow(BreakDetectionError);
     expect(spawnedByThen).toEqual([1]);
     expect(spawner.spawnCalls).toHaveLength(2);
+  });
+
+  it("takes an FFmpeg that never says its version for one that does not work", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const asked = new FakeProcess();
+    const versionSpawner = { spawn: vi.fn(() => asked) };
+    const detection = detectSilences(
+      MEDIA_PATH,
+      EPISODE,
+      { ffmpegPath: "ffmpeg", spawner, versionSpawner },
+      stop,
+    );
+    const rejection = expect(detection).rejects.toEqual(
+      new FfmpegStartError(
+        "it does not work at all: asked for its version, it gave none within " +
+          "30 seconds (FFmpeg exited with code 1)",
+      ),
+    );
+    child.exit({ code: 1, signal: null });
+    await vi.waitFor(() => expect(versionSpawner.spawn).toHaveBeenCalledOnce());
+
+    vi.advanceTimersByTime(30_000);
+    expect(asked.terminationSignals).toEqual(["SIGTERM"]);
+    asked.exit({ code: null, signal: "SIGTERM" });
+
+    await rejection;
+    expect(spawner.spawnCalls).toHaveLength(1);
   });
 
   it("gives no answer once stopped while it asks for the version", async () => {

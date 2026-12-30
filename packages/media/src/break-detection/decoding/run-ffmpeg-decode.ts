@@ -1,5 +1,8 @@
 import type { DecodeTools } from "../../child-process/contracts.js";
-import { doesProgramWork } from "../../child-process/does-program-work.js";
+import {
+  DOES_NOT_WORK,
+  doesProgramWork,
+} from "../../child-process/does-program-work.js";
 import { describeFailedExit } from "../../child-process/describe-failed-exit.js";
 import { isNotStartedExit } from "../../child-process/is-not-started-exit.js";
 import {
@@ -18,7 +21,7 @@ import { FfmpegStartError } from "../ffmpeg-start-error.js";
  */
 export async function runFfmpegDecode(
   args: string[],
-  { ffmpegPath, spawner, onRunFailed }: DecodeTools,
+  { ffmpegPath, spawner, versionSpawner = spawner, onRunFailed }: DecodeTools,
   stop: AbortController,
   options: ChildProcessOptions,
 ): Promise<Buffer | undefined> {
@@ -42,11 +45,11 @@ export async function runFfmpegDecode(
   const isFileAtFault = await doesProgramWork(
     "ffmpeg",
     ffmpegPath,
-    spawner,
+    versionSpawner,
     stop.signal,
   );
   if (stop.signal.aborted) return undefined;
   throw isFileAtFault
     ? new BreakDetectionError(failure)
-    : new FfmpegStartError(`it does not work at all (${failure})`);
+    : new FfmpegStartError(`${DOES_NOT_WORK} (${failure})`);
 }

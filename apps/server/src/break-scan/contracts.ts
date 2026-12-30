@@ -138,8 +138,8 @@ export interface BreakScanProgress {
   hasStartedUnasked: boolean;
   /**
    * Whether FFmpeg did not work when last tried, as when it is missing or
-   * damaged, and has not been seen to start since. Nothing can be checked then, and the files wait without using
-   * up a try.
+   * damaged, and has not been seen to start since. Nothing can be checked then,
+   * and the files wait without using up a try.
    */
   cannotUseFfmpeg: boolean;
   /** Whether a media scan is running, which no check starts beside. */
