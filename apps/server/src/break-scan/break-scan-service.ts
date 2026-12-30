@@ -35,9 +35,10 @@ import type { BreakScanRepository } from "./persistence/break-scan-repository.js
 const STORAGE_REST_MS = 10 * 60_000;
 
 /**
- * How many files may be checked at once while a channel is on the air. Low
- * priority does not hold for a hard drive the channel reads from too: three at
- * once paused a channel for 0.8 s on the reference machine, and six for 1.9 s.
+ * How many files may be checked at once while a channel is on the air. It is
+ * for a hard drive the channel reads from too, where idle disk priority is
+ * ignored: low processor priority alone let three at once pause a channel for
+ * 0.8 s on the reference machine, and six for 1.9 s.
  */
 const MAX_RUNNING_ON_AIR = 2;
 

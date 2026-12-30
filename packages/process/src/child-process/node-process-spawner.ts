@@ -31,7 +31,9 @@ const IDLE_DISK = ["ionice", "-c", "3"] as const;
 
 /**
  * Finds the command to put before a child's own, which is none where the system
- * has no such priority. Trying it now means no child can fail to start over it.
+ * has no such priority. Trying it once finds a system without `ionice`, or one
+ * that refuses it, before any child depends on it. Should `ionice` work now and
+ * fail later, that child fails with its exit code; no known system does that.
  */
 function findIdleDiskCommand(
   onFailure: (error: unknown) => void,
@@ -42,7 +44,10 @@ function findIdleDiskCommand(
     encoding: "utf8",
   });
   if (status === 0) return IDLE_DISK;
-  onFailure(error ?? new Error(`${command} failed: ${stderr.trim()}`));
+  onFailure(
+    error ??
+      new Error(`${command} exited with code ${status}: ${stderr.trim()}`),
+  );
   return [];
 }
 

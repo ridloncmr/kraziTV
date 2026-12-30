@@ -473,17 +473,23 @@ What could be tried next, none of it built:
   idle disk priority (`ionice -c 3`). Two checks at normal priority were not
   always quiet enough: with the channel and the scan both on 1080p files of 7 to
   14 Mbit/s, delivery paused for up to 1,254 ms. With it, over the same files,
-  nine tunes of one channel paused for 408 ms at most, and three tunes of two
-  channels for 503 ms, which is what a channel alone pauses for.
+  six tunes of one channel paused for 385 ms at most, three of them with one
+  preview made after another, and three tunes of two channels for 503 ms. A
+  channel with no scan beside it was measured only over BRK-017's own files, not
+  these: 502 ms at most in ten minutes.
 - **Known limit: the drive must honor that priority.** Linux's mq-deadline
   scheduler, its default for hard drives, does from kernel 5.14, and so does
-  BFQ. The published Docker image needs nothing for it. A drive with no
-  scheduler, a network folder's server, and macOS and Windows ignore it. There a
-  check runs as it did before, two at once while a channel is on the air, and
-  very large files can still pause delivery past 700 ms. A viewer usually has
-  about ten seconds in hand ([ADR 0018](../../../../adrs/0018-join-backlog.md)),
-  so only one with little, such as the first on a channel that has just started
-  a program, could see it.
+  BFQ. The published Docker image needs nothing for it on Linux. These ignore
+  it: a drive with no scheduler; a network folder's server; macOS and Windows,
+  Docker Desktop there included, whose folders reach the container through a
+  file-sharing layer; and pooled drives, since mergerfs and Unraid's user shares
+  read in a process of their own and ZFS schedules its own reads. Docker Desktop
+  and pools are from how they work, not measured, and kraziTV cannot tell, so
+  its log says nothing. There a check runs as it did before, two at once while a
+  channel is on the air, and very large files can still pause delivery past
+  700 ms. A viewer usually has about ten seconds in hand ([ADR
+  0018](../../../../adrs/0018-join-backlog.md)), so only one with little, such as
+  the first on a channel that has just started a program, could see it.
 - **Known limit: the channel's own FFmpeg can crash.** Three times on 2026-12-30,
   each beside a scan with previews being made, it crashed at the same
   instruction of x264 (`trellis_coefn`), the last two times on the same episode.
@@ -491,8 +497,16 @@ What could be tried next, none of it built:
   happened before idle priority too. Whether the load beside it plays a part is
   not known.
 - **Beside a program that never stops reading, a check hardly gets on**: 0.4 to
-  0.8 MB/s against 25 to 38 at normal priority. Its time limit is therefore the
-  file's length plus six hours, so that a night's backup fails no file.
+  0.8 MB/s against 25 to 38 at normal priority, for the sound pass of one check.
+  Its time limit is therefore the file's length plus six hours, so that a night's
+  backup fails few files. It can still fail a large one: at that rate the sound
+  pass of a two-hour movie at 14 Mbit/s takes 4 to 9 hours, against a limit of 8.
+- **Known limit: a check that hangs holds its place until that limit.** Two that
+  hang while a channel is on the air hold both places, so nothing else is checked
+  for about 6.5 hours with episodes, and each may hang again on its retry, about
+  13 hours in all. A viewer tuning in makes it likelier, since the two checks that
+  have run longest are the ones that go on. A long backup is far commoner than two
+  hung checks, so the limit favors the backup.
 - **There is no stored queue.** What is left is worked out from the catalog, the
   schedules, and the finished rows, then sorted by next airtime. New files, lost
   files, and restarts therefore need no special handling. Only the owner's
@@ -604,8 +618,11 @@ Trust is derived from candidates and edits, never stored.
 - A rescan keeps every point the owner added and none they removed.
 - Changing the rules' version updates trust without decoding any file.
 - A break scan running at full speed causes no gap in a channel on the air.
-  Met, with no delivery pause of 700 ms, where the drive honors idle priority;
-  the known limit under [Running](#running) says where it does not.
+  **Not fully met**, as the known limits under [Running](#running) say. The
+  drive's part is met where the drive honors idle priority: no delivery pause
+  reached 700 ms. Where it does not, very large files can still pause delivery.
+  The channel's own FFmpeg can also crash beside a scan, for a cause still open,
+  and `test:break-scan` has yet to pass whole since it was reworked.
 - A file added to a channel with commercials is checked after the next catalog
   scan with no other action, and no unchanged file is decoded again unless the
   owner asks.

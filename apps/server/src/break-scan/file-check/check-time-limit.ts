@@ -8,7 +8,8 @@ import { TOO_LONG_REASON } from "./failure-reasons.js";
  * What a check may take beyond the file's own length. A check takes a small
  * part of that length on an idle machine, but it leaves the drive to everything
  * else, so a backup or a copy that never stops reading all but halts it. That
- * is no fault of the file: a night of it must not fail the check.
+ * is no fault of the file, and this outlasts most of them. The price is that a
+ * check that hangs keeps its place this long.
  */
 const SPARE_MS = 6 * 60 * 60_000;
 /** Covers both of the grace periods a stopped FFmpeg gets before it is killed. */

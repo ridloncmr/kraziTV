@@ -1,6 +1,8 @@
 import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { constants, getPriority } from "node:os";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { constants, getPriority, tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -221,6 +223,32 @@ describe("NodeProcessSpawner", () => {
       expect(onFailure).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ code: "ENOENT" }),
       );
+    },
+  );
+
+  it.runIf(process.platform === "linux")(
+    "still runs a child where the system refuses ionice, and says why",
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), "krazitv-ionice-"));
+      try {
+        await writeFile(
+          join(directory, "ionice"),
+          "#!/bin/sh\necho 'not permitted' >&2\nexit 1\n",
+          { mode: 0o755 },
+        );
+        vi.stubEnv("PATH", directory);
+        const onFailure = vi.fn();
+        const { exited } = new NodeProcessSpawner({
+          lowPriority: { onFailure, yieldsDrive: true },
+        }).spawn({ command: process.execPath, args: ["-e", ""] });
+
+        await expect(exited).resolves.toEqual({ code: 0, signal: null });
+        expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+          new Error("ionice exited with code 1: not permitted"),
+        );
+      } finally {
+        await rm(directory, { recursive: true });
+      }
     },
   );
 });
