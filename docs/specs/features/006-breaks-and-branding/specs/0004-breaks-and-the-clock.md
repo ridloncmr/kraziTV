@@ -135,7 +135,7 @@ minutes or more counts as one.
   claim until one can take it, however many cycles pass. Once any series has a
   bumper of its own, a bumper held back because the break before aired it, at 17
   of a show's breaks without airing there, airs at that show's next break anyway,
-  so no show goes without one for good.
+  so no show with a bumper of its own goes without one for good.
   Bumpers going to a break and coming back have separate cycles, and a **Coming
   back** bumper never airs between shows.
 - Filler airs only between shows: while the time left is longer than **Longest

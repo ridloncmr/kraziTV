@@ -222,6 +222,62 @@ describe("re-adding a removed root's path", () => {
     ).resolves.toEqual([]);
   });
 
+  it("waits while an airing entry holds one of the old root's items as a clip", async () => {
+    const { server, db, clock } = await startScheduleScenarioServer();
+    const normalized = normalizeMediaPath(rootPath, currentPathPlatform());
+    await db
+      .updateTable("media_roots")
+      .set({ path: normalized!.path, path_key: normalized!.pathKey })
+      .execute();
+    // The first episode is of a root that stays, and airs a clip of the other.
+    await db
+      .insertInto("media_roots")
+      .values({ ...rootFixture, id: "kept", path: "/kept", path_key: "/kept" })
+      .execute();
+    await db
+      .updateTable("media_items")
+      .set({ media_root_id: "kept" })
+      .where("id", "=", "item-001")
+      .execute();
+    const entry = await db
+      .selectFrom("schedule_entries")
+      .select("id")
+      .orderBy("sequence_number")
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto("schedule_entry_breaks")
+      .values({ schedule_entry_id: entry.id, position: 0, offset_ms: null })
+      .execute();
+    await db
+      .insertInto("schedule_break_clips")
+      .values({
+        schedule_entry_id: entry.id,
+        break_position: 0,
+        position: 0,
+        source_kind: "media_item",
+        media_item_id: "item-002",
+        kind: "filler",
+        duration_ms: 30_000,
+      })
+      .execute();
+    clock.advance(5 * MINUTE);
+    await send(server, "POST", "/catalog-removals", {
+      ...ROOT_TARGET,
+      allowUnschedulable: true,
+    });
+
+    const reAdd = () =>
+      send(server, "POST", "/media-roots", { path: rootPath });
+    await expect(reAdd()).resolves.toMatchObject({
+      status: 409,
+      body: { error: { airingUntil: iso(T0 + 22 * MINUTE) } },
+    });
+
+    clock.set(T0 + 22 * MINUTE);
+    await expect(reAdd()).resolves.toMatchObject({ status: 201 });
+  });
+
   it("still refuses a path that a cataloged root holds", async () => {
     const { server, db } = await startScheduleScenarioServer();
     const normalized = normalizeMediaPath(rootPath, currentPathPlatform());

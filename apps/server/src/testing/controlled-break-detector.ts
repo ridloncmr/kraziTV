@@ -10,6 +10,8 @@ interface PendingDecode<Found> {
   path: string;
   facts: BreakDetectionFacts;
   stop: AbortController;
+  /** Ends FFmpeg's run in a failure, before it is known whose fault that was. */
+  failRun(): void;
   resolve(found: Found | undefined): void;
   reject(error: unknown): void;
 }
@@ -88,9 +90,10 @@ function pendingDecodes<Found>(
     path: string,
     facts: BreakDetectionFacts,
     stop: AbortController,
+    failRun: () => void,
   ): Promise<Found | undefined> =>
     new Promise((resolve, reject) => {
-      runs.push({ path, facts, stop, resolve, reject });
+      runs.push({ path, facts, stop, failRun, resolve, reject });
       const answer = answerNow();
       if (answer !== undefined || stop.signal.aborted) resolve(answer);
       stop.signal.addEventListener("abort", () => resolve(undefined), {

@@ -222,6 +222,15 @@ describe("generation with breaks: timing", () => {
     }
   });
 
+  it("never ends an entry before its media, and ends one with no breaks exactly with it", () => {
+    const { entries } = generate(busy);
+    const withoutBreaks = entries.filter(({ breaks }) => breaks === undefined);
+
+    expect(entries.every((entry) => breaksMs(entry) >= 0)).toBe(true);
+    expect(withoutBreaks.length).toBeGreaterThan(0);
+    expect(withoutBreaks.every((entry) => breaksMs(entry) === 0)).toBe(true);
+  });
+
   it("counts only the shows' own lengths toward an airtime turn", () => {
     const { entries, blocks } = generate({
       assignments: [

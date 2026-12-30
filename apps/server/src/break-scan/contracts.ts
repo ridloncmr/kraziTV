@@ -100,6 +100,11 @@ export interface BreakSummary extends Pick<
 /** One media item's breaks, and whether a check of it is due or under way. */
 export interface ItemBreaks extends Omit<StoredItemBreaks, "isRequested"> {
   request: "waiting" | "checking" | null;
+  /**
+   * Whether FFmpeg is what keeps it waiting, as `BreakScanProgress` says. False
+   * during a media scan, which holds it up either way, and nothing tries FFmpeg.
+   */
+  cannotUseFfmpeg: boolean;
 }
 
 /** The files a media scan of one root read, by when it cataloged them. */
@@ -127,10 +132,16 @@ export type MeasuringStart = "started" | "given_up" | "not_found";
 export interface BreakScanProgress {
   isPaused: boolean;
   /**
-   * Whether a check the owner did not ask for has started since the server did.
-   * It is not stored: whatever is left starts again after a restart.
+   * Whether FFmpeg has started on a file the owner did not ask for since the
+   * server did. It is not stored: whatever is left starts again after a restart.
    */
   hasStartedUnasked: boolean;
+  /**
+   * Whether FFmpeg did not work when last tried, as when it is missing or
+   * damaged, and has not been seen to start since. Nothing can be checked then, and the files wait without using
+   * up a try.
+   */
+  cannotUseFfmpeg: boolean;
   /** Whether a media scan is running, which no check starts beside. */
   isScanning: boolean;
   /** How many files may be checked at once now, fewer while a channel is on the air. */

@@ -44,12 +44,27 @@ export interface ResolvedMember extends BucketMember {
   clipCount: number;
   /** How many could be played, and are left out only for being too short. */
   tooShortCount: number;
+  /**
+   * Only in the Infomercials bucket: how many of its clips are longer than the
+   * infomercial window, and so never air.
+   */
+  tooLongForWindowCount?: number;
+  /**
+   * Only in the Infomercials bucket: how many could be played but are under
+   * the duration floor every program must meet. Each is also counted too short.
+   */
+  underDurationFloorCount?: number;
 }
 
 /** One bucket with what each member gives it, and the clips that makes. */
 export interface ResolvedBucket {
   bucket: Bucket;
   members: ResolvedMember[];
+  /**
+   * Only on the Infomercials bucket: whether it holds a program its window
+   * could ever air. Without one the channel has no infomercial window.
+   */
+  givesWindow?: boolean;
   /**
    * Each clip once, in the order of the members and what they hold. Every
    * bucket's name which way they face, though only a bumper's is used.

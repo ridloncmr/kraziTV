@@ -1,4 +1,4 @@
-import { ADS_PER_HOUR_MS, type BreakSettings } from "@krazitv/krazi-brain";
+import { ADS_PER_HOUR_MS } from "@krazitv/krazi-brain";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
@@ -8,6 +8,7 @@ import { idParams } from "../http/request-schemas.js";
 import { configurationChange } from "../schedules/channel-input-change.js";
 import type { ScheduleService } from "../schedules/schedule-service.js";
 import type { BreakSettingsRepository } from "./break-settings-repository.js";
+import type { ChannelBreakSettings } from "./contracts.js";
 
 const adAmount = z.enum(["light", "normal", "heavy"]);
 
@@ -19,7 +20,17 @@ const settingsFields = z.strictObject({
   adsInMovies: adAmount,
   movieBreaks: z.enum(["throughout", "before_and_after_only"]),
   longestBreakMinutes: z.number().int().min(1).max(10),
-}) satisfies z.ZodType<BreakSettings>;
+  // Only their shape: which minutes make a window depends on both, and a
+  // change may name one, so the write decides with the other as saved.
+  infomercialStartMinute: z.number(),
+  infomercialEndMinute: z.number(),
+  hideInfomercialTitles: z.boolean(),
+}) satisfies z.ZodType<ChannelBreakSettings>;
+
+const WINDOW_FIELDS = [
+  "infomercialStartMinute",
+  "infomercialEndMinute",
+] as const;
 
 const changesBody = settingsFields
   .partial()
@@ -46,6 +57,7 @@ export function registerBreakSettingsRoutes(
   });
 
   // Takes effect after the airing program, which keeps the breaks it has.
+  // Hiding titles changes only how the guide reads, so it regenerates nothing.
   server.patch("/channels/:id/break-settings", async (request, reply) => {
     const { id } = idParams.parse(request.params);
     const body = changesBody.safeParse(request.body);
@@ -59,13 +71,30 @@ export function registerBreakSettingsRoutes(
         breakSettings.change(trx, id, body.data, now),
       ),
     );
-    return result.kind === "channel_not_found"
-      ? sendChannelNotFound(reply, id)
-      : toApiBreakSettings(result.settings);
+    switch (result.kind) {
+      case "channel_not_found":
+        return sendChannelNotFound(reply, id);
+      case "invalid_window":
+        return sendInvalidRequest(
+          reply,
+          windowError(body.data, result.message),
+        );
+      default:
+        return toApiBreakSettings(result.settings);
+    }
   });
 }
 
 // Gives what each amount means with the settings, so the screen holds no copy.
-function toApiBreakSettings(settings: BreakSettings) {
+function toApiBreakSettings(settings: ChannelBreakSettings) {
   return { settings, adsPerHourMs: ADS_PER_HOUR_MS };
+}
+
+// Blames the ends the change named, because the saved ones made a window.
+function windowError(changes: Partial<ChannelBreakSettings>, message: string) {
+  return new z.ZodError(
+    WINDOW_FIELDS.filter((field) => changes[field] !== undefined).map(
+      (field) => ({ code: "custom", path: [field], message, input: undefined }),
+    ),
+  );
 }

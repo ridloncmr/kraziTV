@@ -69,6 +69,7 @@ export const scheduleEntryFixture: Insertable<ScheduleEntryTable> = {
   media_collection_id: collectionFixture.id,
   playback_mode: "chronological",
   playback_index: 0,
+  last_break_media_item_ids: null,
   created_at: FIXTURE_TIME,
   updated_at: FIXTURE_TIME,
 };

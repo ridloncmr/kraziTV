@@ -23,10 +23,10 @@ import type {
   RotationCheckpoint,
 } from "../contracts.js";
 import { turnlessBlock } from "../rotation/turnless-block.js";
-import { findInfomercialNight } from "./infomercial-window.js";
-
-const MINUTE_MS = 60_000;
-const DAY_MINUTES = 24 * 60;
+import {
+  findInfomercialNight,
+  fitsInfomercialWindow,
+} from "./infomercial-window.js";
 
 /** One infomercial aired in place of a turn, for the generator to record. */
 interface InfomercialAiring {
@@ -253,10 +253,8 @@ export function findNightInEffect(
  * longer than an ordinary night from **From** to **To**.
  */
 function canEverAir(program: Infomercial, window: TimeWindow): boolean {
-  const minutes =
-    (window.endMinute - window.startMinute + DAY_MINUTES) % DAY_MINUTES;
   return (
     isSchedulableMedia(program) &&
-    (program.durationMs ?? 0) <= minutes * MINUTE_MS
+    fitsInfomercialWindow(program.durationMs ?? 0, window)
   );
 }

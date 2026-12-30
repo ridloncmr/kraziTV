@@ -72,14 +72,15 @@ describe("005_schedules", () => {
     const database = await seedScheduleInputs();
     const invalid: Insertable<ScheduleEntryTable>[] = [
       { ...scheduleEntryFixture, title: " " },
-      { ...scheduleEntryFixture, ends_at: scheduleEntryFixture.ends_at + 1 },
-      { ...scheduleEntryFixture, duration_ms: 0, ends_at: 0, starts_at: 0 },
+      // 056 lets an entry end at another time than its media, but not at its start.
+      { ...scheduleEntryFixture, ends_at: scheduleEntryFixture.starts_at },
+      { ...scheduleEntryFixture, duration_ms: 0 },
       { ...scheduleEntryFixture, sequence_number: -1 },
       { ...scheduleEntryFixture, playback_mode: "shuffle" as "random" },
       { ...scheduleEntryFixture, playback_mode: null },
       { ...scheduleEntryFixture, playback_index: null },
       { ...scheduleEntryFixture, playback_index: -1 },
-      { ...scheduleEntryFixture, starts_at: 0.5, ends_at: 3_600_000.5 },
+      { ...scheduleEntryFixture, starts_at: 0.5 },
     ];
 
     for (const entry of invalid) {
