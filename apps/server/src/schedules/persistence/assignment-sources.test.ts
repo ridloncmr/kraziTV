@@ -10,16 +10,13 @@ import {
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
-import {
-  assignmentFixture,
-  channelFixture,
-} from "../../testing/channel-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
+import { insertMixedAssignment } from "../../testing/schedule-fixtures.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
-import { writeMembers } from "../../programming-assignments/persistence/assignment-members.js";
 import type { MemberSource } from "../../programming-assignments/contracts.js";
 import {
   loadCollectionMembers,
@@ -55,16 +52,7 @@ async function seedShows(
     FIXTURE_TIME,
   );
   for (const [order, members] of shows.entries()) {
-    const show = {
-      ...assignmentFixture,
-      id: `show-${order}`,
-      assignment_order: order,
-    };
-    await db
-      .insertInto("programming_source_assignments")
-      .values(show)
-      .execute();
-    await writeMembers(db, show, members, FIXTURE_TIME);
+    await insertMixedAssignment(db, `show-${order}`, members, order);
   }
   return db;
 }

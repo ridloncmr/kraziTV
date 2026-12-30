@@ -2,25 +2,18 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   collectionFixture,
-  FIXTURE_TIME,
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
-import {
-  assignmentFixture,
-  channelFixture,
-} from "../../testing/channel-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
 import { countQueries } from "../../testing/query-counter.js";
+import { insertMixedAssignment } from "../../testing/schedule-fixtures.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
 } from "../../testing/test-environment.js";
 import type { MemberSource } from "../contracts.js";
-import {
-  findMemberAssigned,
-  findUnknownMember,
-  writeMembers,
-} from "./assignment-members.js";
+import { findMemberAssigned, findUnknownMember } from "./assignment-members.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -100,18 +93,8 @@ describe("findMemberAssigned", () => {
         { ...channelFixture, id: "other-channel", number: "70" },
       ])
       .execute();
-    const shows = {
-      series: [KNOWN_COLLECTION],
-      films: itemIds.map(file),
-    };
-    for (const [id, members] of Object.entries(shows)) {
-      const show = { ...assignmentFixture, id };
-      await db
-        .insertInto("programming_source_assignments")
-        .values(show)
-        .execute();
-      await writeMembers(db, show, members, FIXTURE_TIME);
-    }
+    await insertMixedAssignment(db, "series", [KNOWN_COLLECTION]);
+    await insertMixedAssignment(db, "films", itemIds.map(file));
     return db;
   }
 
