@@ -208,7 +208,12 @@ describe("detectSilences", () => {
       { ffmpegPath: "ffmpeg", spawner, versionSpawner },
       stop,
     );
-    const rejection = expect(detection).rejects.toThrow(FfmpegStartError);
+    const rejection = expect(detection).rejects.toEqual(
+      new FfmpegStartError(
+        "it does not work at all: asked for its version, it gave none within " +
+          "30 seconds (FFmpeg exited with code 1)",
+      ),
+    );
     child.exit({ code: 1, signal: null });
     await vi.waitFor(() => expect(versionSpawner.spawn).toHaveBeenCalledOnce());
 

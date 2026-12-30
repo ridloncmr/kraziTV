@@ -1,4 +1,7 @@
-import { doesProgramWork } from "../../child-process/does-program-work.js";
+import {
+  DOES_NOT_WORK,
+  doesProgramWork,
+} from "../../child-process/does-program-work.js";
 import { withinBudget } from "../../child-process/within-budget.js";
 import type { ChapterMark } from "../contracts.js";
 import { MediaProbeError } from "../media-probe-error.js";
@@ -42,7 +45,11 @@ export async function readChapters(
         spawner,
         stop.signal,
       );
-      throw isFileAtFault || stop.signal.aborted ? error : spawnError(error);
+      if (isFileAtFault || stop.signal.aborted) throw error;
+      const detail = error instanceof Error ? error.message : String(error);
+      throw spawnError(
+        new Error(`${DOES_NOT_WORK} (${detail})`, { cause: error }),
+      );
     }
   });
 }

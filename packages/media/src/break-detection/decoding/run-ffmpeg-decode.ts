@@ -1,5 +1,8 @@
 import type { DecodeTools } from "../../child-process/contracts.js";
-import { doesProgramWork } from "../../child-process/does-program-work.js";
+import {
+  DOES_NOT_WORK,
+  doesProgramWork,
+} from "../../child-process/does-program-work.js";
 import { describeFailedExit } from "../../child-process/describe-failed-exit.js";
 import { isNotStartedExit } from "../../child-process/is-not-started-exit.js";
 import {
@@ -48,5 +51,5 @@ export async function runFfmpegDecode(
   if (stop.signal.aborted) return undefined;
   throw isFileAtFault
     ? new BreakDetectionError(failure)
-    : new FfmpegStartError(`it does not work at all (${failure})`);
+    : new FfmpegStartError(`${DOES_NOT_WORK} (${failure})`);
 }
