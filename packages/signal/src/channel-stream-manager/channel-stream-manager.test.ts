@@ -23,6 +23,7 @@ const createManager = (options: {
   timers?: FakeClock;
   idleGraceMs?: number;
   logger?: RecordingLogger;
+  onWorkerStarting?: () => void;
 }): ChannelStreamManager =>
   new ChannelStreamManager({
     authorization: options.authorization,
@@ -30,6 +31,7 @@ const createManager = (options: {
     timers: options.timers ?? new FakeClock(),
     idleGraceMs: options.idleGraceMs ?? 1_000,
     logger: options.logger ?? new RecordingLogger(),
+    onWorkerStarting: options.onWorkerStarting,
   });
 
 type LifecycleStop = {
@@ -133,6 +135,32 @@ describe("ChannelStreamManager", () => {
     timers.advanceBy(100);
     await settlePromises();
     expect(manager.hasWorkers()).toBe(false);
+    await manager.shutdown();
+  });
+
+  it("tells of each worker as it starts, already counted, and not of later viewers", async () => {
+    const workerFactory = new ControlledWorkerFactory();
+    const counted: boolean[] = [];
+    const manager = createManager({
+      authorization: new ScriptedAuthorization(),
+      workerFactory,
+      onWorkerStarting: () => counted.push(manager.hasWorkers()),
+    });
+
+    const first = manager.subscribe("channel-1");
+    await settlePromises();
+    expect(counted).toEqual([true]);
+
+    workerFactory.calls[0]?.result.resolve(new FakeManagedWorker("channel-1"));
+    await first;
+    await manager.subscribe("channel-1");
+    expect(counted).toEqual([true]);
+
+    const other = manager.subscribe("channel-2");
+    await settlePromises();
+    expect(counted).toEqual([true, true]);
+    workerFactory.calls[1]?.result.resolve(new FakeManagedWorker("channel-2"));
+    await other;
     await manager.shutdown();
   });
 

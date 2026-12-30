@@ -11,7 +11,9 @@
     "reset-password": "tsx src/reset-password.ts",
     "test": "vitest run src",
     "pretest:ffmpeg": "tsc -b ../../tsconfig.build.json",
-    "test:ffmpeg": "vitest run integration/",
+    "test:ffmpeg": "vitest run integration/ --exclude \"integration/library/**\"",
+    "pretest:break-scan": "tsc -b ../../tsconfig.build.json",
+    "test:break-scan": "vitest run integration/library/ --no-file-parallelism",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

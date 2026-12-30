@@ -79,6 +79,7 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
         assertListed: breakDetector.assertListed,
         channelsWithCommercials: async () => [channelFixture.id],
         maxRunning: 1,
+        isOnAir: () => false,
         isScanning: (): boolean => scanner.isAnyRootScanning(),
         timers: new ManualTimers(),
         now: clock.now,
