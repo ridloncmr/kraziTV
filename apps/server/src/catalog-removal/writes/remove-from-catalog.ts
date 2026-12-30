@@ -121,6 +121,7 @@ async function clearRemovedItems(
       loudness_measured_at: null,
       loudness_file_size: null,
       loudness_file_modified_at: null,
+      loudness_tries: 0,
     })
     .where("id", "in", items)
     .where("removed_at", "is", null)

@@ -33,6 +33,10 @@ import {
   findUnmeasured,
   findUnmeasuredTarget,
 } from "../loudness/find-unmeasured.js";
+import {
+  giveBackMeasuring,
+  startMeasuring,
+} from "../loudness/measuring-tries.js";
 import { saveLoudness } from "../loudness/save-loudness.js";
 import { countScannedFiles } from "../order/count-scanned-files.js";
 import { findAskedFiles, chooseAskedFiles } from "../order/find-asked-files.js";
@@ -63,8 +67,8 @@ const NEVER_ENDED_REASON = "kraziTV stopped during the last check of this file";
 
 /**
  * Stores the checks the owner asked for, what each check found, how loud clips
- * are, and the owner's edits, and reads which file to check next. A check is saved whole or not at
- * all, and only while its item is still cataloged.
+ * are, and the owner's edits, and reads which file to check next. A check is
+ * saved whole or not at all, and only while its item is still cataloged.
  */
 export class BreakScanRepository {
   readonly #db: Kysely<DatabaseSchema>;
@@ -241,6 +245,18 @@ export class BreakScanRepository {
     mediaItemId: string,
   ): Promise<BreakCheckTarget | undefined> {
     return findUnmeasuredTarget(this.#db, mediaItemId);
+  }
+
+  /** Counts a try of measuring one of them, as `startMeasuring` says. */
+  startMeasuring(target: BreakCheckTarget, now: number): Promise<boolean> {
+    return runImmediateTransaction(this.#db, (trx) =>
+      startMeasuring(trx, target, now),
+    );
+  }
+
+  /** Gives back the try of a measuring that says nothing about its file. */
+  giveBackMeasuring(mediaItemId: string): Promise<void> {
+    return giveBackMeasuring(this.#db, mediaItemId);
   }
 
   /** Stores how measuring one of them ended, as `saveLoudness` says. */

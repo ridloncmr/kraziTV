@@ -1,5 +1,6 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
+import { FfmpegStartError } from "@krazitv/media";
 import type { ScheduledTask, TimerScheduler } from "@krazitv/signal";
 import type { FastifyBaseLogger } from "fastify";
 
@@ -21,6 +22,7 @@ import type {
   ScannedFiles,
 } from "./contracts.js";
 import { checkFile, type FileDecoders } from "./file-check/check-file.js";
+import { CountedTries } from "./file-check/counted-tries.js";
 import {
   MediaRootReads,
   type MediaRootReadsOptions,
@@ -31,8 +33,9 @@ import { FilesLeftOrder, type FilesLeft } from "./order/files-left-order.js";
 import type { BreakScanRepository } from "./persistence/break-scan-repository.js";
 
 /**
- * How long after storage failed the service looks again. Not less than a media
- * root rests, since each look tries the roots that cannot be read again.
+ * How long after storage failed, or FFmpeg could not be started to measure a
+ * file, the service looks again. Not less than a media root rests, since each
+ * look tries the roots that cannot be read again.
  */
 const STORAGE_REST_MS = 10 * 60_000;
 
@@ -63,7 +66,10 @@ interface BreakScanOptions
 
 /** One filling of the free places. */
 interface Filling {
-  /** Set once a check it started could not be stored; it then starts no more. */
+  /**
+   * Set once a check it started could not be made or stored; it then starts no
+   * more.
+   */
   isStopped: boolean;
 }
 
@@ -71,7 +77,7 @@ interface Filling {
 interface RunningCheck {
   target: BreakCheckTarget;
   startedAt: number;
-  /** What started it, and stops if it cannot be stored. */
+  /** What started it, and stops if it cannot be made or stored. */
   filling: Filling;
   /**
    * Aborted when shutdown, a pause, a channel starting, a removal or a new clip
@@ -97,11 +103,12 @@ interface RunningCheck {
  * of all but a file the owner wants at once, to have their loudness measured;
  * no list or count tells of them. A failed file gets one retry an hour later.
  * One that is not on the disk, or whose media root cannot be read, waits until
- * it is back. Once a check cannot be stored, no more start until another one
- * can be or a while has passed. While paused, only the files the owner wants
- * checked even then are. Only requests, tries and the pause are stored. What is
- * left is worked out from the catalog, so a shutdown, a pause or a channel
- * starting loses only the work of the checks it stops.
+ * it is back. Once a check cannot be stored, or FFmpeg cannot be started to
+ * measure a file, no more start until another check ends well or a while has
+ * passed. While paused, only the files the owner wants checked even then are.
+ * Only requests, tries and the pause are stored. What is left is worked out from
+ * the catalog, so a shutdown, a pause or a channel starting loses only the work
+ * of the checks it stops.
  */
 export class BreakScanService {
   readonly #options: BreakScanOptions;
@@ -110,11 +117,9 @@ export class BreakScanService {
   readonly #running = new Map<string, RunningCheck>();
   /** Files passed over until their rest ends, a look or a request for them. */
   readonly #resting: RestingFiles;
-  /**
-   * The files whose check says nothing about them, but whose try is still
-   * counted as giving it back failed too. Two of those would give the file up.
-   */
-  readonly #owedTries = new Set<string>();
+  /** The tries of checks for breaks, and apart from them those of measuring. */
+  readonly #checkTries: CountedTries;
+  readonly #measureTries: CountedTries;
   /** What to check unasked, in order; whatever may change it says so here. */
   readonly #left: FilesLeftOrder;
   /** What to measure the loudness of. */
@@ -152,7 +157,16 @@ export class BreakScanService {
       ...options,
       unreadableRootIds: () => this.#roots.restingIds(),
     });
-    this.#unmeasured = new UnmeasuredFiles(options.breaks);
+    const { breaks, now } = options;
+    this.#unmeasured = new UnmeasuredFiles(breaks);
+    this.#checkTries = new CountedTries({
+      start: (target) => breaks.startTry(target, now()),
+      giveBack: (id) => breaks.giveBackTry(id),
+    });
+    this.#measureTries = new CountedTries({
+      start: (target) => breaks.startMeasuring(target, now()),
+      giveBack: (id) => breaks.giveBackMeasuring(id),
+    });
   }
 
   /** Reads the stored pause; run before the first look or request. */
@@ -622,19 +636,20 @@ export class BreakScanService {
       this.#end(check);
       this.#fillPlaces();
     } catch (err) {
-      // Only storage can fail here. The place stays empty until another check
-      // ends well or the next look, which then passes this file over: taken
-      // first again, it would be decoded over and over and hold up the others.
+      // Storage failed, or FFmpeg could not be started to measure a file. The
+      // place stays empty until another check ends well or the next look, which
+      // then passes this file over: taken first again, it would be decoded over
+      // and over and hold up the others.
       check.filling.isStopped = true;
       this.#restStorage();
       // One that was called off was not decoded, and starts over as it should.
       if (!check.calledOff.signal.aborted) {
-        this.#resting.add(mediaItemId, "not_stored");
+        this.#resting.add(mediaItemId, "not_made");
       }
       this.#end(check);
       this.#options.log.error(
         { err, mediaItemId },
-        "Saving what a check found failed",
+        "A check could not be made, or not be stored",
       );
     }
   }
@@ -651,22 +666,17 @@ export class BreakScanService {
   }
 
   /**
-   * Counts a try, checks the file and saves how it went. The try is given back
-   * unless that was saved: a check that was called off, was not needed, or could
-   * not be stored says nothing about the file, nor does one whose file or media
-   * root could not be reached. A request then stays for its own turn.
+   * Checks the file and saves how it went. Its try is given back unless that
+   * was saved: a check that was called off, was not needed, or could not be
+   * stored says nothing about the file, nor does one whose file or media root
+   * could not be reached. A request then stays for its own turn.
    */
   async #check(check: RunningCheck): Promise<void> {
     const { breaks, now } = this.#options;
     const { target } = check;
-    if (this.#owedTries.has(target.mediaItemId)) {
-      await this.#giveBackTry(target.mediaItemId);
-    }
-    if (!(await breaks.startTry(target, now()))) return;
-    let isSaved = false;
-    try {
+    await this.#checkTries.run(target, async () => {
       const end = await this.#lookThrough(check, this.#options.detect);
-      if (end === undefined) return;
+      if (end === undefined) return false;
       if (end.kind === "failed") {
         this.#options.log.warn(
           { err: end.error, mediaItemId: target.mediaItemId },
@@ -674,30 +684,34 @@ export class BreakScanService {
         );
       }
       await breaks.finish(target, end, now(), () => check.isAskedAgain);
-      isSaved = true;
-    } finally {
-      if (!isSaved) await this.#giveBackTry(target.mediaItemId);
-    }
+      return true;
+    });
   }
 
   /**
    * Measures one file and stores its loudness, or that it has none: one that
-   * fails, or is not the cataloged file, is left alone until it changes. No try
-   * is counted, and one that was called off or could not be reached stays listed.
+   * fails, or is not the cataloged file, is left alone until it changes. One
+   * that was called off or could not be reached stays listed, its try given
+   * back. So does one FFmpeg could not be started for: that would most likely
+   * go wrong for every file, so it ends the filling as failing storage does.
    */
   async #measure(check: RunningCheck): Promise<void> {
     const { breaks, measureLoudness, now, log } = this.#options;
     const { target } = check;
-    const end = await this.#lookThrough(check, measureLoudness);
-    if (end === undefined) return;
-    if (end.kind === "failed") {
-      log.warn(
-        { err: end.error, mediaItemId: target.mediaItemId },
-        "Measuring how loud a file is failed",
-      );
-    }
-    const loudnessLufs = end.kind === "found" ? end.found.loudnessLufs : null;
-    await breaks.saveLoudness(target, loudnessLufs, end.stamp, now());
+    await this.#measureTries.run(target, async () => {
+      const end = await this.#lookThrough(check, measureLoudness);
+      if (end === undefined) return false;
+      if (end.kind === "failed") {
+        if (end.error instanceof FfmpegStartError) throw end.error;
+        log.warn(
+          { err: end.error, mediaItemId: target.mediaItemId },
+          "Measuring how loud a file is failed",
+        );
+      }
+      const loudnessLufs = end.kind === "found" ? end.found.loudnessLufs : null;
+      await breaks.saveLoudness(target, loudnessLufs, end.stamp, now());
+      return true;
+    });
   }
 
   /**
@@ -731,12 +745,5 @@ export class BreakScanService {
       return undefined;
     }
     return end;
-  }
-
-  /** Gives back a try, which stays owed until that is stored. */
-  async #giveBackTry(mediaItemId: string): Promise<void> {
-    this.#owedTries.add(mediaItemId);
-    await this.#options.breaks.giveBackTry(mediaItemId);
-    this.#owedTries.delete(mediaItemId);
   }
 }

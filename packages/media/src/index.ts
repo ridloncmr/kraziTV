@@ -45,6 +45,7 @@ export { readEach } from "./drive-calls/read-each.js";
 export { MediaDiscoveryError } from "./discovery/media-discovery-error.js";
 export { listMediaFolders } from "./discovery/folders/list-media-folders.js";
 export { BreakDetectionError } from "./break-detection/break-detection-error.js";
+export { FfmpegStartError } from "./break-detection/ffmpeg-start-error.js";
 export type {
   BreakCandidate,
   BreakDetectionFacts,

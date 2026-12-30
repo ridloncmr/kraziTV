@@ -25,6 +25,7 @@ export async function saveLoudness(
       loudness_measured_at: measuredAt,
       loudness_file_size: stamp.fileSize,
       loudness_file_modified_at: stamp.fileModifiedAt,
+      loudness_tries: 0,
     })
     .where("id", "=", target.mediaItemId)
     .where("removed_at", "is", null)

@@ -4,6 +4,7 @@ import { FakeProcess, FakeProcessSpawner } from "../../testing/fake-process.js";
 import { soundReport } from "../../testing/sound-report.js";
 import { BreakDetectionError } from "../break-detection-error.js";
 import type { BreakDetectionFacts } from "../contracts.js";
+import { FfmpegStartError } from "../ffmpeg-start-error.js";
 import { detectSilences } from "./detect-silences.js";
 
 const MEDIA_PATH = "/media/Show é S01E01.mkv";
@@ -147,8 +148,20 @@ describe("detectSilences", () => {
     const detection = detect();
     child.fail(new Error("spawn ENOENT"));
 
-    await expect(detection).rejects.toEqual(
-      new BreakDetectionError("FFmpeg could not be started: spawn ENOENT"),
+    await expect(detection).rejects.toThrow(FfmpegStartError);
+    await expect(detection).rejects.toThrow(
+      "FFmpeg could not be started: spawn ENOENT",
     );
   });
+
+  it.each([126, 127])(
+    "tells code %i, of a program that could not start FFmpeg, from a bad file",
+    async (code) => {
+      const detection = detect();
+      child.stderr.write("ionice: failed to execute ffmpeg\n");
+      child.exit({ code, signal: null });
+
+      await expect(detection).rejects.toThrow(FfmpegStartError);
+    },
+  );
 });

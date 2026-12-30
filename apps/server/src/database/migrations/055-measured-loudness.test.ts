@@ -15,7 +15,7 @@ it("leaves every existing file unmeasured", async () => {
   await db.insertInto("media_roots").values(rootFixture).execute();
   await db
     .insertInto("media_items")
-    .values({ ...itemFixture, loudness_lufs: -20.5, loudness_measured_at: 1 })
+    .values({ ...itemFixture, loudness_lufs: -20.5, loudness_tries: 1 })
     .execute();
   const legacy = db as Kysely<unknown>;
   await measuredLoudnessMigration.down?.(legacy);

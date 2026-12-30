@@ -681,10 +681,15 @@ settings too.
 
 Complete on 2026-12-30. The break scan's service measures every available clip
 and whatever else a bucket holds, shortest first and ahead of shows, in the same
-places and under the same limits as its checks. Decided without the owner: a
-file the owner wants checked at once still goes first, and a file a check for
-breaks has already listened to is not measured again, even when it is a clip.
-CLOCK-013 reads `loudness_lufs`, else the break scan's.
+places and under the same limits as its checks. A version of a file that ends the
+server twice while it is measured is left unmeasured. CLOCK-011 and CLOCK-013
+read a file's loudness only through `currentLoudness` in `break-scan/loudness/`,
+since either stored figure may be of an earlier version of the file. Decided without the owner: a file the owner wants
+checked at once still goes first, while one moved up with **Check next** waits
+behind clips; a file a check for breaks has already listened to is not measured
+again, even when it is a clip; an infomercial is measured in no bucket too; and
+when FFmpeg cannot be started, nothing is held against the clip and measuring
+starts again later.
 
 **Goal**: Every clip, and anything else in a bucket, has a measured loudness soon
 after it becomes one.
@@ -922,7 +927,8 @@ schedule rows, and a transition commits only if it still matches.
 - `@krazitv/signal`'s playout contract: the cursor's position, and on a
   selected item its clip kind, the canvas source, and the two loudness values.
   The mapping in `signal-playout-mapping.ts` fills them. A clip's
-  loudness is its own measurement, else its break scan's. The show's loudness is
+  loudness and the show's are both read with CLOCK-008's `currentLoudness`, which
+  passes over a figure of an earlier version of the file. The show's loudness is
   left empty for the break after a show, where CLOCK-013 uses the typical one.
 - The worker's playout projection and transition loop pass the position
   through.

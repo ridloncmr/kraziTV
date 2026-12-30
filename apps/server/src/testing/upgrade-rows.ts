@@ -253,7 +253,8 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
 
   55: `
     update media_items set loudness_lufs = -23.5, loudness_measured_at = 241,
-      loudness_file_size = 242, loudness_file_modified_at = 243
+      loudness_file_size = 242, loudness_file_modified_at = 243,
+      loudness_tries = 1
     where id = 'a';`,
 };
 

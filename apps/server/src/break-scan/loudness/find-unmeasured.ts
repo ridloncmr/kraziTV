@@ -4,6 +4,7 @@ import { selectHeldItems } from "../../channel-buckets/persistence/select-held-i
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { BreakCheckTarget, UnmeasuredFile } from "../contracts.js";
 import { selectTargets, toTarget } from "../persistence/find-check-target.js";
+import { isChecked, isMeasured } from "./current-loudness.js";
 
 /**
  * Lists the files whose loudness is still to be measured, shortest first, since
@@ -67,16 +68,5 @@ function needsLoudness(db: Kysely<DatabaseSchema>) {
   return sql<SqlBool>`(roots.enabled = 1 and items.has_audio = 1
     and (items.effective_clip_type != 'show'
       or items.id in (${selectHeldItems(db)}))
-    and not (items.loudness_measured_at is not null
-      and ${isOfCatalogedFile("items.loudness_file_size", "items.loudness_file_modified_at")})
-    and not (scans.rules_version is not null
-      and ${isOfCatalogedFile("scans.probed_file_size", "scans.probed_file_modified_at")}))`;
-}
-
-/** Says in SQL what `isCheckCurrent` says, so that a finished library lists no rows. */
-function isOfCatalogedFile(size: string, modifiedAt: string) {
-  return sql<SqlBool>`(items.probed_file_size is null
-    or items.probed_file_modified_at is null
-    or (${sql.ref(size)} is items.probed_file_size
-      and ${sql.ref(modifiedAt)} is items.probed_file_modified_at))`;
+    and not ${isMeasured()} and not ${isChecked()})`;
 }

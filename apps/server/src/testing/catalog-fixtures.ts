@@ -78,6 +78,7 @@ export const itemFixture: Insertable<MediaItemTable> = {
   loudness_measured_at: null,
   loudness_file_size: null,
   loudness_file_modified_at: null,
+  loudness_tries: 0,
 };
 
 /**

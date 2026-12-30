@@ -2,12 +2,15 @@ import type { ScheduledTask, TimerScheduler } from "@krazitv/signal";
 
 /**
  * How long files are left alone. Nothing else may notice that a missing one is
- * back unchanged, or that the result of the other kind can be stored again.
+ * back unchanged, or that what stopped a check of the other kind has passed.
  */
 const REST_MS = 60 * 60_000;
 
-/** Why a file rests: it is not on the disk, or its result could not be stored. */
-type RestReason = "missing" | "not_stored";
+/**
+ * Why a file rests: it is not on the disk, or its check could not be made for a
+ * reason that is no fault of the file, such as storage that failed.
+ */
+type RestReason = "missing" | "not_made";
 
 /**
  * The files the checks for breaks pass over for now, though their media root
