@@ -26,7 +26,7 @@ import {
   markFolderWords,
 } from "./folder-words.js";
 import { holdsCollection, useAddFolder } from "./use-add-folder.js";
-import { useOutcomeFocus } from "./use-outcome-focus.js";
+import { useOutcomeFocus } from "../bucket/use-outcome-focus.js";
 
 /** Keeps files whose TMDB match was accepted, which are likely real shows. */
 const MATCHED: MediaFilter = { matchState: ["matched"] };
