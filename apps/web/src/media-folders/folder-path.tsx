@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import type { FolderStep } from "./use-catalog-browsing.js";
+import type { FolderStep } from "./folder-step.js";
 
 /**
  * The way from the media roots down to the open folder, each part above it

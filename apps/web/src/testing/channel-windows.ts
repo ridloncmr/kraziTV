@@ -15,18 +15,21 @@ import {
  * every window being shown or minimized. Each window is a region named for
  * its title, as on the desktop. `onWatch` stands for the shell opening TV
  * and `openProgram` for it opening another program; `onCommercialsChanged`
- * stands for the tray following a change to a channel's commercials.
+ * stands for the tray following a change to a channel's commercials, and
+ * `onFolderTyped` for it counting the files left to look up again.
  */
 export function ChannelWindows({
   visible = true,
   onWatch = () => {},
   openProgram = () => {},
   onCommercialsChanged = () => {},
+  onFolderTyped = () => {},
 }: {
   visible?: boolean;
   onWatch?: (channelId: string) => void;
   openProgram?: (id: ProgramId) => void;
   onCommercialsChanged?: () => void;
+  onFolderTyped?: () => void;
 }) {
   const windows = usePropertiesTestWindows();
   return createElement(
@@ -52,6 +55,7 @@ export function ChannelWindows({
             openProgram,
             onWatch,
             onCommercialsChanged,
+            onFolderTyped,
           }),
       }),
     ),

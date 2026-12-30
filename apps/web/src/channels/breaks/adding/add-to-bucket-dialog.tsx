@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { RequestFeedback } from "../../../controls/dialogs/request-feedback.js";
 import { WindowDialog } from "../../../controls/dialogs/window-dialog.js";
 import type { ProgramId } from "../../../desktop/contracts.js";
 import type { ChannelBucket } from "../../../http/contracts/channel-buckets.js";
 import type { MediaCollectionSummary } from "../../../http/contracts/collections.js";
+import { RefreshScope } from "../../../http/resources/refresh-scope.js";
 import { useResource } from "../../../http/resources/use-resource.js";
+import type { PickedFolder } from "../../../media-folders/folder-picker.js";
 import {
   CollectionOrItemSearch,
   type FoundMember,
@@ -15,15 +17,20 @@ import {
   addFailure,
   bucketName,
   CHECK_WHAT_WAS_ADDED,
+  waitingForBucketWords,
 } from "../breaks-words.js";
 import { useBucketWrite } from "../bucket/use-bucket-write.js";
+import { AddFolderDialog } from "./add-folder-dialog.js";
+import { useOutcomeFocus } from "./use-outcome-focus.js";
 
 /**
  * Adds collections and single files to the end of one bucket, in the order
  * picked. The picker starts on the bucket's own type, and once that is cleared
  * offers everything, since a bucket takes any type. A failed write keeps the
  * dialog and its picks; `contents` is then read again under it, and a pick the
- * bucket turns out to hold already is no longer one to add.
+ * bucket turns out to hold already is no longer one to add. A folder is added
+ * by a dialog of its own at once, which leaves this one open only for picks
+ * still waiting.
  */
 export function AddToBucketDialog({
   path,
@@ -31,6 +38,8 @@ export function AddToBucketDialog({
   locked,
   visible,
   changed,
+  onDirtyChange,
+  onFolderTyped,
   onClose,
   openProgram,
 }: {
@@ -42,6 +51,10 @@ export function AddToBucketDialog({
   visible: boolean;
   /** Reads the buckets again after a write, whatever came of it. */
   changed: () => void;
+  /** Reports whether a folder is still being added, so closing the window asks first. */
+  onDirtyChange: (dirty: boolean) => void;
+  /** Follows a folder given a type here, which changes what is left to look up. */
+  onFolderTyped: () => void;
   onClose: () => void;
   /** Opens another program, which the picker needs for Media Library. */
   openProgram: (id: ProgramId) => void;
@@ -69,20 +82,24 @@ export function AddToBucketDialog({
         (pick) => memberKey(pick.member) !== memberKey(found.member),
       ),
     );
-  // Saving switches every control off, which would drop the focus out of the
-  // dialog, so it waits with the outcome. A failure lands there, below the
-  // picker and behind the buttons unless it is brought into sight.
-  const outcome = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (saving.error) outcome.current?.scrollIntoView({ block: "nearest" });
-  }, [saving.error]);
+  // The folder a collection is being made from, while its dialog is open.
+  const [folder, setFolder] = useState<PickedFolder>();
+  // The collection a folder just added, told while other picks still wait.
+  const [addedName, setAddedName] = useState<string>();
+  const outcome = useOutcomeFocus(saving.error);
   const canAdd = adding.length > 0 && !locked && !saving.pending;
   // Saves what the bucket holds followed by the picks, which may air any time.
   const add = () => {
     const added = adding.map(({ member }) => ({ source: member, hours: null }));
     setSent(adding);
+    setAddedName(undefined);
     outcome.current?.focus();
     void saving.write([...members, ...added], onClose);
+  };
+  /** Goes back to the picker, whose lists the folder's writes may have changed. */
+  const closeFolder = () => {
+    setFolder(undefined);
+    collections.refresh();
   };
   return (
     <WindowDialog
@@ -97,17 +114,27 @@ export function AddToBucketDialog({
         }}
       >
         <fieldset disabled={saving.pending}>
-          <CollectionOrItemSearch
-            collections={collections.data}
-            checked={new Set(adding.map(({ member }) => memberKey(member)))}
-            unavailable={held}
-            clipType={bucket}
-            visible={visible}
-            openProgram={openProgram}
-            onToggle={(found, checked) =>
-              checked ? setPicks((current) => [...current, found]) : drop(found)
-            }
-          />
+          {/* Reads what is listed again once the folder dialog closes. */}
+          <RefreshScope active={folder === undefined}>
+            <CollectionOrItemSearch
+              collections={collections.data}
+              checked={new Set(adding.map(({ member }) => memberKey(member)))}
+              unavailable={held}
+              clipType={bucket}
+              visible={visible}
+              openProgram={openProgram}
+              onPickFolder={(picked) => {
+                saving.clearError();
+                setAddedName(undefined);
+                setFolder(picked);
+              }}
+              onToggle={(found, checked) =>
+                checked
+                  ? setPicks((current) => [...current, found])
+                  : drop(found)
+              }
+            />
+          </RefreshScope>
           <RequestFeedback
             loading={collections.loading}
             error={collections.error}
@@ -118,13 +145,16 @@ export function AddToBucketDialog({
           <RequestFeedback
             loading={saving.pending}
             error={addFailure(saving.error, sent)}
-            message={saving.error && CHECK_WHAT_WAS_ADDED}
+            message={
+              saving.error
+                ? CHECK_WHAT_WAS_ADDED
+                : addedName &&
+                  `“${addedName}” was added to ${name}. Click Add to add what you selected too.`
+            }
           />
         </div>
         {locked && !saving.pending && (
-          <p className="secondary">
-            You can add once kraziTV has read {name} again.
-          </p>
+          <p className="secondary">{waitingForBucketWords(bucket)}</p>
         )}
         <div className="dialog-actions">
           <button type="submit" disabled={!canAdd}>
@@ -135,6 +165,31 @@ export function AddToBucketDialog({
           </button>
         </div>
       </form>
+      {/* Outside the form, or its own submit would send this one too. */}
+      {folder && (
+        <AddFolderDialog
+          folder={folder}
+          path={path}
+          contents={contents}
+          collections={collections}
+          locked={locked}
+          visible={visible}
+          changed={changed}
+          onDirtyChange={onDirtyChange}
+          onTyped={onFolderTyped}
+          onAdded={({ id, name: collectionName }) => {
+            const key = memberKey({
+              kind: "collection",
+              mediaCollectionId: id,
+            });
+            if (adding.every(({ member }) => memberKey(member) === key))
+              return onClose();
+            setAddedName(collectionName);
+            closeFolder();
+          }}
+          onClose={closeFolder}
+        />
+      )}
     </WindowDialog>
   );
 }
