@@ -475,7 +475,9 @@ What could be tried next, none of it built:
   extra checks had stopped. Two channels tuned in together paused for 580 and
   749 ms. These are pauses in delivery to the viewer, who usually has about ten
   seconds in hand ([ADR 0018](../../../../adrs/0018-join-backlog.md)), so one
-  this long should not be seen. The suite measures delivery, not a screen.
+  this long should not be seen. A viewer with little in hand, such as the first
+  on a channel that has just started a program, could see it. The suite measures
+  delivery, not a screen.
 - **There is no stored queue.** What is left is worked out from the catalog, the
   schedules, and the finished rows, then sorted by next airtime. New files, lost
   files, and restarts therefore need no special handling. Only the owner's
@@ -513,8 +515,8 @@ What could be tried next, none of it built:
   many library files directly. Nothing is made ahead of time or kept. **Known
   limit:** making them is not slowed for a channel on the air. With 29 clips made
   one after another beside a scan of two files, delivery paused for 1,064 ms in
-  the one run made, over the 700 ms ceiling. The viewer's ten seconds in hand
-  should cover that too.
+  the one run made, over the 700 ms ceiling. The ten seconds a viewer
+  usually has in hand should cover that too.
 - New break points reach entries generated afterward. They never change the
   entry airing.
 
@@ -586,9 +588,9 @@ Trust is derived from candidates and edits, never stored.
   remain.
 - A rescan keeps every point the owner added and none they removed.
 - Changing the rules' version updates trust without decoding any file.
-- A break scan running at full speed causes no gap in a channel on the air. A
-  delivery pause well inside the ten seconds a viewer has in hand, as under
-  [Running](#running), is not a gap.
+- A break scan running at full speed causes no gap in a channel on the air.
+  **Not fully met:** delivery can still pause for longer than the 700 ms ceiling,
+  as the known limits under [Running](#running) say.
 - A file added to a channel with commercials is checked after the next catalog
   scan with no other action, and no unchanged file is decoded again unless the
   owner asks.
