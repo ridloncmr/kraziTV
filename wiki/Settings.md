@@ -12,8 +12,8 @@ in the web app and needs no restart.
 
 - `PUBLIC_BASE_URL`, so Plex and other devices can reach kraziTV. See
   [Your address](Install#your-address).
-- `KRAZITV_PROGRAMMING_TIMEZONE` with Docker, so rules follow your clock.
-  See [The timezone](#the-timezone).
+- `KRAZITV_PROGRAMMING_TIMEZONE` with Docker, so rules and the hours
+  in a channel's breaks follow your clock. See [The timezone](#the-timezone).
 
 From source, also set `HOST=0.0.0.0`. Docker already does. Leave the rest
 out unless the table gives you a reason to set one.
@@ -23,7 +23,7 @@ out unless the table gives you a reason to set one.
 | `PUBLIC_BASE_URL`              | The address Plex and your browser use to reach kraziTV | `http://`, an address, and a port, such as `http://192.168.1.10:3000`. See [Your address](Install#your-address).                                                    | `http://127.0.0.1:` and the port, which only this computer can reach     |
 | `HOST`                         | Which devices kraziTV accepts connections from         | `0.0.0.0` for every device on your network, or `127.0.0.1` for this computer only                                                                                   | `127.0.0.1` from source; Docker sets `0.0.0.0` for you                   |
 | `PORT`                         | The port kraziTV listens on                            | A number from 1 to 65535. With Docker, change the first number of `-p` instead.                                                                                     | `3000`                                                                   |
-| `KRAZITV_PROGRAMMING_TIMEZONE` | The timezone rules and off-air times use               | A timezone name such as `America/New_York`. See [The timezone](#the-timezone).                                                                                      | The computer's timezone, which is UTC inside Docker                      |
+| `KRAZITV_PROGRAMMING_TIMEZONE` | The timezone rules, break hours, and off-air times use | A timezone name such as `America/New_York`. See [The timezone](#the-timezone).                                                                                      | The computer's timezone, which is UTC inside Docker                      |
 | `KRAZITV_DATA_DIR`             | Where kraziTV keeps its database                       | A folder path                                                                                                                                                       | `apps/server/data` from source; `/data` in Docker, which you should keep |
 | `KRAZITV_TUNER_COUNT`          | How many channels Plex may watch at once               | A number from 1 to 64. Raise it only if your computer keeps up; see [What you need](Install#what-you-need).                                                         | `2`                                                                      |
 | `KRAZITV_DEVICE_ID`            | The tuner ID Plex sees                                 | Eight letters or digits from 0-9 and A-F, such as `4B5A5457`. Change it only to run two copies of kraziTV on one Plex server.                                       | `4B5A5456`                                                               |
@@ -41,8 +41,9 @@ wrong with it. With Docker, read the log with `docker logs krazitv`.
 ## The timezone
 
 Rules say "8 PM" and off-air screens say "Programming resumes at 8:00 PM"
-in the programming timezone. Set `KRAZITV_PROGRAMMING_TIMEZONE` to your
-timezone's name:
+in the programming timezone. The [hours](Breaks#hours) you set on a
+channel's Breaks tab follow it too. Set `KRAZITV_PROGRAMMING_TIMEZONE` to
+your timezone's name:
 
 | Where you are                   | Put                   |
 | ------------------------------- | --------------------- |
@@ -68,7 +69,8 @@ You can leave it out when kraziTV runs from source on a computer set to your
 local time; kraziTV uses the computer's timezone. Docker containers run on
 UTC, so with Docker always set it. When it is left out on UTC, kraziTV's
 log warns you. The dialog that creates or edits a rule names the timezone
-in use, so you can check it there.
+in use, and so does the **Hours…** window on the Breaks tab once you choose
+**Only during certain hours**, so you can check it in either place.
 
 The Program Guide, on the other hand, shows times in your browser's
 timezone. If the two differ, guide times and on-screen times will not
