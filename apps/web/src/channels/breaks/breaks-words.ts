@@ -2,8 +2,10 @@ import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
 import { displayCount } from "../../controls/formatting/display-count.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { filesWords } from "../../controls/formatting/files-words.js";
+import { ApiError } from "../../http/api-error.js";
 import type {
   Bucket,
+  BumperDirection,
   ChannelBucket,
   ListedBucketMember,
 } from "../../http/contracts/channel-buckets.js";
@@ -81,4 +83,60 @@ export function leftOutWords({
   return itemCount === 1
     ? "Its only file can't be played right now"
     : `None of its ${filesWords(itemCount)} can be played right now`;
+}
+
+/** What sorting bumpers does, and that it reaches past this channel. */
+export const SORT_BUMPERS_INTRO =
+  "Say which bumpers lead into a break and which lead back to the show. Your choice belongs to the file, so it applies on every channel that airs it.";
+
+/** Shown while the list has more than one page, since turning one clears the ticks. */
+export const TICKS_COVER_ONE_PAGE =
+  "Ticked files are set one page at a time. Turning the page clears the ticks.";
+
+/** What the list reads once nothing is left in it. */
+export const NO_BUMPERS =
+  "No bumpers here can air right now. Close this to see why.";
+
+/** Said when a list read again no longer shows every ticked file. */
+export const TICKED_FILES_LEFT =
+  "Some files you ticked are no longer on this page, so they won't be changed.";
+
+/** The ways a bumper can face, in the order they are offered. */
+export const BUMPER_DIRECTIONS: readonly BumperDirection[] = [
+  "out",
+  "in",
+  null,
+];
+
+/** Names the way a bumper faces, by when it airs. */
+export function bumperDirectionWords(direction: BumperDirection): string {
+  if (direction === null) return "Either";
+  return direction === "out" ? "Going to a break" : "Coming back";
+}
+
+/** Leads the buttons that set every ticked file, or says how to use them. */
+export function setTickedWords(count: number): string {
+  return count === 0
+    ? "Tick files to set them together."
+    : `Set ${filesWords(count)} to:`;
+}
+
+/** Tells what setting the ticked files did, since their ticks are gone. */
+export function bumpersSetWords(
+  count: number,
+  direction: BumperDirection,
+): string {
+  return `${filesWords(count)} set to ${bumperDirectionWords(direction)}.`;
+}
+
+/**
+ * Words a refusal over a file deleted since the list was read, which the
+ * server refuses the whole write for. Any other error keeps its own words.
+ */
+export function bumperSaveError(error: Error | undefined): Error | undefined {
+  return error instanceof ApiError && error.code === "media_item_not_found"
+    ? new Error(
+        "Some of these files are no longer in your library, so nothing was saved.",
+      )
+    : error;
 }
