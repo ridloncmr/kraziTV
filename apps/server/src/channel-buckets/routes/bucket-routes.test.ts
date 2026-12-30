@@ -373,10 +373,9 @@ describe("bucket writes and the schedule", () => {
       schedule: filled.schedule + 1,
       configuration: filled.configuration + 1,
     });
-    const [airing, ...later] = await entryIds(db, CHANNEL_ID);
-    expect(airing).toBe(ids[0]);
-    expect(later.length).toBeGreaterThan(0);
-    expect(later.filter((id) => ids.includes(id))).toEqual([]);
+    const [kept, next] = await entrySequence(db, CHANNEL_ID);
+    expect(kept).toBe(sequence[0]);
+    expect(next).toBeGreaterThan(sequence.at(-1)!);
   });
 
   it("holds one collection in the same bucket on two channels, regenerating only the one written", async () => {
