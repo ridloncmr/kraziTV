@@ -9,10 +9,12 @@ import { holdsPassedOverMember } from "../persistence/passed-over-members.js";
  * members and their order: its criterion, exclusions, and maintenance
  * diagnostics go, so maintenance never reads it again. The members become the
  * owner's choice, so clips programming passed over air from now on, and only a
- * collection holding one regenerates its channels. Read and written under write
- * authority, so a pass that commits first has already finished with it and one
- * that commits later skips it. Converting a manual collection changes nothing;
- * the value is undefined for an unknown one.
+ * collection holding one regenerates the channels that play it. A bucket takes
+ * a file whatever its type and keeps the same members, so one holding the
+ * collection changes nothing. Read and written under write authority, so a pass
+ * that commits first has already finished with it and one that commits later
+ * skips it. Converting a manual collection changes nothing; the value is
+ * undefined for an unknown one.
  */
 export function conversionChange(
   id: string,
