@@ -100,18 +100,26 @@ describe("a channel's commercials", () => {
   });
 
   it("are reported as work to start until it has started by itself", async () => {
-    const { server, status } = await setUp();
-    await putBucket(server, COMMERCIALS, ADS);
-
-    // What the desktop goes on reading for: any answer before the start.
-    const answers: unknown[] = [];
-    await vi.waitFor(async () => {
-      answers.push(await status());
-      expect(answers.at(-1)).toMatchObject({ hasStartedUnasked: true });
+    const { server, breakDetector, status, checked } = await setUp();
+    // Holds the only place, so no show of the channel's can start yet.
+    await send(server, "POST", "/break-scan/requests", {
+      kind: "items",
+      mediaItemIds: ["other"],
     });
-    for (const early of answers.slice(0, -1)) {
-      expect(early).toMatchObject({ ...ANSWER, state: "running" });
-    }
+    await vi.waitFor(() => expect(checked()).toEqual(["other"]));
+
+    await putBucket(server, COMMERCIALS, ADS);
+    await expect(status()).resolves.toMatchObject({
+      ...ANSWER,
+      state: "running",
+    });
+
+    breakDetector.started[0]?.resolve(FOUND);
+    await vi.waitFor(() => expect(checked()).toEqual(["other", "item-002"]));
+    await expect(status()).resolves.toMatchObject({
+      state: "running",
+      hasStartedUnasked: true,
+    });
   });
 
   it("wait for a media scan, and say what they will start after it", async () => {

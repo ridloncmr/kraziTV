@@ -190,8 +190,9 @@ export function DesktopShell({
       refreshMediaRoots();
     });
   };
-  // Read quickly while kraziTV has yet to start on shows it chose itself: one
-  // read right after a channel's first commercials comes too early to say so.
+  // Read quickly while kraziTV has yet to start on shows it chose itself: while
+  // a media scan runs, or files the owner asked for go first, the read right
+  // after a channel's first commercials cannot say that it has started.
   const [breaksToStart, setBreaksToStart] = useState(false);
   const breakScan = useResource<BreakScanStatus>(
     "/break-scan",

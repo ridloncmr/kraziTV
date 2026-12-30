@@ -440,7 +440,7 @@ it("tells of the work a channel's first commercials start, though it starts late
   await elapse(0);
   fireEvent.click(screen.getByRole("checkbox", { name: /90s ads/ }));
 
-  // As the real service answers before its first check has started.
+  // As the real service answers while files the owner asked for go first.
   api.reply(STATUS, yetToStart());
   fireEvent.click(screen.getByRole("button", { name: "Add (1)" }));
   await elapse(0);
