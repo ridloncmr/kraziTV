@@ -10,35 +10,68 @@ encoder settings, or in the machine?
 
 ## Answer
 
-Almost certainly the machine: its processor, a Ryzen 5 1600X, loses its place
-in the program. Nothing in kraziTV's x264 settings causes it, so kraziTV changes
-none of them.
+Most likely the machine: its processor, a Ryzen 5 1600X, loses its place in the
+program, as some first-generation Ryzens are known to. Nothing found points at
+kraziTV's x264 settings, so kraziTV changes none of them. One question stays
+open: why every x264 crash is at the same instruction.
 
 ## Evidence
 
-- **The crash address is not an instruction.** All crashes are at
+"The four cores" are the three crashes above (01:14, 09:09 and 09:26 on
+2026-12-30) and one at 10:10 the same day, from the runs below.
+
+- **The crash address is not an instruction.** All four are at
   `libx264.so.164 + 0x15103e` (Ubuntu's 0.164.3108). The instruction there
-  starts at `0x15103d`. Nothing in the library jumps to the byte after it, and
-  read from that byte it is `in`, which only the kernel may run. Hence the
-  "general protection fault".
-- **The processor was 64 bytes behind the address it reported.** `0x15103e`
-  less `0x40` is `0x150ffe`, a real instruction in the same function. Replaying
-  the function on the pixels saved in each of the three core files gives the
-  registers that belong at each step. In all three, `ymm2` to `ymm5` and both
-  data pointers are exactly those of `0x150ffe`, and no later step fits. `ymm0`
-  and `ymm1` fit no step, and that is not explained.
-- **That is the known signature.** Reports from 2017 of random crashes on
-  first-generation Ryzen describe instructions run at the instruction pointer
-  less `0x40`.
+  starts at `0x15103d`. No direct jump or call in the library targets the byte
+  after it, and read from that byte it is `in`, which an ordinary program may
+  not run. Hence the "general protection fault".
+- **The registers fit a processor that was 64 bytes behind the address it
+  reported.** `0x15103e` less `0x40` is `0x150ffe`, a real instruction in the
+  same function. Replaying the function on the pixels saved in a core gives the
+  registers that belong at each step. In all four cores, all six working
+  registers (`ymm0` to `ymm5`) and both data pointers match exactly one history:
+  1. The code runs normally up to `0x150ffe`.
+  2. The 64 bytes before it, `0x150fbe` to `0x150ffd`, run a second time, while
+     the reported address counts on to `0x15103e`.
+  3. The processor fetches from `0x15103e` and faults.
+
+  With those 64 bytes run once, or three times, `ymm0` and `ymm1` do not match.
+
+- **No software cause was found that fits.** The code is a straight line, with
+  no branch. A wrong jump back would leave the reported address correct, so the
+  code would carry on, and bad data cannot repeat instructions.
+- **That is the known signature.** A
+  [2017 report to the Linux kernel list](https://lkml.iu.edu/1707.3/02309.html)
+  puts at least part of the random crashes on Ryzen down to running instructions
+  at the instruction pointer less `0x40`. AMD
+  [acknowledged](https://linux.slashdot.org/story/17/08/07/2056245/amd-confirms-linux-performance-marginality-problem-on-ryzen)
+  that some Ryzens crash under heavy parallel compiling on Linux.
+- **FFmpeg's decoder crashed the same way.** On 2026-12-25 an HEVC decode
+  crashed at `libavcodec.so.60 + 0x48f6ff`, also inside an instruction. Less
+  `0x40` is `0x48f6bf`, a real one, and the state is exactly that point: the
+  loads just before it are done, and the stores from it on are not. So the fault
+  is not tied to x264.
 - **The library on disk is intact**: `dpkg -V` finds the package unchanged. The
   core files leave out library code, so they cannot show whether the copy in
   memory was.
 - **The same work usually succeeds.** The same command on the same file mostly
   finishes, with the same bytes each time, and crashes at a different moment
   when it does not. See the runs below.
-- **It is not one core.** The three crashes were on three physical cores.
+- **It is not one core.** The first three crashes were on three physical cores.
 
-It is not trellis either. The library has no name for most of its functions, so
+### Not explained
+
+The fault is known for random crashes, yet all four x264 crashes are at one
+instruction. The replay shows what happened there, not why there. The same has
+been seen before: one 2017 reporter's
+[kernel log](https://gist.github.com/fujii/ede7cf7e125db2165c0d687652103fed) has
+three bash crashes at one address, the address in his
+[write-up of the Ryzen fault](https://fujii.github.io/2017/06/23/how-to-reproduce-the-segmentation-faluts-on-ryzen).
+He gives no reason, and no source read for this note does.
+
+### Not trellis
+
+It is not trellis. The library has no name for most of its functions, so
 a debugger prints the nearest one it knows, `x264_8_trellis_coefn`. The code is
 `pixel_satd_16x8_internal_avx2`, x264's block comparison. Every preset kraziTV
 uses calls it, `veryfast` included. Its source has not changed between that
@@ -58,7 +91,10 @@ The crashing process's own arguments on its own episode, from the start.
 | The image `v0.9.0-rc.5`: 7.1.5, the same x264 version | Yes  | 1 of 251 s | 0                                       |
 
 - The three finished runs of the unchanged command wrote identical bytes. The
-  earlier two crashes on this episode came after 53 s and 80 s.
+  earlier two crashes on this episode, at 09:09 and 09:26, came 80 s and 53 s
+  into it, beside a break scan with previews being made. Those figures are from
+  [#339](https://github.com/ridloncmr/kraziTV/pull/339), whose tests they
+  stopped.
 - **The last two rows prove nothing on their own.** At about one crash in four
   minutes under load, a clean run of that length is quite likely by chance.
   That trellis is not the cause rests on the registers, not on that row.
@@ -72,19 +108,43 @@ The crashing process's own arguments on its own episode, from the start.
 ## Implications For kraziTV
 
 - Keep the encoder settings. Avoiding one instruction hides one place where
-  this processor fails; the same machine has also crashed in FFmpeg's decoder,
-  Node, and bash. Those crashes were not examined.
+  this processor fails, and the decoder crash shows there are others.
+- Before counting a crash as this fault, check who sent the signal. In a core,
+  `$_siginfo.si_code` 0 means a program sent it on purpose, as some of
+  kraziTV's tests do. Node crashed once for real on this machine, on 2026-12-28,
+  at an address this pattern does not simply explain. Three older cores, from
+  2026-12-21 to 2026-12-23, could be a processor fault or bad memory.
 - Treat a crash report from a Ryzen 1000 as a suspected hardware fault first:
   compare the address with the nearest instruction, then with the address less
   `0x40`.
 - `coredumpctl` naming `trellis_coefn` means only "somewhere in x264's
   assembly".
 
+## Remedies
+
+None was tested here.
+
+- People have tried turning off SMT, the Opcache, or address randomization, and
+  changing the BIOS version. Each helped some of them. With SMT off, one
+  reporter still saw a crash every 3 to 4 hours.
+- A firmware or microcode fix that reliably ends the crashes was looked for in
+  the sources below and a web search, and not found. This machine's BIOS is from
+  July 2020, and it still crashes.
+- AMD replaced affected processors under warranty. A replacement of the same
+  generation is not certain to be good: Takeuchi needed two.
+- Whether later Ryzens are free of the fault was not established.
+
 ## Sources
 
 - [Report to the Linux kernel list, July 2017](https://lkml.iu.edu/1707.3/02309.html):
   the `RIP - 0x40` signature, and that turning off SMT makes crashes rarer
   without ending them
+- [AMD's acknowledgment, August 2017](https://linux.slashdot.org/story/17/08/07/2056245/amd-confirms-linux-performance-marginality-problem-on-ryzen),
+  as reported by Slashdot from Phoronix
+- [Gentoo wiki, Ryzen](https://wiki.gentoo.org/wiki/Ryzen): Opcache, address
+  randomization and BIOS workarounds, and replacement under warranty
+- [How to reproduce the faults, Fujii Hironori](https://fujii.github.io/2017/06/23/how-to-reproduce-the-segmentation-faluts-on-ryzen):
+  a bash core read the same way
 - [Ryzen SEGV Battle, Satoru Takeuchi](https://speakerdeck.com/sat/ryzen-segv-battle):
   the same analysis from registers, the workarounds people tried, and mixed
   results from replacement processors
