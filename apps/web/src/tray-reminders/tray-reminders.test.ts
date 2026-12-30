@@ -429,6 +429,9 @@ describe("beside a window's dialog", () => {
     rerender(tray({ ...once, holds: false }));
     close();
     await inSight();
-    expect(storedReminder(once.storageKey)).toEqual({ never: true });
+    // Recorded just after the balloon is on the page, not with it.
+    await waitFor(() =>
+      expect(storedReminder(once.storageKey)).toEqual({ never: true }),
+    );
   });
 });
