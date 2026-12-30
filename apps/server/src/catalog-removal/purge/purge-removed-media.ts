@@ -70,7 +70,9 @@ export async function purgeRemovedMedia(
 
 /**
  * Deletes the breaks and clips of every ended entry of a removed item, each part
- * in a transaction of its own. An entry can have dozens, and the commit of a
+ * in a transaction of its own. An entry whose item still airs elsewhere is not
+ * purged with them and stays without breaks: it has ended, so nothing airs it,
+ * and playout reads it as one item. An entry can have dozens, and the commit of a
  * transaction that deleted them all would hold every stream up.
  */
 async function purgeBreaks(

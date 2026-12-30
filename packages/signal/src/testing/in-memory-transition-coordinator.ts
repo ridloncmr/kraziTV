@@ -2,21 +2,12 @@ import type {
   TransitionCandidate,
   TransitionCoordinator,
 } from "../channel-worker/contracts.js";
-import type { ChannelId, ScheduleEntryId } from "../playout/contracts.js";
+import {
+  isSameItem,
+  toAiringItem,
+} from "../channel-worker/playout-projection.js";
+import type { ChannelId, SelectedPlayoutItem } from "../playout/contracts.js";
 import type { Clock, TimestampMs } from "../runtime/clock.js";
-
-/**
- * One persisted program, or one derived off-air interval, as revalidation sees
- * it.
- */
-export type CoordinatedScheduleEntry =
-  | {
-      kind: "program";
-      scheduleEntryId: ScheduleEntryId;
-      startsAt: TimestampMs;
-      endsAt: TimestampMs;
-    }
-  | { kind: "off_air"; startsAt: TimestampMs; endsAt: TimestampMs };
 
 /** Mirrors the persistence adapter's observable revalidation without SQLite. */
 export class InMemoryTransitionCoordinator implements TransitionCoordinator {
@@ -24,7 +15,7 @@ export class InMemoryTransitionCoordinator implements TransitionCoordinator {
     [];
   private readonly schedules = new Map<
     ChannelId,
-    readonly CoordinatedScheduleEntry[]
+    readonly SelectedPlayoutItem[]
   >();
 
   /** Uses the injected clock as the coordinator's boundary time source. */
@@ -33,14 +24,14 @@ export class InMemoryTransitionCoordinator implements TransitionCoordinator {
   /** Replaces the persisted schedule snapshot, as a regeneration commit would. */
   setSchedule(
     channelId: ChannelId,
-    entries: readonly CoordinatedScheduleEntry[],
+    items: readonly SelectedPlayoutItem[],
   ): void {
-    this.schedules.set(channelId, entries);
+    this.schedules.set(channelId, items);
   }
 
   /**
-   * Commits only a candidate that covers boundary time and ends where it was
-   * prepared to: a program by its entry, an off-air interval by its end.
+   * Commits only a candidate that is the item covering boundary time and ends
+   * where it was prepared to.
    */
   async commitPreparedTransition(
     candidate: TransitionCandidate,
@@ -51,16 +42,11 @@ export class InMemoryTransitionCoordinator implements TransitionCoordinator {
     const covering = this.schedules
       .get(candidate.channelId)
       ?.find(
-        (entry) =>
-          entry.startsAt <= boundaryTime && boundaryTime < entry.endsAt,
+        (item) => item.startsAt <= boundaryTime && boundaryTime < item.endsAt,
       );
-    const { cursor, endsAt } = candidate;
     const matches =
-      covering?.endsAt === endsAt &&
-      (cursor.kind === "program"
-        ? covering.kind === "program" &&
-          covering.scheduleEntryId === cursor.scheduleEntryId
-        : covering.kind === "off_air");
+      covering?.endsAt === candidate.endsAt &&
+      isSameItem(candidate, toAiringItem(covering));
     if (!matches) return "stale";
     commit();
     return "committed";

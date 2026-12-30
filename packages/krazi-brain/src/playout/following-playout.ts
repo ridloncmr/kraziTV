@@ -5,7 +5,7 @@ import type {
   PlayoutItem,
 } from "./contracts.js";
 import { cutAtReservations } from "./cuts.js";
-import { expandEntry } from "./expand-entry.js";
+import { listEntryItems } from "./expand-entry.js";
 import { findOffAirAt, type OffAirInputs } from "./off-air.js";
 import { itemStartingAt } from "./playout-item.js";
 
@@ -73,14 +73,9 @@ function cursorEnd(
 ): number | undefined {
   if (cursor.kind === "program") {
     const entry = entries.find(({ id }) => id === cursor.scheduleEntryId);
-    // An entry with no breaks keeps its one position when its media stops being
-    // playable, so whoever is still airing it can continue.
-    if (entry?.breaks.length === 0 && cursor.position === 0) {
-      return entry.endsAt;
-    }
     return (
       entry &&
-      expandEntry(entry, offAir.channelId, offAir.scheduleRevision)[
+      listEntryItems(entry, offAir.channelId, offAir.scheduleRevision)[
         cursor.position
       ]?.endsAt
     );

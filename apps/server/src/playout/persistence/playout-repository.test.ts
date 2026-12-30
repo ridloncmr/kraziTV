@@ -130,6 +130,7 @@ describe("playout queries", () => {
         hasVideo: true,
         sourceFacts: SOURCE_FACTS,
         sourceHints: SOURCE_HINTS,
+        loudnessLufs: null,
       },
     });
   });

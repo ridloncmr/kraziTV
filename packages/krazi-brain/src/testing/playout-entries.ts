@@ -107,6 +107,7 @@ function playableMedia(id: string, durationMs: number): PlayoutMedia {
     hasVideo: true,
     sourceFacts: null,
     sourceHints: null,
+    loudnessLufs: null,
   };
 }
 

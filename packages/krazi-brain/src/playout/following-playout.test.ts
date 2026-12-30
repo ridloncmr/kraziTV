@@ -62,6 +62,7 @@ describe("selectFollowingPlayout", () => {
           hasVideo: true,
           sourceFacts: null,
           sourceHints: null,
+          loudnessLufs: null,
           title: first.title,
           startsAt: first.startsAt,
           endsAt: first.endsAt,

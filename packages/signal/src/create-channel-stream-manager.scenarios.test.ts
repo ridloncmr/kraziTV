@@ -22,8 +22,10 @@ import { RecordingLogger } from "./testing/recording-logger.js";
 import { ScriptedAuthorization } from "./testing/scripted-authorization.js";
 import { expectSignalError } from "./testing/expect-signal-error.js";
 import { settlePromises } from "./testing/settle-promises.js";
-
-type SelectedProgram = Extract<SelectedPlayoutItem, { kind: "program" }>;
+import {
+  selectedProgram,
+  type SelectedProgram,
+} from "./testing/selected-program.js";
 
 // Package-level scenarios: the real manager, worker, broadcaster, and
 // transition loop run together. Only playout, packaging, coordination, and
@@ -38,23 +40,15 @@ const entry = (
   scheduleEntryId: string,
   startsAt: number,
   channelId: ChannelId = CHANNEL,
-): SelectedProgram => ({
-  kind: "program",
-  channelId,
-  scheduleEntryId,
-  scheduleRevision: 7,
-  mediaItemId: `media-${scheduleEntryId}`,
-  mediaPath: `C:/media/${scheduleEntryId}.mkv`,
-  hasAudio: true,
-  hasVideo: true,
-  sourceFacts: null,
-  sourceHints: null,
-  title: scheduleEntryId,
-  startsAt,
-  endsAt: startsAt + 10_000,
-  durationMs: 10_000,
-  startOffsetMs: 0,
-});
+): SelectedProgram =>
+  selectedProgram({
+    channelId,
+    scheduleEntryId,
+    mediaItemId: `media-${scheduleEntryId}`,
+    mediaPath: `C:/media/${scheduleEntryId}.mkv`,
+    title: scheduleEntryId,
+    startsAt,
+  });
 
 /** Selected playout as the provider reports it at one evaluation instant. */
 const current = (

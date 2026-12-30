@@ -26,6 +26,7 @@ import { cleanUpTestEnvironment } from "../../testing/test-environment.js";
 import { resumeMessage } from "../../playout/resume-message.js";
 import { SignalPlayoutAdapter } from "./signal-playout-adapter.js";
 import { SqliteTransitionCoordinator } from "./sqlite-transition-coordinator.js";
+import { offAirCandidate } from "../../testing/transition-candidates.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -104,7 +105,7 @@ describe("planned off-air time on the signal port", () => {
 
     const afterProgram = await adapter.getFollowing(
       CHANNEL_ID,
-      { kind: "program", scheduleEntryId: second?.id ?? "" },
+      { kind: "program", scheduleEntryId: second?.id ?? "", position: 0 },
       2,
     );
     const afterOffAir = await adapter.getFollowing(
@@ -154,11 +155,7 @@ describe("planned off-air time on the signal port", () => {
 
     await expect(
       coordinator.commitPreparedTransition(
-        {
-          channelId: CHANNEL_ID,
-          cursor: { kind: "off_air", endsAt: at(60) },
-          endsAt: at(60),
-        },
+        offAirCandidate(CHANNEL_ID, at(45), at(60)),
         commit,
       ),
     ).resolves.toBe("committed");
@@ -168,11 +165,7 @@ describe("planned off-air time on the signal port", () => {
   it("reports an off-air preparation stale after a reservation edit moves its end", async () => {
     const { coordinator, clock, server, reservationUrl } =
       await reservedAtSixty();
-    const prepared = {
-      channelId: CHANNEL_ID,
-      cursor: { kind: "off_air" as const, endsAt: at(60) },
-      endsAt: at(60),
-    };
+    const prepared = offAirCandidate(CHANNEL_ID, at(45), at(60));
     // The worker prepared the off-air interval; then the owner moved the movie
     // to 75.
     await saveReservation(server, "PATCH", reservationUrl, {

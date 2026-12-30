@@ -10,6 +10,7 @@ export {
   type AiringSpan,
   deriveChannelState,
   findAiringAt,
+  findPlayoutItemAt,
 } from "./playout/channel-state.js";
 export { cutAtReservations } from "./playout/cuts.js";
 export { listPlannedOffAir } from "./playout/off-air.js";

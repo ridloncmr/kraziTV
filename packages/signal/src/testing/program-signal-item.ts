@@ -22,6 +22,7 @@ export function programSignalItem(
     sourceFacts: null,
     sourceHints: null,
     startsAt: 0,
+    startOffsetMs: 0,
     mediaOffsetMs: 0,
     airsAt: 0,
     playDurationMs: 1_000,

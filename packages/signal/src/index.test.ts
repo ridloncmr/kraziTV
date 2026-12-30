@@ -3,21 +3,32 @@ import { describe, expect, it, vi } from "vitest";
 import { SignalError, type TransitionCandidate } from "./index.js";
 import { FakeClock } from "./testing/fake-clock.js";
 import { InMemoryTransitionCoordinator } from "./testing/in-memory-transition-coordinator.js";
+import {
+  selectedProgram,
+  type SelectedProgram,
+} from "./testing/selected-program.js";
 
 const candidate: TransitionCandidate = {
   channelId: "comedy",
-  cursor: { kind: "program", scheduleEntryId: "entry-2" },
+  cursor: { kind: "program", scheduleEntryId: "entry-2", position: 1 },
+  startsAt: 0,
   endsAt: 2_000,
+  content: { mediaItemId: "ad-1", startOffsetMs: 0 },
 };
 
-/** Arranges a schedule whose one entry covers the boundary time 1_000. */
+/** Arranges a schedule whose one item covers the boundary time 1_000. */
 const coordinatorWith = (
-  scheduleEntryId: string,
-  endsAt: number,
+  overrides: Partial<SelectedProgram> = {},
 ): InMemoryTransitionCoordinator => {
   const coordinator = new InMemoryTransitionCoordinator(new FakeClock(1_000));
   coordinator.setSchedule("comedy", [
-    { kind: "program", scheduleEntryId, startsAt: 0, endsAt },
+    selectedProgram({
+      scheduleEntryId: "entry-2",
+      position: 1,
+      mediaItemId: "ad-1",
+      endsAt: 2_000,
+      ...overrides,
+    }),
   ]);
   return coordinator;
 };
@@ -25,7 +36,7 @@ const coordinatorWith = (
 describe("TransitionCoordinator contract", () => {
   it("commits a candidate that is still current", async () => {
     const commit = vi.fn();
-    const coordinator = coordinatorWith("entry-2", 2_000);
+    const coordinator = coordinatorWith();
 
     await expect(
       coordinator.commitPreparedTransition(candidate, commit),
@@ -33,14 +44,18 @@ describe("TransitionCoordinator contract", () => {
     expect(commit).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    ["end", "entry-2", 1_500],
-    ["covering entry", "entry-3", 2_000],
+  it.each<[string, Partial<SelectedProgram>]>([
+    ["end", { endsAt: 1_500 }],
+    ["start", { startsAt: 500 }],
+    ["entry", { scheduleEntryId: "entry-3" }],
+    ["position", { position: 2 }],
+    ["file", { mediaItemId: "ad-2" }],
+    ["offset", { startOffsetMs: 5_000 }],
   ])(
     "does not commit a candidate whose %s changed",
-    async (_change, scheduleEntryId, endsAt) => {
+    async (_change, overrides) => {
       const commit = vi.fn();
-      const coordinator = coordinatorWith(scheduleEntryId, endsAt);
+      const coordinator = coordinatorWith(overrides);
 
       await expect(
         coordinator.commitPreparedTransition(candidate, commit),

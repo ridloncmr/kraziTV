@@ -7,7 +7,11 @@ import {
   playoutEntry,
   playoutPromo,
 } from "../testing/playout-entries.js";
-import { deriveChannelState, findAiringAt } from "./channel-state.js";
+import {
+  deriveChannelState,
+  findAiringAt,
+  findPlayoutItemAt,
+} from "./channel-state.js";
 import type {
   PlayoutClip,
   PlayoutCursor,
@@ -24,12 +28,16 @@ const SECOND_MS = 1000;
 const T0 = Date.parse("2026-10-16T20:00:00.000Z");
 const at = (seconds: number) => T0 + seconds * SECOND_MS;
 
-const SHOW_FACTS: Pick<PlayoutMedia, "sourceFacts" | "sourceHints"> = {
+const SHOW_FACTS: Pick<
+  PlayoutMedia,
+  "sourceFacts" | "sourceHints" | "loudnessLufs"
+> = {
   sourceFacts: {
     video: null,
     audio: { channels: 2, channelLayout: "stereo" },
   },
   sourceHints: { interlaced: null, shape: "16:9", playSafe: false },
+  loudnessLufs: -27,
 };
 
 // A 600-second show with 15 to 45 seconds of clips in each of three breaks.
@@ -127,6 +135,15 @@ function followingAfter(
   });
 }
 
+/** The item revalidation finds at an instant, by position and media. */
+function itemAt(
+  instant: number,
+  entries: readonly PlayoutEntry[],
+  reservations: readonly ReservedTimeRange[] = [],
+) {
+  return findPlayoutItemAt({ ...inputs(reservations), at: instant, entries });
+}
+
 const showCursor = (position: number): PlayoutCursor => ({
   kind: "program",
   scheduleEntryId: "show",
@@ -168,7 +185,8 @@ describe("an entry with breaks", () => {
     expect(stationId).toMatchObject({
       type: "clip",
       clipKind: "station_id",
-      show: SHOW_FACTS,
+      // Between programs, a clip is matched to neither one's loudness.
+      show: { ...SHOW_FACTS, loudnessLufs: null },
     });
   });
 
@@ -263,6 +281,60 @@ describe("an entry with breaks", () => {
         items: [],
       });
     }
+  });
+
+  it("names the item airing at each instant for revalidation", () => {
+    for (const [position, [mediaItemId, startsAt, endsAt]] of [
+      ...SHOW_ITEMS.entries(),
+    ]) {
+      for (const instant of [startsAt, endsAt - 1]) {
+        expect(itemAt(instant, [SHOW, NEXT])).toMatchObject({
+          scheduleEntryId: "show",
+          position,
+          mediaItemId,
+          startsAt,
+          endsAt,
+        });
+      }
+    }
+    expect(itemAt(SHOW.endsAt, [SHOW, NEXT])).toMatchObject({
+      scheduleEntryId: "next",
+      position: 0,
+    });
+  });
+
+  it("keeps the place and length of a clip whose file was purged", () => {
+    const [first, second, last] = SHOW.breaks;
+    const purged = {
+      ...SHOW,
+      breaks: [
+        {
+          offsetMs: first?.offsetMs ?? null,
+          clips: [
+            {
+              mediaItemId: null,
+              kind: "bumper",
+              durationMs: 5 * SECOND_MS,
+              promo: null,
+            } as const,
+            ...(first?.clips.slice(1) ?? []),
+          ],
+        },
+        ...(second && last ? [second, last] : []),
+      ],
+    };
+
+    expect(shape(timeline([purged]))).toEqual([
+      SHOW_ITEMS[0],
+      [null, at(200), at(205), 0],
+      ...SHOW_ITEMS.slice(2),
+    ]);
+    expect(timeline([purged])[1]).toMatchObject({
+      type: "clip",
+      clipKind: "bumper",
+      title: "Clip",
+      mediaPath: null,
+    });
   });
 
   describe("cut by a reservation", () => {
@@ -550,5 +622,26 @@ describe("an entry with no breaks", () => {
       scheduleEntryId: "show",
     });
     expect(timeline([missing])).toEqual([]);
+  });
+
+  it("is still the item airing for revalidation while its media is missing", () => {
+    for (const media of [
+      { status: "missing" as const },
+      { status: "probe_failed" as const, durationMs: null },
+    ]) {
+      const entry = playoutEntry("show", {
+        startsAt: at(0),
+        endsAt: at(600),
+        media,
+      });
+
+      expect(itemAt(at(10), [entry, NEXT])).toMatchObject({
+        scheduleEntryId: "show",
+        position: 0,
+        startsAt: at(0),
+        endsAt: at(600),
+        startOffsetMs: 0,
+      });
+    }
   });
 });

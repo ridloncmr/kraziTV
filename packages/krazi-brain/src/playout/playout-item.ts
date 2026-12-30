@@ -1,6 +1,6 @@
 import type { PlayoutEntry, PlayoutItem } from "./contracts.js";
 import { cutAtReservations } from "./cuts.js";
-import { expandEntry, findEntryAt } from "./expand-entry.js";
+import { expandEntry, findCovering } from "./expand-entry.js";
 import { findOffAirAt, type OffAirInputs, walkCoverage } from "./off-air.js";
 
 /**
@@ -13,7 +13,7 @@ export function itemStartingAt(
   entries: readonly PlayoutEntry[],
   offAir: OffAirInputs,
 ): PlayoutItem | null {
-  const airing = findEntryAt(at, entries);
+  const airing = findCovering(at, entries);
   if (airing !== undefined) {
     return (
       expandEntry(airing, offAir.channelId, offAir.scheduleRevision).find(

@@ -1,5 +1,5 @@
 import type { BreakClip } from "../breaks/contracts.js";
-import type { FilledPromoClip, HeldPromoClip } from "../promos/contracts.js";
+import type { FilledPromoClip } from "../promos/contracts.js";
 import type { ScheduleMediaStatus } from "../schedule/contracts.js";
 
 /**
@@ -41,6 +41,11 @@ export interface PlayoutMedia {
   sourceFacts: SourceFacts | null;
   /** Null when the owner has given none. */
   sourceHints: SourceHints | null;
+  /**
+   * How loud the file is, in LUFS. Null when not measured. Carried to the
+   * signal port as `SourceFacts` is.
+   */
+  loudnessLufs: number | null;
 }
 
 /** A catalog clip as its entry stored it, with its media as it is now. */
@@ -61,8 +66,21 @@ interface PlayoutPromoClip extends FilledPromoClip {
   isStillScheduled: boolean;
 }
 
+/**
+ * A clip with no file: a held promo, or one of an ended entry whose file a
+ * purge deleted. It keeps its place and length, because the rest of the entry
+ * is timed by them.
+ */
+interface PlayoutEmptyClip {
+  mediaItemId: null;
+  kind: BreakClip["kind"];
+  durationMs: number;
+  promo: null;
+}
+
 /** One clip of an entry's stored break. */
-export type PlayoutClip = PlayoutCatalogClip | PlayoutPromoClip | HeldPromoClip;
+export type PlayoutClip =
+  PlayoutCatalogClip | PlayoutPromoClip | PlayoutEmptyClip;
 
 /** One of an entry's stored breaks. */
 interface PlayoutBreak {
@@ -123,6 +141,8 @@ interface EntryPlayoutItem {
   sourceFacts: SourceFacts | null;
   /** Internal packaging input; public responses omit it. Null when none. */
   sourceHints: SourceHints | null;
+  /** Internal packaging input; public responses omit it. Null when unknown. */
+  loudnessLufs: number | null;
   title: string;
   startsAt: number;
   endsAt: number;
@@ -163,11 +183,11 @@ interface PlayoutPromo {
 /** One clip in a program's break. */
 interface ClipPlayoutItem extends EntryPlayoutItem {
   type: "clip";
-  /** Null for a promo still held when it airs, which has no file. */
+  /** Null for a clip with no file, such as a promo still held when it airs. */
   mediaItemId: string | null;
   /**
-   * Internal packaging input; public responses omit it. Null for a held promo,
-   * over which the stand-in airs.
+   * Internal packaging input; public responses omit it. Null for a clip with no
+   * file, over which the stand-in airs.
    */
   mediaPath: string | null;
   /** Null for every clip but a filled promo. */
@@ -175,9 +195,10 @@ interface ClipPlayoutItem extends EntryPlayoutItem {
   clipKind: BreakClip["kind"];
   /**
    * The facts about the program its break belongs to, whose canvas it airs on,
-   * the break after the program included. Internal packaging input.
+   * the break after the program included. Its loudness is null there, because a
+   * clip between programs is matched to neither. Internal packaging input.
    */
-  show: Pick<PlayoutMedia, "sourceFacts" | "sourceHints">;
+  show: Pick<PlayoutMedia, "sourceFacts" | "sourceHints" | "loudnessLufs">;
 }
 
 /**

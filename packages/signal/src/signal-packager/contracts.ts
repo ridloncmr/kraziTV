@@ -31,6 +31,11 @@ type ProgramSignalItem = {
   sourceHints: SourceHints | null;
   /** When the schedule starts it. Only reported; packaging never times by it. */
   startsAt: TimestampMs;
+  /**
+   * Where in the media the item begins, which a viewer may join it past. What
+   * comes before is not part of it, so the join backlog never reaches there.
+   */
+  startOffsetMs: DurationMs;
   /** Absolute source-media position where this item starts emitting. */
   mediaOffsetMs: DurationMs;
   /**

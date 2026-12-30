@@ -57,8 +57,8 @@ describe("real FFmpeg failed item", () => {
       },
     );
     expect(commits.map((commit) => commit.cursor)).toEqual([
-      { kind: "program", scheduleEntryId: "missing" },
-      { kind: "program", scheduleEntryId: "third" },
+      { kind: "program", scheduleEntryId: "missing", position: 0 },
+      { kind: "program", scheduleEntryId: "third", position: 0 },
     ]);
 
     // Tone, then the stand-in's silence across the missing program, then

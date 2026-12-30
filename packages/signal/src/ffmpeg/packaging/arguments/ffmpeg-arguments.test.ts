@@ -252,6 +252,18 @@ describe("buildFfmpegArguments", () => {
     expect(args[args.indexOf("-map") - 1]).toBe("71.890");
   });
 
+  it("bursts no further back than where a segment after a break begins", () => {
+    const joined = (mediaOffsetMs: number) =>
+      defaultArguments(item({ startOffsetMs: 60_000, mediaOffsetMs }), {
+        startsSession: true,
+      });
+
+    expect(valueOf(joined(62_000), "-ss")).toBe("60.000");
+    expect(valueOf(joined(62_000), "-readrate_initial_burst")).toBe("2.000");
+    expect(valueOf(joined(75_000), "-ss")).toBe("65.000");
+    expect(valueOf(joined(60_000), "-ss")).toBe("60.000");
+  });
+
   it.each([
     { name: "a full lead", leadMs: 3_000, burst: undefined },
     { name: "a lead a timer's jitter short", leadMs: 2_990, burst: "0.510" },

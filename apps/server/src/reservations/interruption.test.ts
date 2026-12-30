@@ -30,6 +30,7 @@ import {
   xmltvTimestamp,
 } from "../testing/xmltv-programmes.js";
 import { SqliteTransitionCoordinator } from "../channels/runtime/sqlite-transition-coordinator.js";
+import { entryCandidate } from "../testing/transition-candidates.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -292,20 +293,12 @@ describe("interrupting reservations", () => {
 
     clock.set(at(10));
     const atCut = await coordinator.commitPreparedTransition(
-      {
-        channelId: CHANNEL_ID,
-        cursor: { kind: "program", scheduleEntryId: special?.id ?? "" },
-        endsAt: special?.ends_at ?? 0,
-      },
+      entryCandidate(special),
       () => (committed += 1),
     );
     clock.set(at(22));
     const atOldBoundary = await coordinator.commitPreparedTransition(
-      {
-        channelId: CHANNEL_ID,
-        cursor: { kind: "program", scheduleEntryId: second?.id ?? "" },
-        endsAt: second?.ends_at ?? 0,
-      },
+      entryCandidate(second),
       () => (committed += 1),
     );
 

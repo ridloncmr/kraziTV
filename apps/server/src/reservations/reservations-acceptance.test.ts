@@ -30,6 +30,7 @@ import {
   readGuideProgrammes,
   xmltvTimestamp,
 } from "../testing/xmltv-programmes.js";
+import { offAirCandidate } from "../testing/transition-candidates.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -251,11 +252,7 @@ describe("spec 0006 acceptance", () => {
   it("keeps an off-air preparation, and what airs, through an edit that moves neither", async () => {
     const { server, db, clock } = await reservedMovie();
     clock.set(at(50));
-    const prepared = {
-      channelId: CHANNEL_ID,
-      cursor: { kind: "off_air" as const, endsAt: at(60) },
-      endsAt: at(60),
-    };
+    const prepared = offAirCandidate(CHANNEL_ID, at(45), at(60));
 
     await send(
       server,

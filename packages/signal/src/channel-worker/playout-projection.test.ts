@@ -7,36 +7,26 @@ import type {
 } from "../playout/contracts.js";
 import { DEFAULT_BROADCAST_PROFILE } from "../krazi-morph/contracts.js";
 import {
-  cursorOf,
   requireCurrent,
   selectContiguousFollowing,
+  toAiringItem,
   toFollowingSignalItem,
   toSignalItem,
 } from "./playout-projection.js";
-
-type SelectedProgram = Extract<SelectedPlayoutItem, { kind: "program" }>;
+import {
+  selectedProgram,
+  type SelectedProgram,
+} from "../testing/selected-program.js";
 
 const item = (
   scheduleRevision: number,
   overrides: Partial<SelectedProgram> = {},
-): SelectedProgram => ({
-  kind: "program",
-  channelId: "channel-1",
-  scheduleEntryId: "entry-1",
-  scheduleRevision,
-  mediaItemId: "media-1",
-  mediaPath: "C:/media/movie.mkv",
-  hasAudio: true,
-  hasVideo: true,
-  sourceFacts: null,
-  sourceHints: null,
-  title: "Movie",
-  startsAt: 0,
-  endsAt: 10_000,
-  durationMs: 10_000,
-  startOffsetMs: 0,
-  ...overrides,
-});
+): SelectedProgram =>
+  selectedProgram({
+    scheduleRevision,
+    endsAt: 10_000,
+    ...overrides,
+  });
 
 const current = (
   evaluatedAt: number,
@@ -111,6 +101,28 @@ describe("current playout projection timing", () => {
         details: { channelId: "channel-1", reason: "invalid_current_timing" },
       }),
     );
+  });
+});
+
+describe("a segment after a break", () => {
+  // Resumes 60 s into its show, for ten seconds of the hour it lasts.
+  const segment = { durationMs: 3_600_000, startOffsetMs: 60_000 };
+
+  it("tells packaging where it begins when joined past there", () => {
+    expect(
+      toSignalItem(current(2_000, 62_000, segment), "channel-1"),
+    ).toMatchObject({
+      startOffsetMs: 60_000,
+      mediaOffsetMs: 62_000,
+      playDurationMs: 8_000,
+      blackTailMs: 0,
+    });
+  });
+
+  it("is refused when joined before it begins", () => {
+    expect(() =>
+      toSignalItem(current(2_000, 59_999, segment), "channel-1"),
+    ).toThrow(expect.objectContaining({ code: "invalid_playout_item" }));
   });
 });
 
@@ -216,12 +228,21 @@ describe("planned off-air projection", () => {
     items: [item],
   });
 
-  it("names a program by its entry and off-air time by its end", () => {
-    expect(cursorOf(item(1))).toEqual({
-      kind: "program",
-      scheduleEntryId: "entry-1",
+  it("names a program by its position in its entry and off-air time by its end", () => {
+    expect(
+      toAiringItem(item(1, { position: 2, startOffsetMs: 4_000 })),
+    ).toEqual({
+      cursor: { kind: "program", scheduleEntryId: "entry-1", position: 2 },
+      startsAt: 0,
+      endsAt: 10_000,
+      content: { mediaItemId: "media-1", startOffsetMs: 4_000 },
     });
-    expect(cursorOf(offAir())).toEqual({ kind: "off_air", endsAt: 15_000 });
+    expect(toAiringItem(offAir())).toEqual({
+      cursor: { kind: "off_air", endsAt: 15_000 },
+      startsAt: 10_000,
+      endsAt: 15_000,
+      content: null,
+    });
   });
 
   it("packages off-air time joined mid-way for only its remaining airtime", () => {
