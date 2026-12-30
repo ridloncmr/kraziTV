@@ -1,4 +1,4 @@
-import { spawnSync, type spawn } from "node:child_process";
+import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { constants, getPriority } from "node:os";
 import { PassThrough } from "node:stream";
@@ -171,37 +171,36 @@ describe("NodeProcessSpawner", () => {
     );
   });
 
-  it("never lowers its own priority when a child does not start", () => {
+  it("never lowers its own priority when a child does not start", async () => {
     const before = getPriority();
     const onFailure = vi.fn();
-    // A child that never started has no pid.
-    const nodeChild = fakeNodeChild();
-    const spawner = new NodeProcessSpawner({
-      spawnChild: (() => nodeChild) as unknown as typeof spawn,
-      lowPriority: { onFailure },
+    const child = new NodeProcessSpawner({ lowPriority: { onFailure } }).spawn({
+      command: `missing-krazitv-executable-${process.pid}`,
+      args: [],
     });
 
-    spawner.spawn({ command: "missing", args: [] });
-
+    await expect(child.exited).rejects.toMatchObject({ code: "ENOENT" });
     expect(getPriority()).toBe(before);
     expect(onFailure).not.toHaveBeenCalled();
   });
 
   it.runIf(process.platform === "linux")(
-    "leaves the drive to everything else when asked, on Linux",
+    "leaves the drive to everything else only when asked, on Linux",
     async () => {
       const onFailure = vi.fn();
-      const child = new NodeProcessSpawner({
-        lowPriority: { onFailure },
-      }).spawn({ command: "ionice", args: [] });
-      const stdout: Buffer[] = [];
-      child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+      // Without arguments, ionice prints the class it runs in itself.
+      const drivePriority = async (yieldsDrive: boolean) => {
+        const child = new NodeProcessSpawner({
+          lowPriority: { onFailure, yieldsDrive },
+        }).spawn({ command: "ionice", args: [] });
+        const stdout: Buffer[] = [];
+        child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+        await child.exited;
+        return collect(stdout).trim();
+      };
 
-      await expect(child.exited).resolves.toEqual({ code: 0, signal: null });
-      expect(collect(stdout).trim()).toBe("idle");
-      expect(spawnSync("ionice", { encoding: "utf8" }).stdout).not.toContain(
-        "idle",
-      );
+      await expect(drivePriority(true)).resolves.toBe("idle");
+      await expect(drivePriority(false)).resolves.not.toBe("idle");
       expect(onFailure).not.toHaveBeenCalled();
     },
   );
@@ -211,7 +210,9 @@ describe("NodeProcessSpawner", () => {
     async () => {
       vi.stubEnv("PATH", "/nonexistent");
       const onFailure = vi.fn();
-      const spawner = new NodeProcessSpawner({ lowPriority: { onFailure } });
+      const spawner = new NodeProcessSpawner({
+        lowPriority: { onFailure, yieldsDrive: true },
+      });
       const run = () =>
         spawner.spawn({ command: process.execPath, args: ["-e", ""] }).exited;
 

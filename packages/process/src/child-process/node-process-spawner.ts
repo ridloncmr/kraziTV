@@ -12,11 +12,15 @@ interface NodeProcessSpawnerOptions {
   /** Replaces Node's spawn, so adapter tests are deterministic. */
   spawnChild?: typeof spawn;
   /**
-   * Runs every child at the lowest priority for the processor and, on Linux,
-   * for the drive, as background work that must give way to everything else.
-   * What cannot be lowered stays normal, and `onFailure` hears why.
+   * Runs every child at the lowest priority, for background work that must
+   * give way to everything else. What cannot be lowered stays normal, and
+   * `onFailure` hears why.
+   *
+   * `yieldsDrive` also makes children read only while nothing else wants the
+   * drive, where Linux and the drive's scheduler support it. Beside a program
+   * that never stops reading they hardly get on, so nobody may be waiting.
    */
-  lowPriority?: { onFailure: (error: unknown) => void };
+  lowPriority?: { onFailure: (error: unknown) => void; yieldsDrive?: boolean };
 }
 
 /**
@@ -44,13 +48,13 @@ function findIdleDiskCommand(
 
 /** Adapts Node child-process events to the process port. */
 export class NodeProcessSpawner implements ProcessSpawner {
-  /** Goes before every child's own command; empty at normal priority. */
+  /** Goes before every child's own command; empty unless it yields the drive. */
   readonly #prefix: readonly string[];
 
   /** Spawns at normal priority with Node's own spawn unless told otherwise. */
   constructor(private readonly options: NodeProcessSpawnerOptions = {}) {
     const { lowPriority } = options;
-    this.#prefix = lowPriority
+    this.#prefix = lowPriority?.yieldsDrive
       ? findIdleDiskCommand(lowPriority.onFailure)
       : [];
   }
