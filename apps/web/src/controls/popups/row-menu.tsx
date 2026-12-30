@@ -47,7 +47,8 @@ export function RowMenu({
   usePopupDismissal(open, area, trigger, close);
   useLayoutEffect(() => {
     if (!open) return;
-    menu.current?.showPopover();
+    // A browser without popovers still shows the menu, inside its own window.
+    menu.current?.showPopover?.();
     // Flips above the trigger when the menu would run past the viewport.
     const box = menu.current?.getBoundingClientRect();
     const anchor = trigger.current?.getBoundingClientRect();

@@ -910,7 +910,8 @@
  * frame and soft shadow, a blue highlight on the pointed command, and gray
  * text for commands that do not apply. It is a popover, so it lies over every
  * window, the taskbar and a tray balloon; the inset and margin undo the
- * browser's centering of popovers, and the menu's own style places it.
+ * browser's centering of popovers, and the menu's own style places it. The
+ * z-index counts only in a browser without popovers.
  */
 .row-menu-trigger {
   padding: 1px 8px;
@@ -918,6 +919,7 @@
 }
 .row-menu-list {
   position: fixed;
+  z-index: 20;
   inset: auto;
   margin: 0;
   display: flex;
