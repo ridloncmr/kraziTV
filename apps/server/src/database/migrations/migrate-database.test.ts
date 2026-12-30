@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { copyFile } from "node:fs/promises";
+import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import SqliteDatabase from "better-sqlite3";
 import { Kysely, SqliteDialect } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
   cleanUpTestEnvironment,
@@ -164,6 +164,8 @@ function upgradedRow(table: string, row: UpgradedRow, version: number) {
 function addRows(path: string, version: number) {
   const sqlite = new SqliteDatabase(path);
   sqlite.pragma("foreign_keys = ON");
+  // As in openInterrupted: a busy disk could take seconds over these rows.
+  sqlite.pragma("synchronous = OFF");
   sqlite.exec(ROWS_ADDED_AFTER[version] ?? "");
   sqlite.exec(
     "update kysely_migration set timestamp = '2026-01-01T00:00:00.000Z'",
@@ -171,33 +173,49 @@ function addRows(path: string, version: number) {
   sqlite.close();
 }
 
-/** Makes a v1.0.0 database, and lists the statements that upgrade it. */
-async function databaseFrom1_0() {
-  const directory = await createTemporaryDirectory();
-  const original = join(directory, "v1.0.0.sqlite");
-  await applyMigrations(original, 1, 1);
-  addRows(original, 1);
-  await applyMigrations(original, 2, LAST_IN_1_0);
-  addRows(original, LAST_IN_1_0);
-  const copy = async (name: string | number) => {
-    const path = join(directory, `${name}.sqlite`);
-    await copyFile(original, path);
-    return path;
-  };
-  const statements: string[] = [];
-  await migrateFile(await copy("whole"), (statement) => {
+/** A v1.0.0 database file's bytes, made once because every test only copies it. */
+let bytesOf1_0: Buffer;
+
+/** The statements that upgrade a v1.0.0 database, in order. */
+let statements: string[];
+
+beforeAll(async () => {
+  const path = join(await createTemporaryDirectory(), "v1.0.0.sqlite");
+  await applyMigrations(path, 1, 1);
+  addRows(path, 1);
+  await applyMigrations(path, 2, LAST_IN_1_0);
+  addRows(path, LAST_IN_1_0);
+  bytesOf1_0 = await readFile(path);
+
+  statements = [];
+  await migrateFile(path, (statement) => {
     statements.push(statement);
   });
   expect(statements.some((one) => RECORDS_A_MIGRATION.test(one))).toBe(true);
-  return { original, copy, statements };
+});
+
+/** Gives one test its own directory to copy the v1.0.0 database into. */
+async function databaseFrom1_0() {
+  const directory = await createTemporaryDirectory();
+  return async (name: string | number) => {
+    const path = join(directory, `${name}.sqlite`);
+    await writeFile(path, bytesOf1_0);
+    return path;
+  };
 }
+
+/**
+ * How many tests share the full disks. Each one repeats the upgrade up to its
+ * statement, so their time grows with the square of the number of statements.
+ */
+const FULL_DISK_SHARES = 4;
 
 // These cover every migration v1.0.0 did not ship, without naming one, so a new
 // one is covered as it is added. `migrateDatabase` says how to write one.
 describe("migrateDatabase, upgrading from v1.0.0", () => {
   // A database already at the newest version is the last one here.
   it("keeps every row of a database that any later version made", async () => {
-    const { copy } = await databaseFrom1_0();
+    const copy = await databaseFrom1_0();
     const whole = await copy("alone");
     await migrateFile(whole);
     const { schema } = readAll(whole);
@@ -250,41 +268,62 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
     expect(version).toBeGreaterThan(LAST_IN_1_0 + 1);
   });
 
+  // A stopped server leaves only what it had committed, and a second connection
+  // reads exactly that, so one upgrade shows what every stop would leave.
   it("changes nothing when it is stopped before any statement", async () => {
-    const { original, copy, statements } = await databaseFrom1_0();
-    const before = readAll(original);
+    const copy = await databaseFrom1_0();
+    const path = await copy("watched");
+    const before = readAll(path);
+    const seen: string[] = [];
 
-    for (const [stop, statement] of statements.entries()) {
-      const path = await copy(stop);
-      // Every later statement fails too, even a rollback, as after a kill.
-      await expect(
-        migrateFile(path, (_, index) => {
-          if (index >= stop) throw new Error("The server was stopped");
-        }),
-      ).rejects.toThrow();
+    await migrateFile(path, (statement) => {
       expect(readAll(path), `stopped before ${statement}`).toEqual(before);
-    }
+      seen.push(statement);
+    });
+
+    expect(seen).toEqual(statements);
+    expect(readAll(path)).not.toEqual(before);
+  });
+
+  it("undoes the whole upgrade when it is stopped before the commit", async () => {
+    const copy = await databaseFrom1_0();
+    const path = await copy("stopped");
+    const before = readAll(path);
+    const commit = statements.findLastIndex((one) => /^commit/i.test(one));
+    expect(commit).toBeGreaterThan(0);
+
+    // Every later statement fails too, even a rollback, as after a kill.
+    await expect(
+      migrateFile(path, (_, index) => {
+        if (index >= commit) throw new Error("The server was stopped");
+      }),
+    ).rejects.toThrow();
+    expect(readAll(path)).toEqual(before);
   });
 
   // SQLite can end the transaction itself when the disk fills.
-  it("changes nothing and says so when the disk fills", async () => {
-    const { original, copy, statements } = await databaseFrom1_0();
-    const before = readAll(original);
+  it.each(Array.from({ length: FULL_DISK_SHARES }, (_, share) => share))(
+    `changes nothing and says so when the disk fills, share %i of ${FULL_DISK_SHARES}`,
+    async (share) => {
+      const copy = await databaseFrom1_0();
+      const before = readAll(await copy("before"));
 
-    for (const [stop, statement] of statements.entries()) {
-      const path = await copy(stop);
-      await expect(
-        migrateFile(path, (_, index, sqlite) => {
-          if (index === stop) failAsDiskFull(sqlite);
-        }),
-        `full at ${statement}`,
-      ).rejects.toThrow("because the disk is full");
-      expect(readAll(path), `full at ${statement}`).toEqual(before);
-    }
-  });
+      for (const [stop, statement] of statements.entries()) {
+        if (stop % FULL_DISK_SHARES !== share) continue;
+        const path = await copy(stop);
+        await expect(
+          migrateFile(path, (_, index, sqlite) => {
+            if (index === stop) failAsDiskFull(sqlite);
+          }),
+          `full at ${statement}`,
+        ).rejects.toThrow("because the disk is full");
+        expect(readAll(path), `full at ${statement}`).toEqual(before);
+      }
+    },
+  );
 
   it("says the disk is full when SQLite cannot grow its shared memory", async () => {
-    const { copy } = await databaseFrom1_0();
+    const copy = await databaseFrom1_0();
 
     await expect(
       migrateFile(await copy("nearly-full"), () => {
@@ -299,7 +338,7 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
   // Kysely's own order check compares these times, and would refuse every start
   // after an upgrade made under a clock that was behind.
   it("starts again after an upgrade with the clock set back", async () => {
-    const { copy } = await databaseFrom1_0();
+    const copy = await databaseFrom1_0();
     const path = await copy("clock");
     changeFile(path, "update kysely_migration set timestamp = '2999-01-01'");
 
@@ -322,7 +361,7 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
       "999_future is missing",
     ],
   ])("refuses a database when %s", async (_, damage, words) => {
-    const { copy } = await databaseFrom1_0();
+    const copy = await databaseFrom1_0();
     const path = await copy("refused");
     await migrateFile(path);
     changeFile(path, damage);
@@ -335,7 +374,7 @@ describe("migrateDatabase, upgrading from v1.0.0", () => {
   // Foreign keys stay on inside a transaction, so dropping a table deletes or
   // clears the rows that refer to it, and turning them off does nothing.
   it("drops no table that another refers to", async () => {
-    const { copy } = await databaseFrom1_0();
+    const copy = await databaseFrom1_0();
     const failures: string[] = [];
 
     await migrateFile(await copy("dropped"), (statement, _, sqlite) => {
@@ -408,7 +447,7 @@ function changeFile(path: string, statement: string) {
 
 describe("migrateDatabase, beside a second server", () => {
   it("waits for the other server's upgrade, then has nothing to do", async () => {
-    const { copy } = await databaseFrom1_0();
+    const copy = await databaseFrom1_0();
     const path = await copy("shared");
     const secondStatements: string[] = [];
     let second: Promise<void> | undefined;
@@ -439,7 +478,7 @@ describe("migrateDatabase, beside a second server", () => {
   });
 
   it("does not wait for a write lock when nothing is pending", async () => {
-    const { copy } = await databaseFrom1_0();
+    const copy = await databaseFrom1_0();
     const path = await copy("current");
     await migrateFile(path);
     const other = new SqliteDatabase(path);
@@ -480,7 +519,7 @@ describe("migrateDatabase, beside a second server", () => {
   });
 
   it("names the other server when it held the lock for too long", async () => {
-    const { copy } = await databaseFrom1_0();
+    const copy = await databaseFrom1_0();
 
     await expect(
       migrateFile(await copy("locked"), (statement) => {
