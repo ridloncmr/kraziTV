@@ -483,7 +483,7 @@ describe("PlayoutService lookups of a channel short of its horizon", () => {
       scheduleRevision: 1,
     });
 
-    clock.advance(50_000);
+    clock.advance(60_000);
 
     await expect(lookups.following()).resolves.toMatchObject({
       scheduleRevision: 2,

@@ -328,8 +328,13 @@ horizon that falls short is extended afterwards.
 
 - **When**: 11 seconds later, the longest a worker may take from a lookup to its
   commit. The extension holds the one database connection, which would hold up
-  that commit. Each worker lookup starts the wait over, for at most a
-  minute; the next lookup then extends first.
+  that commit. Each worker lookup starts the wait over, for at most a minute from
+  the first that did; the next lookup then extends first. Waiting for other
+  channels' extensions does not count. A clock set back holds nothing up for
+  longer than 11 seconds.
+- **Reads that still extend at once**: a guide, XMLTV, or playout timeline
+  request. One that lands between a worker's lookup and its commit makes the
+  commit wait for it; the prepared item stays valid.
 - **How often**: once per channel however many lookups asked, and one channel at
   a time, because each extension holds the one database connection.
 - **If it does not happen**: a failure is logged and the channel's next lookup
