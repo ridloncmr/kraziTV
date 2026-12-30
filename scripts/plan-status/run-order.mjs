@@ -18,8 +18,8 @@ export const RUN_ORDER_END = "<!-- run-order:end -->";
 /**
  * Maps each ticket in a plan to the tickets its Blocking dependencies field
  * names, each once however often the field explains it. A ticket without the
- * field maps to undefined, since "nothing blocks
- * this" must be said, not assumed.
+ * field maps to undefined, since "nothing blocks this" must be said, not
+ * assumed.
  */
 export function parseDependencies(markdown) {
   const dependencies = new Map();

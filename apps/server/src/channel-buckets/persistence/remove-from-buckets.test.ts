@@ -100,6 +100,7 @@ describe("removeFromBuckets", () => {
       .execute();
     await fill("two", "filler", ["ads-1", "ads-3"]);
     await fill("one", "promo", ["ads-5", "ads-3"]);
+    await fill("one", "bumper", ["ads-1"]);
     await fill("three", "bumper", ["ads-3", "ads"]);
 
     await expect(removeItems(db, ["ads-1", "ads-5"])).resolves.toEqual([
@@ -115,6 +116,7 @@ describe("removeFromBuckets", () => {
     ]);
     await expect(read(db, "two", "filler")).resolves.toEqual(["0:ads-3"]);
     await expect(read(db, "one", "promo")).resolves.toEqual(["0:ads-3"]);
+    await expect(read(db, "one", "bumper")).resolves.toEqual([]);
     await expect(read(db, "three", "bumper")).resolves.toEqual([
       "0:ads-3",
       "1:ads",
