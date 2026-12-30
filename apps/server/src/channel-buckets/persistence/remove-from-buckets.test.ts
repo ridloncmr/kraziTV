@@ -98,7 +98,7 @@ describe("removeFromBuckets", () => {
         created_at: FIXTURE_TIME,
       })
       .execute();
-    await fill("two", "filler", ["ads-1"]);
+    await fill("two", "filler", ["ads-1", "ads-3"]);
     await fill("one", "promo", ["ads-5", "ads-3"]);
     await fill("three", "bumper", ["ads-3", "ads"]);
 
@@ -113,7 +113,7 @@ describe("removeFromBuckets", () => {
       "2:ads-2",
       "3:generated",
     ]);
-    await expect(read(db, "two", "filler")).resolves.toEqual([]);
+    await expect(read(db, "two", "filler")).resolves.toEqual(["0:ads-3"]);
     await expect(read(db, "one", "promo")).resolves.toEqual(["0:ads-3"]);
     await expect(read(db, "three", "bumper")).resolves.toEqual([
       "0:ads-3",
