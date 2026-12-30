@@ -1290,6 +1290,9 @@ it("adds three picks as three shows in one request, each with its suggested per 
       .disabled,
   ).toBe(true);
 
+  // Only a bucket's picker offers folders.
+  expect(within(dialog).queryByRole("radio", { name: "Folders" })).toBeNull();
+
   fireEvent.click(result(dialog, "Favorites"));
   fireEvent.click(result(dialog, "Movies"));
   searchFor(dialog, "Single items");

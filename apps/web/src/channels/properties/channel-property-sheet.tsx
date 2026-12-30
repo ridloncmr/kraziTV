@@ -53,6 +53,7 @@ export function ChannelPropertySheet({
   openProgram,
   onWatch,
   onCommercialsChanged,
+  onFolderTyped,
 }: {
   channel: Channel;
   visible: boolean;
@@ -68,6 +69,8 @@ export function ChannelPropertySheet({
   onWatch: (channelId: string) => void;
   /** Follows a change to the channel's commercials. */
   onCommercialsChanged: () => void;
+  /** Follows a folder given a type on the Breaks tab, which changes what is left to look up. */
+  onFolderTyped: () => void;
 }) {
   const programming = useChannelProgramming(channel.id, visible);
   const lineup = programming.assignments.data;
@@ -152,6 +155,7 @@ export function ChannelPropertySheet({
             visible={visible && shown === "breaks"}
             openProgram={openProgram}
             onCommercialsChanged={onCommercialsChanged}
+            onFolderTyped={onFolderTyped}
           />
         </div>
         {shown === "preview" && (

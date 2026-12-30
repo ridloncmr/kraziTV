@@ -13,7 +13,8 @@ import { ChannelWindows } from "./channel-windows.js";
  * loaded with a show, so the tab is awaited rather than clicked at once.
  * The page reads again when the browser regains focus, as the desktop does.
  * `openProgram` stands for the shell opening another program, and
- * `onCommercialsChanged` for its tray following a change to the commercials.
+ * `onCommercialsChanged` for its tray following a change to the commercials,
+ * and `onFolderTyped` for it counting the files left to look up again.
  */
 export async function openChannelTab(
   api: BrowserApi,
@@ -21,11 +22,16 @@ export async function openChannelTab(
   channel: Channel = adminFixtures.channels[0],
   openProgram: (id: ProgramId) => void = () => {},
   onCommercialsChanged: () => void = () => {},
+  onFolderTyped: () => void = () => {},
 ) {
   api.reply("/channels", [channel]);
   api.reply(`/channels/${channel.id}`, channel);
   const view = render(
-    createElement(ChannelWindows, { openProgram, onCommercialsChanged }),
+    createElement(ChannelWindows, {
+      openProgram,
+      onCommercialsChanged,
+      onFolderTyped,
+    }),
     {
       wrapper: PageRefreshScope,
     },

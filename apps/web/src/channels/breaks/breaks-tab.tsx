@@ -17,6 +17,7 @@ export function BreaksTab({
   visible,
   openProgram,
   onCommercialsChanged,
+  onFolderTyped,
 }: {
   channelId: string;
   visible: boolean;
@@ -24,6 +25,8 @@ export function BreaksTab({
   openProgram: (id: ProgramId) => void;
   /** Follows every write to Commercials, whatever came of it. */
   onCommercialsChanged: () => void;
+  /** Follows a folder given a type here, which changes what is left to look up. */
+  onFolderTyped: () => void;
 }) {
   const path = `${resourcePath("channels", channelId)}/buckets`;
   const buckets = useResource<ChannelBucket[]>(path, visible);
@@ -44,6 +47,7 @@ export function BreaksTab({
             buckets.refresh();
             if (contents.bucket === "commercial") onCommercialsChanged();
           }}
+          onFolderTyped={onFolderTyped}
           openProgram={openProgram}
         />
       ))}

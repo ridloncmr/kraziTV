@@ -69,13 +69,28 @@ export function bucketName(bucket: Bucket): string {
   return bucket === "filler" ? label : `${label}s`;
 }
 
+/** Names a bucket inside a sentence, as in "mark this folder as station IDs". */
+export function bucketNameInText(bucket: Bucket): string {
+  return lowerFirst(bucketName(bucket));
+}
+
+/** Lowers only the first letter, so "Station ID" keeps its capitals. */
+function lowerFirst(name: string): string {
+  return name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+/** Says why nothing can be added while the bucket's list may be out of date. */
+export function waitingForBucketWords(bucket: Bucket): string {
+  return `You can add once kraziTV has read ${bucketName(bucket)} again.`;
+}
+
 /** What one or several of a bucket's clips are called inside a sentence. */
 function clipNoun(bucket: Bucket, count: number): string {
   if (bucket === "commercial") return count === 1 ? "ad" : "ads";
   if (bucket === "filler") return count === 1 ? "filler clip" : "filler clips";
-  const name = count === 1 ? CLIP_TYPE_LABELS[bucket] : bucketName(bucket);
-  // Only the first letter, so "Station ID" keeps its capitals.
-  return name.charAt(0).toLowerCase() + name.slice(1);
+  return count === 1
+    ? lowerFirst(CLIP_TYPE_LABELS[bucket])
+    : bucketNameInText(bucket);
 }
 
 /**

@@ -1,22 +1,25 @@
-import { useRef, type MouseEvent, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { FIND_BREAKS_LABEL } from "../../break-finder/find-breaks/find-breaks-words.js";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { displayCount } from "../../controls/formatting/display-count.js";
 import { displayDuration } from "../../controls/formatting/display-duration.js";
 import { fileName } from "../../controls/formatting/file-name.js";
 import { Pager, scrollToListStart } from "../../controls/pager/pager.js";
+import { RowMenu } from "../../controls/popups/row-menu.js";
 import { withIds } from "../../controls/selection/id-selection.js";
 import { useRangeToggle } from "../../controls/selection/use-range-toggle.js";
 import type { MediaRoot } from "../../http/contracts/media.js";
 import { AVAILABILITY_LABELS } from "../../media-availability/availability-label.js";
+import { emptyFolderWords } from "../../media-folders/empty-folder.js";
+import { FolderPath } from "../../media-folders/folder-path.js";
+import { FolderRows } from "../../media-folders/folder-rows.js";
+import type { FolderStep } from "../../media-folders/folder-step.js";
+import { useStrayClickGuard } from "../../media-folders/use-stray-click-guard.js";
 import { matchStateLabel } from "../content-metadata/match-state-label.js";
 import type { MediaLibraryDialog } from "../media-library-dialogs.js";
-import { FolderPath } from "./folder-path.js";
-import { FolderRows } from "./folder-rows.js";
 import {
   PAGE_SIZE,
   type CatalogView,
-  type FolderStep,
   type useCatalogBrowsing,
 } from "./use-catalog-browsing.js";
 import { useFindBreaks } from "./use-find-breaks.js";
@@ -51,7 +54,7 @@ export function CatalogedMedia({
   const findBreaks = useFindBreaks(chosen, onChosen);
   const list = useRef<HTMLDivElement>(null);
   const path = useRef<HTMLElement>(null);
-  const pressedPage = useRef<typeof page>(undefined);
+  const dropStrayClick = useStrayClickGuard(page);
   const inFolders = browsing.view === "folders" && !browsing.narrowed;
   const atRoots = inFolders && folder === undefined;
   const items = atRoots ? [] : (page?.items ?? []);
@@ -86,18 +89,6 @@ export function CatalogedMedia({
     if (atRoots || browsing.current)
       open([...steps, { mediaRootId, name, path }]);
   }
-  /**
-   * Drops the later clicks of a double-click once other rows have replaced the
-   * ones it began on. Opening a folder does that, and the second click would
-   * otherwise tick or open whatever landed under the pointer.
-   */
-  function dropStrayClick(event: MouseEvent) {
-    if (event.detail < 2) pressedPage.current = page;
-    else if (pressedPage.current !== page) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  }
   /** Says why no row is on screen, or nothing while the rows are being read. */
   function emptyWords(): ReactNode {
     if (atRoots)
@@ -105,12 +96,8 @@ export function CatalogedMedia({
         roots?.length === 0 &&
         "No media roots yet. Add one above to browse its folders."
       );
-    if (browsing.emptyFolder === "media_root_not_found")
-      return "This media root was deleted from kraziTV. Choose Media roots above to see the others.";
     if (browsing.emptyFolder)
-      return steps.length === 1
-        ? "This media root has no cataloged files yet. Scan it to look for some."
-        : "This folder has no cataloged files any more. Choose a folder in the path above to go back.";
+      return emptyFolderWords(browsing.emptyFolder, steps.length);
     // The page before stays while the next loads, and its total says nothing
     // about the search and filter now in use.
     if (!browsing.current || page?.total !== 0) return null;
@@ -273,23 +260,37 @@ export function CatalogedMedia({
               <FolderRows
                 folders={folders}
                 onOpen={openBelow}
-                onSetType={(folder) =>
-                  onDialog({
-                    kind: "type",
-                    subject: { kind: "folder", ...folder },
-                  })
-                }
-                onFindBreaks={({ mediaRootId, path }) =>
-                  onDialog({
-                    kind: "breaks",
-                    files: {
-                      kind: "folder",
-                      folderRootId: mediaRootId,
-                      folderPath: path,
-                    },
-                    path,
-                  })
-                }
+                actions={(folder) => (
+                  // Says folder, since a media root's row above the list has a menu too.
+                  <RowMenu
+                    label={`Folder actions for ${folder.name}`}
+                    items={[
+                      {
+                        label: `${FIND_BREAKS_LABEL}…`,
+                        // Only a media root's row can hold none, before its first scan.
+                        disabled: folder.itemCount === 0,
+                        onSelect: () =>
+                          onDialog({
+                            kind: "breaks",
+                            files: {
+                              kind: "folder",
+                              folderRootId: folder.mediaRootId,
+                              folderPath: folder.path,
+                            },
+                            path: folder.path,
+                          }),
+                      },
+                      {
+                        label: "What's in this folder…",
+                        onSelect: () =>
+                          onDialog({
+                            kind: "type",
+                            subject: { kind: "folder", ...folder },
+                          }),
+                      },
+                    ]}
+                  />
+                )}
               />
               {items.map((item) => (
                 <tr

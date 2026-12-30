@@ -24,6 +24,10 @@ import type {
 } from "../http/contracts/media.js";
 import type { AssignmentMember } from "../http/contracts/programming.js";
 import { useResource } from "../http/resources/use-resource.js";
+import {
+  FolderPicker,
+  type PickedFolder,
+} from "../media-folders/folder-picker.js";
 import { fileNote } from "../media-availability/availability-label.js";
 import {
   NO_COLLECTIONS_YET,
@@ -57,7 +61,9 @@ export interface FoundMember {
  * page of items may show fewer than its limit. Given a `clipType`, it starts
  * narrowed to that type, items of it and collections holding one, behind a
  * checkbox the owner can clear. When nothing exists to pick yet, the empty
- * result opens Media Library.
+ * result opens Media Library. Only a caller that gives `onPickFolder` is
+ * offered **Folders** too: a folder is no result to check, since the caller
+ * makes a collection of it first.
  */
 export function CollectionOrItemSearch({
   collections,
@@ -67,6 +73,7 @@ export function CollectionOrItemSearch({
   clipType,
   visible,
   onToggle,
+  onPickFolder,
   openProgram,
 }: {
   collections: readonly MediaCollectionSummary[] | undefined;
@@ -80,11 +87,15 @@ export function CollectionOrItemSearch({
   clipType?: ClipType;
   visible: boolean;
   onToggle: (found: FoundMember, checked: boolean) => void;
+  /** Takes a folder the owner wants a collection of; without it no folders are offered. */
+  onPickFolder?: (folder: PickedFolder) => void;
   /** Opens another program, such as Media Library when there is nothing to pick. */
   openProgram: (id: ProgramId) => void;
 }) {
   const kindName = useId();
-  const [kind, setKind] = useState<"collections" | "items">("collections");
+  const [kind, setKind] = useState<"collections" | "items" | "folders">(
+    "collections",
+  );
   const [search, setSearch] = useState("");
   // Narrows the collections to one collection type; null shows every type.
   const [type, setType] = useState<CollectionType | null>(null);
@@ -162,29 +173,55 @@ export function CollectionOrItemSearch({
             })
           : undefined;
   const nothingYet = empty === NO_COLLECTIONS_YET || empty === NO_MEDIA_YET;
+  const kinds = (
+    <fieldset className="inline-form">
+      <legend>Search</legend>
+      <label className="choice">
+        <input
+          type="radio"
+          name={kindName}
+          checked={kind === "collections"}
+          onChange={() => setKind("collections")}
+        />
+        Collections
+      </label>
+      <label className="choice">
+        <input
+          type="radio"
+          name={kindName}
+          checked={kind === "items"}
+          onChange={() => setKind("items")}
+        />
+        Single items
+      </label>
+      {onPickFolder && (
+        <label className="choice">
+          <input
+            type="radio"
+            name={kindName}
+            checked={kind === "folders"}
+            onChange={() => setKind("folders")}
+          />
+          Folders
+        </label>
+      )}
+    </fieldset>
+  );
+  if (onPickFolder && kind === "folders") {
+    return (
+      <div>
+        {kinds}
+        <FolderPicker
+          visible={visible}
+          onPick={onPickFolder}
+          openProgram={openProgram}
+        />
+      </div>
+    );
+  }
   return (
     <div>
-      <fieldset className="inline-form">
-        <legend>Search</legend>
-        <label className="choice">
-          <input
-            type="radio"
-            name={kindName}
-            checked={kind === "collections"}
-            onChange={() => setKind("collections")}
-          />
-          Collections
-        </label>
-        <label className="choice">
-          <input
-            type="radio"
-            name={kindName}
-            checked={kind === "items"}
-            onChange={() => setKind("items")}
-          />
-          Single items
-        </label>
-      </fieldset>
+      {kinds}
       <div className="inline-form">
         <label>
           {kind === "collections" ? "Find collections" : "Find media"}
