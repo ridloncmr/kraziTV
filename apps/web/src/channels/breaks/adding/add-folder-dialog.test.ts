@@ -511,7 +511,11 @@ it("drops the failure when the bucket turns out to have been saved", async () =>
   const { fetch } = api;
   vi.stubGlobal("fetch", async (...sent: Parameters<BrowserApi["fetch"]>) => {
     const answer = await fetch(...sent);
-    if (sent[1]?.method === "PUT" && String(sent[0]).endsWith(COMMERCIALS))
+    if (
+      sent[1]?.method === "PUT" &&
+      typeof sent[0] === "string" &&
+      sent[0].endsWith(COMMERCIALS)
+    )
       throw new TypeError("Failed to fetch");
     return answer;
   });
