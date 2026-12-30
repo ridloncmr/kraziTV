@@ -45,6 +45,7 @@ export { readEach } from "./drive-calls/read-each.js";
 export { MediaDiscoveryError } from "./discovery/media-discovery-error.js";
 export { listMediaFolders } from "./discovery/folders/list-media-folders.js";
 export { BreakDetectionError } from "./break-detection/break-detection-error.js";
+export { FfmpegStartError } from "./break-detection/ffmpeg-start-error.js";
 export type {
   BreakCandidate,
   BreakDetectionFacts,
@@ -55,6 +56,7 @@ export {
   detectBreaks,
   type BreakDetection,
 } from "./break-detection/detect-breaks.js";
+export { detectSilences } from "./break-detection/sound/detect-silences.js";
 export { BreakPreviewer } from "./break-detection/previews/break-previewer.js";
 export { BREAK_RULES_VERSION } from "./break-detection/detection-thresholds.js";
 export { editBreakPoints } from "./break-detection/trust/edit-break-points.js";

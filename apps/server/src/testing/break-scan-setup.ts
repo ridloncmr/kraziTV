@@ -85,6 +85,7 @@ export async function setUpBreakScans({
     new BreakScanService({
       breaks,
       detect: over.detect,
+      measureLoudness: over.measureLoudness,
       readChapters: over.readChapters,
       readState: over.readState,
       assertListed: over.assertListed,

@@ -113,7 +113,16 @@ async function clearRemovedItems(
   await trx
     .updateTable("media_items")
     // Without its chapters an item is one whose chapters were never read.
-    .set({ removed_at: now, chapters_version: null, bumper_direction: null })
+    .set({
+      removed_at: now,
+      chapters_version: null,
+      bumper_direction: null,
+      loudness_lufs: null,
+      loudness_measured_at: null,
+      loudness_file_size: null,
+      loudness_file_modified_at: null,
+      loudness_tries: 0,
+    })
     .where("id", "in", items)
     .where("removed_at", "is", null)
     .execute();

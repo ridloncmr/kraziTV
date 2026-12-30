@@ -74,6 +74,7 @@ async function startServer(dataDirectory: string): Promise<RunningServer> {
       const breakScans = new BreakScanService({
         breaks: new BreakScanRepository(db),
         detect: breakDetector.detect,
+        measureLoudness: breakDetector.measureLoudness,
         readChapters: breakDetector.readChapters,
         readState: breakDetector.readState,
         assertListed: breakDetector.assertListed,

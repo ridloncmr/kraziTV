@@ -55,4 +55,20 @@ export interface MediaItemTable {
   effective_clip_type: Generated<ClipType>;
   /** Whether a bumper leads into a break or back from one; null serves either way. */
   bumper_direction: "out" | "in" | null;
+  /**
+   * How loud the whole file is, measured once it is a clip or in a bucket. Null
+   * when it was not, or has no one loudness: `loudness_measured_at` tells. It
+   * may be of an earlier version of the file, so read `currentLoudness` instead.
+   */
+  loudness_lufs: number | null;
+  /** When this last tried to measure it, whether or not that gave a loudness. */
+  loudness_measured_at: number | null;
+  /**
+   * The version of the file that is of, and the tries below, compared as a check
+   * for breaks' is.
+   */
+  loudness_file_size: number | null;
+  loudness_file_modified_at: number | null;
+  /** How often measuring that version began and never ended, as if kraziTV stopped. */
+  loudness_tries: Generated<number>;
 }

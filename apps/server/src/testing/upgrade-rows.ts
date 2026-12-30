@@ -250,6 +250,12 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
       longest_break_minutes, created_at, updated_at)
     values ('channel', 'never', 'between_shows_only', 'normal', 'heavy',
       'before_and_after_only', 7, 231, 232);`,
+
+  55: `
+    update media_items set loudness_lufs = -23.5, loudness_measured_at = 241,
+      loudness_file_size = 242, loudness_file_modified_at = 243,
+      loudness_tries = 1
+    where id = 'a';`,
 };
 
 /** One row of any table, by column name. */
