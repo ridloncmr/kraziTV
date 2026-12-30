@@ -12,6 +12,11 @@ import {
   toStretchSetting,
   UNCHOSEN_STRETCH,
 } from "../stretch/stretch-fields.js";
+import {
+  type TimeWindowDraft,
+  toTimeWindow,
+  toTimeWindowDraft,
+} from "../../controls/time-window/time-window.js";
 import type { ContentKind } from "../contracts.js";
 
 /** One show a rule can select, named as the lineup names it. */
@@ -44,8 +49,7 @@ export interface RuleDraft {
   end: string;
   weekdays: number[];
   windowOn: boolean;
-  windowStart: string;
-  windowEnd: string;
+  window: TimeWindowDraft;
   sources: Map<string, SourceDraft>;
 }
 
@@ -99,8 +103,7 @@ export function toRuleDraft(
           : "",
     weekdays: rule?.weekdays ?? [],
     windowOn: rule?.window != null,
-    windowStart: rule?.window ? toClock(rule.window.startMinute) : "",
-    windowEnd: rule?.window ? toClock(rule.window.endMinute) : "",
+    window: toTimeWindowDraft(rule?.window ?? null),
     sources: new Map(
       (rule?.sources ?? []).map((source) => {
         const inherited = choices.find(
@@ -143,7 +146,7 @@ export function firstIncompleteTab(draft: RuleDraft): RuleTab | undefined {
       (draft.dateKind === "annual" &&
         !(MONTH_DAY.test(draft.start) && MONTH_DAY.test(draft.end))));
   const windowIncomplete =
-    draft.windowOn && (draft.windowStart === "" || draft.windowEnd === "");
+    draft.windowOn && (draft.window.start === "" || draft.window.end === "");
   if (datesIncomplete || windowIncomplete) return "when";
   const sourceIncomplete = [...draft.sources.values()].some(
     (source) =>
@@ -176,12 +179,7 @@ export function toRuleSettings(draft: RuleDraft): RuleSettings {
             }
           : { kind: "any" },
     weekdays: draft.weekdays.length === 0 ? null : draft.weekdays,
-    window: draft.windowOn
-      ? {
-          startMinute: toMinutes(draft.windowStart),
-          endMinute: toMinutes(draft.windowEnd),
-        }
-      : null,
+    window: draft.windowOn ? toTimeWindow(draft.window) : null,
     sources: [...draft.sources].map(([assignmentId, source]) => ({
       assignmentId,
       ordinaryStretch: source.ownLength
@@ -193,16 +191,4 @@ export function toRuleSettings(draft: RuleDraft): RuleSettings {
           : { mode: source.marathonMode },
     })),
   };
-}
-
-/** Local minutes after midnight from an `HH:MM` time input. */
-function toMinutes(clock: string): number {
-  const [hours, minutes] = clock.split(":").map(Number);
-  return (hours ?? 0) * 60 + (minutes ?? 0);
-}
-
-/** An `HH:MM` time input value from local minutes after midnight. */
-function toClock(minutes: number): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }

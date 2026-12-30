@@ -49,6 +49,36 @@ What the bucket already holds is greyed out, so nothing is added twice.
 If the bucket was changed in another window or browser, nothing is saved and your
 picks are kept. Click **Add** again to add them to what it holds now.
 
+## Using a whole folder
+
+If your ads are in a folder of their own, you never have to add them one by one.
+Click **Add…** in the bucket and choose **Folders**. You start at your media
+roots; click a folder to look inside, and use the path above the list to go back.
+
+Click **Make a collection…** beside the folder you want, then **Add to
+Commercials**. The bucket gets a [folder collection](Collections#folder-collections)
+of every file in that folder and the folders below it. Files you put there later
+join it after a scan. If the folder already has a collection, that one is added
+and no second one is made.
+
+kraziTV may still count the files as shows. **Also mark this folder as
+commercials** says what they are, so kraziTV stops looking them up on TMDB. In
+another bucket the box names that bucket's kind. It starts ticked, unless TMDB
+knows some of the files, since those may be real shows, or kraziTV couldn't find
+out. You don't see the box when
+the folder already has a type. To change the type later, use
+[Media Library](Media-Library#saying-what-a-folder-holds).
+
+The folder is added right away. Anything else you ticked stays under **Selected**
+until you click **Add**.
+
+If something goes wrong halfway, the window says what was done and what wasn't.
+Click **Add to Commercials** again to do the rest.
+
+If you close the window while the folder is still being added, kraziTV asks
+first. Choose **Keep editing** to see how it ends. **Discard changes** closes the
+window, but doesn't stop or undo the adding.
+
 ## What a bucket can air
 
 Each row says whether it is a collection or a file, and how many of its files
@@ -66,6 +96,32 @@ When a row gives fewer files than you expect, it may say why:
 
 Files that can't be played stay in their collection and count again once they
 can. Files that are too short stay there too, but never air.
+
+## Hours
+
+Anything in a bucket can be kept to certain hours. Say you have a collection of
+late-night ads that don't belong beside the cartoons:
+
+1. Open the collection's **…** menu in the bucket and click **Hours…**.
+2. Choose **Only during certain hours**.
+3. Set **From** to 10:00 PM and **To** to 4:00 AM, then click **OK**.
+
+The row now reads **10 PM–4 AM** under its name. Hours that end before they
+start run past midnight, as these do. They follow the server's programming
+timezone, not your browser's, and the window says which one that is. **Any
+time** takes the hours off again, and is how everything starts out.
+
+The hours belong to that row, in that bucket, on that channel. A file that is in
+two rows of a bucket can air in the hours of either one, or at any time if one of
+them has no hours.
+
+If the hours in a bucket leave part of the day with nothing to air, the bucket
+says so: "Everything here airs only from 10 PM to 4 AM, so there are no
+commercials during the day." That may be just what you want. If not, add
+something that can air the rest of the time, or widen the hours.
+
+If the bucket was changed in another window or browser, nothing is saved and what
+you chose is kept. Click **OK** again to set it.
 
 ## Commercials
 

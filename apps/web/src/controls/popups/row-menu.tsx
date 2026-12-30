@@ -25,8 +25,10 @@ interface MenuPlacement {
  * A grid row's **…** button that opens an XP-style context menu of the row's
  * commands, so a row spends one narrow cell on actions. The menu is fixed to
  * the viewport because a scrolling table would clip it, so scrolling or
- * resizing closes it rather than leaving it detached from its row. Arrow
- * keys move between enabled commands, as in XP menus.
+ * resizing closes it rather than leaving it detached from its row. It shows as
+ * a popover, in the browser's top layer, because a z-index only counts inside
+ * the row's own window, where the taskbar and a tray balloon would cover it.
+ * Arrow keys move between enabled commands, as in XP menus.
  */
 export function RowMenu({
   label,
@@ -45,6 +47,8 @@ export function RowMenu({
   usePopupDismissal(open, area, trigger, close);
   useLayoutEffect(() => {
     if (!open) return;
+    // A browser without popovers still shows the menu, inside its own window.
+    menu.current?.showPopover?.();
     // Flips above the trigger when the menu would run past the viewport.
     const box = menu.current?.getBoundingClientRect();
     const anchor = trigger.current?.getBoundingClientRect();
@@ -104,6 +108,7 @@ export function RowMenu({
       {placement && (
         <div
           ref={menu}
+          popover="manual"
           className="row-menu-list"
           role="menu"
           aria-label={label}

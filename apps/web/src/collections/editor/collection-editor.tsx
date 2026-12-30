@@ -267,7 +267,8 @@ export function CollectionEditor({
         >
           <p>
             Delete collection <strong>{collection.name}</strong>? Its media stay
-            in the catalog. A collection a channel programs from cannot be
+            in the catalog. It also leaves the Breaks tab of every channel that
+            has it there. A collection a channel programs from cannot be
             deleted.
           </p>
           <RequestFeedback

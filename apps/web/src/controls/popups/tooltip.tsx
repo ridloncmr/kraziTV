@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -11,12 +12,24 @@ import {
 const SHOW_DELAY_MS = 500;
 /** Within this long of a tip closing, the next one opens at once, so reading along a row feels instant. */
 const INSTANT_WITHIN_MS = 500;
+/** The least space between a tip and the side of the screen; its `max-width` leaves the same. */
+const SCREEN_MARGIN_PX = 4;
 
 // When the last tip closed, across every tooltip on the page.
 let lastClosedAt = Number.NEGATIVE_INFINITY;
 
 /** Where the tip sits relative to its control; `taskbar` rises over a scrolling strip that would clip it. */
 type TooltipPlacement = "below" | "above" | "above-end" | "taskbar";
+
+/** Slides a showing tip sideways until all of it is on screen; near the edge its placement alone would cut it off. */
+function keepOnScreen(tip: HTMLElement) {
+  tip.style.translate = "";
+  const { left, width } = tip.getBoundingClientRect();
+  const farthest =
+    document.documentElement.clientWidth - SCREEN_MARGIN_PX - width;
+  const kept = Math.max(SCREEN_MARGIN_PX, Math.min(left, farthest));
+  if (kept !== left) tip.style.translate = `${kept - left}px`;
+}
 
 /**
  * An XP tool tip for a shell control: a small yellow note that appears after
@@ -43,6 +56,12 @@ export function Tooltip({
   const showing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const tip = useRef<HTMLSpanElement>(null);
+  // Before paint, so the tip never shows cut off first. A closing tip keeps
+  // its place while it fades.
+  useLayoutEffect(() => {
+    if (shown !== "no" && tip.current) keepOnScreen(tip.current);
+  }, [shown, text]);
   /** Shows the tip now, at once or faded in. */
   const show = (how: "eased" | "instant") => {
     showing.current = true;
@@ -79,6 +98,7 @@ export function Tooltip({
     >
       {children}
       <span
+        ref={tip}
         id={id}
         role="tooltip"
         className={`tooltip tooltip-${placement}`}
