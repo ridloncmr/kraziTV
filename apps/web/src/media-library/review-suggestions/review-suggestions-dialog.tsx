@@ -229,7 +229,7 @@ export function ReviewSuggestionsDialog({
       <div className="dialog-actions">
         {/* Here, where the ticked count was: a page turn scrolls the top away.
             Always present, so a screen reader hears it fill. */}
-        <div role="status" className="suggestion-note">
+        <div role="status" className="dialog-note">
           {ticksWereCleared && (
             <p className="inline-notice">{LIST_CHANGED_WORDS}</p>
           )}
@@ -237,7 +237,7 @@ export function ReviewSuggestionsDialog({
         {page && page.total > 0 && (
           <>
             {count > 0 && (
-              <span id={declineNote} className="secondary suggestion-note">
+              <span id={declineNote} className="secondary dialog-note">
                 {declineWords(count, count - shownCount)}
               </span>
             )}

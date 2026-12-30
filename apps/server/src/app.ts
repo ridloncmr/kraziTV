@@ -47,6 +47,8 @@ import {
   type StopInterrupted,
 } from "./channels/runtime/settle-runtime-stop.js";
 import { registerChannelStreamRoutes } from "./channels/routes/channel-stream-routes.js";
+import { registerBreakSettingsRoutes } from "./break-settings/break-settings-routes.js";
+import type { BreakSettingsRepository } from "./break-settings/break-settings-repository.js";
 import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { registerBroadcastProfileRoutes } from "./broadcast-profiles/broadcast-profile-routes.js";
 import type { BucketRepository } from "./channel-buckets/persistence/bucket-repository.js";
@@ -139,6 +141,7 @@ export type ServerDependencies = {
   channelRuntime: ChannelRuntime;
   channelStreams: ChannelStreams;
   broadcastProfiles: BroadcastProfileRepository;
+  breakSettings: BreakSettingsRepository;
   /** Checks for a hardware encoder once the server listens; stopped at shutdown. */
   videoEncoder: VideoEncoderService;
   assignments: AssignmentRepository;
@@ -330,6 +333,12 @@ function registerRoutes(
   registerRuleRoutes(
     server,
     dependencies.rules,
+    dependencies.channels,
+    dependencies.schedules,
+  );
+  registerBreakSettingsRoutes(
+    server,
+    dependencies.breakSettings,
     dependencies.channels,
     dependencies.schedules,
   );

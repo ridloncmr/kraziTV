@@ -89,6 +89,10 @@
 .program-page .text-button:focus-visible {
   outline-offset: 1px;
 }
+/* A bucket's contents take the focus when the row that had it leaves. */
+.bucket-contents:focus-visible {
+  outline: 1px dotted var(--xp-text);
+}
 .program-page button:disabled {
   opacity: 0.55;
 }
@@ -157,6 +161,10 @@
 .program-page .narrow-column {
   width: 1%;
   white-space: nowrap;
+}
+/* A field that fills its cell adds nothing to the column's width, so it would be cut to the heading's. */
+.program-page .narrow-column select {
+  width: auto;
 }
 .row-actions {
   display: flex;
@@ -677,6 +685,18 @@
   border-top: 1px solid var(--xp-border);
   background: var(--xp-menu-surface);
 }
+/* A note above a dialog's buttons, such as what one of them costs, stays in view with them on a line of its own. */
+.dialog-note {
+  flex: 1 0 100%;
+}
+/* Takes no line while it is empty, yet stays in the accessibility tree, so a screen reader hears it fill. */
+.dialog-note:empty {
+  position: absolute;
+}
+/* Buttons that share a caption in the button row line up with its words. */
+.dialog-actions .row-actions {
+  align-items: center;
+}
 /*
  * The separated blue blocks of every segmented progress bar, the boot
  * screen's included: the gradient shades each block and the mask cuts the
@@ -956,8 +976,10 @@
   flex: none;
 }
 /* XP property-sheet tabs: the chosen tab joins the panel below it. */
+/* The tabs wrap onto a second row where a phone is too narrow for one, as XP's did. */
 .tab-strip {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   margin-bottom: -1px;
 }

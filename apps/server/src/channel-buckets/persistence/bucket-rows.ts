@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { Kysely, Selectable } from "kysely";
 
 import type { ChannelBucketMemberTable } from "../../database/schema/channel-bucket-member-table.js";
@@ -27,6 +29,17 @@ export function toColumns({ source, hours }: BucketMember) {
     start_minute: hours?.startMinute ?? null,
     end_minute: hours?.endMinute ?? null,
   };
+}
+
+/**
+ * Identifies what a bucket holds, in order and with its hours, so a write can
+ * prove which list its owner was looking at. Reads only the stored form, so
+ * neither field order nor a member's name or counts ever changes it.
+ */
+export function bucketFingerprint(members: readonly BucketMember[]): string {
+  return createHash("sha256")
+    .update(JSON.stringify(members.map(toColumns)))
+    .digest("base64url");
 }
 
 /** Decodes one row; the table's check stores both minutes or neither. */

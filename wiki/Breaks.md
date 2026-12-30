@@ -1,0 +1,92 @@
+# Breaks
+
+A channel is more than its shows. The **Breaks** tab of a channel's
+[Properties](My-Channels#channel-properties) lists everything else it can air:
+the ads, the bumpers, and the rest of what plays around the shows. Every
+channel has its own, so a kids' channel can have promos and no commercials.
+
+**Nothing on this tab airs yet.** You can see what each part holds, but the
+channel plays its shows exactly as before. **You can't add anything here yet
+either**, so every part reads **Nothing yet**.
+
+## The six buckets
+
+The tab has a bucket for each kind of clip. The kinds are the ones
+[Media Library](Media-Library#saying-what-a-folder-holds) uses.
+
+| Bucket           | For                                                     |
+| ---------------- | ------------------------------------------------------- |
+| **Commercials**  | Ads for a product                                       |
+| **Filler**       | Shorts, gag reels, and anything else that fills time    |
+| **Promos**       | Ads for the channel's own programs                      |
+| **Bumpers**      | Short clips that lead into or out of a program          |
+| **Station IDs**  | Clips that name the channel                             |
+| **Infomercials** | Paid programs, long enough to be a program of their own |
+
+A bucket holds collections and single files. One collection can be in the
+buckets of several channels, so one pool of ads can serve them all. An empty
+bucket reads **Nothing yet** and never airs, and there is no other switch to turn
+it off.
+
+## What a bucket can air
+
+Each row says whether it is a collection or a file, and how many of its files
+can air. Under them the bucket says how much variety that makes and how long it
+all runs, such as "About 60 different ads, 30:00 total." A file that is in two
+of its rows counts once.
+
+When a row gives fewer files than you expect, it may say why:
+
+| It says                                                  | What it means                                                                                                                   |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Nothing in it yet**                                    | The collection is empty. Add files to it in [Collections](Collections)                                                          |
+| **3 files are shorter than 3 seconds, too short to air** | Those files never air. The rest of the row still can                                                                            |
+| **None of its 12 files can be played right now**         | The files are missing or could not be read. Check that their drive is connected, then scan it in [Media Library](Media-Library) |
+
+Files that can't be played stay in their collection and count again once they
+can. Files that are too short stay there too, but never air.
+
+## Bumpers
+
+Some bumpers lead into a break ("We'll be right back") and some lead back to the
+show ("And now, back to our program"). Click **Sort bumpers…** under **Bumpers**
+to say which is which. The button is off until the bucket holds a bumper that can
+air.
+
+The window lists every bumper the bucket can air, with its length. Under **Airs
+when**, choose one:
+
+| Choice               | The bumper airs                                                    |
+| -------------------- | ------------------------------------------------------------------ |
+| **Going to a break** | As a break starts                                                  |
+| **Coming back**      | As a break ends and the same show goes on, never between two shows |
+| **Either**           | In both places. Every file starts out this way                     |
+
+Each choice is saved at once. To set several files together, tick them and click
+the choice at the bottom. Ticks cover the page you are on, and turning the page
+clears them.
+
+**The choice belongs to the file**, not to this channel. It applies on every
+channel that airs the file.
+
+If a save fails, the window stays open, says why, and reads the list again. What
+you ticked stays ticked, as long as the file is still on the page.
+
+## Taking something out
+
+Open the row's **…** menu and click **Remove**. It is saved at once. The
+collection and its files stay in your library, and other buckets and channels
+keep them. Remove the last row to turn the bucket off.
+
+If a removal fails, the bucket says why and kraziTV reads the list again. "This
+list was changed somewhere else, so nothing was saved." means another window or
+browser changed the bucket first: look at the list as it is now, then remove what
+you still want out.
+
+Deleting a file or a collection from kraziTV also takes it out of every bucket
+it was in. A bucket never stops you from deleting anything.
+
+---
+
+**Next:** [Break Finder](Break-Finder), which finds the places inside your shows
+where a commercial can go.

@@ -399,6 +399,9 @@ the next batch right away.
 
 - Only shows and movies are looked up on TMDB. A movie you make filler keeps its
   match, so making it a show again needs no new lookup.
+- A type goes with the file's or folder's path. Set it again after you rename or
+  move something you gave a type, after you delete such a file from kraziTV and
+  scan it back, and after you delete a media root and add it again.
 - Nothing leaves your collections. A clip that an automatic collection picked up
   by itself is skipped on the air, though; [Collection
   Properties](Collections#collection-properties) says how to air one.
@@ -419,7 +422,8 @@ changes a type by itself.
 | It is a special (season 0), or it is in a show's folder with no episode number               | **Filler**              | Unticked |
 
 Unticked files may be real episodes, such as a Christmas special, so look
-before you tick them.
+before you tick them. A short file whose name could hold an episode number, such
+as `E01` or `Part 1`, is not suggested for its length.
 
 1. Clear the tick of every file kraziTV has wrong, and tick any others it has
    right. The box on a group's heading ticks or clears the whole group, even its

@@ -449,7 +449,7 @@ it("shows that it works while a slow answer is awaited, and keeps focus", async 
 
   api.release(ACCEPT, { acceptedItemCount: 0 }, "POST");
   await dialog.findByText(
-    "Nothing changed. The list was no longer the one you saw, so look again before you answer.",
+    "Nothing changed. The list had changed since it was shown, so kraziTV left 2 files alone. Look again before you answer for them.",
   );
 });
 
