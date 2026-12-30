@@ -24,6 +24,10 @@ export const PROGRESS_LABEL = "Files checked";
 export const WHAT_TO_EXPECT =
   "This can take days for a large library and keeps your processor busy. Faster computers finish sooner, and your channels keep playing.";
 
+/** What has kraziTV check files by itself, while it has none to check. */
+export const HOW_CHECKING_STARTS =
+  "Add commercials to a channel and its shows are checked.";
+
 export const LISTS_LABEL = "Files";
 export const SEARCH_LABEL = "Find a file";
 export const SEARCH_PLACEHOLDER = "Title or path";

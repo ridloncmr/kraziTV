@@ -50,7 +50,7 @@ export function fakeShell(...open: WindowId[]) {
       onQuickLookSaved: vi.fn(),
       onMediaRootsChanged: vi.fn(),
       onRecommendationDecided: vi.fn(),
-      onBreakPauseChanged: vi.fn(),
+      onBreakWorkChanged: vi.fn(),
       openProgram,
       watchRequest: undefined,
       watchChannel,

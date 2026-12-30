@@ -67,6 +67,18 @@ When a row gives fewer files than you expect, it may say why:
 Files that can't be played stay in their collection and count again once they
 can. Files that are too short stay there too, but never air.
 
+## Commercials
+
+Commercials are the bucket that needs places inside your shows. When you add a
+channel's first ones, the bucket says that kraziTV will look for places to put
+them in this channel's shows. You don't need to do anything: it runs in the
+background, soonest to air first. Click **Break Finder** there to see
+[how far it is](Break-Finder#having-files-checked).
+
+If you paused finding breaks, it waits until you press **Resume** in Break
+Finder. Take out the last commercial and kraziTV stops choosing this channel's
+shows to check. What it already found is kept.
+
 ## Bumpers
 
 Some bumpers lead into a break ("We'll be right back") and some lead back to the

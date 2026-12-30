@@ -35,6 +35,7 @@ import { ClipTypeRepository } from "../clip-types/persistence/clip-type-reposito
 import { ClipTypeSuggestionRepository } from "../clip-types/suggestions/clip-type-suggestion-repository.js";
 import { SourceHintRepository } from "../source-hints/source-hint-repository.js";
 import { BucketRepository } from "../channel-buckets/persistence/bucket-repository.js";
+import { findChannelsWithCommercials } from "../channel-buckets/persistence/find-channels-with-commercials.js";
 import { BreakSettingsRepository } from "../break-settings/break-settings-repository.js";
 import { BroadcastProfileRepository } from "../broadcast-profiles/broadcast-profile-repository.js";
 import { VideoEncoderService } from "../video-encoder/video-encoder-service.js";
@@ -100,6 +101,8 @@ export interface TestServer {
   db: Kysely<DatabaseSchema>;
   /** The dependencies the server was built with, after overrides. */
   dependencies: TestServerDependencies;
+  /** Holds each check for breaks the default service starts until a test settles it. */
+  breakDetector: ControlledBreakDetector;
 }
 
 const servers: FastifyInstance[] = [];
@@ -226,14 +229,14 @@ export async function startTestServer(
       scheduleService.programmingTimezone(),
     );
   const breakDetector = new ControlledBreakDetector();
-  // Real, but its checks never finish, so no suite needs FFmpeg.
+  // Real, but its checks finish only when a test says so, so no suite needs FFmpeg.
   const defaultBreakScans = new BreakScanService({
     breaks: new BreakScanRepository(database.db),
     detect: breakDetector.detect,
     readChapters: breakDetector.readChapters,
     readState: breakDetector.readState,
     assertListed: breakDetector.assertListed,
-    channelsWithCommercials: async () => [],
+    channelsWithCommercials: () => findChannelsWithCommercials(database.db),
     maxRunning: 1,
     isScanning: () => wired.dependencies?.scanner.isAnyRootScanning() ?? false,
     timers: new SystemRuntime(),
@@ -361,7 +364,7 @@ export async function startTestServer(
     },
   );
   servers.push(server);
-  return { server, db: database.db, dependencies };
+  return { server, db: database.db, dependencies, breakDetector };
 }
 
 /** Creates a directory that cleanUpTestEnvironment removes after the test. */
