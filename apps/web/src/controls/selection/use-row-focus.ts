@@ -8,8 +8,8 @@ import { useCallback, useRef } from "react";
 export function useRowFocus() {
   const list = useRef<HTMLDivElement>(null);
   const row = useCallback(
-    (element: HTMLTableRowElement) => () => {
-      if (element.contains(document.activeElement))
+    (element: HTMLElement | null) => () => {
+      if (element?.contains(document.activeElement))
         list.current?.focus({ preventScroll: true });
     },
     [],

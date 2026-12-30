@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { MediaCollectionSummary } from "../http/contracts/collections.js";
 import type { MediaItem } from "../http/contracts/media.js";
@@ -385,4 +392,60 @@ it("starts on one type, and lets Type in the Filter dialog replace it", async ()
 it("offers no type to narrow to unless its caller names one", () => {
   renderSearch(new BrowserApi());
   expect(screen.queryByRole("checkbox", { name: /^Only/ })).toBeNull();
+});
+
+it("says nothing about the catalog while the page without the type is still read", async () => {
+  const api = new BrowserApi();
+  api.reply("/media-items", { items: [], total: 0 });
+  renderSearch(api, { clipType: "commercial" });
+  searchItems();
+  await screen.findByText(/^No file is marked Commercial yet/);
+
+  api.hold("/media-items");
+  fireEvent.click(screen.getByRole("checkbox", { name: /^Only files/ }));
+  await waitFor(() => expect(api.requestsTo("/media-items")).toHaveLength(2));
+  expect(screen.queryByText(/The catalog has no media yet/)).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Open Media Library" }),
+  ).toBeNull();
+
+  // The answer may say it: here nothing is there at all.
+  await act(async () => {
+    api.release("/media-items", { items: [], total: 0 });
+  });
+  expect(await screen.findByText("The catalog has no media yet.")).toBeTruthy();
+});
+
+it("says that a search or filter looked only at the one type, and how to look at the rest", async () => {
+  const api = new BrowserApi();
+  api.reply("/media-items", { items: [], total: 0 });
+  api.reply("/media-roots", []);
+  const ads = collectionWith("ads", "Ads", { clipTypes: ["commercial"] });
+  renderSearch(api, {
+    collections: [officeCollection, ads],
+    clipType: "commercial",
+  });
+  fireEvent.change(screen.getByLabelText("Find collections"), {
+    target: { value: "office" },
+  });
+  screen.getByText(
+    "No collection with a file marked Commercial matches that search. Clear the box above to search them all.",
+  );
+
+  searchItems();
+  await screen.findByText(
+    "No file marked Commercial matches that search. Clear the box above to search them all.",
+  );
+  fireEvent.change(screen.getByLabelText("Find media"), {
+    target: { value: "" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Filter (1)…" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Missing" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  await screen.findByText(
+    "No file marked Commercial matches these filters. Clear the box above to try every type.",
+  );
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /^Only files/ }));
+  await screen.findByText("No media matches these filters.");
 });

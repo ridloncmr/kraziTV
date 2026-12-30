@@ -25,14 +25,15 @@ import type {
 import type { AssignmentMember } from "../http/contracts/programming.js";
 import { useResource } from "../http/resources/use-resource.js";
 import { fileNote } from "../media-availability/availability-label.js";
+import {
+  NO_COLLECTIONS_YET,
+  NO_MEDIA_YET,
+  noCollectionsWords,
+  noItemsWords,
+} from "./empty-results.js";
 import { useMediaItemPage } from "./use-media-item-page.js";
 
 const ITEM_LIMIT = 25;
-
-// The two empty results that mean nothing exists to pick yet, rather than
-// nothing matching, so the next step is in Media Library.
-const NO_COLLECTIONS_YET = "There are no collections yet.";
-const NO_MEDIA_YET = "The catalog has no media yet.";
 
 /** One search result: a collection or a single item, with the name it shows. */
 export interface FoundMember {
@@ -145,20 +146,20 @@ export function CollectionOrItemSearch({
         : "Everything on this page is already added."
       : kind === "collections"
         ? collections && found.length === 0
-          ? words || type
-            ? "No collection matches that search."
-            : onlyType && collections.length > 0
-              ? `No collection has a file marked ${CLIP_TYPE_LABELS[onlyType]} yet. Clear the box above to see them all.`
-              : NO_COLLECTIONS_YET
+          ? noCollectionsWords({
+              total: collections.length,
+              isSearched: words !== "" || type !== null,
+              onlyType,
+            })
           : undefined
-        : items.data?.total === 0
-          ? items.search
-            ? "No media matches that search."
-            : onlyType && filtersInUse === 1
-              ? `No file is marked ${CLIP_TYPE_LABELS[onlyType]} yet. Clear the box above to see them all.`
-              : filtersInUse > 0
-                ? "No media matches these filters."
-                : NO_MEDIA_YET
+        : // The page before stays while the next loads, and its total says
+          // nothing about the filter now in use.
+          items.current && items.data?.total === 0
+          ? noItemsWords({
+              isSearched: items.search !== "",
+              filtersInUse,
+              onlyType,
+            })
           : undefined;
   const nothingYet = empty === NO_COLLECTIONS_YET || empty === NO_MEDIA_YET;
   return (

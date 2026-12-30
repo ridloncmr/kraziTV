@@ -1,5 +1,6 @@
 import type {
   Bucket,
+  BucketMember,
   BucketWrite,
   ChannelBucket,
   ListedBucketMember,
@@ -51,13 +52,28 @@ export function bucketFile(
   };
 }
 
+/** The server's refusal of a source it does not hold, which says which one. */
+function notFound(source: BucketMember["source"]) {
+  return source.kind === "collection"
+    ? {
+        code: "media_collection_not_found",
+        message: "The media collection does not exist",
+        mediaCollectionId: source.mediaCollectionId,
+      }
+    : {
+        code: "media_item_not_found",
+        message: "Some media items are not in the catalog",
+        mediaItemIds: [source.mediaItemId],
+      };
+}
+
 /**
  * Serves channel `one`'s buckets, empty but for `filled`. As the server does,
  * a write replaces its bucket, answers only what it saved, without counts, and
  * is refused when a member carries any field but its source and hours, when one
- * source is sent twice or is not in the library, or when the bucket no longer
- * holds what the write was built from; the next read lists what it holds now
- * with its counts. `library` is what else can be added, as a bucket would list
+ * source is sent twice, when the bucket no longer holds what the write was
+ * built from, or when a source is not in the library, naming the first; the next
+ * read lists what it holds now with its counts. `library` is what else can be added, as a bucket would list
  * it. No two members of a bucket share a file here, so a bucket's count is its
  * members' sum. Returns what each bucket holds, for a test to change as another
  * browser would.
@@ -114,17 +130,13 @@ export function serveBuckets(
           );
         }
         const known = [...(held.get(bucket) ?? []), ...library];
-        const kept = members.flatMap(({ source, hours }) => {
+        const kept: ListedBucketMember[] = [];
+        for (const { source, hours } of members) {
           const found = known.find(
             (each) => memberKey(each.source) === memberKey(source),
           );
-          return found ? [{ ...found, hours }] : [];
-        });
-        if (kept.length < members.length) {
-          return api.response(
-            { error: { code: "media_item_not_found", message: "Not found" } },
-            400,
-          );
+          if (!found) return api.response({ error: notFound(source) }, 400);
+          kept.push({ ...found, hours });
         }
         held.set(bucket, kept);
         return api.response({ bucket, members });

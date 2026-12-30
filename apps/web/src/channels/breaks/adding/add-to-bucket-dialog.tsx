@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RequestFeedback } from "../../../controls/dialogs/request-feedback.js";
 import { WindowDialog } from "../../../controls/dialogs/window-dialog.js";
 import type { ProgramId } from "../../../desktop/contracts.js";
@@ -55,6 +55,9 @@ export function AddToBucketDialog({
     visible,
   );
   const [picks, setPicks] = useState<FoundMember[]>([]);
+  // The picks as last sent, so a refusal can name one of them even after the
+  // owner changes the list.
+  const [sent, setSent] = useState<readonly FoundMember[]>([]);
   const held = new Map(
     members.map(({ source }) => [memberKey(source), `already in ${name}`]),
   );
@@ -66,10 +69,19 @@ export function AddToBucketDialog({
         (pick) => memberKey(pick.member) !== memberKey(found.member),
       ),
     );
+  // Saving switches every control off, which would drop the focus out of the
+  // dialog, so it waits with the outcome. A failure lands there, below the
+  // picker and behind the buttons unless it is brought into sight.
+  const outcome = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saving.error) outcome.current?.scrollIntoView({ block: "nearest" });
+  }, [saving.error]);
   const canAdd = adding.length > 0 && !locked && !saving.pending;
   // Saves what the bucket holds followed by the picks, which may air any time.
   const add = () => {
     const added = adding.map(({ member }) => ({ source: member, hours: null }));
+    setSent(adding);
+    outcome.current?.focus();
     void saving.write([...members, ...added], onClose);
   };
   return (
@@ -102,11 +114,13 @@ export function AddToBucketDialog({
           />
           <SelectedPicks picks={adding} onRemove={drop} />
         </fieldset>
-        <RequestFeedback
-          loading={saving.pending}
-          error={addFailure(saving.error)}
-          message={saving.error && CHECK_WHAT_WAS_ADDED}
-        />
+        <div ref={outcome} tabIndex={-1}>
+          <RequestFeedback
+            loading={saving.pending}
+            error={addFailure(saving.error, sent)}
+            message={saving.error && CHECK_WHAT_WAS_ADDED}
+          />
+        </div>
         {locked && !saving.pending && (
           <p className="secondary">
             You can add once kraziTV has read {name} again.

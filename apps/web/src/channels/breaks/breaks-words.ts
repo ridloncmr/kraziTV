@@ -9,6 +9,7 @@ import type {
   ChannelBucket,
   ListedBucketMember,
 } from "../../http/contracts/channel-buckets.js";
+import type { FoundMember } from "../../media-search/collection-or-item-search.js";
 
 /** What the tab is for, above its buckets. */
 export const BREAKS_INTRO =
@@ -31,17 +32,31 @@ export const CHECK_WHAT_WAS_ADDED =
 /**
  * Words a refused addition. The server names a pick deleted since it was
  * listed in its own terms, and sending it again can never work, so the owner
- * reads what to do instead; any other failure keeps its shared words.
+ * reads which of the `sent` picks it is and what to do instead; any other
+ * failure keeps its shared words.
  */
-export function addFailure(error: Error | undefined): Error | undefined {
-  const isGone =
-    error instanceof ApiError &&
-    ["media_item_not_found", "media_collection_not_found"].includes(error.code);
-  return isGone
-    ? new Error(
-        "Something you picked is no longer in your library, so nothing was saved. Remove it under Selected, then add the rest.",
-      )
-    : error;
+export function addFailure(
+  error: Error | undefined,
+  sent: readonly FoundMember[],
+): Error | undefined {
+  if (
+    !(error instanceof ApiError) ||
+    !["media_item_not_found", "media_collection_not_found"].includes(error.code)
+  ) {
+    return error;
+  }
+  const { mediaCollectionId, mediaItemIds } = error.details;
+  const gone = sent.find(({ member }) =>
+    member.kind === "collection"
+      ? member.mediaCollectionId === mediaCollectionId
+      : Array.isArray(mediaItemIds) &&
+        mediaItemIds.includes(member.mediaItemId),
+  );
+  return new Error(
+    gone
+      ? `${gone.name} could not be added: it is no longer in your library, so nothing was saved. Remove it under Selected, then add the rest.`
+      : "Something you picked is no longer in your library, so nothing was saved. Remove it under Selected, then add the rest.",
+  );
 }
 
 /** Names a bucket for everything it holds, from the type words every screen shares. */

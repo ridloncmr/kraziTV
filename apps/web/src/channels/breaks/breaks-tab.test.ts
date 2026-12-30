@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -345,4 +346,37 @@ it("offers no second removal between a write and the read after it", async () =>
   fireEvent.click(second);
   await waitFor(() => expect(names(held)).toEqual(["C"]));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("offers no removal from the old list when the browser regained focus while the tab was hidden", async () => {
+  const { api, held } = await openBreaks({
+    commercial: ["A", "B"].map((name) => bucketFile(name, name)),
+  });
+  // The removal is stored, and answered once the owner is on another tab.
+  let answer = () => {};
+  const left = new Promise<void>((resolve) => (answer = resolve));
+  vi.stubGlobal("fetch", async (...sent: Parameters<BrowserApi["fetch"]>) => {
+    const response = await api.fetch(...sent);
+    if (sent[1]?.method === "PUT") await left;
+    return response;
+  });
+  fireEvent.click(await removeItem("A"));
+  await waitFor(() => expect(names(held)).toEqual(["B"]));
+  fireEvent.click(screen.getByRole("tab", { name: "Lineup" }));
+  const reads = api.requestsTo(BUCKETS).length;
+  await act(async () => {
+    answer();
+    await new Promise(setImmediate);
+  });
+  fireEvent.blur(window);
+  fireEvent.focus(window);
+  expect(api.requestsTo(BUCKETS)).toHaveLength(reads);
+
+  // The read this starts has not answered, so the list still shows A.
+  api.hold(BUCKETS);
+  fireEvent.click(screen.getByRole("tab", { name: "Breaks" }));
+  const remove = await removeItem("B");
+  expect(api.requestsTo(BUCKETS)).toHaveLength(reads + 1);
+  expect(screen.getByText("A")).toBeTruthy();
+  expect(remove.disabled).toBe(true);
 });

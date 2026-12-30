@@ -15,6 +15,7 @@ import {
   collectionWith,
   favoritesAssignment,
 } from "../../../testing/admin-fixtures.js";
+import { applyStylesheet } from "../../../testing/apply-stylesheet.js";
 import { BrowserApi } from "../../../testing/browser-api.js";
 import {
   bucketCollection,
@@ -25,8 +26,13 @@ import { openChannelTab } from "../../../testing/channel-tabs.js";
 import { clickWhenEnabled } from "../../../testing/click-when-enabled.js";
 import { officeCollection } from "../../../testing/collection-api.js";
 
+// jsdom lays nothing out, so it has no scrolling to stand in for.
+const scrollIntoView = vi.fn<(this: Element) => void>();
+Element.prototype.scrollIntoView = scrollIntoView;
+
 afterEach(() => {
   cleanup();
+  scrollIntoView.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -261,12 +267,81 @@ it("says so when a pick has left the library, and adds the rest once it is remov
   await pick(dialog, /Deleted ads/);
   await clickWhenEnabled(dialog.getByRole("button", { name: "Add (2)" }));
 
-  expect((await dialog.findByRole("alert")).textContent).toMatch(
-    /^Something you picked is no longer in your library/,
+  expect((await dialog.findByRole("alert")).textContent).toBe(
+    "Deleted ads could not be added: it is no longer in your library, so nothing was saved. Remove it under Selected, then add the rest.",
   );
   fireEvent.click(dialog.getByRole("button", { name: "Remove Deleted ads" }));
   await clickWhenEnabled(dialog.getByRole("button", { name: "Add (1)" }));
   await waitFor(() => expect(names(held)).toEqual(["90s ads"]));
+});
+
+it.each([
+  [
+    "names a file that has left the library",
+    { mediaItemIds: [ALPHA.id] },
+    /^Alpha could not be added: it is no longer/,
+  ],
+  [
+    "names no pick when the refusal is about none of them",
+    {},
+    /^Something you picked/,
+  ],
+])("%s", async (_, details, words) => {
+  const { api, dialog } = await openAdd();
+  fireEvent.click(dialog.getByRole("radio", { name: "Single items" }));
+  await pick(dialog, /^Only files/);
+  await pick(dialog, /^Alpha/);
+  api.reply(
+    COMMERCIALS,
+    { error: { code: "media_item_not_found", message: "Gone", ...details } },
+    "PUT",
+    400,
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Add (1)" }));
+
+  expect((await dialog.findByRole("alert")).textContent).toMatch(words);
+  // The sentence stands once the pick it names is gone from the list.
+  await clickWhenEnabled(dialog.getByRole("button", { name: "Remove Alpha" }));
+  expect(dialog.getByRole("alert").textContent).toMatch(words);
+});
+
+it("keeps the focus in the dialog through a refused save and a removed pick, with the reason in sight", async () => {
+  const { api, dialog } = await openAdd();
+  await pick(dialog, /90s ads/);
+  await pick(dialog, /Mixed tapes/);
+  api.hold(COMMERCIALS, "PUT");
+  const add = dialog.getByRole("button", { name: "Add (2)" });
+  add.focus();
+  fireEvent.click(add);
+
+  // Every control is off while it saves, so none of them can hold the focus.
+  const waiting = document.activeElement;
+  expect(waiting?.matches("button, input, body")).toBe(false);
+  expect(scrollIntoView).not.toHaveBeenCalled();
+  await waitFor(() => expect(api.requestsTo(COMMERCIALS)).toHaveLength(1));
+  api.release(
+    COMMERCIALS,
+    { error: { code: "schedule_busy", message: "busy" } },
+    "PUT",
+    503,
+  );
+  const alert = await dialog.findByRole("alert");
+  expect(document.activeElement).toBe(waiting);
+  expect(waiting?.contains(alert)).toBe(true);
+  expect(scrollIntoView.mock.contexts).toEqual([waiting]);
+
+  const remove = dialog.getByRole("button", { name: "Remove 90s ads" });
+  remove.focus();
+  await clickWhenEnabled(remove);
+  expect(document.activeElement?.textContent).toMatch(/^Selected \(1\)/);
+});
+
+it("never breaks a pick's Remove letter by letter beside a long name", async () => {
+  applyStylesheet("controls/controls.css");
+  const { dialog } = await openAdd();
+  await pick(dialog, /90s ads/);
+  const remove = dialog.getByRole("button", { name: "Remove 90s ads" });
+  expect(getComputedStyle(remove).flexShrink).toBe("0");
 });
 
 it("holds Add back while the bucket could not be read again, and keeps the picks", async () => {

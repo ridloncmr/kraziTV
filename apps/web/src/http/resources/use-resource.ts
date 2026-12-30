@@ -27,6 +27,8 @@ export function useResource<T>(
   const [failure, setFailure] = useState<{ key: string; error: Error }>();
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState({ count: 0, quiet: false });
+  // The latest revision a read has answered, whether with data or a failure.
+  const settled = useRef<number>(undefined);
   // Reports loading in the render that asks for the read, not the one after,
   // so data known to be old is never shown as current in between. The effect
   // takes it back for a read that does not start, as while inactive.
@@ -67,6 +69,7 @@ export function useResource<T>(
       .finally(() => {
         if (controller.signal.aborted) return;
         inFlight.current = false;
+        settled.current = revision.count;
         setLoading(false);
       });
     return () => {
@@ -82,7 +85,12 @@ export function useResource<T>(
     if (seenSignal.current === signal.revision) return;
     seenSignal.current = signal.revision;
     if (signal.quiet && inFlight.current) return;
-    setRevision((value) => ({ count: value.count + 1, quiet: signal.quiet }));
+    setRevision((value) => ({
+      count: value.count + 1,
+      // A loud reload no read has answered yet, as while hidden, stays loud:
+      // the data shown is known to be old, whatever else asks to read it.
+      quiet: signal.quiet && (value.quiet || settled.current === value.count),
+    }));
   }, [signal]);
   useEffect(() => {
     if (!active || !path || !intervalMs || loading) return;

@@ -38,7 +38,8 @@ time.
 The list starts with only what fits the bucket. In Commercials that is files
 whose type is **Commercial**, and collections holding at least one. Clear the box
 that says **Only collections with a file marked Commercial**, or **Only files
-marked Commercial**, to see everything. You can add anything you find there, a TV
+marked Commercial**, to see everything. Until you do, a search looks only
+through what the box lets in. You can add anything you find there, a TV
 show included: a bucket airs what you put in it, whatever its type. If the list is
 empty, kraziTV may not know yet which files are ads. Tell it in
 [Media Library](Media-Library#saying-what-a-folder-holds).
