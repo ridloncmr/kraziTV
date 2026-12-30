@@ -33,18 +33,19 @@ export async function writeMembers(
   members: readonly MemberSource[],
   now: number,
 ): Promise<void> {
-  await trx
-    .insertInto("programming_assignment_members")
-    .values(
-      members.map((member, position) => ({
-        assignment_id: assignment.id,
-        channel_id: assignment.channel_id,
-        position,
-        ...toMemberColumns(member),
-        created_at: now,
-      })),
-    )
-    .execute();
+  const rows = members.map((member, position) => ({
+    assignment_id: assignment.id,
+    channel_id: assignment.channel_id,
+    position,
+    ...toMemberColumns(member),
+    created_at: now,
+  }));
+  for (const chunk of parameterChunks(rows)) {
+    await trx
+      .insertInto("programming_assignment_members")
+      .values(chunk)
+      .execute();
+  }
 }
 
 // Flattens a member into the columns every table of members stores it in.
