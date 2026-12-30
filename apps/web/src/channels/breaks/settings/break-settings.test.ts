@@ -178,6 +178,13 @@ it("shows why a save failed, puts the choice back, and forgets the error at the 
     /busy saving another change/,
   );
   expect(screen.getByText(CHECK_THE_SETTINGS)).toBeTruthy();
+  // Under the field it is about, since the end of the group may be out of sight.
+  const failure = screen.getByRole("alert");
+  const below = Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(movies.compareDocumentPosition(failure) & below).toBeTruthy();
+  expect(
+    failure.compareDocumentPosition(await setting("Movie breaks")) & below,
+  ).toBeTruthy();
   await waitFor(() => expect(chosenOption(movies)).toBe("Light"));
   await waitFor(() => expect(api.readAfterLastWrite(SETTINGS)).toBe(true));
 

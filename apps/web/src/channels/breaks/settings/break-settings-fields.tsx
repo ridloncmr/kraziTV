@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ChoiceField } from "../../../controls/choice-field/choice-field.js";
 import { RequestFeedback } from "../../../controls/dialogs/request-feedback.js";
 import {
@@ -11,12 +12,15 @@ import {
   SET_BY_THE_CLOCK,
   SET_BY_THE_CLOCK_HINT,
 } from "../breaks-words.js";
+import type { BreakSettings } from "../../../http/contracts/break-settings.js";
 import { useBreakSettings } from "./use-break-settings.js";
 
 /**
  * The settings of a channel's breaks, each saved as it is chosen. While the
  * clock decides how many ads a show gets, that field says so in place of the
- * stored amount, which is back once the clock is on Never.
+ * stored amount, which is back once the clock is on Never. A failed save is
+ * told under the field last changed, since the end of the group can be out of
+ * sight of it.
  */
 export function BreakSettingsFields({
   channelId,
@@ -31,6 +35,18 @@ export function BreakSettingsFields({
   const { settings, adsPerHourMs, loading, readError, saveError, choose } =
     useBreakSettings(channelId, visible);
   const isSetByClock = settings?.clockAlignment !== "never";
+  const [lastChanged, setLastChanged] = useState<string>();
+  /** Saves one field's new choice, and remembers where to tell a failure. */
+  const change = (changes: Partial<BreakSettings>) => {
+    setLastChanged(Object.keys(changes)[0]);
+    void choose(changes);
+  };
+  /** Why the last save failed, under the field it belongs to. */
+  const failureUnder = (setting: keyof BreakSettings) =>
+    saveError &&
+    lastChanged === setting && (
+      <RequestFeedback error={saveError} message={CHECK_THE_SETTINGS} />
+    );
   return (
     <fieldset>
       <legend>{BREAK_SETTINGS}</legend>
@@ -41,15 +57,19 @@ export function BreakSettingsFields({
             choices={BREAK_SETTING_CHOICES.clockAlignment}
             value={settings.clockAlignment}
             hint={CLOCK_HINT}
-            onChange={(clockAlignment) => void choose({ clockAlignment })}
+            onChange={(clockAlignment) => change({ clockAlignment })}
           />
+          {failureUnder("clockAlignment")}
           {hasCommercials && (
-            <ChoiceField
-              label="Commercials air"
-              choices={BREAK_SETTING_CHOICES.commercialsAir}
-              value={settings.commercialsAir}
-              onChange={(commercialsAir) => void choose({ commercialsAir })}
-            />
+            <>
+              <ChoiceField
+                label="Commercials air"
+                choices={BREAK_SETTING_CHOICES.commercialsAir}
+                value={settings.commercialsAir}
+                onChange={(commercialsAir) => change({ commercialsAir })}
+              />
+              {failureUnder("commercialsAir")}
+            </>
           )}
           <ChoiceField
             label="Ads in shows"
@@ -65,15 +85,17 @@ export function BreakSettingsFields({
                 ? SET_BY_THE_CLOCK_HINT
                 : adAmountWords(adsPerHourMs, "episode")
             }
-            onChange={(adsInShows) => void choose({ adsInShows })}
+            onChange={(adsInShows) => change({ adsInShows })}
           />
+          {failureUnder("adsInShows")}
           <ChoiceField
             label="Ads in movies"
             choices={BREAK_SETTING_CHOICES.adsInMovies}
             value={settings.adsInMovies}
             hint={adAmountWords(adsPerHourMs, "movie")}
-            onChange={(adsInMovies) => void choose({ adsInMovies })}
+            onChange={(adsInMovies) => change({ adsInMovies })}
           />
+          {failureUnder("adsInMovies")}
           <ChoiceField
             label="Movie breaks"
             choices={BREAK_SETTING_CHOICES.movieBreaks}
@@ -83,24 +105,20 @@ export function BreakSettingsFields({
                 ? BEFORE_AND_AFTER_HINT
                 : undefined
             }
-            onChange={(movieBreaks) => void choose({ movieBreaks })}
+            onChange={(movieBreaks) => change({ movieBreaks })}
           />
+          {failureUnder("movieBreaks")}
           <ChoiceField
             label="Longest break"
             choices={BREAK_SETTING_CHOICES.longestBreakMinutes}
             value={settings.longestBreakMinutes}
             hint={LONGEST_BREAK_HINT}
-            onChange={(longestBreakMinutes) =>
-              void choose({ longestBreakMinutes })
-            }
+            onChange={(longestBreakMinutes) => change({ longestBreakMinutes })}
           />
+          {failureUnder("longestBreakMinutes")}
         </div>
       )}
-      <RequestFeedback
-        loading={loading}
-        error={saveError ?? readError}
-        message={saveError && CHECK_THE_SETTINGS}
-      />
+      <RequestFeedback loading={loading} error={readError} />
     </fieldset>
   );
 }
