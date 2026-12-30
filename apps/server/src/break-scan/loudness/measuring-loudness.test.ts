@@ -1,4 +1,4 @@
-import { FfmpegStartError } from "@krazitv/media";
+import { FfmpegStartError, type FileState } from "@krazitv/media";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { removeFromCatalog } from "../../catalog-removal/writes/remove-from-catalog.js";
@@ -13,6 +13,7 @@ import {
   failure,
   FOUND,
   GONE,
+  HOUR,
   REST_MS,
 } from "../../testing/break-scan-setup.js";
 import { replaceBucket } from "../../testing/bucket-fixtures.js";
@@ -21,12 +22,15 @@ import { channelFixture } from "../../testing/channel-fixtures.js";
 import { ControlledBreakDetector } from "../../testing/controlled-break-detector.js";
 import { flushMicrotasks } from "../../testing/flush-microtasks.js";
 import { cleanUpTestEnvironment } from "../../testing/test-environment.js";
+import { FILE_CHANGED_REASON } from "../file-check/failure-reasons.js";
 import { BreakScanOverview } from "../overview/break-scan-overview.js";
 import { currentLoudness } from "./current-loudness.js";
 
 afterEach(cleanUpTestEnvironment);
 
 const COMMERCIAL = { effective_clip_type: "commercial" };
+/** What the disk says of a file that was replaced since the last media scan. */
+const REPLACED = { fileSize: 900, fileModifiedAt: 2_600 };
 
 /** The channel setup, where "a" and "b" are shows to check and "c" and "d" are in nothing. */
 async function setUp(maxRunning = 1) {
@@ -71,8 +75,9 @@ async function setUp(maxRunning = 1) {
     return row.loudness_tries;
   };
   /** Starts a new server over the same database, whose first decode never ends. */
-  const bootAndCrash = async () => {
+  const bootAndCrash = async (stamp?: FileState["stamp"]) => {
     const decoder = new ControlledBreakDetector();
+    if (stamp !== undefined) decoder.stamp = stamp;
     context.boot(decoder).lookAgain();
     return vi.waitFor(() => {
       const [first] = [...decoder.measured, ...decoder.started];
@@ -184,7 +189,7 @@ describe("BreakScanService, measuring loudness", () => {
     await context.hold("filler", "a");
     await context.measuresNothingMore();
 
-    context.detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    context.detector.stamp = REPLACED;
     await context.catalogNewVersion();
     context.service.lookAgain();
     await context.measuring(1);
@@ -199,7 +204,7 @@ describe("BreakScanService, measuring loudness", () => {
     await context.stored("a");
     await context.measuresNothingMore();
 
-    context.detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    context.detector.stamp = REPLACED;
     await context.catalogNewVersion();
     context.service.lookAgain();
     (await context.measuring(2))?.resolve({ loudnessLufs: -30 });
@@ -216,7 +221,7 @@ describe("BreakScanService, measuring loudness", () => {
     await context.checkAll();
     await expect(context.current("a")).resolves.toBe(-14);
 
-    context.detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    context.detector.stamp = REPLACED;
     await context.catalogNewVersion();
     await expect(context.current("a")).resolves.toBeNull();
     const checks = context.checked().length;
@@ -238,7 +243,7 @@ describe("BreakScanService, measuring loudness", () => {
     await expect(context.current("a")).resolves.toBe(FOUND.loudnessLufs);
 
     await context.setItem("a", COMMERCIAL);
-    context.detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    context.detector.stamp = REPLACED;
     await context.catalogNewVersion();
     context.service.lookAgain();
     (await context.measuring(1))?.resolve({ loudnessLufs: null });
@@ -251,7 +256,7 @@ describe("BreakScanService, measuring loudness", () => {
     const context = await setUp();
     context.service.lookAgain();
     await context.checkAll();
-    context.detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    context.detector.stamp = REPLACED;
     await context.catalogNewVersion();
     await context.service.request("a");
     (await context.started(3)).reject(failure());
@@ -263,6 +268,34 @@ describe("BreakScanService, measuring loudness", () => {
       loudness_lufs: FOUND.loudnessLufs,
     });
     await expect(context.current("a")).resolves.toBeNull();
+  });
+
+  it("gives what a later check found while the catalog knows no version", async () => {
+    const context = await setUp();
+    context.channelIds.length = 0;
+    await context.setItem("a", {
+      probed_file_size: null,
+      probed_file_modified_at: null,
+    });
+    await context.hold("filler", "a");
+    context.service.lookAgain();
+    (await context.measuring(1))?.resolve({ loudnessLufs: -14 });
+    await expect(context.stored("a")).resolves.toBe(-14);
+    await expect(context.current("a")).resolves.toBe(-14);
+
+    context.detector.stamp = REPLACED;
+    context.clock.advance(HOUR);
+    await context.service.request("a");
+    (await context.started(1)).resolve({
+      ...FOUND,
+      loudnessLufs: -30,
+    });
+    await context.settled("a");
+    await expect(context.current("a")).resolves.toBe(-30);
+
+    // The answer stays the same once a media scan has read the new file.
+    await context.catalogNewVersion();
+    await expect(context.current("a")).resolves.toBe(-30);
   });
 
   it("keeps a loudness measured before the catalog knew the file's state", async () => {
@@ -294,7 +327,7 @@ describe("BreakScanService, measuring loudness", () => {
     await expect(context.stored("a")).resolves.toBeNull();
     await context.measuresNothingMore();
 
-    context.detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    context.detector.stamp = REPLACED;
     await context.catalogNewVersion();
     context.service.lookAgain();
     await context.measuring(2);
@@ -323,6 +356,81 @@ describe("BreakScanService, measuring loudness", () => {
     context.detector.stamps.clear();
     context.service.lookAgain();
     await context.measuring(1);
+  });
+
+  it("measures a clip that was replaced on the disk once the old file is back", async () => {
+    const context = await setUp();
+    // No show takes the place, so nothing else has the service look again.
+    context.channelIds.length = 0;
+    await context.setItem("c", COMMERCIAL);
+    context.detector.stamps.set("/media/movies/c.mkv", REPLACED);
+    context.service.lookAgain();
+    await vi.waitFor(() => expect(context.timers.delays).toContain(HOUR));
+    await flushMicrotasks(50);
+    expect(context.measured()).toEqual([]);
+    expect((await context.loudness("c")).loudness_measured_at).toBeNull();
+    await expect(context.tries("c")).resolves.toBe(0);
+
+    context.detector.stamps.clear();
+    context.timers.fire(HOUR);
+    (await context.measuring(1))?.resolve({ loudnessLufs: -14 });
+    await expect(context.stored("c")).resolves.toBe(-14);
+  });
+
+  it("does not count a clip replaced while it was measured as measured", async () => {
+    const context = await setUp();
+    context.channelIds.length = 0;
+    await context.setItem("c", COMMERCIAL);
+    context.service.lookAgain();
+    const run = await context.measuring(1);
+    context.detector.stamps.set("/media/movies/c.mkv", REPLACED);
+    run?.resolve({ loudnessLufs: -30 });
+    await vi.waitFor(() => expect(context.timers.delays).toContain(HOUR));
+    expect((await context.loudness("c")).loudness_measured_at).toBeNull();
+
+    // A media scan reads the new file, and has the service look again.
+    await context.setItem("c", {
+      probed_file_size: REPLACED.fileSize,
+      probed_file_modified_at: REPLACED.fileModifiedAt,
+    });
+    context.service.lookAgain();
+    (await context.measuring(2))?.resolve({ loudnessLufs: -30 });
+    await expect(context.stored("c")).resolves.toBe(-30);
+  });
+
+  it("measures at once a clip a media scan read anew while it was measured", async () => {
+    const context = await setUp();
+    context.channelIds.length = 0;
+    await context.setItem("c", COMMERCIAL);
+    context.service.lookAgain();
+    const run = await context.measuring(1);
+    context.detector.stamps.set("/media/movies/c.mkv", REPLACED);
+    await context.setItem("c", {
+      probed_file_size: REPLACED.fileSize,
+      probed_file_modified_at: REPLACED.fileModifiedAt,
+    });
+    context.service.lookAgain();
+    await flushMicrotasks(50);
+    run?.resolve({ loudnessLufs: -14 });
+
+    (await context.measuring(2))?.resolve({ loudnessLufs: -30 });
+    await expect(context.stored("c")).resolves.toBe(-30);
+  });
+
+  it("still has a check tell the owner of a show in a bucket that was replaced", async () => {
+    const context = await setUp();
+    await context.hold("filler", "a");
+    context.detector.stamps.set("/media/movies/a.mkv", REPLACED);
+    context.service.lookAgain();
+
+    await vi.waitFor(async () => {
+      const rows = await context.scanRows();
+      expect(rows.find((row) => row.media_item_id === "a")).toMatchObject({
+        state: "failed",
+        failure_reason: FILE_CHANGED_REASON,
+      });
+    });
+    expect(context.measured()).toEqual([]);
   });
 
   it("waits for a media root that cannot be read", async () => {
@@ -388,12 +496,29 @@ describe("BreakScanService, measuring loudness", () => {
     await expect(context.bootAndCrash()).resolves.toBe("a");
     await expect(context.bootAndCrash()).resolves.toBe("b");
     await expect(context.stored("a")).resolves.toBeNull();
+    // Nothing on the screen tells of it, so the log has to.
+    expect(context.log.lines).toContainEqual({
+      level: "warn",
+      fields: { mediaItemId: "a" },
+      message: expect.stringContaining("left unmeasured"),
+    });
 
-    context.detector.stamp = { fileSize: 900, fileModifiedAt: 2_600 };
+    context.detector.stamp = REPLACED;
     await context.catalogNewVersion();
     context.service.lookAgain();
     (await context.measuring(1))?.resolve({ loudnessLufs: -14 });
     await vi.waitFor(() => expect(context.current("a")).resolves.toBe(-14));
+  });
+
+  it("gives a changed file both its tries, whatever the version before used up", async () => {
+    const context = await setUp();
+    await context.setItem("a", { ...COMMERCIAL, duration_ms: 1_000 });
+    await expect(context.bootAndCrash()).resolves.toBe("a");
+
+    await context.catalogNewVersion();
+    await expect(context.bootAndCrash(REPLACED)).resolves.toBe("a");
+    await expect(context.tries("a")).resolves.toBe(1);
+    await expect(context.bootAndCrash(REPLACED)).resolves.toBe("a");
   });
 
   it("measures a clip after one crash, and then counts no try", async () => {

@@ -7,10 +7,12 @@ import type { ScheduledTask, TimerScheduler } from "@krazitv/signal";
 const REST_MS = 60 * 60_000;
 
 /**
- * Why a file rests: it is not on the disk, or its check could not be made for a
- * reason that is no fault of the file, such as storage that failed.
+ * Why a file rests: it is not on the disk, its check could not be made for a
+ * reason that is no fault of the file, such as storage that failed, or it was
+ * found replaced on the disk as its loudness was to be measured. The last keeps
+ * it only from being measured: a check for breaks tells the owner of it.
  */
-type RestReason = "missing" | "not_made";
+type RestReason = "missing" | "not_made" | "replaced";
 
 /**
  * The files the checks for breaks pass over for now, though their media root
@@ -30,20 +32,28 @@ export class RestingFiles {
     this.#onRested = onRested;
   }
 
-  /** Whether the checks pass over a file. */
-  has(mediaItemId: string): boolean {
+  /** Whether measuring passes over a file, as it does over every resting one. */
+  isUnmeasurable(mediaItemId: string): boolean {
     return this.#reasons.has(mediaItemId);
   }
 
-  /** Every file the checks pass over. */
-  ids(): string[] {
-    return [...this.#reasons.keys()];
+  /** Whether the checks for breaks pass over a file. */
+  isUncheckable(mediaItemId: string): boolean {
+    const reason = this.#reasons.get(mediaItemId);
+    return reason !== undefined && reason !== "replaced";
+  }
+
+  /** Every file the checks for breaks pass over. */
+  uncheckableIds(): string[] {
+    return [...this.#reasons.keys()].filter((id) => this.isUncheckable(id));
   }
 
   /** Those that are not on the disk, which the owner is told of. */
   missingIds(): Set<string> {
     return new Set(
-      this.ids().filter((id) => this.#reasons.get(id) === "missing"),
+      [...this.#reasons.keys()].filter(
+        (id) => this.#reasons.get(id) === "missing",
+      ),
     );
   }
 

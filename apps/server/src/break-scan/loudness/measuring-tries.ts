@@ -5,17 +5,21 @@ import type { BreakCheckTarget } from "../contracts.js";
 import { isCheckCurrent, MAX_TRIES } from "../persistence/needs-check.js";
 import { saveLoudness } from "./save-loudness.js";
 
+/** Whether measuring may go on; `not_found` is a file removed since it was chosen. */
+export type MeasuringStart = "started" | "given_up" | "not_found";
+
 /**
  * Counts a try as measuring a file starts, and answers whether to go on, inside
  * the caller's transaction. It serves clips as `startTry` serves shows: a
  * version that had every try and never ended one is left unmeasured instead,
- * until the file changes. A file removed since it was chosen is not measured.
+ * until the file changes. That can be another file's doing: every one under way
+ * as the server ends has used up a try.
  */
 export async function startMeasuring(
   trx: Kysely<DatabaseSchema>,
   target: BreakCheckTarget,
   now: number,
-): Promise<boolean> {
+): Promise<MeasuringStart> {
   const { mediaItemId, fileSize, fileModifiedAt } = target;
   const last = await trx
     .selectFrom("media_items")
@@ -27,12 +31,12 @@ export async function startMeasuring(
     .where("id", "=", mediaItemId)
     .where("removed_at", "is", null)
     .executeTakeFirst();
-  if (last === undefined) return false;
+  if (last === undefined) return "not_found";
   // What an earlier version of the file did says nothing about this one.
   const tries = isCheckCurrent(last, target) ? last.tries : 0;
   if (tries >= MAX_TRIES) {
     await saveLoudness(trx, target, null, target, now);
-    return false;
+    return "given_up";
   }
   await trx
     .updateTable("media_items")
@@ -46,7 +50,7 @@ export async function startMeasuring(
     })
     .where("id", "=", mediaItemId)
     .execute();
-  return true;
+  return "started";
 }
 
 /** Gives back the try of a measuring that says nothing about its file. */

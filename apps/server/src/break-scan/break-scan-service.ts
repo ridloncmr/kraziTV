@@ -164,7 +164,7 @@ export class BreakScanService {
       giveBack: (id) => breaks.giveBackTry(id),
     });
     this.#measureTries = new CountedTries({
-      start: (target) => breaks.startMeasuring(target, now()),
+      start: (target) => this.#startMeasuring(target),
       giveBack: (id) => breaks.giveBackMeasuring(id),
     });
   }
@@ -508,7 +508,10 @@ export class BreakScanService {
         const at = now();
         const requested = await breaks.findNextRequested({
           channelIds: await channelsWithCommercials(),
-          exceptIds: [...this.#running.keys(), ...this.#resting.ids()],
+          exceptIds: [
+            ...this.#running.keys(),
+            ...this.#resting.uncheckableIds(),
+          ],
           unreadableRootIds: this.#roots.restingIds(),
           isPaused: this.#isPaused,
           now: at,
@@ -542,7 +545,7 @@ export class BreakScanService {
       // One being checked stays listed, in case its file changes meanwhile.
       const index = left.files.findIndex(
         ({ mediaItemId: id }) =>
-          !this.#running.has(id) && !this.#resting.has(id),
+          !this.#running.has(id) && !this.#resting.isUncheckable(id),
       );
       const id = index < 0 ? undefined : left.files[index]?.mediaItemId;
       const target =
@@ -574,7 +577,7 @@ export class BreakScanService {
     return this.#unmeasured.next(
       ({ mediaItemId, mediaRootId }) =>
         this.#running.has(mediaItemId) ||
-        this.#resting.has(mediaItemId) ||
+        this.#resting.isUnmeasurable(mediaItemId) ||
         unreadableRootIds.includes(mediaRootId),
     );
   }
@@ -689,11 +692,28 @@ export class BreakScanService {
   }
 
   /**
+   * Counts a try of measuring a file. One given up is logged, since nothing on
+   * the screen tells of a clip that ended the server.
+   */
+  async #startMeasuring(target: BreakCheckTarget): Promise<boolean> {
+    const { breaks, now, log } = this.#options;
+    const start = await breaks.startMeasuring(target, now());
+    if (start === "given_up") {
+      log.warn(
+        { mediaItemId: target.mediaItemId },
+        "A file is left unmeasured until it changes: the server ended during every try to measure how loud it is",
+      );
+    }
+    return start === "started";
+  }
+
+  /**
    * Measures one file and stores its loudness, or that it has none: one that
-   * fails, or is not the cataloged file, is left alone until it changes. One
-   * that was called off or could not be reached stays listed, its try given
-   * back. So does one FFmpeg could not be started for: that would most likely
-   * go wrong for every file, so it ends the filling as failing storage does.
+   * fails is left alone until it changes. One that was called off, could not be
+   * reached or was replaced on the disk stays listed, its try given back, since
+   * the cataloged version was not heard and may come back. So does one FFmpeg
+   * could not be started for: that would most likely go wrong for every file,
+   * so it ends the filling as failing storage does.
    */
   async #measure(check: RunningCheck): Promise<void> {
     const { breaks, measureLoudness, now, log } = this.#options;
@@ -701,6 +721,13 @@ export class BreakScanService {
     await this.#measureTries.run(target, async () => {
       const end = await this.#lookThrough(check, measureLoudness);
       if (end === undefined) return false;
+      if (end.kind === "file_changed") {
+        // A media scan may have read the new file since, so it goes again then.
+        if (!check.isAskedAgain) {
+          this.#resting.add(target.mediaItemId, "replaced");
+        }
+        return false;
+      }
       if (end.kind === "failed") {
         if (end.error instanceof FfmpegStartError) throw end.error;
         log.warn(

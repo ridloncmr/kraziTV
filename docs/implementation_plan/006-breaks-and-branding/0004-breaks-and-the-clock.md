@@ -682,14 +682,20 @@ settings too.
 Complete on 2026-12-30. The break scan's service measures every available clip
 and whatever else a bucket holds, shortest first and ahead of shows, in the same
 places and under the same limits as its checks. A version of a file that ends the
-server twice while it is measured is left unmeasured. CLOCK-011 and CLOCK-013
-read a file's loudness only through `currentLoudness` in `break-scan/loudness/`,
-since either stored figure may be of an earlier version of the file. Decided without the owner: a file the owner wants
+server twice while it is measured is left unmeasured until the file changes, and
+the server log says so. CLOCK-011 reads a file's loudness only through
+`currentLoudness` in `break-scan/loudness/`, since either stored figure may be of
+an earlier version of the file, and CLOCK-013 receives it from the playout
+contract CLOCK-011 fills. Decided without the owner: a file the owner wants
 checked at once still goes first, while one moved up with **Check next** waits
 behind clips; a file a check for breaks has already listened to is not measured
-again, even when it is a clip; an infomercial is measured in no bucket too; and
-when FFmpeg cannot be started, nothing is held against the clip and measuring
-starts again later.
+again, even when it is a clip; an infomercial is measured in no bucket too; when
+FFmpeg cannot be started, nothing is held against the clip and measuring starts
+again later; a file replaced on the disk is looked at again every hour, and
+measured once a media scan has read it or the old file is back; and a try is
+counted for every clip being measured when the server ends, as for shows, so
+clips measured beside one that ends it twice are left unmeasured too and air as
+typical.
 
 **Goal**: Every clip, and anything else in a bucket, has a measured loudness soon
 after it becomes one.
@@ -1027,7 +1033,7 @@ order's FFmpeg rule, with its summary in the PR.
 - A clip item with a loudness and a target gets one fixed gain. The target is
   its show's loudness, or the typical loudness when the show has none or the
   clip airs between shows.
-- A clip with no measurement of its own is assumed typical.
+- A clip that arrives with no loudness is assumed typical.
 - The gain is limited, so a nearly silent clip is not raised into noise.
 - A plan reason reports the gain. Add the rule to
   `apps/web/src/http/contracts/broadcast.ts` and its sentence to

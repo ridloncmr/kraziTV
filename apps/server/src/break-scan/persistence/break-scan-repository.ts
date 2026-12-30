@@ -36,6 +36,7 @@ import {
 import {
   giveBackMeasuring,
   startMeasuring,
+  type MeasuringStart,
 } from "../loudness/measuring-tries.js";
 import { saveLoudness } from "../loudness/save-loudness.js";
 import { countScannedFiles } from "../order/count-scanned-files.js";
@@ -248,7 +249,10 @@ export class BreakScanRepository {
   }
 
   /** Counts a try of measuring one of them, as `startMeasuring` says. */
-  startMeasuring(target: BreakCheckTarget, now: number): Promise<boolean> {
+  startMeasuring(
+    target: BreakCheckTarget,
+    now: number,
+  ): Promise<MeasuringStart> {
     return runImmediateTransaction(this.#db, (trx) =>
       startMeasuring(trx, target, now),
     );
