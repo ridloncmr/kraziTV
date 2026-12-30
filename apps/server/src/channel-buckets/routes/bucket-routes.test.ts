@@ -108,6 +108,8 @@ describe("channel bucket routes", () => {
             clipCount: 0,
             totalDurationMs: 0,
             members: [],
+            // Only Infomercials says whether it gives the channel a window.
+            ...(bucket === "infomercial" && { givesWindow: false }),
           }),
         ),
       ],

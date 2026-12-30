@@ -1,8 +1,17 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import { isPlayableMedia, type BumperClip } from "@krazitv/krazi-brain";
+import {
+  fitsInfomercialWindow,
+  isPlayableMedia,
+  isSchedulableMedia,
+  type BumperClip,
+} from "@krazitv/krazi-brain";
 import type { Kysely } from "kysely";
 
+import {
+  readBreakSettings,
+  toInfomercialWindow,
+} from "../../break-settings/break-settings-repository.js";
 import { PREPARE_LEAD_MS } from "../../channels/runtime/prepare-lead.js";
 import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
@@ -17,6 +26,7 @@ import {
 } from "../contracts.js";
 
 type Executor = Kysely<DatabaseSchema>;
+type InfomercialWindow = ReturnType<typeof toInfomercialWindow>;
 
 /** How many collection files one read takes before the event loop gets a turn. */
 const FILES_PER_READ = 4_000;
@@ -47,6 +57,8 @@ interface HeldFile {
   durationMs: number;
   direction: BumperClip["direction"];
   verdict: "clip" | "too_short" | "unplayable";
+  /** Playable, but shorter than any program may be. Only infomercials are programs. */
+  isUnderFloor: boolean;
 }
 
 /** A member with the files it holds. */
@@ -92,6 +104,10 @@ export async function resolveBuckets(
     )
     .execute();
 
+  const infomercialWindow = buckets.includes("infomercial")
+    ? toInfomercialWindow(await readBreakSettings(trx, channelId))
+    : null;
+
   return buckets.map((bucket) => {
     const members = rows
       .filter((row) => row.bucket === bucket)
@@ -106,10 +122,20 @@ export async function resolveBuckets(
               : (collections.get(row.media_collection_id ?? "") ?? []),
         };
       });
+    const clips = mergeClips(members);
+    if (bucket !== "infomercial" || infomercialWindow === null) {
+      return { bucket, members: members.map(countFiles), clips };
+    }
     return {
       bucket,
-      members: members.map(countFiles),
-      clips: mergeClips(members),
+      members: members.map((member) => ({
+        ...countFiles(member),
+        ...countUnusable(member, infomercialWindow),
+      })),
+      clips,
+      givesWindow: members.some(({ files }) =>
+        files.some((file) => canAirInWindow(file, infomercialWindow)),
+      ),
     };
   });
 }
@@ -175,12 +201,18 @@ function toHeldFile(row: FileRow): HeldFile {
   };
   const file = { mediaItemId: row.id, direction: row.bumper_direction };
   if (row.removed_at !== null || !isPlayableMedia(media)) {
-    return { ...file, durationMs: 0, verdict: "unplayable" };
+    return {
+      ...file,
+      durationMs: 0,
+      verdict: "unplayable",
+      isUnderFloor: false,
+    };
   }
   return {
     ...file,
     durationMs: media.durationMs,
     verdict: media.durationMs < PREPARE_LEAD_MS ? "too_short" : "clip",
+    isUnderFloor: !isSchedulableMedia(media),
   };
 }
 
@@ -197,17 +229,43 @@ function countFiles({ files, ...member }: HeldMember): ResolvedMember {
 }
 
 /**
+ * Whether the infomercial window could ever air a file a bucket holds. Its
+ * member's hours are left out, as kraziBrain leaves them out: they decide when
+ * a program airs, not whether there is a window.
+ */
+function canAirInWindow(file: HeldFile, window: InfomercialWindow): boolean {
+  return (
+    file.verdict === "clip" &&
+    !file.isUnderFloor &&
+    fitsInfomercialWindow(file.durationMs, window)
+  );
+}
+
+/** Counts what a member holds that is too long or too short to be an infomercial. */
+function countUnusable({ files }: HeldMember, window: InfomercialWindow) {
+  return {
+    tooLongForWindowCount: files.filter(
+      ({ verdict, durationMs }) =>
+        verdict === "clip" && !fitsInfomercialWindow(durationMs, window),
+    ).length,
+    underDurationFloorCount: files.filter((file) => file.isUnderFloor).length,
+  };
+}
+
+/**
  * Lists a bucket's clips, each once however many members hold it. It may air in
  * any of their hours, so a single member without hours means any time.
  */
 function mergeClips(members: readonly HeldMember[]): BumperClip[] {
   const clips = new Map<string, BumperClip>();
   for (const { hours, files } of members) {
-    for (const { verdict, ...file } of files) {
+    for (const { mediaItemId, durationMs, direction, verdict } of files) {
       if (verdict !== "clip") continue;
-      const earlier = clips.get(file.mediaItemId);
-      clips.set(file.mediaItemId, {
-        ...file,
+      const earlier = clips.get(mediaItemId);
+      clips.set(mediaItemId, {
+        mediaItemId,
+        durationMs,
+        direction,
         hours:
           hours === null || earlier?.hours === null
             ? null

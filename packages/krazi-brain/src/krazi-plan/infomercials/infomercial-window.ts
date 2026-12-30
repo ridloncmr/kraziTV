@@ -8,7 +8,9 @@ import type {
 } from "../../calendar/contracts.js";
 import { offsetAt } from "../../calendar/local-time.js";
 
-const DAY_MS = 24 * 60 * 60_000;
+const MINUTE_MS = 60_000;
+const DAY_MINUTES = 24 * 60;
+const DAY_MS = DAY_MINUTES * MINUTE_MS;
 
 /**
  * How far before an instant the search for its night begins. A night lasts
@@ -21,6 +23,19 @@ const SEARCH_BACK_MS = 3 * DAY_MS;
 interface InfomercialNight {
   opensAt: number;
   closesAt: number;
+}
+
+/**
+ * Whether a program is no longer than an ordinary night from **From** to
+ * **To**. A longer one is never used, not even on the night clocks go back, so
+ * the owner can be told of it whatever the date.
+ */
+export function fitsInfomercialWindow(
+  durationMs: number,
+  { startMinute, endMinute }: TimeWindow,
+): boolean {
+  const minutes = (endMinute - startMinute + DAY_MINUTES) % DAY_MINUTES;
+  return durationMs <= minutes * MINUTE_MS;
 }
 
 /**
