@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { currentPathPlatform } from "@krazitv/media";
+import { CLIP_TYPES, type ClipType, currentPathPlatform } from "@krazitv/media";
 import { sql, type Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
@@ -210,9 +210,9 @@ export class MediaCollectionRepository {
   }
 
   /**
-   * Lists every collection with its member and missing-member counts, by
-   * case-folded name with ID as a stable tie-breaker. One grouped query, so
-   * the counts never need a read per collection.
+   * Lists every collection with its member and missing-member counts and its
+   * members' types, by case-folded name with ID as a stable tie-breaker. One
+   * grouped query, so none of them needs a read per collection.
    */
   async list(): Promise<MediaCollectionSummary[]> {
     const rows = await this.#db
@@ -235,16 +235,25 @@ export class MediaCollectionRepository {
         sql<number>`count(case when ${eb.ref("media_items.status")} = 'missing' and not ${isPassedOver(eb)} then 1 end)`.as(
           "missing_count",
         ),
+        // A collection with no members joins one row of nulls, which holds no type.
+        sql<string>`json_group_array(distinct ${eb.ref("media_items.effective_clip_type")}) filter (where ${eb.ref("media_items.id")} is not null)`.as(
+          "clip_types",
+        ),
       ])
       .groupBy("media_collections.id")
       .execute();
     const collections = await toMediaCollections(this.#db, rows);
     return rows
-      .map((row, index) => ({
-        ...collections[index],
-        memberCount: row.member_count,
-        missingCount: row.missing_count,
-      }))
+      .map((row, index) => {
+        const held = JSON.parse(row.clip_types) as ClipType[];
+        return {
+          ...collections[index],
+          memberCount: row.member_count,
+          missingCount: row.missing_count,
+          // In the order every list of types reads, since SQLite promises none.
+          clipTypes: CLIP_TYPES.filter((type) => held.includes(type)),
+        };
+      })
       .sort(compareNames);
   }
 
