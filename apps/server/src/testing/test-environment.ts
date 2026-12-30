@@ -233,6 +233,7 @@ export async function startTestServer(
   const defaultBreakScans = new BreakScanService({
     breaks: new BreakScanRepository(database.db),
     detect: breakDetector.detect,
+    measureLoudness: breakDetector.measureLoudness,
     readChapters: breakDetector.readChapters,
     readState: breakDetector.readState,
     assertListed: breakDetector.assertListed,

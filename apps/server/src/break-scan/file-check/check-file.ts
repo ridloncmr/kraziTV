@@ -26,12 +26,27 @@ export interface FileDecoders {
     facts: BreakDetectionFacts,
     stop: AbortController,
   ) => Promise<BreakDetection | undefined>;
+  /**
+   * Measures how loud one file is, as `detectSilences` does, at low priority
+   * and with the same meaning of undefined. Null is a file with no one loudness.
+   */
+  measureLoudness: (
+    path: string,
+    facts: BreakDetectionFacts,
+    stop: AbortController,
+  ) => Promise<{ loudnessLufs: number | null } | undefined>;
   /** Reads one file's chapter marks without decoding; rejects when it cannot. */
   readChapters: (path: string, signal: AbortSignal) => Promise<ChapterMark[]>;
 }
 
 /** What checking one file needs from outside. */
-interface FileCheckTools extends FileDecoders {
+interface FileCheckTools<Found> extends Pick<FileDecoders, "readChapters"> {
+  /** Decodes the file for what the check is after, as `FileDecoders` say. */
+  decode: (
+    path: string,
+    facts: BreakDetectionFacts,
+    stop: AbortController,
+  ) => Promise<Found | undefined>;
   roots: Pick<MediaRootReads, "readState" | "isReadable">;
   timers: TimerScheduler;
   /**
@@ -51,8 +66,8 @@ interface FileCheckTools extends FileDecoders {
  * `root_unreadable` one whose media root cannot be read, and `file_missing` one
  * that is not on the disk while its root can be read.
  */
-type FileCheckEnd =
-  | BreakCheckOutcome
+type FileCheckEnd<Found> =
+  | BreakCheckOutcome<Found>
   | { kind: "not_needed" }
   | { kind: "root_unreadable" }
   | { kind: "file_missing" };
@@ -64,11 +79,11 @@ type FileCheckEnd =
  * asked before FFmpeg or ffprobe opens anything, since neither can be stopped
  * on a dead one. Once `calledOff` aborts, the answer means nothing.
  */
-export async function checkFile(
+export async function checkFile<Found>(
   target: BreakCheckTarget,
   calledOff: AbortSignal,
-  tools: FileCheckTools,
-): Promise<FileCheckEnd> {
+  tools: FileCheckTools<Found>,
+): Promise<FileCheckEnd<Found>> {
   const { roots } = tools;
   const state = await roots.readState(target, calledOff);
   if (state === undefined) return { kind: "root_unreadable" };
@@ -86,12 +101,12 @@ export async function checkFile(
 }
 
 /** Runs all that opens the file, then checks that it is still the same one. */
-async function lookThrough(
+async function lookThrough<Found>(
   target: BreakCheckTarget,
   before: FileState["stamp"],
   calledOff: AbortSignal,
-  tools: FileCheckTools,
-): Promise<FileCheckEnd> {
+  tools: FileCheckTools<Found>,
+): Promise<FileCheckEnd<Found>> {
   const end = await openFile(target, before, calledOff, tools);
   if (end.kind === "not_needed") return end;
   const after = await tools.roots.readState(target, calledOff);
@@ -112,7 +127,9 @@ async function lookThrough(
 function withoutState(
   { stamp, readError }: FileState,
   checked: FileState["stamp"],
-): FileCheckEnd | undefined {
+):
+  | Extract<FileCheckEnd<never>, { kind: "file_missing" | "failed" }>
+  | undefined {
   if (stamp.fileSize !== null) return undefined;
   const { code } = (readError ?? {}) as NodeJS.ErrnoException;
   if (code === "ENOENT" || code === "ENOTDIR") return { kind: "file_missing" };
@@ -123,12 +140,12 @@ function withoutState(
 }
 
 /** Runs ffprobe when the chapters are unread, then FFmpeg, under one time limit. */
-async function openFile(
+async function openFile<Found>(
   target: BreakCheckTarget,
   stamp: FileState["stamp"],
   calledOff: AbortSignal,
-  tools: FileCheckTools,
-): Promise<BreakCheckOutcome | { kind: "not_needed" }> {
+  tools: FileCheckTools<Found>,
+): Promise<BreakCheckOutcome<Found> | { kind: "not_needed" }> {
   const { path, facts } = target;
   const limit = startCheckTimeLimit(facts.durationMs, calledOff, tools.timers);
   try {
@@ -148,7 +165,7 @@ async function openFile(
       // Asked after the wait, or a check called off would open the file.
       if (calledOff.aborted) return { kind: "not_needed" };
     }
-    const run = await limit.run((stop) => tools.detect(path, facts, stop));
+    const run = await limit.run((stop) => tools.decode(path, facts, stop));
     return "error" in run
       ? failed(run.error, stamp)
       : { kind: "found", found: run.value, stamp };
@@ -161,7 +178,7 @@ async function openFile(
 function failed(
   error: unknown,
   stamp: FileState["stamp"],
-): Extract<BreakCheckOutcome, { kind: "failed" }> {
+): Extract<BreakCheckOutcome<never>, { kind: "failed" }> {
   const isWorded =
     error instanceof BreakDetectionError || error instanceof MediaProbeError;
   const reason = isWorded
