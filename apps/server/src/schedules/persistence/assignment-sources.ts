@@ -8,7 +8,7 @@ import type {
   ScheduleMedia,
   StretchSetting,
 } from "@krazitv/krazi-brain";
-import type { Kysely } from "kysely";
+import { NoResultError, type Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { jsonIdList } from "../../database/writes/parameter-chunks.js";
@@ -65,11 +65,17 @@ export async function loadProgrammingAssignments(
     members,
     (member) => member.assignment_id,
   );
+  // One statement per file held the event loop for over half a second at 1,000.
+  const files = await loadScheduleMedia(
+    trx,
+    members.flatMap((member) => member.media_item_id ?? []),
+  );
+  const filesById = new Map(files.map((file) => [file.id, file]));
   const assignments: ProgrammingAssignment[] = [];
   for (const row of rows) {
     const resolved: AssignmentMember[] = [];
     for (const member of membersByAssignment.get(row.id) ?? []) {
-      resolved.push(await resolveMember(trx, member, readMembers));
+      resolved.push(await resolveMember(trx, member, filesById, readMembers));
     }
     assignments.push({
       id: row.id,
@@ -187,20 +193,22 @@ export async function loadScheduleMedia(
 ): Promise<ScheduleMedia[]> {
   if (mediaItemIds.length === 0) return [];
   const rows = await selectScheduleMedia(trx)
-    .where("media_items.id", "in", [...new Set(mediaItemIds)])
+    .where("media_items.id", "in", jsonIdList([...new Set(mediaItemIds)]))
     .execute();
   const byId = new Map(rows.map((row) => [row.id, toScheduleMedia(row)]));
   return mediaItemIds.flatMap((id) => byId.get(id) ?? []);
 }
 
-// Resolves one member row's media. The table check makes the named source
-// column non-null and its foreign key guarantees the row.
+// Resolves one member row's media, a file from those already read. The table
+// check makes the named source column non-null and its foreign key guarantees
+// the row, so a file that was not read is corruption and fails the load.
 async function resolveMember(
   trx: Executor,
   member: Pick<
     ProgrammingAssignmentMemberTable,
     "media_collection_id" | "media_item_id"
   >,
+  filesById: ReadonlyMap<string | null, ScheduleMedia>,
   readMembers: MemberReader,
 ): Promise<AssignmentMember> {
   if (member.media_collection_id !== null) {
@@ -210,10 +218,11 @@ async function resolveMember(
       members: await readMembers(trx, member.media_collection_id),
     };
   }
-  const item = await selectScheduleMedia(trx)
-    .where("media_items.id", "=", member.media_item_id)
-    .executeTakeFirstOrThrow();
-  return { kind: "media_item", media: toScheduleMedia(item) };
+  const media = filesById.get(member.media_item_id);
+  if (media === undefined) {
+    throw new NoResultError(selectScheduleMedia(trx).toOperationNode());
+  }
+  return { kind: "media_item", media };
 }
 
 /** A stretch as an assignment's three columns store it. */
