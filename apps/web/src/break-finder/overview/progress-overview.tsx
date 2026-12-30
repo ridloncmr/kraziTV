@@ -4,6 +4,7 @@ import { SegmentedProgressBar } from "../../controls/segmented-progress-bar/segm
 import type { BreakScanStatus } from "../../http/contracts/break-scan.js";
 import { useMutation } from "../../http/resources/use-resource.js";
 import {
+  CANNOT_USE_FFMPEG,
   estimateWords,
   HOW_CHECKING_STARTS,
   PAUSE_LABEL,
@@ -102,7 +103,12 @@ export function ProgressOverview({
             label={PROGRESS_LABEL}
             progress={{ value: status.counts.checked, max: status.totalCount }}
           />
-          {estimateWords(status).map((line) => (
+          {/* No time can be told while nothing gets done. Nothing tries FFmpeg
+              during a media scan, so it may have been mended by then. */}
+          {(status.cannotUseFfmpeg && status.state !== "waiting_for_media_scan"
+            ? [CANNOT_USE_FFMPEG]
+            : estimateWords(status)
+          ).map((line) => (
             <p key={line}>{line}</p>
           ))}
         </>

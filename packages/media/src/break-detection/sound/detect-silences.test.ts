@@ -26,17 +26,21 @@ beforeEach(() => {
 });
 
 // Starts one detection on the fake child.
-const detect = (facts: Partial<BreakDetectionFacts> = {}) =>
+const detect = (
+  facts: Partial<BreakDetectionFacts> = {},
+  onRunFailed?: () => void,
+) =>
   detectSilences(
     MEDIA_PATH,
     { ...EPISODE, ...facts },
-    { ffmpegPath: "/opt/ffmpeg/ffmpeg", spawner },
+    { ffmpegPath: "/opt/ffmpeg/ffmpeg", spawner, onRunFailed },
     stop,
   );
 
 describe("detectSilences", () => {
   it("listens to the first audio stream in one decode without the picture", async () => {
     const detection = detect();
+    child.stderr.write("Input #0\n");
     child.exit({ code: 0, signal: null });
     await detection;
 
@@ -152,6 +156,51 @@ describe("detectSilences", () => {
     await expect(detection).rejects.toThrow(
       "FFmpeg could not be started: spawn ENOENT",
     );
+  });
+
+  it.each([
+    { how: "another processor's", exit: { code: 2, signal: null } },
+    { how: "a cut off", exit: { code: null, signal: "SIGSEGV" as const } },
+  ])(
+    "tells $how FFmpeg, which has no version, from a bad file",
+    async (broken) => {
+      spawner.isProgramDamaged = true;
+      const detection = detect();
+      child.stderr.write('Syntax error: "(" unexpected\n');
+      child.exit(broken.exit);
+
+      await expect(detection).rejects.toThrow(FfmpegStartError);
+      await expect(detection).rejects.toThrow("it does not work at all");
+      expect(spawner.spawnCalls.at(-1)?.args).toEqual(["-version"]);
+    },
+  );
+
+  it("takes a clean exit without a word for no working FFmpeg", async () => {
+    const detection = detect();
+    child.exit({ code: 0, signal: null });
+
+    await expect(detection).rejects.toThrow(FfmpegStartError);
+  });
+
+  it("tells that the run failed before it asks for the version", async () => {
+    const spawnedByThen: number[] = [];
+    const detection = detect({}, () =>
+      spawnedByThen.push(spawner.spawnCalls.length),
+    );
+    child.exit({ code: 1, signal: null });
+
+    await expect(detection).rejects.toThrow(BreakDetectionError);
+    expect(spawnedByThen).toEqual([1]);
+    expect(spawner.spawnCalls).toHaveLength(2);
+  });
+
+  it("gives no answer once stopped while it asks for the version", async () => {
+    const detection = detect();
+    child.exit({ code: 1, signal: null });
+    await expect.poll(() => spawner.spawnCalls.length).toBe(2);
+    stop.abort("cancelled");
+
+    await expect(detection).resolves.toBeUndefined();
   });
 
   it.each([126, 127])(

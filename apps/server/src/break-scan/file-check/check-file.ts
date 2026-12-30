@@ -19,12 +19,14 @@ import type { MediaRootReads } from "./media-root-reads.js";
 export interface FileDecoders {
   /**
    * Looks through one file at low priority, as `detectBreaks` does: undefined
-   * means `stop` was aborted, by the caller or by the decode itself.
+   * means `stop` was aborted, by the caller or by the decode itself. It calls
+   * `onRunFailed` as FFmpeg has failed, which may be a while before it rejects.
    */
   detect: (
     path: string,
     facts: BreakDetectionFacts,
     stop: AbortController,
+    onRunFailed: () => void,
   ) => Promise<BreakDetection | undefined>;
   /**
    * Measures how loud one file is, as `detectSilences` does, at low priority
@@ -34,6 +36,7 @@ export interface FileDecoders {
     path: string,
     facts: BreakDetectionFacts,
     stop: AbortController,
+    onRunFailed: () => void,
   ) => Promise<{ loudnessLufs: number | null } | undefined>;
   /** Reads one file's chapter marks without decoding; rejects when it cannot. */
   readChapters: (path: string, signal: AbortSignal) => Promise<ChapterMark[]>;
