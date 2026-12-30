@@ -133,7 +133,7 @@ apps/
   web/          React web app
 packages/
   krazi-brain/  pure scheduling and playout decisions
-  media/        file discovery, ffprobe, and TMDB lookups
+  media/        file discovery, ffprobe, break detection, and TMDB lookups
   signal/       channel stream workers and FFmpeg packaging
   plex/         HDHomeRun and XMLTV formatting
   process/      child-process handling shared by media and signal
@@ -141,25 +141,28 @@ packages/
 
 The server keeps one folder per domain under `apps/server/src/`:
 
-| Domain                                                            | What it owns                                                                      |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `auth/`                                                           | The account, sessions, and the auth gate                                          |
-| `media-roots/`, `media-items/`                                    | The catalog's roots and items                                                     |
-| `catalog-scan/`, `catalog-removal/`                               | Scan jobs and lookup retries; removal and purge                                   |
-| `quick-look/`                                                     | The daily look for new files and its setting                                      |
-| `clip-types/`                                                     | Folder and file types, and the suggestions the owner reviews                      |
-| `path-hints/`                                                     | Each file's path hints, parsed once and shared by lookups and suggestions         |
-| `content-metadata/`                                               | TMDB matches, corrections, tags, refreshes, and the stored TMDB key               |
-| `media-collections/`                                              | Collections, automatic membership, exclusions, and recommendations                |
-| `channels/`                                                       | Channels and their channel stream workers                                         |
-| `programming-assignments/`, `programming-rules/`, `reservations/` | Programming source assignments, programming rules, and reservations               |
-| `channel-buckets/`, `break-settings/`                             | What each channel's buckets hold and which clips they can air; its break settings |
-| `schedules/`                                                      | Schedule entries: generation, coverage, regeneration, and the guide               |
-| `playout/`                                                        | What a channel transmits now and next                                             |
-| `plex/`                                                           | The HDHomeRun and XMLTV routes Plex calls                                         |
-| `web-app/`                                                        | Serving the built web app                                                         |
-| `database/`                                                       | The schema, migrations, and write authority                                       |
-| `config/`, `http/`, `terminal/`                                   | Settings, shared HTTP error and request shapes, and the password prompt           |
+| Domain                                                            | What it owns                                                                                              |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `auth/`                                                           | The account, sessions, and the auth gate                                                                  |
+| `media-roots/`, `media-items/`                                    | The catalog's roots and items                                                                             |
+| `catalog-scan/`, `catalog-removal/`                               | Scan jobs and lookup retries; removal and purge                                                           |
+| `quick-look/`                                                     | The daily look for new files and its setting                                                              |
+| `clip-types/`                                                     | Folder and file types, and the suggestions the owner reviews                                              |
+| `path-hints/`                                                     | Each file's path hints, parsed once and shared by lookups and suggestions                                 |
+| `content-metadata/`                                               | TMDB matches, corrections, tags, refreshes, and the stored TMDB key                                       |
+| `source-hints/`                                                   | The owner's source hints for each file                                                                    |
+| `media-collections/`                                              | Collections, automatic membership, exclusions, and recommendations                                        |
+| `channels/`                                                       | Channels and their channel stream workers                                                                 |
+| `broadcast-profiles/`, `video-encoder/`                           | Each channel's broadcast profile; the server-wide video encoder setting                                   |
+| `programming-assignments/`, `programming-rules/`, `reservations/` | Programming source assignments, programming rules, and reservations                                       |
+| `channel-buckets/`, `break-settings/`                             | What each channel's buckets hold and which clips they can air; its break settings                         |
+| `break-scan/`                                                     | The break scan, its requests and pause, each file's break points and previews, and how loud clips are     |
+| `schedules/`                                                      | Schedule entries: generation, coverage, regeneration, and the guide                                       |
+| `playout/`                                                        | What a channel transmits now and next                                                                     |
+| `plex/`                                                           | The HDHomeRun and XMLTV routes Plex calls                                                                 |
+| `web-app/`                                                        | Serving the built web app                                                                                 |
+| `database/`                                                       | The schema, migrations, and write authority                                                               |
+| `config/`, `http/`, `runtime/`, `terminal/`                       | Settings, shared HTTP error and request shapes, shared timer and waiting helpers, and the password prompt |
 
 The web app keeps one folder per desktop program under `apps/web/src/`,
 beside the shell and the pieces programs share. `app.tsx` chooses between
@@ -173,7 +176,7 @@ sit beside it), and `main.tsx` mounts it.
 | `collections/`                             | Collections and each collection's Properties window                                                                                                                           |
 | `media-library/`                           | Media Library: media roots, scans, removal, and its TMDB matching dialogs                                                                                                     |
 | `program-guide/`, `tv/`, `live-monitor/`   | Program Guide, TV, and Live Monitor                                                                                                                                           |
-| `break-finder/`                            | Break Finder: how far finding breaks is, and its pause                                                                                                                        |
+| `break-finder/`                            | Break Finder: how far finding breaks is, its pause, and its lists; the **Breaks** window and the **Find breaks** question other programs also open                            |
 | `plex-setup/`, `account-settings/`         | Plex Setup and Account Settings                                                                                                                                               |
 | `logon/`                                   | The logon screen and first-run setup                                                                                                                                          |
 | `program-host/`                            | Puts each program in its window; the one way a program opens another                                                                                                          |
@@ -191,7 +194,7 @@ sit beside it), and `main.tsx` mounts it.
 | `account-fields/`, `password-check/`       | Name and password checks shared by setup, the logon screen, and Account Settings                                                                                              |
 | `tray-reminders/`                          | The tray's reminder list, its one icon and balloon, the owner's stored choices, and Gregg's drawings                                                                          |
 | `scan-jobs/`                               | Whether a scan or lookup job still runs, the scan route and the start of a new-files scan, and the lookup of every root's outstanding files, shared by the shell and programs |
-| `quick-look/`                              | The words for files waiting to be scanned, and when the shell reads them again, shared by the shell and programs                                                              |
+| `quick-look/`                              | The words for files waiting to be scanned, and when the shell and every open window read their counts again                                                                   |
 | `branding/`                                | Program icons, account pictures, and attributions                                                                                                                             |
 | `testing/`                                 | Test doubles and fixtures                                                                                                                                                     |
 

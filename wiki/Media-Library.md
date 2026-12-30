@@ -339,14 +339,22 @@ three. Tick **Needs rescan** under **Details** to see those files, then run a
 full **Scan** of their root. A file with no release year is in no decade.
 
 **Breaks** goes by whether kraziTV knows where commercials can go inside a
-file:
+file. It lists only shows and movies, since commercials and
+[other files that are not shows](#saying-what-a-folder-holds) never have breaks
+inside:
 
 | Tick                   | To see files                                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | **Has breaks**         | With at least one good place for commercials, whether kraziTV found it, a chapter mark gave it, or you added it.         |
 | **None found**         | That kraziTV checked and have no good place, including those where you removed the only ones.                            |
 | **Uses chapter marks** | With enough chapter marks of their own, so kraziTV does not need to check them. Most of these are in **Has breaks** too. |
-| **Not checked**        | That kraziTV has not checked since they were added or changed, or could not check, and have too few chapter marks.       |
+| **Not checked**        | That kraziTV has not managed to check since they were added or changed, and have too few chapter marks.                  |
+
+**Has breaks** can count more files here than in [Break Finder](Break-Finder),
+whose **Has breaks** leaves out files that use their chapter marks, are missing,
+or couldn't be checked again. A file that was checked once and only failed later
+is under **Couldn't be checked** there, but not under **Not checked** here, since
+kraziTV still uses what it found the first time.
 
 ## Browsing by folder
 
