@@ -6,8 +6,8 @@ the ads, the bumpers, and the rest of what plays around the shows. Every
 channel has its own, so a kids' channel can have promos and no commercials.
 
 **Nothing on this tab airs yet.** You can see what each part holds, but the
-channel plays its shows exactly as before. **You can't add anything here yet
-either**, so every part reads **Nothing yet**.
+channel plays its shows exactly as before. You can fill the buckets now, ready
+for when it does.
 
 ## The six buckets
 
@@ -27,6 +27,27 @@ A bucket holds collections and single files. One collection can be in the
 buckets of several channels, so one pool of ads can serve them all. An empty
 bucket reads **Nothing yet** and never airs, and there is no other switch to turn
 it off.
+
+## Adding to a bucket
+
+Click **Add…** in the bucket. Tick the collections you want, or choose **Single
+items** to tick files, then click **Add**. What you tick stays under **Selected**
+while you search for more. It all joins the end of the bucket and can air any
+time.
+
+The list starts with only what fits the bucket. In Commercials that is files
+whose type is **Commercial**, and collections holding at least one. Clear the box
+that says **Only collections with a file marked Commercial**, or **Only files
+marked Commercial**, to see everything. Until you do, a search looks only
+through what the box lets in. You can add anything you find there, a TV
+show included: a bucket airs what you put in it, whatever its type. If the list is
+empty, kraziTV may not know yet which files are ads. Tell it in
+[Media Library](Media-Library#saying-what-a-folder-holds).
+
+What the bucket already holds is greyed out, so nothing is added twice.
+
+If the bucket was changed in another window or browser, nothing is saved and your
+picks are kept. Click **Add** again to add them to what it holds now.
 
 ## What a bucket can air
 

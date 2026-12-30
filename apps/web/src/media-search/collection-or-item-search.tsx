@@ -3,6 +3,7 @@ import {
   CatalogFilterDialog,
   keysInUse,
 } from "../catalog-filter/catalog-filter-dialog.js";
+import { CLIP_TYPE_LABELS } from "../clip-types/clip-type-label.js";
 import { CollectionTypeSelect } from "../collection-types/collection-type-select.js";
 import {
   type CollectionType,
@@ -15,19 +16,24 @@ import { Pager } from "../controls/pager/pager.js";
 import { holdEnter } from "../controls/search-field/hold-enter.js";
 import { RequestFeedback } from "../controls/dialogs/request-feedback.js";
 import type { ProgramId } from "../desktop/contracts.js";
-import type { MediaCollection } from "../http/contracts/collections.js";
-import type { MediaFilter, MediaRoot } from "../http/contracts/media.js";
+import type { MediaCollectionSummary } from "../http/contracts/collections.js";
+import type {
+  ClipType,
+  MediaFilter,
+  MediaRoot,
+} from "../http/contracts/media.js";
 import type { AssignmentMember } from "../http/contracts/programming.js";
 import { useResource } from "../http/resources/use-resource.js";
 import { fileNote } from "../media-availability/availability-label.js";
+import {
+  NO_COLLECTIONS_YET,
+  NO_MEDIA_YET,
+  noCollectionsWords,
+  noItemsWords,
+} from "./empty-results.js";
 import { useMediaItemPage } from "./use-media-item-page.js";
 
 const ITEM_LIMIT = 25;
-
-// The two empty results that mean nothing exists to pick yet, rather than
-// nothing matching, so the next step is in Media Library.
-const NO_COLLECTIONS_YET = "There are no collections yet.";
-const NO_MEDIA_YET = "The catalog has no media yet.";
 
 /** One search result: a collection or a single item, with the name it shows. */
 export interface FoundMember {
@@ -48,25 +54,30 @@ export interface FoundMember {
  * Media Library uses, so the results never hold the whole catalog.
  * `unavailable` results show why they cannot be checked; `hidden` results
  * are left out entirely, for a caller where they would be clutter, so a
- * page of items may show fewer than its limit. When nothing exists to pick
- * yet, the empty result opens Media Library.
+ * page of items may show fewer than its limit. Given a `clipType`, it starts
+ * narrowed to that type, items of it and collections holding one, behind a
+ * checkbox the owner can clear. When nothing exists to pick yet, the empty
+ * result opens Media Library.
  */
 export function CollectionOrItemSearch({
   collections,
   checked,
   unavailable = new Map(),
   hidden = new Set(),
+  clipType,
   visible,
   onToggle,
   openProgram,
 }: {
-  collections: readonly MediaCollection[] | undefined;
+  collections: readonly MediaCollectionSummary[] | undefined;
   /** Results shown checked, by member key. */
   checked: ReadonlySet<string>;
   /** Results that cannot be checked, by member key, with the reason. */
   unavailable?: ReadonlyMap<string, string>;
   /** Results left out of the list, by member key. */
   hidden?: ReadonlySet<string>;
+  /** The type it starts narrowed to; without one it starts on everything and has no checkbox. */
+  clipType?: ClipType;
   visible: boolean;
   onToggle: (found: FoundMember, checked: boolean) => void;
   /** Opens another program, such as Media Library when there is nothing to pick. */
@@ -77,7 +88,9 @@ export function CollectionOrItemSearch({
   const [search, setSearch] = useState("");
   // Narrows the collections to one collection type; null shows every type.
   const [type, setType] = useState<CollectionType | null>(null);
-  const [filter, setFilter] = useState<MediaFilter>({});
+  const [filter, setFilter] = useState<MediaFilter>(
+    clipType ? { clipType: [clipType] } : {},
+  );
   const [filtering, setFiltering] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const items = useMediaItemPage(
@@ -92,10 +105,17 @@ export function CollectionOrItemSearch({
     visible,
   );
   const filtersInUse = keysInUse(filter);
+  // The one type both views are narrowed to. Read from the filter, so the
+  // checkbox and Type in the Filter dialog can never disagree.
+  const onlyType =
+    clipType && filter.clipType?.join() === clipType ? clipType : undefined;
   const words = search.trim().toLowerCase();
+  const offered = collections?.filter(
+    (collection) => !onlyType || collection.clipTypes.includes(onlyType),
+  );
   const matched: FoundMember[] =
     kind === "collections"
-      ? (collections ?? [])
+      ? (offered ?? [])
           .filter(
             (collection) =>
               hasCollectionType(collection, type) &&
@@ -126,16 +146,20 @@ export function CollectionOrItemSearch({
         : "Everything on this page is already added."
       : kind === "collections"
         ? collections && found.length === 0
-          ? words || type
-            ? "No collection matches that search."
-            : NO_COLLECTIONS_YET
+          ? noCollectionsWords({
+              total: collections.length,
+              isSearched: words !== "" || type !== null,
+              onlyType,
+            })
           : undefined
-        : items.data?.total === 0
-          ? items.search
-            ? "No media matches that search."
-            : filtersInUse > 0
-              ? "No media matches these filters."
-              : NO_MEDIA_YET
+        : // The page before stays while the next loads, and its total says
+          // nothing about the filter now in use.
+          items.current && items.data?.total === 0
+          ? noItemsWords({
+              isSearched: items.search !== "",
+              filtersInUse,
+              onlyType,
+            })
           : undefined;
   const nothingYet = empty === NO_COLLECTIONS_YET || empty === NO_MEDIA_YET;
   return (
@@ -174,9 +198,9 @@ export function CollectionOrItemSearch({
             onKeyDown={holdEnter}
           />
         </label>
-        {kind === "collections" && collections && (
+        {kind === "collections" && offered && (
           <CollectionTypeSelect
-            collections={collections.filter(
+            collections={offered.filter(
               (collection) =>
                 !hidden.has(
                   memberKey({
@@ -190,6 +214,23 @@ export function CollectionOrItemSearch({
           />
         )}
       </div>
+      {clipType && (
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={onlyType !== undefined}
+            onChange={(event) => {
+              const { clipType: _, ...rest } = filter;
+              setFilter(
+                event.target.checked ? { ...rest, clipType: [clipType] } : rest,
+              );
+            }}
+          />
+          {kind === "collections"
+            ? `Only collections with a file marked ${CLIP_TYPE_LABELS[clipType]}`
+            : `Only files marked ${CLIP_TYPE_LABELS[clipType]}`}
+        </label>
+      )}
       {kind === "items" && (
         <div className="list-toolbar">
           <button type="button" onClick={() => setFiltering(true)}>
