@@ -98,7 +98,12 @@ describe("readPlayoutSnapshot", () => {
         { coverage: NO_REQUIREMENT },
         readRevision,
       ),
-    ).resolves.toEqual({ kind: "ok", scheduleRevision: 0, value: 0 });
+    ).resolves.toEqual({
+      kind: "ok",
+      scheduleRevision: 0,
+      fallsShort: false,
+      value: 0,
+    });
   });
 
   it("asks for a full horizon when a channel has no schedule state", async () => {
@@ -155,8 +160,39 @@ describe("readPlayoutSnapshot", () => {
         { coverage: NO_REQUIREMENT },
         readRevision,
       ),
-    ).resolves.toEqual({ kind: "ok", scheduleRevision: 4, value: 4 });
+    ).resolves.toEqual({
+      kind: "ok",
+      scheduleRevision: 4,
+      fallsShort: false,
+      value: 4,
+    });
   });
+
+  it.each([
+    { through: "still ahead", lastGeneratedThrough: T0 + 1, serves: true },
+    { through: "just lapsed", lastGeneratedThrough: T0, serves: false },
+  ])(
+    "serves a stored answer from coverage $through: $serves",
+    async ({ lastGeneratedThrough, serves }) => {
+      const { db, channelId } = await setup({
+        state: { lastGeneratedThrough, scheduleRevision: 4 },
+      });
+
+      await expect(
+        readPlayoutSnapshot(
+          db,
+          channelId,
+          T0,
+          { coverage: { kind: "horizon", isStored: async () => true } },
+          readRevision,
+        ),
+      ).resolves.toEqual(
+        serves
+          ? { kind: "ok", scheduleRevision: 4, fallsShort: true, value: 4 }
+          : { kind: "coverage_needed", target: HORIZON_FROM_T0 },
+      );
+    },
+  );
 
   it("serves a channel whose coverage reaches its horizon", async () => {
     const { db, channelId } = await setup({
@@ -171,7 +207,12 @@ describe("readPlayoutSnapshot", () => {
         { coverage: { kind: "horizon" } },
         readRevision,
       ),
-    ).resolves.toEqual({ kind: "ok", scheduleRevision: 4, value: 4 });
+    ).resolves.toEqual({
+      kind: "ok",
+      scheduleRevision: 4,
+      fallsShort: false,
+      value: 4,
+    });
   });
 
   it("checks a supplied target as given instead of recomputing it", async () => {
@@ -187,7 +228,12 @@ describe("readPlayoutSnapshot", () => {
         { coverage: { kind: "target", target: T0 + HOUR } },
         readRevision,
       ),
-    ).resolves.toEqual({ kind: "ok", scheduleRevision: 4, value: 4 });
+    ).resolves.toEqual({
+      kind: "ok",
+      scheduleRevision: 4,
+      fallsShort: false,
+      value: 4,
+    });
     await expect(
       readPlayoutSnapshot(
         db,

@@ -104,7 +104,7 @@ function createDependencies(
       ensureAllEnabled: async () => undefined,
     } as Partial<ScheduleService> as ScheduleService,
     schedulePreview: {} as SchedulePreview,
-    playout: {} as PlayoutService,
+    playout: { shutdown: async () => {} } as PlayoutService,
   };
 }
 
