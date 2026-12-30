@@ -927,7 +927,7 @@ describe("FfmpegSignalPackager", () => {
     await stopped;
   });
 
-  it("airs a stand-in at the commit of a prepared process that died before its boundary", async () => {
+  it("holds a stand-in for a prepared process that died, and airs it at the commit", async () => {
     const first = new FakeProcess();
     const second = new FakeProcess();
     const standIn = new FakeProcess();
@@ -960,8 +960,8 @@ describe("FfmpegSignalPackager", () => {
     second.exit({ code: 1, signal: null });
     await second.exited;
     await flushMicrotasks(2);
-    // The airing item plays on until the boundary.
-    expect(spawner.spawnCalls).toHaveLength(2);
+    // The card starts at once, while the airing item plays on.
+    expect(spawner.spawnCalls).toHaveLength(3);
     expect(first.terminationSignals).toEqual([]);
 
     preparation.commit();

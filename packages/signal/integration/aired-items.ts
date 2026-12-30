@@ -16,10 +16,17 @@ const dueIn = (item: SignalPlayoutItem, delayMs: number): SignalPlayoutItem =>
     ? { ...item, airsAt: Date.now() + Math.round(delayMs) }
     : item;
 
-/** Airs the items back to back, each committed when the one before it is due to end. */
+/**
+ * Airs the items back to back, each committed when the one before it is due to
+ * end, or `lateMs` after that, as a boundary that waits for a scan is.
+ */
 export async function airItems(
   packager: SignalPackager,
-  items: readonly { item: SignalPlayoutItem; airtimeMs: number }[],
+  items: readonly {
+    item: SignalPlayoutItem;
+    airtimeMs: number;
+    lateMs?: number;
+  }[],
   profile: BroadcastProfile = DEFAULT_BROADCAST_PROFILE,
 ): Promise<Buffer> {
   const [first, ...rest] = items;
@@ -30,12 +37,12 @@ export async function airItems(
   session.output.on("data", (chunk: Buffer) => chunks.push(chunk));
   await session.ready;
   boundaryAt += first.airtimeMs;
-  for (const { item, airtimeMs } of rest) {
+  for (const { item, airtimeMs, lateMs = 0 } of rest) {
     await wait(boundaryAt - LEAD_MS - performance.now());
     const preparation = await session.prepare(
       dueIn(item, boundaryAt - performance.now()),
     );
-    await wait(boundaryAt - performance.now());
+    await wait(boundaryAt + lateMs - performance.now());
     preparation.commit();
     boundaryAt += airtimeMs;
   }
