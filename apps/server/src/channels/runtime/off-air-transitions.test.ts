@@ -148,7 +148,7 @@ describe("planned off-air time on the signal port", () => {
   });
 
   it("commits a prepared off-air interval at its boundary while it still ends where its cursor says", async () => {
-    const { coordinator, clock, db } = await reservedAtSixty();
+    const { coordinator, clock } = await reservedAtSixty();
     clock.set(at(45));
     const commit = vi.fn();
 
@@ -166,7 +166,7 @@ describe("planned off-air time on the signal port", () => {
   });
 
   it("reports an off-air preparation stale after a reservation edit moves its end", async () => {
-    const { coordinator, clock, db, server, reservationUrl } =
+    const { coordinator, clock, server, reservationUrl } =
       await reservedAtSixty();
     const prepared = {
       channelId: CHANNEL_ID,

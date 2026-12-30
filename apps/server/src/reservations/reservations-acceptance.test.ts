@@ -20,10 +20,7 @@ import {
   channelFixture,
 } from "../testing/channel-fixtures.js";
 import { insertMovie, reserveItems } from "../testing/reservation-fixtures.js";
-import {
-  readOnlyScheduleState,
-  readScheduleEntries,
-} from "../testing/schedule-fixtures.js";
+import { readScheduleEntries } from "../testing/schedule-fixtures.js";
 import {
   startScheduleScenarioServer,
   startScheduleServer,

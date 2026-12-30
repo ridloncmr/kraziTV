@@ -57,8 +57,8 @@ export class CoverageExtender {
   /**
    * Starts a waiting extension's delay over for a worker's lookup, and returns
    * whether it could. When lookups have put it off for too long already, it is
-   * dropped and this one must extend first. Called before the lookup, not after it, so
-   * none can start while the lookup waits for the connection.
+   * dropped and this one must extend first. Called before the lookup, not after
+   * it, so none can start while the lookup waits for the connection.
    */
   postpone(channelId: string): boolean {
     const waiting = this.#waiting.get(channelId);

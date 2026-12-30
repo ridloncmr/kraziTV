@@ -161,7 +161,7 @@ describe("catalog removal of media items", () => {
       });
       const prepareAt = async (at: number) => {
         const state = await dependencies.playout.getCurrent(
-          CHANNEL_ID!,
+          CHANNEL_ID,
           at,
           recordingLog(),
         );
@@ -175,7 +175,7 @@ describe("catalog removal of media items", () => {
           commit: () =>
             coordinator.commitPreparedTransition(
               {
-                channelId: CHANNEL_ID!,
+                channelId: CHANNEL_ID,
                 cursor: { kind: "program", scheduleEntryId },
                 endsAt,
               },

@@ -92,8 +92,8 @@ async function expectRegenerated(
   const [kept, ...rebuilt] = await readScheduleEntries(db, CHANNEL_ID);
   expect(kept).toEqual(airing);
   expect(rebuilt.length).toBeGreaterThan(0);
-  const old = new Set(later.map(({ id }) => id));
-  expect(rebuilt.filter(({ id }) => old.has(id))).toEqual([]);
+  const old = new Set(later.map((entry) => entry.sequence_number));
+  expect(rebuilt.filter((entry) => old.has(entry.sequence_number))).toEqual([]);
   await expect(readOnlyScheduleState(db)).resolves.toMatchObject({
     schedule_revision: before + 1,
   });
