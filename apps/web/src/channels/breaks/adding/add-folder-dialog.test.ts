@@ -485,8 +485,9 @@ it.each([
   },
 );
 
-it("keeps what another browser added when trying again after a conflict", async () => {
-  const cola = bucketFile("cola", "Cola spot");
+it("keeps what another browser added, and the hours already set, when trying again after a conflict", async () => {
+  const late = { startMinute: 1320, endMinute: 240 };
+  const cola = bucketFile("cola", "Cola spot", { hours: late });
   const { held, picker } = await openFolders({
     filled: { commercial: [cola] },
   });
@@ -502,6 +503,11 @@ it("keeps what another browser added when trying again after a conflict", async 
   await waitFor(() =>
     expect(names(held)).toEqual(["Cola spot", "Alpha", "Ads"]),
   );
+  expect(held.get("commercial")?.map(({ hours }) => hours)).toEqual([
+    late,
+    null,
+    null,
+  ]);
 });
 
 it("drops the failure when the bucket turns out to have been saved", async () => {
