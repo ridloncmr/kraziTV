@@ -26,6 +26,7 @@ export function ChannelPropertiesApp({
   openProgram,
   onWatch,
   onCommercialsChanged,
+  onFolderTyped,
 }: {
   channelId: string;
   visible: boolean;
@@ -38,6 +39,8 @@ export function ChannelPropertiesApp({
   onWatch: (channelId: string) => void;
   /** Follows a change to the channel's commercials, which decide whether its shows are checked for breaks. */
   onCommercialsChanged: () => void;
+  /** Follows a folder given a type on the Breaks tab, which changes what is left to look up. */
+  onFolderTyped: () => void;
 }) {
   const channel = useResource<Channel>(
     resourcePath("channels", channelId),
@@ -72,6 +75,7 @@ export function ChannelPropertiesApp({
           openProgram={openProgram}
           onWatch={onWatch}
           onCommercialsChanged={onCommercialsChanged}
+          onFolderTyped={onFolderTyped}
           changed={() => {
             channel.refresh();
             changed();

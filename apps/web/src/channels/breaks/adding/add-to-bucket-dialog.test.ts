@@ -330,9 +330,12 @@ it("keeps the focus in the dialog through a refused save and a removed pick, wit
   expect(waiting?.contains(alert)).toBe(true);
   expect(scrollIntoView.mock.contexts).toEqual([waiting]);
 
+  // The reason shows a render before the controls come back on, and a button
+  // that is off cannot take the focus.
   const remove = dialog.getByRole("button", { name: "Remove 90s ads" });
+  await waitFor(() => expect(remove.matches(":disabled")).toBe(false));
   remove.focus();
-  await clickWhenEnabled(remove);
+  fireEvent.click(remove);
   expect(document.activeElement?.textContent).toMatch(/^Selected \(1\)/);
 });
 

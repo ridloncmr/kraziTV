@@ -449,6 +449,69 @@ test("operates title-bar controls on an inactive window with one click", async (
   await expect(media).toBeHidden();
 });
 
+// jsdom has no layout, so it can neither slide the desktop nor cut off a tip.
+test("keeps the desktop still and its tips whole in a narrow browser window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 380, height: 700 });
+  const { server } = await startTestServer();
+  await injectBrowserApi(page, server);
+  await page.goto("/");
+  const shell = page.locator(".desktop-shell");
+  // A hidden tip sticks out nowhere, so there is nothing to slide to.
+  expect(
+    await shell.evaluate((element) => element.scrollWidth),
+  ).toBeLessThanOrEqual(380);
+
+  // The longest tip, on the icon nearest the right edge.
+  const shortcuts = page.getByLabel("Desktop programs");
+  await shortcuts
+    .getByRole("button", { name: "My Channels", exact: true })
+    .press("End");
+  const tip = page.locator('.tooltip[data-shown="true"]');
+  await expect(tip).toBeInViewport({ ratio: 1 });
+
+  await shortcuts
+    .getByRole("button", { name: "My Channels", exact: true })
+    .press("Enter");
+  await page.getByRole("button", { name: "New channel…" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New channel" });
+  await expect(dialog.getByRole("textbox").first()).toBeFocused();
+  // Focus given to something past both edges moves nothing either.
+  expect(
+    await shell.evaluate((element) => {
+      const field = element.appendChild(document.createElement("input"));
+      field.style.cssText = "position: absolute; left: 900px; top: 2000px";
+      field.focus();
+      const moved = [element.scrollLeft, element.scrollTop];
+      field.remove();
+      return moved;
+    }),
+  ).toEqual([0, 0]);
+});
+
+test("keeps a dialog's close button inside it beside a long title without spaces", async ({
+  page,
+}) => {
+  const { server } = await startTestServer();
+  await injectBrowserApi(page, server);
+  await page.goto("/");
+  await page
+    .getByLabel("Desktop programs")
+    .getByRole("button", { name: "My Channels", exact: true })
+    .click();
+  await page.getByRole("button", { name: "New channel…" }).first().click();
+  const bar = page.locator(".window-dialog-title");
+  // Written over a plain title: the dialogs that take one from the library
+  // need a scanned file or a filled bucket, and all share this title bar.
+  await bar
+    .locator("span")
+    .evaluate((title) => (title.textContent = "A_long_name_".repeat(10)));
+  const outer = await bar.boundingBox();
+  const close = await bar.getByRole("button").boundingBox();
+  expect(close!.x + close!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
+});
+
 test("keeps My Channels' buttons in view over nine channels and ends a long caption in an ellipsis", async ({
   page,
 }) => {

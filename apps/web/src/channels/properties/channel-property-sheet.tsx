@@ -53,6 +53,7 @@ export function ChannelPropertySheet({
   openProgram,
   onWatch,
   onCommercialsChanged,
+  onFolderTyped,
 }: {
   channel: Channel;
   visible: boolean;
@@ -60,7 +61,7 @@ export function ChannelPropertySheet({
   onTabChange: (tab: ChannelTab) => void;
   /** Refreshes the channel list after an identity change. */
   changed: () => void;
-  /** Reports whether a tab holds unsaved edits, so closing the window asks first. */
+  /** Reports whether a tab holds unsaved edits or is still saving, so closing the window asks first. */
   onDirtyChange: (dirty: boolean) => void;
   /** Opens another program, which the pickers need for Media Library. */
   openProgram: (id: ProgramId) => void;
@@ -68,6 +69,8 @@ export function ChannelPropertySheet({
   onWatch: (channelId: string) => void;
   /** Follows a change to the channel's commercials. */
   onCommercialsChanged: () => void;
+  /** Follows a folder given a type on the Breaks tab, which changes what is left to look up. */
+  onFolderTyped: () => void;
 }) {
   const programming = useChannelProgramming(channel.id, visible);
   const lineup = programming.assignments.data;
@@ -150,8 +153,10 @@ export function ChannelPropertySheet({
           <BreaksTab
             channelId={channel.id}
             visible={visible && shown === "breaks"}
+            onDirtyChange={onDirtyChange}
             openProgram={openProgram}
             onCommercialsChanged={onCommercialsChanged}
+            onFolderTyped={onFolderTyped}
           />
         </div>
         {shown === "preview" && (
