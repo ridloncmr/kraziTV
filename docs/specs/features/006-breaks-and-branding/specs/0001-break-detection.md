@@ -356,9 +356,18 @@ playing across a break point: 22 trusted points with no chapter mark near them,
 from shows and movies, and 8 movie chapter marks with no black or silence. The
 owner watches it once and names the numbers that felt wrong.
 
-- At most 2 of the 22 found points may be bad.
-- At most 1 of the 8 movie marks may be bad. Otherwise movies with chapter marks
-  are checked instead of skipped.
+| The owner names       | What it means                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 or fewer of the 22  | The rules stay.                                                                                                                                         |
+| More than 2 of the 22 | The trust rules are tuned again, and a new video follows with clips from files no earlier video or accuracy run used.                                   |
+| 1 or none of the 8    | Movies with chapter marks stay skipped.                                                                                                                 |
+| More than 1 of the 8  | Movies with chapter marks are checked instead of skipped. [The skip rule](#skipping-files-with-chapter-marks), this spec, and the code change together. |
+
+The video's `key.json` says which clips are the 22 and which the 8. The two
+limits are judged apart. `scripts/break-accuracy/make-video.mjs` makes the video,
+and BRK-007 in the
+[plan](../../../../implementation_plan/006-breaks-and-branding/0001-break-detection.md)
+says where it is and what an agent saw in it.
 
 Thirty clips show whether the detector is clearly bad. They do not prove an exact
 rate. That is acceptable because unsure points are never used and the owner can
@@ -415,8 +424,11 @@ Of the 24 movies, 15 (63%) had no trusted point.
   an earlier one, and only one trusted point is kept in that time. Thinning
   the marks to one per 60 seconds, as the skip rule does, drops 60 of them and
   gives 121 of 488 (25%).
-- **These files all have marks, so they do get breaks.** Nobody has measured
-  the files without marks, which are the ones that depend on finding them.
+- **These files all have marks, so they do get breaks.** Files with no marks
+  depend on finding them, and do about as well. While choosing clips for the short
+  video, 14 of 32 such episodes (44%) and 13 of 16 such movies had no trusted
+  point. Checking stopped once there were enough points, and four movies too
+  slow to check were left out, so these are rough figures.
 - **The fixture**, `scripts/break-accuracy/recorded-run.json`, gives each file
   the version its picture was decoded under. 82 files are under version 7. The
   other 52 are under version 5: none had a moment both black and silent under
