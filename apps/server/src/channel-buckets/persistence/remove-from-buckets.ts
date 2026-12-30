@@ -30,17 +30,21 @@ export async function removeFromBuckets(
   const buckets = await trx
     .selectFrom("channel_bucket_members")
     .select(["channel_id", "bucket"])
-    .distinct()
+    // Found once: a removal can name thousands of files, and looking them up
+    // again for each bucket held the database for seconds.
+    .select(sql<string>`json_group_array(rowid)`.as("leaving_rows"))
     .where(leaving)
+    .groupBy(["channel_id", "bucket"])
     .orderBy("channel_id")
     .execute();
-  for (const { channel_id: channelId, bucket } of buckets) {
+  for (const { channel_id: channelId, bucket, leaving_rows } of buckets) {
     await yieldToEventLoop();
     const inBucket = sql<boolean>`channel_id = ${channelId} and bucket = ${bucket}`;
     await trx
       .deleteFrom("channel_bucket_members")
-      .where(inBucket)
-      .where(leaving)
+      .where(
+        sql<boolean>`rowid in (select value from json_each(${leaving_rows}))`,
+      )
       .execute();
     await compactPositions(
       trx,

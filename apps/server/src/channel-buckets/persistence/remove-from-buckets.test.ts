@@ -145,6 +145,23 @@ describe("removeFromBuckets", () => {
     await expect(read(db, "two", "commercial")).resolves.toEqual(["0:ads-1"]);
   });
 
+  // Reading thousands of removed IDs again for each of 150 buckets took 1.5 s.
+  it("looks the removed files up once, not again for each bucket", async () => {
+    const { db, fill } = await setup();
+    for (const id of CHANNELS) await fill(id, "filler", ["ads-1", "ads-2"]);
+    let namingThem = 0;
+    let deletes = 0;
+    const counted = countQueries(db, (node) => {
+      if (node.kind === "DeleteQueryNode") deletes += 1;
+      if (JSON.stringify(node).includes("ads-1")) namingThem += 1;
+    });
+
+    await removeItems(counted.db, ["ads-1"]);
+
+    expect(deletes).toBe(CHANNELS.length);
+    expect(namingThem).toBe(1);
+  });
+
   it("works through each bucket on a turn of its own", async () => {
     const { db, fill } = await setup();
     for (const id of CHANNELS) await fill(id, "filler", ["ads-1", "ads-2"]);
