@@ -478,12 +478,15 @@ describe("PlayoutService lookups of a channel short of its horizon", () => {
   it("extends first once a worker's lookups have put the extension off for a minute", async () => {
     const { db, clock, lookups } = await setupShort();
     await lookups.following();
-    clock.advance(10_000);
-    await expect(lookups.following()).resolves.toMatchObject({
-      scheduleRevision: 1,
-    });
+    // The first of these puts it off, and each comes before the wait is over.
+    for (let lookup = 0; lookup < 6; lookup += 1) {
+      clock.advance(10_000);
+      await expect(lookups.following()).resolves.toMatchObject({
+        scheduleRevision: 1,
+      });
+    }
 
-    clock.advance(60_000);
+    clock.advance(10_000);
 
     await expect(lookups.following()).resolves.toMatchObject({
       scheduleRevision: 2,
