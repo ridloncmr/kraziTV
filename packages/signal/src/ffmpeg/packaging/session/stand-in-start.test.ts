@@ -1,0 +1,423 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_BROADCAST_PROFILE } from "../../../krazi-morph/contracts.js";
+import { FakeProcess } from "../../../testing/fake-process.js";
+import {
+  createPackagerHarness,
+  fail,
+  initialItem,
+  stopSession,
+  usablePacket,
+  write,
+} from "../../../testing/packager-harness.js";
+import { settlePromises } from "../../../testing/settle-promises.js";
+import { trackSettlement } from "../../../testing/settlement-flag.js";
+import { transportPacket } from "../../../testing/transport-packet.js";
+import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
+
+const nextItem = initialItem({
+  scheduleEntryId: "entry-2",
+  mediaItemId: "media-2",
+});
+
+/** A session on air whose first program just sent its last output, as one does about a lead early. */
+const startAiring = async (
+  later: readonly FakeProcess[],
+  options: Parameters<typeof createPackagerHarness>[1] = {},
+) => {
+  const harness = createPackagerHarness(later, options);
+  const session = harness.packager.start(
+    initialItem(),
+    DEFAULT_BROADCAST_PROFILE,
+  );
+  const received: Buffer[] = [];
+  session.output.on("data", (chunk: Buffer) => received.push(chunk));
+  await write(harness.child, usablePacket("first"));
+  harness.child.exit({ code: 0, signal: null });
+  await settlePromises(3);
+  return {
+    ...harness,
+    session,
+    /** Everything the broadcast has carried, as text the tests can search. */
+    broadcast: () => Buffer.concat(received).toString("latin1"),
+    /** Whether each FFmpeg process so far was started for a program or a card. */
+    started: () =>
+      harness.spawner.spawnCalls.map(({ args }) =>
+        args.join(" ").includes("text=Programming offline")
+          ? "card"
+          : "program",
+      ),
+    standIns: () =>
+      harness.logger.warns.filter(
+        ({ message }) => message === "signal_item_replaced_by_stand_in",
+      ),
+  };
+};
+
+/** What a program writes when its media opens at last: its tables, then a whole keyframe. */
+const opening = (): Buffer =>
+  Buffer.concat([
+    transportPacket({ pid: 0 }),
+    transportPacket({ pid: VIDEO_PID, keyframe: true }),
+    usablePacket("opened"),
+    transportPacket({ pid: VIDEO_PID, pesStart: true }),
+  ]);
+
+describe("when the stand-in for an item that fails before it airs starts", () => {
+  it("starts as soon as the held process dies, and airs what it held at the commit", async () => {
+    const [second, card] = [new FakeProcess(), new FakeProcess()];
+    const { session, broadcast, started, standIns } = await startAiring([
+      second,
+      card,
+    ]);
+    const preparation = await session.prepare(nextItem);
+    await write(second, usablePacket("second"));
+
+    await fail(second);
+    expect(started()).toEqual(["program", "program", "card"]);
+    expect(standIns()).toHaveLength(1);
+    expect(session.describe()).toMatchObject({
+      item: { scheduleEntryId: "entry-1" },
+      standIn: null,
+    });
+    await write(card, usablePacket("card"));
+    expect(broadcast()).not.toContain("card");
+
+    preparation.commit();
+    await settlePromises();
+    expect(broadcast()).toContain("usable-output card");
+    expect(broadcast()).not.toContain("second");
+    expect(started()).toHaveLength(3);
+    expect(session.describe()).toMatchObject({
+      item: { scheduleEntryId: "entry-2" },
+      standIn: { code: "packaging_failed" },
+    });
+    await stopSession(session, card);
+  });
+
+  it("holds a card for each of several unreadable clips in a row", async () => {
+    const clips = Array.from({ length: 6 }, () => ({
+      clip: new FakeProcess(),
+      card: new FakeProcess(),
+    }));
+    const { session, broadcast, started, standIns } = await startAiring(
+      clips.flatMap(({ clip, card }) => [clip, card]),
+    );
+
+    for (const [index, { clip, card }] of clips.entries()) {
+      const preparation = await session.prepare(
+        initialItem({ scheduleEntryId: `clip-${index}` }),
+      );
+      await fail(clip);
+      await write(card, usablePacket(`card-${index}`));
+      const beforeCommit = started().length;
+      preparation.commit();
+      await settlePromises();
+      expect(broadcast()).toContain(`card-${index}`);
+      expect(started()).toHaveLength(beforeCommit);
+    }
+
+    expect(standIns()).toHaveLength(6);
+    await stopSession(session, ...clips.map(({ card }) => card));
+  });
+
+  it("commits a card that is still starting, and airs it once it writes", async () => {
+    const [second, card] = [new FakeProcess(), new FakeProcess()];
+    const { session, timers, broadcast, started } = await startAiring([
+      second,
+      card,
+    ]);
+    const preparation = await session.prepare(nextItem);
+    timers.advanceBy(2_900);
+    await fail(second);
+    preparation.commit();
+
+    // A card has its readiness timeout to start, however long the silence.
+    timers.advanceBy(6_000);
+    await write(card, usablePacket("card"));
+
+    expect(broadcast()).toContain("usable-output card");
+    expect(started()).toHaveLength(3);
+    await stopSession(session, card);
+  });
+
+  it("tries the card again at the commit when it could not start before", async () => {
+    const second = new FakeProcess();
+    const { session, spawner, started } = await startAiring([second]);
+    const completed = trackSettlement(session.completion);
+    const preparation = await session.prepare(nextItem);
+    // No process is arranged for the card, so its spawn throws.
+    await fail(second);
+    expect(completed.settled).toBe(false);
+
+    const card = new FakeProcess();
+    spawner.enqueue(card);
+    preparation.commit();
+
+    expect(started()).toEqual(["program", "program", "card", "card"]);
+    expect(completed.settled).toBe(false);
+    await stopSession(session, card);
+  });
+
+  it("fails the session at the commit when the held card failed too", async () => {
+    const [second, card] = [new FakeProcess(), new FakeProcess()];
+    const { session, started } = await startAiring([second, card]);
+    const preparation = await session.prepare(nextItem);
+    await fail(second);
+    await fail(card);
+
+    expect(started()).toHaveLength(3);
+    expect(() => preparation.commit()).toThrow();
+    await expect(session.completion).rejects.toThrow();
+  });
+
+  it("stops the held card when its preparation is discarded", async () => {
+    const [second, card, third] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { session, started } = await startAiring([second, card, third]);
+    const preparation = await session.prepare(nextItem);
+    await fail(second);
+
+    const discarded = preparation.discard();
+    expect(card.terminationSignals).toEqual(["SIGKILL"]);
+    await fail(card);
+    await discarded;
+
+    await session.prepare(nextItem);
+    expect(started()).toEqual(["program", "program", "card", "program"]);
+    await stopSession(session, third);
+  });
+
+  it("starts no card for a held process that ends because the session stops", async () => {
+    const second = new FakeProcess();
+    const { session, started } = await startAiring([second]);
+    await session.prepare(nextItem);
+
+    const stopped = session.stop();
+    await fail(second);
+    await stopped;
+
+    expect(started()).toEqual(["program", "program"]);
+  });
+});
+
+describe("when the stand-in for an item slow to open starts", () => {
+  it("counts the silence from the last output, not from the boundary", async () => {
+    const [second, card] = [new FakeProcess(), new FakeProcess()];
+    const { session, timers, started, standIns } = await startAiring([
+      second,
+      card,
+    ]);
+    const preparation = await session.prepare(nextItem);
+    timers.advanceBy(3_000);
+    preparation.commit();
+
+    timers.advanceBy(1_999);
+    expect(started()).toEqual(["program", "program"]);
+    timers.advanceBy(1);
+    expect(started()).toEqual(["program", "program", "card"]);
+    // Kept alive behind the card, in case it opens after all.
+    expect(second.terminationSignals).toEqual([]);
+    expect(standIns()[0]?.context).toMatchObject({
+      scheduleEntryId: "entry-2",
+      reason: "item_readiness_timeout",
+    });
+    await stopSession(session, second, card);
+  });
+
+  it("gives an item that is merely late its time, and then watches it for silence", async () => {
+    const [second, card] = [new FakeProcess(), new FakeProcess()];
+    const { session, timers, started, standIns } = await startAiring([
+      second,
+      card,
+    ]);
+    const preparation = await session.prepare(nextItem);
+    timers.advanceBy(3_000);
+    preparation.commit();
+    timers.advanceBy(1_500);
+    await write(second, usablePacket("second"));
+
+    timers.advanceBy(4_999);
+    expect(started()).toHaveLength(2);
+    timers.advanceBy(1);
+    expect(started()).toHaveLength(3);
+    expect(standIns()[0]?.context).toMatchObject({ reason: "output_stalled" });
+    await stopSession(session, second, card);
+  });
+
+  it("gives an item prepared at its boundary five seconds after output that ran until then", async () => {
+    const [second, third, card] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { session, timers, started } = await startAiring([
+      second,
+      third,
+      card,
+    ]);
+    const cut = await session.prepare(nextItem);
+    cut.commit();
+    timers.advanceBy(3_000);
+    await write(second, usablePacket("second"));
+    (await session.prepare(nextItem)).commit();
+
+    timers.advanceBy(4_999);
+    expect(started()).toHaveLength(3);
+    timers.advanceBy(1);
+    expect(started().at(-1)).toBe("card");
+    await stopSession(session, second, third, card);
+  });
+
+  it("airs the item from its beginning once it opens, however long that takes, and watches it again", async () => {
+    const [second, card, secondCard] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { session, timers, logger, broadcast, started } = await startAiring([
+      second,
+      card,
+      secondCard,
+    ]);
+    const preparation = await session.prepare(nextItem);
+    timers.advanceBy(3_000);
+    preparation.commit();
+    timers.advanceBy(2_000);
+    // Past the readiness timeout it would have had, the card still airing.
+    for (let second = 0; second < 20; second += 1) {
+      await write(card, usablePacket("card"));
+      timers.advanceBy(1_000);
+    }
+
+    await write(second, opening());
+    expect(broadcast()).toContain("usable-output opened");
+    expect(card.terminationSignals).toEqual(["SIGTERM"]);
+    expect(session.describe()).toMatchObject({
+      item: { scheduleEntryId: "entry-2" },
+      standIn: null,
+    });
+    expect(logger.infos.map(({ message }) => message)).toContain(
+      "signal_item_resumed",
+    );
+
+    // Silence is timed afresh from there, and an end after it is no failure.
+    second.exit({ code: 0, signal: null });
+    await settlePromises(3);
+    timers.advanceBy(4_999);
+    expect(started()).toHaveLength(3);
+    timers.advanceBy(1);
+    expect(started()).toHaveLength(4);
+    await stopSession(session, card, secondCard);
+  });
+
+  it("starts each later card at once through a break of clips that never open", async () => {
+    const clips = Array.from({ length: 4 }, () => ({
+      clip: new FakeProcess(),
+      card: new FakeProcess(),
+    }));
+    // The first card starts after the second clip was prepared, as it airs.
+    const [one, two, three, four] = clips;
+    if (!one || !two || !three || !four) throw new Error("Four clips");
+    const { session, timers, broadcast, started } = await startAiring([
+      ...[one.clip, two.clip, one.card],
+      ...[two.card, three.clip],
+      ...[three.card, four.clip],
+      four.card,
+    ]);
+    let next = await session.prepare(nextItem);
+    timers.advanceBy(3_000);
+    for (const [index, { card }] of clips.entries()) {
+      next.commit();
+      // The first waits out its five silent seconds, the others none.
+      if (index === 0) {
+        next = await session.prepare(nextItem);
+        timers.advanceBy(2_000);
+      } else {
+        timers.advanceBy(0);
+        if (index < 3) next = await session.prepare(nextItem);
+      }
+      await write(card, usablePacket(`card-${index}`));
+      expect(broadcast()).toContain(`card-${index}`);
+      timers.advanceBy(index === 0 ? 1_000 : 3_000);
+    }
+
+    expect(started().filter((what) => what === "card")).toHaveLength(4);
+    await stopSession(
+      session,
+      ...clips.flatMap(({ clip, card }) => [clip, card]),
+    );
+  });
+
+  it("counts the silence across an item that was replaced before it wrote", async () => {
+    const [second, third, card] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { session, timers, started } = await startAiring([
+      second,
+      third,
+      card,
+    ]);
+    // Two cuts in a row, neither item open before the next replaces it.
+    (await session.prepare(nextItem)).commit();
+    timers.advanceBy(3_000);
+    (await session.prepare(nextItem)).commit();
+
+    timers.advanceBy(1_999);
+    expect(started()).toHaveLength(3);
+    timers.advanceBy(1);
+    expect(started().at(-1)).toBe("card");
+    await stopSession(session, second, third, card);
+  });
+
+  it("stops an item that never opened at the next commit", async () => {
+    const [second, card, third] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { session, timers, broadcast } = await startAiring([
+      second,
+      card,
+      third,
+    ]);
+    const preparation = await session.prepare(nextItem);
+    timers.advanceBy(3_000);
+    preparation.commit();
+    timers.advanceBy(2_000);
+    await write(card, usablePacket("card"));
+    const next = await session.prepare(nextItem);
+    await write(third, usablePacket("third"));
+    next.commit();
+
+    expect(second.terminationSignals).toEqual(["SIGTERM"]);
+    expect(card.terminationSignals).toEqual(["SIGTERM"]);
+    await write(second, opening());
+    expect(broadcast()).toContain("third");
+    expect(broadcast()).not.toContain("opened");
+    await stopSession(session, second, card, third);
+  });
+
+  it("keeps the card when the item it covers fails to open at last", async () => {
+    const [second, card] = [new FakeProcess(), new FakeProcess()];
+    const { session, timers, started } = await startAiring([second, card]);
+    const preparation = await session.prepare(nextItem);
+    timers.advanceBy(3_000);
+    preparation.commit();
+    timers.advanceBy(2_000);
+    await write(card, usablePacket("card"));
+
+    await fail(second);
+
+    expect(started()).toHaveLength(3);
+    expect(session.describe().standIn).toMatchObject({
+      reason: "item_readiness_timeout",
+    });
+    await stopSession(session, card);
+  });
+});

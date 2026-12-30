@@ -62,6 +62,15 @@ const FIRST_CHUNK_CEILING_MS = 100;
  */
 export const MAX_SOUND_HOLE_MS = 120;
 
+/** The packager's own limit on an airing process that writes nothing. */
+export const STALL_TIMEOUT_MS = 5_000;
+
+/**
+ * The longest pause a viewer may see when the airing process goes silent:
+ * the stall timeout, then a cold stand-in's start.
+ */
+export const STALL_RECOVERY_CEILING_MS = STALL_TIMEOUT_MS + 2_500;
+
 /** A logger that says nothing, so the suites' output is FFmpeg's alone. */
 export const silentLogger = {
   debug() {},
@@ -378,6 +387,15 @@ export async function captureBroadcast(
   };
 }
 
+/** Asserts what airs next was held ready at its boundary, so its first chunk came at once. */
+export function expectReadyAt(
+  arrivals: readonly number[],
+  boundaryAt: number,
+): void {
+  const first = arrivals.find((at) => at >= boundaryAt) ?? Infinity;
+  expect(first - boundaryAt).toBeLessThan(FIRST_CHUNK_CEILING_MS);
+}
+
 /**
  * Asserts the next item was ready at its boundary, and that delivery never
  * paused after it (ADR 0016). Counted from the boundary, because an item read ahead of its
@@ -392,9 +410,32 @@ export function expectNoDeliveryPause(
     (at) => at >= boundaryAt && at <= boundaryAt + 3_000,
   );
   expect(after.length).toBeGreaterThan(2);
-  const [firstWait = Infinity, ...laterGaps] = after.map(
-    (at, index) => at - (after[index - 1] ?? boundaryAt),
-  );
-  expect(firstWait).toBeLessThan(FIRST_CHUNK_CEILING_MS);
+  expectReadyAt(arrivals, boundaryAt);
+  const laterGaps = after
+    .slice(1)
+    .map((at, index) => at - (after[index] ?? boundaryAt));
   expect(Math.max(...laterGaps)).toBeLessThan(DELIVERY_GAP_CEILING_MS);
+}
+
+/**
+ * The longest pause between chunk arrivals inside `[from, to]`. A pause still
+ * running at `to` counts up to there, so one that outlasts the window is not
+ * missed.
+ */
+export function longestGapMs(
+  arrivals: readonly number[],
+  from: number,
+  to: number,
+): number {
+  const inside = arrivals.filter((at) => at >= from && at <= to);
+  inside.push(to);
+  expect(inside.length).toBeGreaterThan(2);
+  let longest = 0;
+  for (let index = 1; index < inside.length; index += 1) {
+    longest = Math.max(
+      longest,
+      (inside[index] ?? 0) - (inside[index - 1] ?? 0),
+    );
+  }
+  return longest;
 }

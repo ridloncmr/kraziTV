@@ -6,9 +6,12 @@ import { FakeProcess } from "../../../testing/fake-process.js";
 import {
   createPackagerHarness,
   initialItem,
+  fail,
   stopSession,
+  usablePacket,
   VAAPI,
   videoEncoderOf,
+  write,
 } from "../../../testing/packager-harness.js";
 import type { RecordingLogger } from "../../../testing/recording-logger.js";
 import { settlePromises } from "../../../testing/settle-promises.js";
@@ -54,26 +57,6 @@ const startOnHardware = (
           : videoEncoderOf(args),
       ),
   };
-};
-
-/** One whole packet that also counts as usable output, naming who wrote it. */
-const usablePacket = (writer: string): Buffer => {
-  const packet = transportPacket();
-  packet.write(`usable-output ${writer}`, 20);
-  return packet;
-};
-
-const write = async (
-  process: FakeProcess,
-  output: string | Buffer,
-): Promise<void> => {
-  process.writeStdout(output);
-  await settlePromises();
-};
-
-const fail = async (process: FakeProcess): Promise<void> => {
-  process.exit({ code: 1, signal: null });
-  await settlePromises(3);
 };
 
 const warnings = (logger: RecordingLogger): string[] =>
@@ -336,7 +319,7 @@ describe("software retry of a hardware item", () => {
     await stopSession(session, child, retry);
   });
 
-  it("airs a stand-in at the commit when a prepared item's retry fails too", async () => {
+  it("holds a stand-in for the commit when a prepared item's retry fails too", async () => {
     const [second, retry, card] = [
       new FakeProcess(),
       new FakeProcess(),
@@ -349,10 +332,10 @@ describe("software retry of a hardware item", () => {
 
     await fail(second);
     await fail(retry);
-    expect(started()).toEqual(["h264_vaapi", "h264_vaapi", "libx264"]);
+    expect(started()).toEqual(["h264_vaapi", "h264_vaapi", "libx264", "card"]);
 
     preparation.commit();
-    expect(started().at(-1)).toBe("card");
+    expect(started()).toHaveLength(4);
     expect(warnings(logger)).toEqual([RETRIED, CARDED]);
     expect(encoderEvidence.recordSoftwareRetryReady).not.toHaveBeenCalled();
     await stopSession(session, child, card);
@@ -373,7 +356,7 @@ describe("software retry of a hardware item", () => {
   });
 
   it("lets the failure stand when the retry cannot be started", async () => {
-    // No process is arranged for the retry, so its spawn throws.
+    // No process is arranged for the retry or its card, so their spawns throw.
     const second = new FakeProcess();
     const { child, session, spawner, started } = startOnHardware([second]);
     await write(child, usablePacket("first"));
@@ -384,7 +367,13 @@ describe("software retry of a hardware item", () => {
     spawner.enqueue(card);
     preparation.commit();
 
-    expect(started()).toEqual(["h264_vaapi", "h264_vaapi", "libx264", "card"]);
+    expect(started()).toEqual([
+      "h264_vaapi",
+      "h264_vaapi",
+      "libx264",
+      "card",
+      "card",
+    ]);
     await stopSession(session, child, card);
   });
 
