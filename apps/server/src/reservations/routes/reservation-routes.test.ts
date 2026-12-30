@@ -681,7 +681,7 @@ describe("reservation routes: revision, progress, and history", () => {
   });
 
   it("lets ended reservations go when their media is removed or their collection deleted", async () => {
-    const { server, db, clock, movie } = await scheduled();
+    const { server, db, clock, movie, dependencies } = await scheduled();
     await insertCollectionOfItems(db, "specials", [50 * MINUTE]);
     await saveReservation(
       server,
@@ -707,6 +707,7 @@ describe("reservation routes: revision, progress, and history", () => {
     );
 
     expect(removal.status).toBe(200);
+    await dependencies.catalogRemovals.purge(recordingLog());
     expect(deletion.status).toBe(204);
     await expect(send(server, "GET", RESERVATIONS)).resolves.toMatchObject({
       body: [],

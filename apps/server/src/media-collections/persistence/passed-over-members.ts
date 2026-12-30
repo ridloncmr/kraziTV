@@ -47,10 +47,11 @@ export async function readMemberAirability(
   mediaCollectionId: string,
 ): Promise<MemberAirability[]> {
   const rows = await selectMemberMedia(executor, mediaCollectionId)
-    .select(["media_items.status", "media_items.duration_ms"])
+    .select(["media_items.id", "media_items.status", "media_items.duration_ms"])
     .select((eb) => isPassedOver(eb).as("is_passed_over"))
     .execute();
   return rows.map((row) => ({
+    mediaItemId: row.id,
     status: row.status,
     durationMs: row.duration_ms,
     isPassedOver: Boolean(row.is_passed_over),

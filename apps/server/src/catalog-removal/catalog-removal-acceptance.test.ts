@@ -1,19 +1,24 @@
 // Spec 0010 acceptance: catalog removal over HTTP against the real
 // composition and a real temporary SQLite file, on a manual clock.
 import type { Kysely } from "kysely";
+import { recordingLog } from "../testing/recording-log.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { expectRefusal } from "../testing/refusal-details.js";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import { CatalogScanWriter } from "../catalog-scan/writer/catalog-scan-writer.js";
 import { iso, send } from "../testing/api-requests.js";
+import { putBucket } from "../testing/bucket-requests.js";
 import { captureLogLines } from "../testing/captured-log-lines.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
   itemFixtureAt,
+  rootFixture,
 } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { holdWriteAuthority } from "../testing/hold-write-authority.js";
+import { candidate } from "../testing/metadata-match-fixtures.js";
 import {
   insertCollectionAssignment,
   insertCollectionOfItems,
@@ -139,7 +144,7 @@ describe("catalog removal of media items", () => {
   });
 
   it("still remembers the removed items' files after their rows are purged", async () => {
-    const { server, db } = await startScheduleScenarioServer({
+    const { server, db, dependencies } = await startScheduleScenarioServer({
       enabled: false,
     });
     const files = await db
@@ -150,6 +155,7 @@ describe("catalog removal of media items", () => {
       .execute();
 
     await removeItems(server, [A, C]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     await expect(
       db.selectFrom("media_items").select("id").execute(),
@@ -162,6 +168,64 @@ describe("catalog removal of media items", () => {
         .orderBy("path_key")
         .execute(),
     ).resolves.toEqual(files);
+  });
+
+  it("puts a deleted file in no bucket and leaves it out of no collection, even once a scan brings it back before the purge", async () => {
+    const { server, db, dependencies } = await startScheduleScenarioServer();
+    const paths = (
+      await db.selectFrom("media_items").select("path_key").execute()
+    ).map((row) => row.path_key);
+    const created = await send(server, "POST", "/media-collections", {
+      name: "Everything",
+      criterion: {
+        kind: "folder",
+        mediaRootId: rootFixture.id,
+        path: rootFixture.path,
+      },
+    });
+    const { id } = created.body as { id: string };
+    const exclusions = `/media-collections/${id}/exclusions`;
+    await send(server, "PUT", `${exclusions}/${C}`);
+    const buckets = `/channels/${CHANNEL_ID}/buckets`;
+    const saved = await putBucket(server, `${buckets}/commercial`, [
+      { source: { kind: "media_item", mediaItemId: C } },
+    ]);
+    expect(saved.status).toBe(200);
+    const readPlaces = async () => ({
+      bucketMembers: (
+        (await send(server, "GET", buckets)).body as { members: unknown[] }[]
+      ).flatMap(({ members }) => members),
+      everything: (
+        await db
+          .selectFrom("media_collection_items")
+          .select("media_item_id")
+          .where("media_collection_id", "=", id)
+          .orderBy("position")
+          .execute()
+      ).map((row) => row.media_item_id),
+    });
+    await expect(readPlaces()).resolves.toMatchObject({
+      bucketMembers: [{ source: { mediaItemId: C } }],
+      everything: [A, B],
+    });
+
+    await removeItems(server, [C]);
+
+    await expect(readPlaces()).resolves.toEqual({
+      bucketMembers: [],
+      everything: [A, B],
+    });
+    await new CatalogScanWriter(db).commit({
+      rootId: rootFixture.id,
+      scannedAt: T0 + MINUTE,
+      candidates: paths.map(candidate),
+    });
+    await dependencies.collectionMaintenance.request();
+    // It kept its row, so the purge had not run.
+    await expect(readPlaces()).resolves.toEqual({
+      bucketMembers: [],
+      everything: [A, B, C],
+    });
   });
 
   it("deletes a disabled channel's future entries on removed media and generates none", async () => {
@@ -207,8 +271,9 @@ describe("catalog removal of media items", () => {
     });
   });
 
-  it("purges a removed item at the first removal after its airing entry ends", async () => {
-    const { server, db, clock } = await startScheduleScenarioServer();
+  it("purges a removed item at the first purge after its airing entry ends", async () => {
+    const { server, db, clock, dependencies } =
+      await startScheduleScenarioServer();
     await db
       .insertInto("media_items")
       .values([
@@ -218,6 +283,7 @@ describe("catalog removal of media items", () => {
       .execute();
     clock.advance(5 * MINUTE);
     await removeItems(server, [A]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     // A still airs, so its row and its entry wait.
     await expect(
@@ -236,6 +302,7 @@ describe("catalog removal of media items", () => {
     clock.set(T0 + 22 * MINUTE);
     const { schedule_revision: before } = await readOnlyScheduleState(db);
     await removeItems(server, ["item-extra-1"]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     // The entry ended exactly now, so A, its entry, and the unscheduled extra are gone.
     await expect(
@@ -303,25 +370,27 @@ describe("catalog removal of media items", () => {
     });
   });
 
-  it("advances the revision once when regeneration and purge both change a channel's entries", async () => {
-    const { server, db, clock } = await startScheduleScenarioServer();
+  it("advances the revision once for the removal and once for the purge that commits after it", async () => {
+    const { server, db, clock, dependencies } =
+      await startScheduleScenarioServer();
     // 150 minutes in, the 69-minute cycle airs A again; C has aired twice
     // (ended entries) and airs again later (future entries).
     clock.set(T0 + 150 * MINUTE);
     const { schedule_revision: before } = await readOnlyScheduleState(db);
 
     await removeItems(server, [C]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     await expect(
       db.selectFrom("media_items").select("id").where("id", "=", C).execute(),
     ).resolves.toEqual([]);
     await expect(readOnlyScheduleState(db)).resolves.toMatchObject({
-      schedule_revision: before + 1,
+      schedule_revision: before + 2,
     });
   });
 
   it("purges an item that was only scheduled later in the same removal", async () => {
-    const { server, db } = await startScheduleScenarioServer();
+    const { server, db, dependencies } = await startScheduleScenarioServer();
     expect(
       (await readScheduleEntries(db, CHANNEL_ID)).some(
         (entry) => entry.media_item_id === C,
@@ -329,6 +398,7 @@ describe("catalog removal of media items", () => {
     ).toBe(true);
 
     await removeItems(server, [C]);
+    await dependencies.catalogRemovals.purge(recordingLog());
 
     // Regeneration deleted C's future entries first, so nothing holds it.
     await expect(

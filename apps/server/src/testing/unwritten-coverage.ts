@@ -6,6 +6,8 @@ import type { EnsureCoverageResult } from "../schedules/contracts.js";
 export interface UnwrittenCoverage {
   /** Always reports coverage through a horizon past `now`, writing nothing. */
   ensureCoverage(): Promise<EnsureCoverageResult>;
+  /** Never: it writes no chunk. */
+  isUnfinished(): boolean;
   now: () => number;
   /** How many times `ensureCoverage` was called. */
   readonly calls: number;
@@ -27,6 +29,7 @@ export function unwrittenCoverage(now: () => number): UnwrittenCoverage {
         generatedThrough: now() + SCHEDULE_HORIZON_MS,
       };
     },
+    isUnfinished: () => false,
     now,
     get calls() {
       return calls;

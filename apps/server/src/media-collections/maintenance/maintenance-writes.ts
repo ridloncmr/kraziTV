@@ -11,7 +11,8 @@ import type { ScheduleInputChange } from "../../schedules/contracts.js";
 import { loadCollectionMembers } from "../../schedules/persistence/assignment-sources.js";
 import {
   listMetadataOrderedMembers,
-  recordOrderFingerprint,
+  progressKey,
+  recordOrderFingerprints,
 } from "../../schedules/persistence/collection-progress.js";
 import { readMatchableItems } from "../criteria/matchable-items.js";
 import { reconcileCollection } from "./reconcile-collection.js";
@@ -54,23 +55,40 @@ export function maintenanceChange(): ScheduleInputChange<void> {
  * recorded. Only a channel whose order differs is named and its new order
  * recorded, so a metadata write that changes no order regenerates nothing,
  * and a channel generation skips, such as a disabled one, is not checked
- * again until its order changes once more.
+ * again until its order changes once more. Each order is worked out once,
+ * however many channels follow it, since every other database read, a channel
+ * changing programs included, waits for this to end.
  */
 export function orderingChange(): ScheduleInputChange<void> {
   return async (trx, now) => {
     const affectedChannelIds: string[] = [];
+    const fingerprints = new Map<string, string | null>();
     for (const {
       recordedFingerprint,
       ...scope
     } of await listMetadataOrderedMembers(trx, now)) {
-      const members = await loadCollectionMembers(trx, scope.mediaCollectionId);
-      // Ordering a large collection takes a turn of its own.
-      await yieldToEventLoop();
-      const fingerprint = orderFingerprint(members, scope.playbackMode);
+      const order = progressKey(scope);
+      let fingerprint = fingerprints.get(order);
+      if (fingerprint === undefined) {
+        const members = await loadCollectionMembers(
+          trx,
+          scope.mediaCollectionId,
+        );
+        // Ordering a large collection takes a turn of its own.
+        await yieldToEventLoop();
+        fingerprint = orderFingerprint(members, scope.playbackMode);
+        fingerprints.set(order, fingerprint);
+      }
       if (fingerprint === null || fingerprint === recordedFingerprint) {
         continue;
       }
-      await recordOrderFingerprint(trx, scope, fingerprint, now);
+      const { channelId, ...show } = scope;
+      await recordOrderFingerprints(
+        trx,
+        channelId,
+        [{ ...show, fingerprint }],
+        now,
+      );
       affectedChannelIds.push(scope.channelId);
     }
     return { value: undefined, affectedChannelIds };

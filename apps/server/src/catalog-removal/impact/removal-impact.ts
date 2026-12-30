@@ -1,13 +1,24 @@
-import { canProgramByDefault } from "@krazitv/krazi-brain";
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
+import {
+  canProgramByDefault,
+  isSchedulableMedia,
+  type ScheduleMedia,
+} from "@krazitv/krazi-brain";
 import type { Kysely } from "kysely";
 
 import { toSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { findChannelsUsingCollection } from "../../media-collections/persistence/channels-using-collection.js";
+import { readMemberAirability } from "../../media-collections/persistence/passed-over-members.js";
 import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
 import { readAiringAt } from "../../playout/persistence/playout-reads.js";
 import { listBlockingReservations } from "../../reservations/persistence/reservation-rows.js";
-import { loadProgrammingAssignments } from "../../schedules/persistence/assignment-sources.js";
+import {
+  loadProgrammingAssignments,
+  loadScheduleMedia,
+  type MemberReader,
+} from "../../schedules/persistence/assignment-sources.js";
 import type {
   AiringRemovedMedia,
   CatalogRemovalRefusal,
@@ -90,6 +101,7 @@ export async function readRemovalImpact(
     };
   }
 
+  await yieldToEventLoop();
   const collections = await findAffectedCollections(trx, target, now);
   return {
     kind: "impact",
@@ -175,6 +187,11 @@ async function findAiringRemovedMedia(
       "schedule_entries.ends_at",
     ])
     .where("channels.enabled", "=", toSqliteBoolean(true))
+    // Makes SQLite start from each channel's unended entries, not from every
+    // time each removed item ever aired.
+    .where("schedule_entries.channel_id", "in", (eb) =>
+      eb.selectFrom("channels as listed").select("listed.id"),
+    )
     .where("schedule_entries.starts_at", "<=", now)
     .where("schedule_entries.ends_at", ">", now)
     .where("schedule_entries.media_item_id", "in", targetItemIds(target))
@@ -228,7 +245,8 @@ async function findAffectedCollections(
  * a turn now, and none could once the removed items leave their
  * collections. A channel already unschedulable is not this removal's doing,
  * a disabled channel is off the air already, and another usable assignment
- * keeps a channel on the air. kraziBrain decides what is usable.
+ * keeps a channel on the air. kraziBrain decides what is usable. The event loop
+ * gets a turn before each channel, so streams keep writing while many are asked.
  */
 async function findChannelsLeftUnschedulable(
   trx: Executor,
@@ -256,9 +274,15 @@ async function findChannelsLeftUnschedulable(
         .execute()
     ).map((row) => row.id),
   );
+  const readMembers = standInReader(removed);
   const left: ChannelLeftUnschedulable[] = [];
   for (const channel of channels) {
-    const before = await loadProgrammingAssignments(trx, channel.id);
+    await yieldToEventLoop();
+    const before = await loadProgrammingAssignments(
+      trx,
+      channel.id,
+      readMembers,
+    );
     const after = before.map((assignment) => ({
       ...assignment,
       members: assignment.members.map((member) =>
@@ -278,6 +302,34 @@ async function findChannelsLeftUnschedulable(
 }
 
 /**
+ * Reads of each collection only what shows whether it can still air something:
+ * one schedulable member that stays and one that is removed, where it has them.
+ * A usable assignment needs one schedulable member and never asks which, and
+ * loading every member with its facts took seconds. Reads a collection once,
+ * however many channels play it, so it serves one transaction only.
+ */
+function standInReader(removed: ReadonlySet<string>): MemberReader {
+  const read = new Map<string, ScheduleMedia[]>();
+  return async (trx, mediaCollectionId) => {
+    const known = read.get(mediaCollectionId);
+    if (known !== undefined) return known;
+    const schedulable = (
+      await readMemberAirability(trx, mediaCollectionId)
+    ).filter(isSchedulableMedia);
+    const standIns = [
+      schedulable.find(({ mediaItemId }) => !removed.has(mediaItemId)),
+      schedulable.find(({ mediaItemId }) => removed.has(mediaItemId)),
+    ];
+    const members = await loadScheduleMedia(
+      trx,
+      standIns.flatMap((member) => member?.mediaItemId ?? []),
+    );
+    read.set(mediaCollectionId, members);
+    return members;
+  };
+}
+
+/**
  * Names every channel whose schedule the removal changes: each channel with
  * an assignment playing a collection that loses items, and each channel with an
  * entry on a removed item that has not ended.
@@ -288,16 +340,26 @@ async function findAffectedChannels(
   now: number,
   collections: readonly AffectedCollection[],
 ): Promise<string[]> {
+  const items = targetItemIds(target);
+  // Asked channel by channel, SQLite reads each one's unended entries, not
+  // every time each removed item ever aired.
   const scheduled = await trx
-    .selectFrom("schedule_entries")
-    .select("channel_id")
-    .distinct()
-    .where("ends_at", ">", now)
-    .where("media_item_id", "in", targetItemIds(target))
+    .selectFrom("channels")
+    .select("id")
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom("schedule_entries")
+          .select("schedule_entries.id")
+          .whereRef("schedule_entries.channel_id", "=", "channels.id")
+          .where("schedule_entries.ends_at", ">", now)
+          .where("schedule_entries.media_item_id", "in", items),
+      ),
+    )
     .execute();
   return sortedUnique([
     ...collections.flatMap(({ channelIds }) => channelIds),
-    ...scheduled.map((row) => row.channel_id),
+    ...scheduled.map(({ id }) => id),
   ]);
 }
 

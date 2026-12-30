@@ -189,21 +189,32 @@ it("lets the server work between collections when nothing changed", async () => 
   expectOwnTurns(steps, ["library", "members", "members", "members"]);
 });
 
-it("lets the server work between the playback orders it compares", async () => {
+it("works out each playback order once however many channels follow it, and lets the server work between them", async () => {
   const { db } = await openTestDatabase();
   await db.insertInto("media_roots").values(rootFixture).execute();
   // Disabled, so the pass that records the orders generates nothing.
+  const channelIds = [channelFixture.id, "second"];
   await db
     .insertInto("channels")
-    .values({ ...channelFixture, enabled: 0 })
+    .values(
+      channelIds.map((id, index) => ({
+        ...channelFixture,
+        id,
+        number: String(index + 1),
+        enabled: 0,
+      })),
+    )
     .execute();
   for (const id of ["one", "two", "three"]) {
     await insertCollectionOfItems(db, id, [7_200_000]);
-    await insertCollectionAssignment(db, {
-      id,
-      mediaCollectionId: id,
-      playbackMode: "episode",
-    });
+    for (const channelId of channelIds) {
+      await insertCollectionAssignment(db, {
+        id: `${channelId}-${id}`,
+        channelId,
+        mediaCollectionId: id,
+        playbackMode: "episode",
+      });
+    }
   }
   const { steps, pass } = watchPasses(db, (node) =>
     reads(node, "media_items") ? "order" : undefined,
