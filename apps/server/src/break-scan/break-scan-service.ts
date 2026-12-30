@@ -290,10 +290,10 @@ export class BreakScanService {
    * Works out what is left again and checks it. Call it whenever that may have
    * changed or a check may have become possible: at boot, when a catalog scan
    * ends, when a media root is turned on or off, when files get another clip
-   * type, and when a channel's shows change or it is deleted. Nothing from the
-   * old list starts after this returns, and media roots that could not be read
-   * and files that rest are tried again. A check of a file that is no show any
-   * more is stopped soon after.
+   * type, and when a channel's shows or commercials change or it is deleted.
+   * Nothing from the old list starts after this returns, and media roots that
+   * could not be read and files that rest are tried again. A check of a file
+   * that is no show any more is stopped soon after.
    */
   lookAgain(): void {
     this.#resting.releaseAll();

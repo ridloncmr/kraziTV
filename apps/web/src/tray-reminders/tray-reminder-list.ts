@@ -35,6 +35,23 @@ export function filesLeftToLookUp(
     .reduce((sum, root) => sum + root.matchCounts.notLookedUp, 0);
 }
 
+/**
+ * Whether kraziTV is going to look for breaks by itself but has not started
+ * since the server did: it waits for a media scan, or for files the owner asked
+ * for. The news of the first start needs another read then.
+ */
+export function willStartUnasked(
+  breakScan: BreakScanStatus | undefined,
+): boolean {
+  return (
+    breakScan !== undefined &&
+    !breakScan.hasStartedUnasked &&
+    breakScan.uncheckedShows.count > 0 &&
+    (breakScan.state === "running" ||
+      breakScan.state === "waiting_for_media_scan")
+  );
+}
+
 /** The enabled roots with files waiting for a scan. */
 function rootsWaiting(mediaRoots: readonly MediaRoot[]): MediaRoot[] {
   return mediaRoots.filter(

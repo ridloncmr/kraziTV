@@ -52,6 +52,7 @@ export function ChannelPropertySheet({
   onDirtyChange,
   openProgram,
   onWatch,
+  onCommercialsChanged,
 }: {
   channel: Channel;
   visible: boolean;
@@ -65,6 +66,8 @@ export function ChannelPropertySheet({
   openProgram: (id: ProgramId) => void;
   /** Opens TV on a channel, as My Channels' Watch does. */
   onWatch: (channelId: string) => void;
+  /** Follows a change to the channel's commercials. */
+  onCommercialsChanged: () => void;
 }) {
   const programming = useChannelProgramming(channel.id, visible);
   const lineup = programming.assignments.data;
@@ -142,12 +145,13 @@ export function ChannelPropertySheet({
           />
         )}
         {/* Kept mounted behind the other tabs, since a bucket saves at once:
-            leaving would abort a save and lose the reason one failed. */}
+            leaving would lose the reason a save failed. */}
         <div hidden={shown !== "breaks"}>
           <BreaksTab
             channelId={channel.id}
             visible={visible && shown === "breaks"}
             openProgram={openProgram}
+            onCommercialsChanged={onCommercialsChanged}
           />
         </div>
         {shown === "preview" && (
