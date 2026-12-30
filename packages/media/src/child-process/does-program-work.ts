@@ -11,6 +11,9 @@ const VERSION_TIMEOUT_MS = 30_000;
  * file, to tell a file it cannot get through from a program that could get
  * through none: one that is missing, cut off, built for another processor, or
  * another program altogether ends in any way at all, so its exit says nothing.
+ * One that does not answer in time does not work either, even if it did a moment
+ * ago: a wrong no only delays the checks, and a wrong yes would count against it.
+ * So `spawner` must not make it wait for a busy drive.
  * `signal` must not have aborted already; the answer means nothing once it has.
  */
 export async function doesProgramWork(

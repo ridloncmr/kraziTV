@@ -18,7 +18,7 @@ import { FfmpegStartError } from "../ffmpeg-start-error.js";
  */
 export async function runFfmpegDecode(
   args: string[],
-  { ffmpegPath, spawner, onRunFailed }: DecodeTools,
+  { ffmpegPath, spawner, versionSpawner = spawner, onRunFailed }: DecodeTools,
   stop: AbortController,
   options: ChildProcessOptions,
 ): Promise<Buffer | undefined> {
@@ -42,7 +42,7 @@ export async function runFfmpegDecode(
   const isFileAtFault = await doesProgramWork(
     "ffmpeg",
     ffmpegPath,
-    spawner,
+    versionSpawner,
     stop.signal,
   );
   if (stop.signal.aborted) return undefined;

@@ -556,9 +556,11 @@ What could be tried next, none of it built:
   it is missing, may not be run, lacks a library, is cut off, empty or built for
   another processor, or the system is out of processes. How it ends does not tell,
   so after a failure kraziTV asks it for its version, and one that has none could
-  get through no file. An FFmpeg that says nothing at all about a file does not
-  work either. A healthy check runs nothing more. No try is counted, nothing is
-  stored, and the file keeps its turn and the owner's request. No more checks
+  get through no file. It asks at normal disk priority, since at idle priority a
+  busy drive could hold the answer back, and takes no answer within 30 seconds
+  for a program that does not work. An FFmpeg that says nothing at all about a
+  file does not work either. A healthy check runs nothing more. No try is
+  counted, nothing is stored, and the file keeps its turn and the owner's request. No more checks
   start; kraziTV tries again every ten minutes, or at once when the owner asks
   for a file, and goes on by itself once FFmpeg works. A file that a working FFmpeg
   cannot get through, or crashes on, is still a failed file.
