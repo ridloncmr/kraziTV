@@ -54,6 +54,7 @@ const ENTRY_COLUMNS = [
   "duration_ms",
   "ends_at",
   "id",
+  "last_break_media_item_ids",
   "media_collection_id",
   "media_item_id",
   "playback_index",

@@ -45,6 +45,10 @@ import {
   upsertProgress,
 } from "./persistence/collection-progress.js";
 import {
+  insertEntryBreaks,
+  restoreClipProgress,
+} from "./persistence/entry-breaks.js";
+import {
   deleteEmptyBlocks,
   insertBlocks,
 } from "./persistence/generated-blocks.js";
@@ -97,10 +101,11 @@ interface ScheduleServiceOptions extends RecordSources {
 const ENTRIES_PER_TRANSACTION = 500;
 
 /**
- * The only writer of schedule entries, generated programming blocks,
- * schedule state, and collection progress, apart from catalog purge, which
- * deletes only entries that have ended and counts them on their blocks, and
- * two input changes this service runs in its own transaction: the maintenance
+ * The only writer of schedule entries and their breaks, generated programming
+ * blocks, schedule state, and collection and clip progress, apart from catalog
+ * purge, which deletes only entries that have ended and counts them on their
+ * blocks, a deleted reservation's aired cut, which is written into the entry it
+ * ended, and two input changes this service runs in its own transaction: the maintenance
  * pass's ordering change, which records an order fingerprint, and a progress
  * reset. Every mutation runs in an immediate transaction and reads its
  * effective current time only after acquiring write authority. Schedule
@@ -491,6 +496,7 @@ export class ScheduleService {
       ...(await deleteEntriesFrom(trx, channelId, span.deleteFrom)),
     ];
     await restoreProgress(trx, channelId, deleted, effectiveNow);
+    await restoreClipProgress(trx, channelId, deleted);
     await deleteEmptyBlocks(trx, channelId, span.deleteFrom);
 
     const written = (await findChannelEnabled(trx, channelId))
@@ -647,8 +653,9 @@ export class ScheduleService {
   /**
    * Generates one bounded chunk toward `target` from the channel's
    * assignments, continuing its latest turn, and commits the new blocks,
-   * their entries, and collection progress, and, when the chunk starts what
-   * the schedule will air, the order each metadata mode followed. Leaves
+   * their entries with their breaks, and collection and clip progress, and,
+   * when the chunk starts what the schedule will air, the order each metadata
+   * mode followed. Leaves
    * schedule state to the caller, which alone knows whether the revision
    * advances.
    */
@@ -679,12 +686,19 @@ export class ScheduleService {
     if (generated.kind === "unschedulable") return generated;
 
     await insertBlocks(trx, channelId, generated.blocks, effectiveNow);
-    await insertEntries(
+    const entryIds = await insertEntries(
       trx,
       channelId,
       generated.entries,
       start.replaced,
       this.#createId,
+      effectiveNow,
+    );
+    await insertEntryBreaks(
+      trx,
+      channelId,
+      generated.entries,
+      entryIds,
       effectiveNow,
     );
     await upsertProgress(trx, channelId, generated.progress, effectiveNow);

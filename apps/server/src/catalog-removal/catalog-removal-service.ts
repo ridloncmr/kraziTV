@@ -175,14 +175,28 @@ export class CatalogRemovalService {
     const root = await removedRoot();
     if (root === undefined) return { kind: "reclaimed" };
     const { airingUntil } = await this.#db
-      .selectFrom("schedule_entries")
-      .innerJoin(
-        "media_items",
-        "media_items.id",
-        "schedule_entries.media_item_id",
+      .with("held", (cte) =>
+        cte
+          .selectFrom("media_items")
+          .select("id")
+          .where("media_root_id", "=", root.id),
       )
-      .select((eb) => eb.fn.max("schedule_entries.ends_at").as("airingUntil"))
-      .where("media_items.media_root_id", "=", root.id)
+      .selectFrom("schedule_entries")
+      .select((eb) => eb.fn.max("ends_at").as("airingUntil"))
+      .where((eb) => {
+        const held = eb.selectFrom("held").select("held.id");
+        return eb.or([
+          eb("media_item_id", "in", held),
+          eb(
+            "id",
+            "in",
+            eb
+              .selectFrom("schedule_break_clips as clips")
+              .select("clips.schedule_entry_id")
+              .where("clips.media_item_id", "in", held),
+          ),
+        ]);
+      })
       .executeTakeFirstOrThrow();
     return {
       kind: "removal_pending",

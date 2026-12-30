@@ -155,8 +155,14 @@ describe("break settings routes", () => {
     await expect(readProgramming(db)).resolves.toEqual(before);
   });
 
-  it.each([{}, { station: "ABC" }])("refuses the body %o", async (body) => {
-    const { server } = await startMidEpisode();
+  it.each([
+    {},
+    { station: "ABC" },
+    // Beside a good choice, which must not be saved on its own.
+    { station: "ABC", adsInMovies: "heavy" },
+  ])("refuses the body %o and writes nothing", async (body) => {
+    const { server, db } = await startMidEpisode();
+    const before = await readProgramming(db);
 
     await expect(
       send(server, "PATCH", SETTINGS_URL, body),
@@ -164,6 +170,7 @@ describe("break settings routes", () => {
       status: 400,
       body: { error: { code: "invalid_request" } },
     });
+    await expect(readProgramming(db)).resolves.toEqual(before);
   });
 
   it.each(["GET", "PATCH"] as const)(
