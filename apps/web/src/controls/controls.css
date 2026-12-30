@@ -545,7 +545,10 @@
   font-weight: bold;
   text-shadow: 1px 1px var(--xp-shadow);
 }
-/* A long title wraps beside its close button instead of squeezing it. */
+/* A long title wraps beside its close button, anywhere when it has no spaces, instead of squeezing it or pushing it out. */
+.window-dialog-title span {
+  overflow-wrap: anywhere;
+}
 .window-dialog-title button {
   flex: none;
   width: var(--xp-window-control-size);

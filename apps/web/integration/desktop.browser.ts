@@ -490,6 +490,28 @@ test("keeps the desktop still and its tips whole in a narrow browser window", as
   ).toEqual([0, 0]);
 });
 
+test("keeps a dialog's close button inside it beside a long title without spaces", async ({
+  page,
+}) => {
+  const { server } = await startTestServer();
+  await injectBrowserApi(page, server);
+  await page.goto("/");
+  await page
+    .getByLabel("Desktop programs")
+    .getByRole("button", { name: "My Channels", exact: true })
+    .click();
+  await page.getByRole("button", { name: "New channel…" }).first().click();
+  const bar = page.locator(".window-dialog-title");
+  // Written over a plain title: the dialogs that take one from the library
+  // need a scanned file or a filled bucket, and all share this title bar.
+  await bar
+    .locator("span")
+    .evaluate((title) => (title.textContent = "A_long_name_".repeat(10)));
+  const outer = await bar.boundingBox();
+  const close = await bar.getByRole("button").boundingBox();
+  expect(close!.x + close!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
+});
+
 test("keeps My Channels' buttons in view over nine channels and ends a long caption in an ellipsis", async ({
   page,
 }) => {
