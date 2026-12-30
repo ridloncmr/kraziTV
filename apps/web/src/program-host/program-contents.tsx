@@ -21,7 +21,7 @@ import { TvApp, type WatchRequest } from "../tv/tv-app.js";
  * Memoized because the shell re-renders on every window move, focus and health poll; a program
  * re-renders only when its own state or these props change. The account changes identity only
  * when it is edited, and the app root keeps `onAccountChanged` stable; the shell keeps
- * `onTmdbKeyChanged`, `onQuickLookSaved`, `onMediaRootsChanged`, `onRecommendationDecided`, `onBreakPauseChanged`, `openProgram`, `watchChannel`, and `markUnsaved` stable, changes
+ * `onTmdbKeyChanged`, `onQuickLookSaved`, `onMediaRootsChanged`, `onRecommendationDecided`, `onBreakWorkChanged`, `openProgram`, `watchChannel`, and `markUnsaved` stable, changes
  * `tmdbTaskRequest` only when the tray or Media Library asks, `discoverRequest` only when the tray asks,
  * `watchRequest` only when a channel is watched,
  * and each kind's properties windows only when that kind saves a change.
@@ -38,7 +38,7 @@ export const ProgramContents = memo(function ProgramContents({
   onQuickLookSaved,
   onMediaRootsChanged,
   onRecommendationDecided,
-  onBreakPauseChanged,
+  onBreakWorkChanged,
   openProgram,
   watchRequest,
   watchChannel,
@@ -76,10 +76,11 @@ export const ProgramContents = memo(function ProgramContents({
    */
   onRecommendationDecided: () => void;
   /**
-   * Tells the shell Break Finder paused or resumed the work, so its tray's
-   * reminder of the pause comes or goes at once.
+   * Tells the shell that finding breaks was paused or resumed, or that a
+   * channel's commercials changed, which decide whose shows are checked, so its
+   * tray's reminders of the work follow.
    */
-  onBreakPauseChanged: () => void;
+  onBreakWorkChanged: () => void;
   /**
    * Opens another program, as a refusal's link to where it is resolved does;
    * with a task, opens it on that task, as Media Library's Set up TMDB does.
@@ -110,6 +111,7 @@ export const ProgramContents = memo(function ProgramContents({
         onDirtyChange={onDirtyChange}
         openProgram={openProgram}
         onWatch={watchChannel}
+        onCommercialsChanged={onBreakWorkChanged}
       />
     );
   if (target?.kind === "collection-properties")
@@ -177,10 +179,7 @@ export const ProgramContents = memo(function ProgramContents({
       );
     case "break-finder":
       return (
-        <BreakFinderApp
-          visible={visible}
-          onPauseChanged={onBreakPauseChanged}
-        />
+        <BreakFinderApp visible={visible} onPauseChanged={onBreakWorkChanged} />
       );
     case "account":
       return (

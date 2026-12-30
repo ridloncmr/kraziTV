@@ -11,7 +11,9 @@ import { useMutation } from "../../../http/resources/use-resource.js";
  * it was made from, so every one, whatever came of it, is followed by `changed`
  * reading the list again. `pending` ends in the same render that starts that
  * read: a moment between the two would offer a second write from the old
- * list, which the server refuses as changed somewhere else.
+ * list, which the server refuses as changed somewhere else. Closing the window
+ * does not take a write back, so `changed` still comes once the server answered
+ * and what outlives the window reads what was saved.
  */
 export function useBucketWrite(
   /** Where the bucket is saved. */
@@ -19,7 +21,9 @@ export function useBucketWrite(
   { fingerprint }: ChannelBucket,
   changed: () => void,
 ) {
-  const { run, error, clearError } = useMutation();
+  const { run, error, clearError } = useMutation({
+    outlivesClose: true,
+  });
   const [pending, setPending] = useState(false);
   /** Saves exactly `members`, and calls `onSaved` only once the server has. */
   async function write(

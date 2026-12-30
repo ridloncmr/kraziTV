@@ -171,9 +171,11 @@ export function FileList({
           />
         </>
       )}
-      {page?.total === 0 && (
+      {/* The page before stays while the next loads, and its total says nothing
+          about the search and filter now in use. */}
+      {isCurrent && shown?.page.total === 0 && (
         <p className="empty-state">
-          {emptyWords(list, view.filter, view.search.trim() !== "")}
+          {emptyWords(list, shown.view.filter, shown.view.search !== "")}
         </p>
       )}
       {shown && shown.page.items.length > 0 && (

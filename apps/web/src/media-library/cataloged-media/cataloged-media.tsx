@@ -111,9 +111,11 @@ export function CatalogedMedia({
       return steps.length === 1
         ? "This media root has no cataloged files yet. Scan it to look for some."
         : "This folder has no cataloged files any more. Choose a folder in the path above to go back.";
-    if (page?.total !== 0) return null;
+    // The page before stays while the next loads, and its total says nothing
+    // about the search and filter now in use.
+    if (!browsing.current || page?.total !== 0) return null;
     const where = folder ? " in this folder" : "";
-    if (browsing.search.trim())
+    if (browsing.settledSearch)
       return `No cataloged media${where} matches this search.`;
     if (filtersInUse > 0)
       return `No cataloged media${where} matches these filters.`;

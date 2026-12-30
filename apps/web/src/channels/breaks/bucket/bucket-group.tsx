@@ -16,6 +16,7 @@ import {
 } from "../breaks-words.js";
 import { SortBumpersButton } from "../sort-bumpers/sort-bumpers-button.js";
 import { BucketRow } from "./bucket-row.js";
+import { FindingBreaksNote } from "./finding-breaks-note.js";
 import { useBucketWrite } from "./use-bucket-write.js";
 
 /**
@@ -39,7 +40,7 @@ export function BucketGroup({
   visible: boolean;
   /** Reads the buckets again after a write, whatever came of it. */
   changed: () => void;
-  /** Opens another program, which the picker needs for Media Library. */
+  /** Opens another program: the picker needs Media Library, and a note Break Finder. */
   openProgram: (id: ProgramId) => void;
 }) {
   const { bucket, members } = contents;
@@ -87,6 +88,12 @@ export function BucketGroup({
           </>
         )}
       </div>
+      {bucket === "commercial" && (
+        <FindingBreaksNote
+          isEmpty={members.length === 0}
+          openBreakFinder={() => openProgram("break-finder")}
+        />
+      )}
       <RequestFeedback
         loading={removal.pending}
         error={removal.error}

@@ -25,6 +25,7 @@ export function ChannelPropertiesApp({
   onDirtyChange,
   openProgram,
   onWatch,
+  onCommercialsChanged,
 }: {
   channelId: string;
   visible: boolean;
@@ -35,6 +36,8 @@ export function ChannelPropertiesApp({
   openProgram: (id: ProgramId) => void;
   /** Opens TV on a channel, which the sheet's Watch asks for. */
   onWatch: (channelId: string) => void;
+  /** Follows a change to the channel's commercials, which decide whether its shows are checked for breaks. */
+  onCommercialsChanged: () => void;
 }) {
   const channel = useResource<Channel>(
     resourcePath("channels", channelId),
@@ -68,6 +71,7 @@ export function ChannelPropertiesApp({
           onDirtyChange={onDirtyChange}
           openProgram={openProgram}
           onWatch={onWatch}
+          onCommercialsChanged={onCommercialsChanged}
           changed={() => {
             channel.refresh();
             changed();

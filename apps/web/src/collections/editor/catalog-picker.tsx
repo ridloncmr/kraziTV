@@ -75,6 +75,9 @@ export function CatalogPicker({
     (item) => !memberIds.has(item.id),
   );
   const total = results.data?.total ?? 0;
+  // Until the page answers the search and filter now in use, its total counts
+  // other files than the ones Add all would ask for.
+  const canAddAll = results.current && total > 0 && !matches.pending;
   const { offset, setOffset } = results;
   // Adding the last rows of the final page leaves the offset past the end.
   useEffect(() => {
@@ -165,7 +168,7 @@ export function CatalogPicker({
           Add selected ({picked.size})
         </button>
         <button
-          disabled={total === 0 || matches.pending}
+          disabled={!canAddAll}
           onClick={() =>
             total > PAGE_SIZE ? setConfirming(true) : addAllMatches()
           }
@@ -192,7 +195,9 @@ export function CatalogPicker({
           onChange={results.setOffset}
         />
       )}
-      {results.data &&
+      {/* The page before stays while the next loads, and its total says
+          nothing about the filter now in use. */}
+      {results.current &&
         total === 0 &&
         (narrowed ? (
           <p className="empty-state">{narrowed}</p>
@@ -257,7 +262,7 @@ export function CatalogPicker({
             nothing changes until you save.
           </p>
           <div className="dialog-actions">
-            <button type="button" onClick={addAllMatches}>
+            <button type="button" disabled={!canAddAll} onClick={addAllMatches}>
               Add {displayCount(total)} items
             </button>
             <button type="button" onClick={() => setConfirming(false)}>
