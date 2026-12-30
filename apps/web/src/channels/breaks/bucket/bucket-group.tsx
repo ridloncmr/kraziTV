@@ -14,6 +14,7 @@ import {
   CHECK_THE_LIST,
   EMPTY_BUCKET,
 } from "../breaks-words.js";
+import { SortBumpersButton } from "../sort-bumpers/sort-bumpers-button.js";
 import { BucketRow } from "./bucket-row.js";
 import { useBucketWrite } from "./use-bucket-write.js";
 
@@ -104,6 +105,13 @@ export function BucketGroup({
         >
           Add…
         </button>
+        {bucket === "bumper" && (
+          <SortBumpersButton
+            path={path}
+            clipCount={contents.clipCount}
+            onClosed={changed}
+          />
+        )}
       </div>
       {adding && (
         <AddToBucketDialog
