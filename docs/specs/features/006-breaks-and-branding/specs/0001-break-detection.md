@@ -470,10 +470,10 @@ What could be tried next, none of it built:
   not yet started. Left to finish, the extra checks held the drive for one to
   two minutes, and four of five such tunes paused for 0.7 to 2.6 s.
 - **Known limit: two at once is not always quiet enough.** With the channel and
-  the scan both on 1080p files of 7 to 14 Mbit/s, five tunes beside six
-  checks paused for 192, 497, 651, 684, and 1,192 ms at most, all after the
-  extra checks had stopped. Two channels tuned in together paused for 580 and
-  749 ms. These are pauses in delivery to the viewer, who usually has about ten
+  the scan both on 1080p files of 7 to 14 Mbit/s, eight tunes beside six
+  checks had longest pauses of 192 to 1,254 ms, two of them over 700 ms, after
+  the extra checks had stopped. Two channels tuned in together, tried twice,
+  paused for up to 1,197 ms. These are pauses in delivery to the viewer, who usually has about ten
   seconds in hand ([ADR 0018](../../../../adrs/0018-join-backlog.md)), so one
   this long should not be seen. A viewer with little in hand, such as the first
   on a channel that has just started a program, could see it. The suite measures

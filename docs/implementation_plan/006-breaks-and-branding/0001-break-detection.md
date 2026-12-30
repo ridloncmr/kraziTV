@@ -1103,18 +1103,20 @@ earlier versions of the suite, and all of them before checks were stopped:
 | 8 minutes, six at once, with idle disk priority      | 508 ms        | 36            |
 
 With the extra checks stopped as a channel starts, beside six checks. The tunes
-lasted 150 seconds each, with the channel and the scan on the heaviest 1080p
+lasted 150 seconds each, or 110 in the later three, with the channel and the scan on the heaviest 1080p
 files of the suite's sample (7 to 14 Mbit/s); the first five seconds are left
 out, as in every run. The extra checks had ended within 0.8 s of each tune:
 
 | Run                                   | Longest pause             | Pauses of 700 ms or more |
 | ------------------------------------- | ------------------------- | ------------------------ |
 | Five tunes, one channel               | 1,192, 684, 192, 651, 497 | 4, 0, 0, 0, 0            |
+| Three later tunes, one channel        | 1,254, 536, 217           | 3, 0, 0                  |
 | One tune of two channels, 1.5 s apart | 749 and 580 ms            | 1 and 0                  |
+| The same again, later                 | 1,197 and 1,120 ms        | 2 and 2                  |
 | 10 minutes, the suite's own files     | 502 ms                    | 0                        |
 
 Before that change four of five such tunes went over, up to 2,625 ms. The first
-and fourth tunes were the same files, so 1,192 and 651 ms show how much a run
+and fourth of the five were the same files, so 1,192 and 651 ms show how much a run
 varies. With only two checks the drive was at times still busy without a break.
 Two channels beside the scan used at most 2.2 GB of the 3 GB memory cap, and
 nothing was killed; with the extra checks left running, the same had reached
@@ -1122,7 +1124,8 @@ the cap.
 
 The measurements point to the hard drive that the channel and the scan share, not
 the processor. In every run but the 10-minute one at six, the scan was at six when
-the viewer tuned in. Tuning in took 5.8 s beside a scan and 3.0 s without one.
+the viewer tuned in. Tuning in took 5.8 s beside a scan and 3.0 s without one, and up to 10.1 s in the
+later tunes with heavy files.
 The server never held for more than 313 ms once the scan was under way, so the
 cost of `findNextRequested` was left alone.
 
