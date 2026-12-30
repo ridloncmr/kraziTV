@@ -37,11 +37,17 @@ it and then goes on by itself.
 | **Paused**                             | You paused it. Only files you ask for one at a time are checked until you press **Resume**                   |
 | **All caught up**                      | Nothing is left to check. A file that failed twice is not tried again by itself unless it changes or you ask |
 | **Nothing can be checked right now**   | The only files left are waiting for something, which the lines below it say                                  |
-| **Nothing to check yet.**              | Nothing was checked, and no file is in line. See [Having files checked](#having-files-checked)               |
+| **Nothing to check yet.**              | No channel has commercials, and nothing was checked. See [Having files checked](#having-files-checked)       |
 
 ## Having files checked
 
-You choose what kraziTV looks through:
+kraziTV starts by itself once a channel has something in **Commercials** on its
+[Breaks](Breaks#commercials) tab. It checks that channel's shows and movies,
+those that air soonest first, and passes over the ones with enough chapter marks
+of their own. Shows you add to the channel later are checked too. Channels
+without commercials are left alone, and so is the rest of your library.
+
+To have anything else checked, or not wait for commercials, ask for it:
 
 | To check           | Do this                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,8 +57,9 @@ You choose what kraziTV looks through:
 | One collection     | **Find breaks…** in [Collection Properties](Collections#collection-properties)                                                           |
 | Certain files      | Select them in [Media Library](Media-Library#breaks) and press **Find breaks**. All of them are checked, whether or not they were before |
 
-All but the last ask you first and say how many files are left to check. Files
-already checked are not checked again.
+What you ask for goes before what kraziTV chose itself. All but the last ask you
+first and say how many files are left to check. Files already checked are not
+checked again.
 
 They also leave out shows and movies with enough chapter marks of their own,
 because those marks are already used as breaks. To have kraziTV look through

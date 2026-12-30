@@ -16,11 +16,14 @@ export function BreaksTab({
   channelId,
   visible,
   openProgram,
+  onCommercialsChanged,
 }: {
   channelId: string;
   visible: boolean;
-  /** Opens another program, which the picker needs for Media Library. */
+  /** Opens another program: the picker needs Media Library, and a note Break Finder. */
   openProgram: (id: ProgramId) => void;
+  /** Follows every write to Commercials, whatever came of it. */
+  onCommercialsChanged: () => void;
 }) {
   const path = `${resourcePath("channels", channelId)}/buckets`;
   const buckets = useResource<ChannelBucket[]>(path, visible);
@@ -37,7 +40,10 @@ export function BreaksTab({
           // offered while the list is read again, or when it could not be.
           stale={buckets.loading || buckets.error !== undefined}
           visible={visible}
-          changed={buckets.refresh}
+          changed={() => {
+            buckets.refresh();
+            if (contents.bucket === "commercial") onCommercialsChanged();
+          }}
           openProgram={openProgram}
         />
       ))}

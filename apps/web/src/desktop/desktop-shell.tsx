@@ -20,6 +20,7 @@ import {
   filesLeftToLookUp,
   lookupsRunning,
   trayReminders,
+  willStartUnasked,
 } from "../tray-reminders/tray-reminder-list.js";
 import { TrayReminders } from "../tray-reminders/tray-reminders.js";
 import type { WatchRequest } from "../tv/tv-app.js";
@@ -42,7 +43,10 @@ import { windowReducer } from "./windows/window-state.js";
 /** The taskbar's height; `--xp-taskbar-height` in xp-tokens.css draws it. */
 const TASKBAR_HEIGHT_PX = 32;
 
-/** How often the shell re-reads the media roots while a scan, a lookup, or a followed look runs. */
+/**
+ * How often the shell re-reads the media roots while a scan, a lookup, or a
+ * followed look runs, and how finding breaks goes until it starts by itself.
+ */
 const JOB_POLL_MS = 3_000;
 
 /**
@@ -80,7 +84,9 @@ function usableViewport(): DesktopViewport {
  * `onRecommendationDecided` whenever Discover decides one, so the tray
  * counts only what is still to decide. How finding breaks goes is read too, for
  * the last two reminders, and again when a scan or lookup ends and through
- * `onBreakPauseChanged` when Break Finder pauses or resumes it.
+ * `onBreakWorkChanged` when Break Finder pauses or resumes it or a channel's
+ * commercials change, then every few seconds until work that is about to start
+ * by itself has.
  */
 export function DesktopShell({
   account,
@@ -184,11 +190,16 @@ export function DesktopShell({
       refreshMediaRoots();
     });
   };
+  // Read quickly while kraziTV has yet to start on shows it chose itself: one
+  // read right after a channel's first commercials comes too early to say so.
+  const [breaksToStart, setBreaksToStart] = useState(false);
   const breakScan = useResource<BreakScanStatus>(
     "/break-scan",
     pageVisible,
-    IDLE_POLL_MS,
+    breaksToStart ? JOB_POLL_MS : IDLE_POLL_MS,
   );
+  const stillToStart = willStartUnasked(breakScan.data);
+  if (stillToStart !== breaksToStart) setBreaksToStart(stillToStart);
   const { refresh: refreshBreakScan } = breakScan;
   // A scan holds finding breaks back and brings it new files, so what the last
   // two reminders say is only true once it is read after the scan.
@@ -338,7 +349,7 @@ export function DesktopShell({
                   onQuickLookSaved={quickLook.saved}
                   onMediaRootsChanged={refreshMediaRoots}
                   onRecommendationDecided={recommendations.refresh}
-                  onBreakPauseChanged={refreshBreakScan}
+                  onBreakWorkChanged={refreshBreakScan}
                   openProgram={openProgram}
                   watchRequest={watchRequest}
                   watchChannel={watchChannel}

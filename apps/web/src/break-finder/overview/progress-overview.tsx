@@ -5,6 +5,7 @@ import type { BreakScanStatus } from "../../http/contracts/break-scan.js";
 import { useMutation } from "../../http/resources/use-resource.js";
 import {
   estimateWords,
+  HOW_CHECKING_STARTS,
   PAUSE_LABEL,
   PROGRESS_LABEL,
   RESUME_LABEL,
@@ -89,12 +90,7 @@ export function ProgressOverview({
           </button>
         </div>
       </div>
-      {status.state === "nothing_to_check" && (
-        <p>
-          Pick <strong>{CHECK_LIBRARY_LABEL}</strong> to look for breaks in your
-          shows.
-        </p>
-      )}
+      {status.state === "nothing_to_check" && <p>{HOW_CHECKING_STARTS}</p>}
       <RequestFeedback
         loading={change.pending}
         error={change.error}

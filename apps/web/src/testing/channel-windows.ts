@@ -14,16 +14,19 @@ import {
  * their property sheets without the whole desktop. `visible` stands for
  * every window being shown or minimized. Each window is a region named for
  * its title, as on the desktop. `onWatch` stands for the shell opening TV
- * and `openProgram` for it opening another program.
+ * and `openProgram` for it opening another program; `onCommercialsChanged`
+ * stands for the tray following a change to a channel's commercials.
  */
 export function ChannelWindows({
   visible = true,
   onWatch = () => {},
   openProgram = () => {},
+  onCommercialsChanged = () => {},
 }: {
   visible?: boolean;
   onWatch?: (channelId: string) => void;
   openProgram?: (id: ProgramId) => void;
+  onCommercialsChanged?: () => void;
 }) {
   const windows = usePropertiesTestWindows();
   return createElement(
@@ -48,6 +51,7 @@ export function ChannelWindows({
             onDirtyChange,
             openProgram,
             onWatch,
+            onCommercialsChanged,
           }),
       }),
     ),

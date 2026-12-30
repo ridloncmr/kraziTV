@@ -15,6 +15,10 @@ import type { FoundMember } from "../../media-search/collection-or-item-search.j
 export const BREAKS_INTRO =
   "What this channel airs around its shows. A kind with nothing in it never airs.";
 
+/** Says under Commercials what adding the first of them starts. */
+export const FINDING_BREAKS =
+  "kraziTV will look for places to put these in this channel's shows. It runs in the background.";
+
 /** What an empty bucket reads, which is also how it is turned off. */
 export const EMPTY_BUCKET = "Nothing yet";
 

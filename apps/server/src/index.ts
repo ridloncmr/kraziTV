@@ -34,6 +34,7 @@ import { ClipTypeRepository } from "./clip-types/persistence/clip-type-repositor
 import { ClipTypeSuggestionRepository } from "./clip-types/suggestions/clip-type-suggestion-repository.js";
 import { SourceHintRepository } from "./source-hints/source-hint-repository.js";
 import { BucketRepository } from "./channel-buckets/persistence/bucket-repository.js";
+import { findChannelsWithCommercials } from "./channel-buckets/persistence/find-channels-with-commercials.js";
 import { BreakSettingsRepository } from "./break-settings/break-settings-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { composeVideoEncoding } from "./video-encoder/video-encoding-composition.js";
@@ -216,8 +217,7 @@ const breakScans = new BreakScanService({
     ),
   readState: readFileState,
   assertListed: assertStillListed,
-  // None until channels can have commercials (breaks and branding spec 0003).
-  channelsWithCommercials: async () => [],
+  channelsWithCommercials: () => findChannelsWithCommercials(database.db),
   maxRunning: Math.max(1, Math.floor(availableParallelism() / 2)),
   isScanning: (): boolean => scanner.isAnyRootScanning(),
   timers: runtime,
