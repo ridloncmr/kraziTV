@@ -25,6 +25,7 @@ import type {
   BreakEditResult,
   CheckNextRequest,
   FileLeft,
+  MeasuringStart,
   ScannedFiles,
   StoredItemBreaks,
   UnmeasuredFile,
@@ -36,7 +37,6 @@ import {
 import {
   giveBackMeasuring,
   startMeasuring,
-  type MeasuringStart,
 } from "../loudness/measuring-tries.js";
 import { saveLoudness } from "../loudness/save-loudness.js";
 import { countScannedFiles } from "../order/count-scanned-files.js";

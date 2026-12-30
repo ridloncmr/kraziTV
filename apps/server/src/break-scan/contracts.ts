@@ -120,6 +120,9 @@ export interface UnmeasuredFile {
   mediaRootId: string;
 }
 
+/** Whether measuring may go on; `not_found` is a file removed since it was chosen. */
+export type MeasuringStart = "started" | "given_up" | "not_found";
+
 /** What only the running service knows of its work. */
 export interface BreakScanProgress {
   isPaused: boolean;

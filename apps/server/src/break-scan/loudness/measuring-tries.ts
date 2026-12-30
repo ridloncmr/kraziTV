@@ -1,12 +1,9 @@
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import type { BreakCheckTarget } from "../contracts.js";
+import type { BreakCheckTarget, MeasuringStart } from "../contracts.js";
 import { isCheckCurrent, MAX_TRIES } from "../persistence/needs-check.js";
 import { saveLoudness } from "./save-loudness.js";
-
-/** Whether measuring may go on; `not_found` is a file removed since it was chosen. */
-export type MeasuringStart = "started" | "given_up" | "not_found";
 
 /**
  * Counts a try as measuring a file starts, and answers whether to go on, inside
