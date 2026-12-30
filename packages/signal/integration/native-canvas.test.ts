@@ -43,6 +43,13 @@ const LIT_LUMA = 100;
 /** Between the widths of a stand-in's words and a resume time's: 202 and 345. */
 const MIN_MESSAGE_WIDTH = 270;
 
+/**
+ * How many of a capture's last frames to leave out. It stops while its last item
+ * is still being encoded, and x264 sends a frame before the up to three B-frames
+ * shown ahead of it, so those may be missing.
+ */
+const UNFINISHED_FRAMES = 3;
+
 const NTSC = 30_000 / 1_001;
 const FILM = 24_000 / 1_001;
 
@@ -124,7 +131,7 @@ describe("real FFmpeg native canvas", () => {
     ]);
     expectSteadyRate(items[0]?.frames ?? [], 15);
     expectSteadyRate(items[1]?.frames ?? [], NTSC);
-    expectSteadyRate(items[2]?.frames ?? [], FILM);
+    expectSteadyRate(items[2]?.frames.slice(0, -UNFINISHED_FRAMES) ?? [], FILM);
   }, 60_000);
 
   it("keeps a 4:3 program's canvas and rate through its black tail and the off-air interval after it", async () => {
@@ -219,6 +226,6 @@ describe("real FFmpeg native canvas", () => {
     // The cartoon's side bars make it the darker of the two.
     const boundary = frames.findIndex((frame) => frame.brightness > 110);
     expectSteadyRate(frames.slice(0, boundary), 30);
-    expectSteadyRate(frames.slice(boundary), 30);
+    expectSteadyRate(frames.slice(boundary, -UNFINISHED_FRAMES), 30);
   }, 60_000);
 });
