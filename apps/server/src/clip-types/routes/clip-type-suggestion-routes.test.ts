@@ -1,3 +1,4 @@
+import type { ClipType } from "@krazitv/media";
 import type { FastifyInstance } from "fastify";
 import type { Insertable } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
@@ -5,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { removeFromCatalog } from "../../catalog-removal/writes/remove-from-catalog.js";
 import type { MediaItemTable } from "../../database/schema/media-item-table.js";
 import { parameterChunks } from "../../database/writes/parameter-chunks.js";
-import { send, typeFiles } from "../../testing/api-requests.js";
+import { send, typeFiles, typeFolder } from "../../testing/api-requests.js";
 import {
   animeRootFixture,
   itemFixtureAt,
@@ -87,21 +88,6 @@ async function folderTypes({
   return Object.fromEntries(
     rows.map((row) => [row.path.slice(ROOT.length + 1), row.clip_type]),
   );
-}
-
-/** Types a folder of the fixture root through the route. */
-async function typeFolder(
-  server: FastifyInstance,
-  folder: string,
-  clipType: string,
-) {
-  const { status } = await send(
-    server,
-    "PUT",
-    "/media-items/folder/clip-type",
-    { mediaRootId: rootFixture.id, path: `${ROOT}/${folder}`, clipType },
-  );
-  expect(status).toBe(200);
 }
 
 describe("GET /media-items/clip-type-suggestions", () => {
@@ -430,7 +416,7 @@ describe("POST /media-items/clip-type-suggestions/accept", () => {
     });
   });
 
-  it.each([
+  it.each<[string, string, string, ClipType]>([
     ["the evidence folder itself", "Ads", "Ads/Films", "filler"],
     ["the evidence folder itself, as shows", "Ads", "Ads/Films", "show"],
     ["a folder above it", "Stuff", "Stuff/Ads/Films", "filler"],

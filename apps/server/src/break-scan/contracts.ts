@@ -30,15 +30,20 @@ export interface BreakCheckTarget {
   isRequested: boolean;
   /** Whether no scan has read its chapters, so they are read before a check. */
   hasUnreadChapters: boolean;
+  /** Whether only its loudness is wanted, as a clip's is, and no break point. */
+  isLoudnessOnly: boolean;
 }
 
 /**
  * How one check of a file ended. `file_changed` is a file that was not, or did
  * not stay, the one the catalog describes, so nothing was found in that one.
- * `stamp` is what the disk said of the file before it was opened.
+ * `stamp` is what the disk said of the file before it was opened, and `found`
+ * whatever the check looked for.
  */
-export type BreakCheckOutcome = { stamp: FileState["stamp"] } & (
-  | { kind: "found"; found: BreakDetection }
+export type BreakCheckOutcome<Found = BreakDetection> = {
+  stamp: FileState["stamp"];
+} & (
+  | { kind: "found"; found: Found }
   | { kind: "failed"; reason: string; error: unknown }
   | { kind: "file_changed" }
 );
@@ -109,6 +114,15 @@ export interface FileLeft {
   nextAirsAt: number | null;
 }
 
+/** One file whose loudness is wanted, and the media root it needs. */
+export interface UnmeasuredFile {
+  mediaItemId: string;
+  mediaRootId: string;
+}
+
+/** Whether measuring may go on; `not_found` is a file removed since it was chosen. */
+export type MeasuringStart = "started" | "given_up" | "not_found";
+
 /** What only the running service knows of its work. */
 export interface BreakScanProgress {
   isPaused: boolean;
@@ -121,7 +135,10 @@ export interface BreakScanProgress {
   isScanning: boolean;
   /** How many files may be checked at once now, fewer while a channel is on the air. */
   maxRunning: number;
-  /** When each check under way started, by media item, oldest first. */
+  /**
+   * When each check for breaks under way started, by media item, oldest first.
+   * Measuring a clip's loudness takes a place too, but is never told of.
+   */
   running: ReadonlyMap<string, number>;
   /** Files a check did not find on the disk, passed over for up to an hour. */
   missingIds: ReadonlySet<string>;

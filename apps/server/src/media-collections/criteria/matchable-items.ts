@@ -9,7 +9,7 @@ import {
   METADATA_COLUMNS,
 } from "../../media-items/persistence/effective-metadata.js";
 import { selectWithMetadata } from "../../media-items/persistence/media-item-repository.js";
-import type { MatchableItem } from "../contracts.js";
+import type { MatchableItem, MediaCollectionMember } from "../contracts.js";
 
 /** How many items one read takes; 20,000 in one held the event loop for 0.43 s. */
 const ITEMS_PER_READ = 4_000;
@@ -66,4 +66,23 @@ export async function readMatchableItems(
     if (rows.length < ITEMS_PER_READ) return items;
     await yieldToEventLoop();
   }
+}
+
+/**
+ * Describes an item as the member it would be at a position, for collections
+ * that are only proposed or previewed and have no saved members to read.
+ */
+export function toMember(
+  item: MatchableItem,
+  position: number,
+): MediaCollectionMember {
+  return {
+    position,
+    mediaItemId: item.id,
+    title: item.title,
+    path: item.path,
+    status: item.status,
+    durationMs: item.durationMs,
+    clipType: item.clipType,
+  };
 }

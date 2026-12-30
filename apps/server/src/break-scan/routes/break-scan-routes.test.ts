@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
-import { send, typeFiles } from "../../testing/api-requests.js";
+import { send, typeFiles, typeFolder } from "../../testing/api-requests.js";
 import {
   FIXTURE_TIME,
   itemFixture,
@@ -85,6 +85,7 @@ async function setup(seedDatabase = seed, channelIds: string[] = []) {
       breakScans: new BreakScanService({
         breaks: new BreakScanRepository(db),
         detect: detector.detect,
+        measureLoudness: detector.measureLoudness,
         readChapters: detector.readChapters,
         readState: detector.readState,
         assertListed: detector.assertListed,
@@ -583,11 +584,7 @@ describe("break scan routes", () => {
     [
       "the folder's type",
       (server: FastifyInstance) =>
-        send(server, "PUT", "/media-items/folder/clip-type", {
-          mediaRootId: rootFixture.id,
-          path: `${rootFixture.path}/Commercials`,
-          clipType: "commercial",
-        }),
+        typeFolder(server, "Commercials", "commercial"),
     ],
     [
       "the file's own type",

@@ -1,8 +1,10 @@
 import { useId } from "react";
-import type { BroadcastChoice } from "./broadcast-choices.js";
+
+/** One option of a setting, with the words the owner picks it by. */
+export type Choice<Value> = { value: Value; label: string };
 
 /**
- * One broadcast setting as a labeled select, with its help text and any
+ * One setting as a labeled select, with its help text and any
  * warning beneath, which assistive technology reads as its description. The
  * warning is a live region, since it appears in answer to a choice.
  */
@@ -17,7 +19,7 @@ export function ChoiceField<Value extends string | number>({
   onChange,
 }: {
   label: string;
-  choices: readonly BroadcastChoice<Value>[];
+  choices: readonly Choice<Value>[];
   value: Value;
   hint?: string | undefined;
   /** Help text the form shows itself because it explains several settings. */

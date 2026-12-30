@@ -6,11 +6,11 @@ import type {
   FileState,
 } from "@krazitv/media";
 
-interface PendingBreakCheck {
+interface PendingDecode<Found> {
   path: string;
   facts: BreakDetectionFacts;
   stop: AbortController;
-  resolve(found: BreakDetection | undefined): void;
+  resolve(found: Found | undefined): void;
   reject(error: unknown): void;
 }
 
@@ -19,7 +19,9 @@ interface PendingBreakCheck {
  * `detectBreaks`, a check whose `stop` aborts resolves with undefined.
  */
 export class ControlledBreakDetector {
-  readonly started: PendingBreakCheck[] = [];
+  readonly started: PendingDecode<BreakDetection>[] = [];
+  /** Every measuring of a file's loudness, which takes a check's place too. */
+  readonly measured: PendingDecode<{ loudnessLufs: number | null }>[] = [];
   /** What the disk says of every file but those below; a test changes it to replace or delete them. */
   stamp: FileState["stamp"] = { fileSize: 700, fileModifiedAt: 1_600 };
   /** What the disk says of single files, by path. */
@@ -58,14 +60,39 @@ export class ControlledBreakDetector {
   };
 
   /** Starts a pending check; an arrow so it can be passed as a function. */
-  readonly detect = (
+  readonly detect = pendingDecodes(this.started);
+
+  /**
+   * What every file measures at once. Unset, a test settles each measuring; one
+   * that is about something else sets it, so that a clip never holds a place.
+   */
+  loudnessLufs: number | undefined;
+
+  /** Starts a measuring, pending unless its answer is set above. */
+  readonly measureLoudness = pendingDecodes(this.measured, () =>
+    this.loudnessLufs === undefined
+      ? undefined
+      : { loudnessLufs: this.loudnessLufs },
+  );
+}
+
+/**
+ * Makes a decoder that adds each of its runs to `runs` and leaves it pending,
+ * unless `answerNow` has an answer.
+ */
+function pendingDecodes<Found>(
+  runs: PendingDecode<Found>[],
+  answerNow: () => Found | undefined = () => undefined,
+) {
+  return (
     path: string,
     facts: BreakDetectionFacts,
     stop: AbortController,
-  ): Promise<BreakDetection | undefined> =>
+  ): Promise<Found | undefined> =>
     new Promise((resolve, reject) => {
-      this.started.push({ path, facts, stop, resolve, reject });
-      if (stop.signal.aborted) resolve(undefined);
+      runs.push({ path, facts, stop, resolve, reject });
+      const answer = answerNow();
+      if (answer !== undefined || stop.signal.aborted) resolve(answer);
       stop.signal.addEventListener("abort", () => resolve(undefined), {
         once: true,
       });

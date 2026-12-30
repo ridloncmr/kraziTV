@@ -31,6 +31,7 @@ const NEVER_CHECKED: ClipType[] = [
 /** Starts the channel setup, where "a" and "b" are to be checked unasked. */
 async function setUp() {
   const context = await setUpBreakScanChannel();
+  context.detector.loudnessLufs = -20;
   const { db, service, clock } = context;
   const overview = new BreakScanOverview({
     db,

@@ -15,7 +15,7 @@ import {
   listCatalogTags,
 } from "../criteria/catalog-groups.js";
 import { knownMatch, matchMembership } from "../criteria/match-criterion.js";
-import { readMatchableItems } from "../criteria/matchable-items.js";
+import { readMatchableItems, toMember } from "../criteria/matchable-items.js";
 import { compareNames } from "../name-order.js";
 import {
   acceptRecommendation,
@@ -177,15 +177,7 @@ export class MediaCollectionRepository {
         ? []
         : await readExcludedIds(this.#db, mediaCollectionId),
     );
-    return members.map((item, position) => ({
-      position,
-      mediaItemId: item.id,
-      title: item.title,
-      path: item.path,
-      status: item.status,
-      durationMs: item.durationMs,
-      clipType: item.clipType,
-    }));
+    return members.map(toMember);
   }
 
   /** Lists the TMDB series or franchises cataloged items belong to, for choosing a criterion of `kind`. */

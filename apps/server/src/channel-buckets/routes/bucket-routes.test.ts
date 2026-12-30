@@ -10,8 +10,8 @@ import { captureLogLines } from "../../testing/captured-log-lines.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
-  minutesAfterFixtureTime,
 } from "../../testing/catalog-fixtures.js";
+import { collectionMember, itemMember } from "../../testing/bucket-fixtures.js";
 import {
   putBucket,
   readBucketFingerprint,
@@ -26,7 +26,10 @@ import {
   readScheduleShape,
   seedScheduleScenario,
 } from "../../testing/schedule-fixtures.js";
-import { startScheduleScenarioServer } from "../../testing/schedule-server.js";
+import {
+  startMidEpisode,
+  startScheduleScenarioServer,
+} from "../../testing/schedule-server.js";
 import {
   cleanUpTestEnvironment,
   startTestServer,
@@ -40,21 +43,8 @@ const BUCKETS_URL = `/channels/${CHANNEL_ID}/buckets`;
 const COMMERCIALS_URL = `${BUCKETS_URL}/commercial`;
 const LATE_NIGHT = { startMinute: 22 * 60, endMinute: 4 * 60 };
 
-function collectionMember(mediaCollectionId = "ads") {
-  return { source: { kind: "collection", mediaCollectionId }, hours: null };
-}
-
-function itemMember(mediaItemId: string) {
-  return { source: { kind: "media_item", mediaItemId }, hours: null };
-}
-
 /** A channel airing its first episode, 22 minutes long, with an `ads` collection to put in buckets. */
-async function midEpisode() {
-  const context = await startScheduleScenarioServer();
-  await insertCollectionOfItems(context.db, "ads", [30_000, 30_000]);
-  context.clock.set(minutesAfterFixtureTime(10));
-  return context;
-}
+const midEpisode = () => startMidEpisode({ ads: [30_000, 30_000] });
 
 /** Reads what a write that regenerates advances. */
 async function readRevisions(db: Kysely<DatabaseSchema>) {
@@ -77,7 +67,7 @@ describe("channel bucket routes", () => {
     const { server } = await midEpisode();
     const members = [
       itemMember("ads-2"),
-      { ...collectionMember(), hours: LATE_NIGHT },
+      { ...collectionMember("ads"), hours: LATE_NIGHT },
     ];
 
     await expect(putBucket(server, COMMERCIALS_URL, members)).resolves.toEqual({
@@ -133,7 +123,7 @@ describe("channel bucket routes", () => {
       .where("id", "=", "mixed-3")
       .execute();
     await putBucket(server, COMMERCIALS_URL, [
-      collectionMember(),
+      collectionMember("ads"),
       collectionMember("mixed"),
     ]);
 
@@ -161,7 +151,7 @@ describe("channel bucket routes", () => {
 
   it("takes a member without hours as one that may air any time", async () => {
     const { server } = await midEpisode();
-    const { source } = collectionMember();
+    const { source } = collectionMember("ads");
 
     await expect(
       putBucket(server, COMMERCIALS_URL, [{ source }]),
@@ -170,7 +160,7 @@ describe("channel bucket routes", () => {
 
   it("refuses an unknown channel and an unknown bucket", async () => {
     const { server } = await midEpisode();
-    const body = { fingerprint: "any", members: [collectionMember()] };
+    const body = { fingerprint: "any", members: [collectionMember("ads")] };
 
     for (const { status, body: refused } of [
       await send(server, "GET", "/channels/missing/buckets"),
@@ -227,7 +217,7 @@ describe("channel bucket routes", () => {
     ]);
     const fingerprint = await readBucketFingerprint(server, COMMERCIALS_URL);
     // Another browser takes one out and puts the collection in.
-    const saved = [itemMember("ads-1"), collectionMember()];
+    const saved = [itemMember("ads-1"), collectionMember("ads")];
     await putBucket(server, COMMERCIALS_URL, saved);
     const before = await readRevisions(db);
     const sequence = await entrySequence(db, CHANNEL_ID);
@@ -256,7 +246,9 @@ describe("channel bucket routes", () => {
     const { server } = await midEpisode();
 
     await expect(
-      send(server, "PUT", COMMERCIALS_URL, { members: [collectionMember()] }),
+      send(server, "PUT", COMMERCIALS_URL, {
+        members: [collectionMember("ads")],
+      }),
     ).resolves.toMatchObject({
       status: 400,
       body: {
@@ -268,7 +260,10 @@ describe("channel bucket routes", () => {
   it.each([
     [
       "a source twice, whatever its hours",
-      [collectionMember(), { ...collectionMember(), hours: LATE_NIGHT }],
+      [
+        collectionMember("ads"),
+        { ...collectionMember("ads"), hours: LATE_NIGHT },
+      ],
       "members",
     ],
     [
@@ -278,14 +273,14 @@ describe("channel bucket routes", () => {
     ],
     [
       "only one of the hours",
-      [{ ...collectionMember(), hours: { startMinute: 60 } }],
+      [{ ...collectionMember("ads"), hours: { startMinute: 60 } }],
       "members[0].hours.endMinute",
     ],
     [
       "hours past the end of the day",
       [
         {
-          ...collectionMember(),
+          ...collectionMember("ads"),
           hours: { startMinute: 60, endMinute: 24 * 60 },
         },
       ],
@@ -293,7 +288,12 @@ describe("channel bucket routes", () => {
     ],
     [
       "hours that start and end together",
-      [{ ...collectionMember(), hours: { startMinute: 60, endMinute: 60 } }],
+      [
+        {
+          ...collectionMember("ads"),
+          hours: { startMinute: 60, endMinute: 60 },
+        },
+      ],
       "members[0].hours.endMinute",
     ],
   ])("refuses %s", async (_, members, path) => {
@@ -315,7 +315,7 @@ describe("bucket writes and the schedule", () => {
     const shape = await readScheduleShape(db, CHANNEL_ID);
     const before = await readRevisions(db);
 
-    await putBucket(server, COMMERCIALS_URL, [collectionMember()]);
+    await putBucket(server, COMMERCIALS_URL, [collectionMember("ads")]);
 
     const after = await readScheduleEntries(db, CHANNEL_ID);
     expect(after[0]).toEqual(entries[0]);
@@ -357,13 +357,13 @@ describe("bucket writes and the schedule", () => {
     const { server, db } = await midEpisode();
     const put = (members: unknown[]) =>
       putBucket(server, COMMERCIALS_URL, members);
-    await put([collectionMember()]);
+    await put([collectionMember("ads")]);
     const filled = await readRevisions(db);
     const sequence = await entrySequence(db, CHANNEL_ID);
 
-    await expect(put([collectionMember()])).resolves.toMatchObject({
+    await expect(put([collectionMember("ads")])).resolves.toMatchObject({
       status: 200,
-      body: { members: [collectionMember()] },
+      body: { members: [collectionMember("ads")] },
     });
     await expect(readRevisions(db)).resolves.toEqual(filled);
     await expect(entrySequence(db, CHANNEL_ID)).resolves.toEqual(sequence);
@@ -390,7 +390,7 @@ describe("bucket writes and the schedule", () => {
       mediaCollectionId: collectionFixture.id,
     });
     await send(server, "POST", "/channels/second/schedule/generate");
-    const members = [collectionMember()];
+    const members = [collectionMember("ads")];
     await putBucket(server, COMMERCIALS_URL, members);
     const first = await entrySequence(db, CHANNEL_ID);
     const second = await entrySequence(db, "second");
