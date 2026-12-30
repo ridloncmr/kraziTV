@@ -101,8 +101,8 @@ reviewer does not apply "the spec wins" to it.
 | Scan results       | `apps/web/src/media-library/scan-progress/scan-progress-dialog.tsx`; `apps/server/src/catalog-scan/routes/api-scan-status.ts`   | The "Next, kraziTV will look for commercial breaks" line.                                          |
 | Browser video      | `apps/web/src/tv/broadcast-player.ts` (mpegts.js)                                                                               | Previews may reuse it or use plain `<video>`; BRK-015 decides.                                     |
 
-Not built yet, and this plan does not build them: channel buckets (spec 0003)
-and Media Library's folder view (spec 0002). The quick look (MVP spec 0013) is built
+Other plans build channel buckets (spec 0003) and Media Library's folder view
+(spec 0002); neither existed when this plan was written. The quick look (MVP spec 0013) is built
 before this plan's first migration. Its tickets are in another folder, so they
 cannot be named in **Blocking dependencies**; BRK-008, BRK-011, and BRK-022
 each name the one they wait for in their notes.

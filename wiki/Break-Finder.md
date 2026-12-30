@@ -226,6 +226,13 @@ also one you asked for with **Check now**. Being stopped never counts as a
 failed check. A server that someone watches all day takes longer, and the time
 left goes up while they do.
 
+kraziTV also listens once to each commercial and other file that is not a show or
+movie, and to whatever else is in a channel's [buckets](Breaks), to learn how loud
+it is. Break Finder doesn't show this work, so it can say **All caught up** or
+**Nothing to check yet.** while FFmpeg is still busy.
+**Pause** stops this work too, but the button is there only while shows or movies
+are left to check.
+
 On Linux, with or without Docker, kraziTV also reads a drive only while nothing
 else wants it. A long backup or copy on the same drive therefore all but stops
 the work until it ends.
