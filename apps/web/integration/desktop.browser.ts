@@ -279,6 +279,13 @@ test("breaks an unbroken folder name inside the Delete media root sentence", asy
     exact: true,
   });
   await media.getByRole("button", { name: `Actions for ${path}` }).click();
+  // Only the top layer lies over the taskbar and a tray balloon, which no
+  // z-index inside a window reaches.
+  expect(
+    await media
+      .getByRole("menu")
+      .evaluate((menu) => menu.matches(":popover-open")),
+  ).toBe(true);
   await page.getByRole("menuitem", { name: "Delete…" }).click();
   const dialog = media.getByRole("dialog", { name: "Delete media root" });
   await expect(
