@@ -67,6 +67,32 @@ When a row gives fewer files than you expect, it may say why:
 Files that can't be played stay in their collection and count again once they
 can. Files that are too short stay there too, but never air.
 
+## Hours
+
+Anything in a bucket can be kept to certain hours. Say you have a collection of
+late-night ads that don't belong beside the cartoons:
+
+1. Open the collection's **…** menu in the bucket and click **Hours…**.
+2. Choose **Only during certain hours**.
+3. Set **From** to 10:00 PM and **To** to 4:00 AM, then click **OK**.
+
+The row now reads **10 PM–4 AM** under its name. Hours that end before they
+start run past midnight, as these do. They follow the server's programming
+timezone, not your browser's, and the window says which one that is. **Any
+time** takes the hours off again, and is how everything starts out.
+
+The hours belong to that row, in that bucket, on that channel. A file that is in
+two rows of a bucket can air in the hours of either one, or at any time if one of
+them has no hours.
+
+If the hours in a bucket leave part of the day with nothing to air, the bucket
+says so: "Everything here airs only from 10 PM to 4 AM, so there are no
+commercials during the day." That may be just what you want. If not, add
+something that can air the rest of the time, or widen the hours.
+
+If the bucket was changed in another window or browser, nothing is saved and what
+you chose is kept. Click **OK** again to set it.
+
 ## Commercials
 
 Commercials are the bucket that needs places inside your shows. When you add a

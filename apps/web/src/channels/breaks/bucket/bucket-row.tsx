@@ -3,13 +3,15 @@ import { filesWords } from "../../../controls/formatting/files-words.js";
 import { RowMenu } from "../../../controls/popups/row-menu.js";
 import type { ListedBucketMember } from "../../../http/contracts/channel-buckets.js";
 import { leftOutWords, memberKindWords } from "../breaks-words.js";
+import { hoursWords } from "../hours/hours-words.js";
 
-/** One thing a bucket holds: how much of it can air, why the rest cannot, and its menu. */
+/** One thing a bucket holds: how much of it can air, why the rest cannot, its hours, and its menu. */
 export function BucketRow({
   ref,
   member,
   bucketLabel,
   locked,
+  onSetHours,
   onRemove,
 }: {
   ref: Ref<HTMLTableRowElement>;
@@ -18,6 +20,7 @@ export function BucketRow({
   bucketLabel: string;
   /** Whether nothing may be changed now, because a write is under way or the list may be old. */
   locked: boolean;
+  onSetHours: () => void;
   onRemove: () => void;
 }) {
   const leftOut = leftOutWords(member);
@@ -25,6 +28,10 @@ export function BucketRow({
     <tr ref={ref}>
       <td className="path-cell">
         {member.name}
+        {/* Under the name, since a column would push the menu out of a narrow window. */}
+        {member.hours && (
+          <div className="secondary">{hoursWords(member.hours)}</div>
+        )}
         {leftOut && <div className="warning-label">{leftOut}</div>}
       </td>
       <td className="narrow-column">{memberKindWords(member)}</td>
@@ -32,7 +39,10 @@ export function BucketRow({
       <td className="narrow-column">
         <RowMenu
           label={`Actions for ${member.name} in ${bucketLabel}`}
-          items={[{ label: "Remove", disabled: locked, onSelect: onRemove }]}
+          items={[
+            { label: "Hours…", disabled: locked, onSelect: onSetHours },
+            { label: "Remove", disabled: locked, onSelect: onRemove },
+          ]}
         />
       </td>
     </tr>

@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { CheckboxOption } from "../../controls/checkbox-option/checkbox-option.js";
 import { RequestFeedback } from "../../controls/dialogs/request-feedback.js";
 import { TabbedPanel } from "../../controls/tabbed-panel/tabbed-panel.js";
+import { TimeWindowFields } from "../../controls/time-window/time-window-fields.js";
 import { useUnsavedReport } from "../../desktop/windows/use-unsaved-report.js";
 import { WindowDialog } from "../../controls/dialogs/window-dialog.js";
 import type { ProgrammingRule } from "../../http/contracts/programming.js";
@@ -309,30 +310,13 @@ function WhenFields({
         onChange={(windowOn) => edit({ windowOn })}
       />
       {draft.windowOn && (
-        <div className="field-pair">
-          <label>
-            Starts
-            <input
-              type="time"
-              required
-              value={draft.windowStart}
-              onChange={(event) => edit({ windowStart: event.target.value })}
-            />
-          </label>
-          <label>
-            Ends
-            <input
-              type="time"
-              required
-              value={draft.windowEnd}
-              onChange={(event) => edit({ windowEnd: event.target.value })}
-            />
-          </label>
-          <small className="secondary">
-            Hours that end before they start run past midnight and count as the
-            day they started.
-          </small>
-        </div>
+        <TimeWindowFields
+          startLabel="Starts"
+          endLabel="Ends"
+          hint="Hours that end before they start run past midnight and count as the day they started."
+          value={draft.window}
+          onChange={(window) => edit({ window })}
+        />
       )}
     </>
   );

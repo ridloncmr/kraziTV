@@ -11,7 +11,8 @@ import type {
   ProgrammingRule,
   SourceAssignment,
 } from "../../http/contracts/programming.js";
-import { useMutation, useResource } from "../../http/resources/use-resource.js";
+import { useMutation } from "../../http/resources/use-resource.js";
+import { useProgrammingTimezone } from "../../programming-timezone/use-programming-timezone.js";
 import { assignmentShowLabel, listNames } from "../lineup/picks/show-labels.js";
 import { useMemberNames } from "../lineup/use-member-names.js";
 import { RebuildDialog } from "../preview/rebuild-dialog.js";
@@ -46,10 +47,7 @@ export function RulesEditor({
   const { rules, collections, contentKind, changed } = programming;
   const assignments = programming.assignments.data ?? [];
   const path = `${resourcePath("channels", channelId)}/programming-rules`;
-  const timezone = useResource<{ programmingTimezone: string }>(
-    "/programming-timezone",
-    visible,
-  );
+  const timezone = useProgrammingTimezone(visible);
   const mutation = useMutation();
   const memberName = useMemberNames(
     assignments.flatMap((assignment) => assignment.members),
