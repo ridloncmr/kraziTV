@@ -203,22 +203,47 @@ files are gone from every list and no future program plays them, and the next
 purge deletes what is left of their history.
 
 A removal holds the database connection from its first read to its commit, and
-a channel due to change programs waits for it. Measured on 2026-12-29 on a
-12-core desktop, removing 10,000 or 19,500 of 20,000 files in 100 shows on 30
-channels, with one viewer whose program ends 1 s into the removal and an FFmpeg
-that takes 1.7 s to start:
+a channel due to change programs waits for it. A viewer is cut off when the next
+program is not on the air eight seconds after the last one ends. What decides
+that is whether the removal changes the next program:
 
-| The machine                     | Load     | Connection held | Next program      | Viewer cut off |
-| ------------------------------- | -------- | --------------- | ----------------- | -------------- |
-| Cores free                      | 13 to 22 | 2.5 to 2.9 s    | 3.4 to 3.7 s late | 0 of 4 runs    |
-| Every core kept busy on purpose | 13 to 17 | 4.3 to 7.7 s    | 5.7 to 6.2 s late | 1 of 4 runs    |
-| Beside other test runs          | 11 to 27 | 2.8 to 13.0 s   | 4.2 to 7.1 s late | 2 of 6 runs    |
+- **It does not.** The worker airs the program it had prepared as soon as the
+  removal commits, however many removals follow each other
+  ([ADR 0008](../../../../adrs/0008-shared-active-channel-stream-workers.md),
+  amended on 2026-12-29).
+- **It does**, because the program's own file goes, or the schedule moves. FFmpeg
+  starts on the new one after the commit, which takes about 1.7 s more. The new
+  program counts as airing once its start has passed, so no later removal
+  replaces it.
 
-Load is the one-minute average around the removal, which lags behind what the
-machine is doing. A viewer is cut off when the next program is not ready eight
-seconds after the last one ends. No one step takes most of the time: about half
-is regenerating the channels, some 35 ms each. Splitting the transaction would
-let a removal stop halfway, so it stays whole.
+Measured on 2026-12-29 on a 12-core desktop with 20,000 files in 100 shows on 30
+channels that all play every show, one viewer whose program ends 1 s into the
+first removal, and an FFmpeg that takes 1.7 s to start:
+
+| Removal                                                 | Cores idle | Connection held   | Next program       | Cut off |
+| ------------------------------------------------------- | ---------- | ----------------- | ------------------ | ------- |
+| 4 of 100 files, 0 or 1 s apart, next program kept       | 3 to 7     | 1.5 to 3.0 s each | 1.1 to 2.4 s late  | 0 of 4  |
+| The same, next program replaced                         | 5 to 9     | 1.5 to 2.3 s each | 3.0 to 4.1 s late  | 0 of 7  |
+| 19,500 files, next program kept                         | 0          | 4.0 to 4.2 s      | 3.1 to 3.3 s late  | 0 of 2  |
+| 19,500 files, next program deleted                      | 0          | 4.1 s             | 4.9 s late         | 0 of 1  |
+| 10,000 files, 80 of them in each of 150 buckets         | 0 and 9    | 4.0 and 2.5 s     | 4.8 and 3.2 s late | 0 of 2  |
+| 10,000 files, 800 of them in each of 150 buckets        | 7 and 9    | 3.9 and 3.3 s     | 3.0 and 4.1 s late | 0 of 2  |
+| 10,000 files, 4,000 added singly to each of 150 buckets | 1          | 12.1 and 12.8 s   | never              | 2 of 2  |
+
+The limit is therefore how long one removal holds the connection past the end of
+the program: about eight seconds when the next program stays, and about six when
+the removal deletes it. Neither was reached without filled buckets here, but an
+earlier run with every core busy held the connection for 7.7 s and cut off a
+viewer whose next program was deleted. Buckets add most: in the last row they
+hold 600,000 files added one at a time, where an owner would add a collection.
+
+No one step takes most of the time without buckets: about half is regenerating
+the channels, some 35 ms each. Splitting the transaction would let a removal stop
+halfway, so it stays whole. A second database connection for looking up what airs
+next was measured and left out. It cannot see the new schedule before the commit,
+and after it a lookup takes 5 ms on either connection, so it does not help the
+viewer who is cut off. It only spares a program that stays its FFmpeg start when
+the lookup itself falls into the removal: 1.1 s late instead of 2.5 s.
 
 Steps 2 and 3 use set-based statements keyed by root or by a JSON list of item
 IDs, never one statement per item, so removing a root with thousands of items
@@ -459,12 +484,12 @@ chose is not silent. ADR 0003 was amended on 2026-10-07 to allow it, and the
 
 Resolved on 2026-12-29:
 
-- **The purge waits ten seconds after a removal.** Each purge advances the
-  schedule revision of the channels it touches, so a channel stream worker
-  preparing its next program has to prepare again. A worker has eight seconds to
-  change programs, and a big removal can use up most of them, so the purge stays
-  out of the way until they are over. A server that stops first, or while a
-  purge runs, purges the rest at its next start.
+- **The purge waits ten seconds after a removal.** Each of its transactions
+  holds the database connection, and a channel stream worker due to change
+  programs waits for it. A worker has eight seconds for that, and a big removal
+  can use up most of them, so the purge stays out of the way until they are over.
+  A server that stops first, or while a purge runs, purges the rest at its next
+  start.
 
 Resolved on 2026-10-07:
 
