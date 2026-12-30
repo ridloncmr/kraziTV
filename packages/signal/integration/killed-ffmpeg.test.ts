@@ -314,14 +314,13 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     // Counted from the boundary: the episode was read ahead of its airtime, so
     // the viewer already held all of it and delivery paused before then, as it
     // does before every boundary (ADR 0016).
-    expect(
-      longestGapMs(
-        [boundaryAt, ...channel.arrivals],
-        boundaryAt,
-        // Longer than the ceiling, so a late stand-in reads as a gap over it.
-        boundaryAt + 3_000,
-      ),
-    ).toBeLessThan(RECOVERY_GAP_CEILING_MS);
+    const recoveryGapMs = longestGapMs(
+      [boundaryAt, ...channel.arrivals],
+      boundaryAt,
+      // Longer than the ceiling, so a late stand-in reads as a gap over it.
+      boundaryAt + 3_000,
+    );
+    expect(recoveryGapMs).toBeLessThan(RECOVERY_GAP_CEILING_MS);
 
     await channel.until(2 * ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
@@ -334,7 +333,10 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     // The killed program never aired: the stand-in filled its whole slot.
     const [silence, ...others] = silences(channel.chunks);
     expect(others).toEqual([]);
-    expect(silence).toBeGreaterThan(6.5);
+    // It is short of the slot by its FFmpeg's start and the frames x264 still
+    // holds when the next commit stops it. Both also delay its first output, so
+    // the pause measured above allows for them on any machine.
+    expect(silence).toBeGreaterThan((ITEM_MS - recoveryGapMs) / 1_000);
     expect(silence).toBeLessThan(9.5);
   }, 45_000);
 
@@ -360,14 +362,17 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
       { kind: "program", scheduleEntryId: "next" },
       { kind: "program", scheduleEntryId: "after" },
     ]);
-    expect(
-      longestGapMs(channel.arrivals, killedAt - 1_000, killedAt + 3_000),
-    ).toBeLessThan(RECOVERY_GAP_CEILING_MS);
+    const recoveryGapMs = longestGapMs(
+      channel.arrivals,
+      killedAt - 1_000,
+      killedAt + 3_000,
+    );
+    expect(recoveryGapMs).toBeLessThan(RECOVERY_GAP_CEILING_MS);
     await channel.finish();
 
     const [silence, ...others] = silences(channel.chunks);
     expect(others).toEqual([]);
-    expect(silence).toBeGreaterThan(6.5);
+    expect(silence).toBeGreaterThan((ITEM_MS - recoveryGapMs) / 1_000);
     expect(silence).toBeLessThan(9.5);
   }, 45_000);
 

@@ -35,6 +35,12 @@ const PROFILE: BroadcastProfile = {
   effort: "low",
 };
 
+/** Brighter than anything encoding leaves in black, darker than white text. */
+const LIT_LUMA = 100;
+
+/** Between the widths of a stand-in's words and a resume time's: 202 and 345. */
+const MIN_MESSAGE_WIDTH = 270;
+
 const NTSC = 30_000 / 1_001;
 const FILM = 24_000 / 1_001;
 
@@ -161,19 +167,25 @@ describe("real FFmpeg native canvas", () => {
     expectSteadyRate(frames.slice(offAirAt), 15);
 
     // The longest card message has black on both sides, so no letter is lost.
+    // `bbox` boxes single bright pixels. `cropdetect` averages whole columns,
+    // which a line of text never lifts off black. No text leaves no box, and
+    // `NaN` passes no limit.
     const lastSecond = (frames.at(-1)?.atS ?? 0) - 1;
     const report = runFfmpeg(
       [
         ...["-i", "pipe:0", "-an"],
-        ...["-vf", `select=gte(t\\,${lastSecond}),cropdetect=round=2:skip=0`],
+        ...["-vf", `select=gte(t\\,${lastSecond}),bbox=min_val=${LIT_LUMA}`],
         ...["-f", "null", "-"],
       ],
       "FFmpeg could not measure the card's text",
       capture,
     );
     const text = /x1:(\d+) x2:(\d+)/.exec(report);
-    expect(Number(text?.[1]), report).toBeGreaterThan(8);
-    expect(Number(text?.[2]), report).toBeLessThan(640 - 8);
+    const [left, right] = [Number(text?.[1]), Number(text?.[2])];
+    expect(left, report).toBeGreaterThan(8);
+    expect(right, report).toBeLessThan(640 - 8);
+    // Nor is it a shorter message, such as a stand-in's, 202 pixels wide here.
+    expect(right - left, report).toBeGreaterThan(MIN_MESSAGE_WIDTH);
   }, 60_000);
 
   it("airs items of different sizes on one canvas under a fixed profile", async () => {
