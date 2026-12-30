@@ -24,7 +24,8 @@ button:disabled {
 .desktop-shell {
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  /* Not hidden: the browser may still scroll a hidden overflow, as it does to show a focused field. */
+  overflow: clip;
   background: url("./northwoods.svg") center / cover;
 }
 .desktop-shortcuts {
