@@ -105,6 +105,11 @@ explains it. Every reminder follows the same rules:
 - **Never takes focus on its own.** As today, an automatic balloon never moves
   focus from the window the owner is using; one the owner opens focuses its
   main action.
+- **Stands aside for a dialog.** While a balloon would lie over a dialog of
+  the front window, it is out of sight, and it comes back, unanswered and
+  without the focus, once it would cover none. Until it has been seen, its one
+  automatic opening is not used. Clicking the icon shows it over the dialogs
+  open at that moment.
 - **A plain title and a plain sentence.** The assistant's quip is one extra
   line. The title and sentence alone always say what is wrong and what the
   button does.

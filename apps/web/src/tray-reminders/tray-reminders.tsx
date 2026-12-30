@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Tooltip } from "../controls/popups/tooltip.js";
 import type { TrayReminder, TrayStatusWords } from "./contracts.js";
 import { GreggFigure } from "./drawings/gregg-figure.js";
@@ -15,12 +15,25 @@ import {
   BALLOON_WORDS,
   REMIND_AFTER_NEW_WORDS,
 } from "./tray-reminder-words.js";
+import { frontDialogs, useCoveredDialogs } from "./use-covered-dialogs.js";
 
 // The status balloon's key; no reminder's storage key is ever this.
 const STATUS_KEY = "status";
 // Remind me after's first number and its largest (spec 0006, Tray reminders).
 const FIRST_AFTER_NEW = 5;
 const MOST_AFTER_NEW = 99;
+
+/** The open balloon, which may be standing aside for a dialog. */
+interface OpenBalloon {
+  /** Its reminder's storage key, or the status's. */
+  key: string;
+  /** Whether the owner just asked for it, so only then it takes the focus. */
+  focus: boolean;
+  /** The dialogs open when the owner asked for it, which it may cover. */
+  over: Element[];
+  /** Whether it is out of sight because it would cover any other dialog. */
+  aside: boolean;
+}
 
 /**
  * The reminder the icon carries: the one whose balloon is open, so nothing
@@ -65,6 +78,9 @@ function snooze({ storageKey, count, once }: TrayReminder): void {
  * opens by itself at most once per desktop start, the first time it leads
  * with its condition holding and its stored choice due, which may be
  * mid-session. It never blocks a window and never takes focus by itself.
+ * While it would lie over a dialog of the front window it stands aside, and
+ * comes back when it no longer would. Only a balloon that has been in sight
+ * counts as opened. Clicking the icon shows it over the dialogs open then.
  * A reminder may also offer **Remind me after** a number of new ones,
  * counted from the fewest it has been seen with since. While no
  * reminder shows, a `status` such as running lookups takes the
@@ -80,9 +96,21 @@ export function TrayReminders({
   /** Work under way the owner can read about, or undefined when there is none. */
   status?: TrayStatusWords | undefined;
 }) {
-  // The open balloon's reminder, or the status, and whether the owner asked
-  // for it, so only a balloon they opened moves focus into itself.
-  const [opened, setOpened] = useState<{ key: string; focus: boolean }>();
+  const [opened, setOpened] = useState<OpenBalloon>();
+  const balloon = useRef<HTMLDivElement>(null);
+  /** Stands the balloon aside or brings it back, never with the focus. */
+  const standAside = useCallback(
+    (covered: Element[]) =>
+      setOpened((current) => {
+        if (!current) return current;
+        const aside = covered.some((dialog) => !current.over.includes(dialog));
+        return aside === current.aside
+          ? current
+          : { ...current, aside, focus: false };
+      }),
+    [],
+  );
+  useCoveredDialogs(balloon, opened !== undefined, standAside);
   const lead = leadingReminder(reminders, opened?.key);
   // Reminders that have had their one automatic open this desktop start.
   const openedBySelf = useRef(new Set<string>());
@@ -104,12 +132,26 @@ export function TrayReminders({
     // later refresh never reopens a balloon the owner closed.
     if (leadKey === undefined || !leadHolds) return;
     if (openedBySelf.current.has(leadKey)) return;
-    openedBySelf.current.add(leadKey);
-    if (!leadDue) return;
-    setOpened((current) => current ?? { key: leadKey, focus: false });
+    if (!leadDue) {
+      openedBySelf.current.add(leadKey);
+      return;
+    }
+    // Aside until it is measured, which happens before it is painted.
+    setOpened(
+      (current) =>
+        current ?? { key: leadKey, focus: false, over: [], aside: true },
+    );
+  }, [leadKey, leadHolds, leadDue]);
+  const inSight = opened !== undefined && !opened.aside;
+  const leadInSight = inSight && opened.key === leadKey;
+  useEffect(() => {
+    // Its one automatic open is spent only once the owner could see it, so
+    // one that ends or is reloaded while it stands aside opens again.
+    if (leadKey === undefined || !leadInSight) return;
+    if (leadHolds || leadOnce) openedBySelf.current.add(leadKey);
     // Told now, however the balloon closes.
     if (leadOnce) stopReminder(leadKey);
-  }, [leadKey, leadHolds, leadDue, leadOnce]);
+  }, [leadKey, leadInSight, leadHolds, leadOnce]);
   useEffect(() => {
     if (opened?.focus) focusOnOpen.current?.focus();
   }, [opened]);
@@ -154,15 +196,23 @@ export function TrayReminders({
         <button
           className="tray-reminder-icon"
           aria-label={words.title}
-          aria-expanded={open}
-          onClick={() => setOpened({ key: shownKey, focus: true })}
+          aria-expanded={open && inSight}
+          onClick={() =>
+            setOpened({
+              key: shownKey,
+              focus: true,
+              over: frontDialogs(),
+              aside: false,
+            })
+          }
         >
           <GreggHead />
         </button>
       </Tooltip>
       {open && (
         <div
-          className="tray-balloon"
+          ref={balloon}
+          className={inSight ? "tray-balloon" : "tray-balloon aside"}
           role="dialog"
           aria-label={words.title}
           aria-describedby={sentenceId}

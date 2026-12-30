@@ -5,9 +5,10 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyStylesheet } from "../testing/apply-stylesheet.js";
 import { styleRules } from "../testing/style-rules.js";
 import {
@@ -300,4 +301,113 @@ it("keeps the balloon's rise out of reduced motion in the stylesheet that draws 
   expect(reduced.map(({ rule }) => rule.style.transitionProperty)).toEqual([
     "opacity",
   ]);
+});
+
+describe("beside a window's dialog", () => {
+  /** The box each element reports, since jsdom lays nothing out. */
+  let boxes: Map<string, DOMRect>;
+  beforeEach(() => {
+    applyStylesheet("tray-reminders/tray-reminders.css");
+    boxes = new Map([["tray-balloon", new DOMRect(700, 500, 300, 200)]]);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        return boxes.get(this.classList[0]!) ?? new DOMRect();
+      },
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll(".app-window").forEach((one) => one.remove());
+  });
+
+  /** Opens a dialog, under the balloon or clear of it, in a window. */
+  function openDialog({ covered = true, front = true } = {}) {
+    boxes.set(
+      "window-dialog",
+      covered
+        ? new DOMRect(500, 300, 420, 300)
+        : new DOMRect(280, 300, 420, 300),
+    );
+    const frame = document.createElement("section");
+    frame.className = `app-window ${front ? "active" : "inactive"}`;
+    const dialog = document.createElement("div");
+    dialog.className = "window-dialog";
+    frame.append(dialog);
+    document.body.append(frame);
+    return { frame, close: () => dialog.remove() };
+  }
+  const first = () => render(tray(reminder("first")));
+  const tray = (...reminders: TrayReminder[]) =>
+    createElement(TrayReminders, { reminders });
+  const inSight = () => waitFor(() => expect(trayBalloon()).toBeTruthy());
+  const aside = () => waitFor(() => expect(trayBalloon()).toBeNull());
+
+  it("steps aside while a dialog would be under it, and comes back unanswered without the focus", async () => {
+    first();
+    fireEvent.click(icon()!);
+    const { close } = openDialog();
+    await aside();
+    expect(icon()!.getAttribute("aria-expanded")).toBe("false");
+    (document.activeElement as HTMLElement).blur();
+
+    close();
+    await inSight();
+    expect(document.activeElement).toBe(document.body);
+    expect(storedReminder("krazitv.firstReminder")).toBeNull();
+  });
+
+  it.each([
+    ["a dialog clear of it", { covered: false }],
+    ["a dialog of a window behind", { front: false }],
+  ])("stays for %s", (_, where) => {
+    openDialog(where);
+    first();
+    expect(trayBalloon()).toBeTruthy();
+  });
+
+  it("follows the dialog's window forward, and a resize that clears it", async () => {
+    first();
+    const { frame } = openDialog({ front: false });
+    frame.className = "app-window active";
+    await aside();
+
+    boxes.set("tray-balloon", new DOMRect(1000, 700, 300, 200));
+    fireEvent(window, new Event("resize"));
+    await inSight();
+  });
+
+  it("opens over the dialog when the owner asks, and still steps aside for the next one", async () => {
+    openDialog();
+    first();
+    expect(trayBalloon()).toBeNull();
+
+    fireEvent.click(icon()!);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Do first" }),
+    );
+    openDialog();
+    await aside();
+  });
+
+  it("keeps the automatic open of a reminder that ends before it was seen", async () => {
+    const { close } = openDialog();
+    const { rerender } = first();
+    rerender(tray(ended("first")));
+    close();
+    rerender(tray(reminder("first")));
+    await inSight();
+  });
+
+  it("records a reminder of the once kind only when it is seen, even if it no longer holds", async () => {
+    const once = reminder("once", { once: true });
+    const { close } = openDialog();
+    const { rerender } = render(tray(once));
+    expect(trayBalloon()).toBeNull();
+    expect(storedReminder(once.storageKey)).toBeNull();
+
+    rerender(tray({ ...once, holds: false }));
+    close();
+    await inSight();
+    expect(storedReminder(once.storageKey)).toEqual({ never: true });
+  });
 });
