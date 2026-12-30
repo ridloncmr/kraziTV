@@ -192,7 +192,9 @@ export function CatalogPicker({
           onChange={results.setOffset}
         />
       )}
-      {results.data &&
+      {/* The page before stays while the next loads, and its total says
+          nothing about the filter now in use. */}
+      {results.current &&
         total === 0 &&
         (narrowed ? (
           <p className="empty-state">{narrowed}</p>

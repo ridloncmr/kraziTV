@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -278,6 +279,40 @@ it("offers Open Media Library when the catalog itself is empty, not when the own
   expect(
     screen.queryByRole("button", { name: "Open Media Library" }),
   ).toBeNull();
+});
+
+it("says nothing about the catalog while the page without the filter is still read", async () => {
+  const api = serveEditor([]);
+  api.reply("/media-roots", []);
+  api.reply("/media-items/search", { items: [], total: 0 }, "POST");
+  mountEditor();
+  await screen.findByText(/^The catalog is empty/);
+  const toggleMissing = () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Missing" }));
+    click("Apply");
+  };
+  toggleMissing();
+  await screen.findByText(
+    "No cataloged media outside this collection matches these filters.",
+  );
+
+  api.hold("/media-items/search", "POST");
+  const reads = api.requestsTo("/media-items/search").length;
+  toggleMissing();
+  await waitFor(() =>
+    expect(api.requestsTo("/media-items/search")).toHaveLength(reads + 1),
+  );
+  expect(screen.queryByText(/The catalog is empty/)).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Open Media Library" }),
+  ).toBeNull();
+
+  // The answer may say it: here nothing is there at all.
+  await act(async () => {
+    api.release("/media-items/search", { items: [], total: 0 }, "POST");
+  });
+  await screen.findByText(/^The catalog is empty/);
 });
 
 it("toggles catalog and member rows from anywhere on the row except its buttons", async () => {
