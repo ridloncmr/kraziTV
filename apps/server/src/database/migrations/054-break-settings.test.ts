@@ -20,6 +20,9 @@ const SETTINGS: Insertable<ChannelBreakSettingsTable> = {
   ads_in_movies: "heavy",
   movie_breaks: "before_and_after_only",
   longest_break_minutes: 10,
+  infomercial_start_minute: 120,
+  infomercial_end_minute: 300,
+  hide_infomercial_titles: 0,
   created_at: FIXTURE_TIME,
   updated_at: FIXTURE_TIME,
 };

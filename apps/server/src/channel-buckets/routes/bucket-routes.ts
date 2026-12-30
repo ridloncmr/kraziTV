@@ -68,12 +68,14 @@ export function registerBucketRoutes(
     const resolved = await buckets.readForChannel(id);
     if (resolved === undefined) return sendChannelNotFound(reply, id);
     // The clips themselves can number thousands, so the API only counts them.
-    return resolved.map(({ bucket, members, clips }) => ({
+    return resolved.map(({ bucket, members, clips, givesWindow }) => ({
       bucket,
       fingerprint: bucketFingerprint(members),
       clipCount: clips.length,
       totalDurationMs: clips.reduce((sum, clip) => sum + clip.durationMs, 0),
       members,
+      // Left out of every other bucket's answer, where it is undefined.
+      givesWindow,
     }));
   });
 

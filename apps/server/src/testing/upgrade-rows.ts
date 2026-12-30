@@ -269,6 +269,10 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
     insert into channel_clip_progress
       (channel_id, cycle_key, sequence_number, progress)
     values ('channel', 'commercial', 162, '{"cycle":1}');`,
+
+  57: `
+    update channel_break_settings set infomercial_start_minute = 1380,
+      infomercial_end_minute = 251, hide_infomercial_titles = 1;`,
 };
 
 /** One row of any table, by column name. */
