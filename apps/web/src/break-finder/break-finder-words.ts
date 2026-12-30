@@ -24,7 +24,7 @@ export const PROGRESS_LABEL = "Files checked";
 export const WHAT_TO_EXPECT =
   "This can take days for a large library and keeps your processor busy. Faster computers finish sooner, and your channels keep playing.";
 
-const NOTHING_CAN_BE_CHECKED = "Nothing can be checked right now";
+export const NOTHING_CAN_BE_CHECKED = "Nothing can be checked right now";
 
 /** Why the files in line are not being checked, whatever else holds them up. */
 export const CANNOT_START_FFMPEG =

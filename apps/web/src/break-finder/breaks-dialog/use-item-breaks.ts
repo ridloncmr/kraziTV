@@ -152,13 +152,15 @@ export function useItemBreaks({ id }: MediaItem, visible: boolean) {
       }),
     /**
      * Whether a check asked for here, or any under way, is not over yet. Until
-     * the first read after asking, the old one cannot say so.
+     * the first read after asking, the old one cannot say so. One that waits for
+     * FFmpeg to start again may be asked for once more, which tries it at once.
      */
     isLooking:
       breaks?.request === "checking" ||
       check.pending ||
       (asked !== undefined &&
-        (breaks?.request === "waiting" || asked.over === read.data)),
+        ((breaks?.request === "waiting" && !breaks.cannotStartFfmpeg) ||
+          asked.over === read.data)),
     isLoading: read.loading && breaks === undefined && !read.error,
     isEditing: editCount > 0,
     message,

@@ -1,6 +1,7 @@
 import type { ProcessExit, ProcessSpawner } from "@krazitv/process";
 
 import { describeFailedExit } from "../../child-process/describe-failed-exit.js";
+import { isNotStartedExit } from "../../child-process/is-not-started-exit.js";
 import {
   runChildProcess,
   type StopReason,
@@ -55,6 +56,7 @@ function exitFailure(
   if (stop.aborted) return stopError(stop.reason as StopReason, timeoutMs);
   const failure = describeFailedExit("ffprobe", exit, stderrTail);
   if (failure === undefined) return undefined;
+  if (isNotStartedExit(exit)) return spawnError(failure);
   return new MediaProbeError(
     exit.signal === null ? "exited_with_error" : "terminated_by_signal",
     failure,
@@ -79,7 +81,7 @@ export function stopError(
   }
 }
 
-/** Normalizes synchronous and asynchronous spawn failures alike. */
+/** Words every ffprobe that could not be run alike, however that was noticed. */
 function spawnError(cause: unknown): MediaProbeError {
   const detail = cause instanceof Error ? cause.message : String(cause);
   return new MediaProbeError(

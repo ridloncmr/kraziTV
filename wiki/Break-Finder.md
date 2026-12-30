@@ -96,7 +96,11 @@ name the wrong place. The server log says what went wrong.
 This is not your files' fault, so none is marked as failed. They stay in line
 under **Up next**, and so does one you asked for. kraziTV tries again every ten
 minutes and goes on by itself once FFmpeg starts. To have it try right away,
-press **Check next** on a file, or **Check now** while paused.
+press **Check next** on a file, or **Check now** while paused. The message goes
+away a few seconds after FFmpeg starts.
+
+The [**Breaks** window](#correcting-breaks) of a file that is waiting says the
+same, and its **Check now** or **Check again** also tries right away.
 
 ## The four lists
 

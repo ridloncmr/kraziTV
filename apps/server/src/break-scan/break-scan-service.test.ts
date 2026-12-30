@@ -66,6 +66,7 @@ describe("BreakScanService", () => {
       finishedAt: FIXTURE_TIME + 20_000,
       failureReason: null,
       request: null,
+      cannotStartFfmpeg: false,
       noBreaks: false,
       isEdited: false,
       isFileChanged: false,

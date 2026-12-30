@@ -38,7 +38,8 @@ export function filesLeftToLookUp(
 /**
  * Whether kraziTV is going to look for breaks by itself but has not started
  * since the server did: it waits for a media scan, or for files the owner asked
- * for. The news of the first start needs another read then.
+ * for. The news of the first start needs another read then. It is not about to
+ * start while FFmpeg cannot be, which may last for days.
  */
 export function willStartUnasked(
   breakScan: BreakScanStatus | undefined,
@@ -46,6 +47,7 @@ export function willStartUnasked(
   return (
     breakScan !== undefined &&
     !breakScan.hasStartedUnasked &&
+    !breakScan.cannotStartFfmpeg &&
     breakScan.uncheckedShows.count > 0 &&
     (breakScan.state === "running" ||
       breakScan.state === "waiting_for_media_scan")
@@ -156,6 +158,7 @@ export function trayReminders({
   const newFilesFound = waiting.length > 0 && !jobRunning;
   const lookingForBreaks =
     breakScan?.hasStartedUnasked === true &&
+    !breakScan.cannotStartFfmpeg &&
     (breakScan.state === "running" ||
       breakScan.state === "waiting_for_media_scan");
   const uncheckedShows = breakScan?.uncheckedShows ?? {

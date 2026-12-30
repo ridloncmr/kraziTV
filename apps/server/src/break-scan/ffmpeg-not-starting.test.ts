@@ -132,6 +132,64 @@ describe("BreakScanService, while FFmpeg cannot be started", () => {
     expect(service.progress().cannotStartFfmpeg).toBe(false);
   });
 
+  it("says FFmpeg starts again while it still decodes, and after that is called off", async () => {
+    const context = await setUp();
+    const { service, overview, clock } = context;
+    await service.request("d");
+    await context.failToStart(1);
+    await expect(service.read("d")).resolves.toMatchObject({
+      request: "waiting",
+      cannotStartFfmpeg: true,
+    });
+
+    await service.request("d");
+    await context.started(2);
+    // One that cannot start would look the same for a moment.
+    await expect(overview.status()).resolves.toMatchObject({
+      cannotStartFfmpeg: true,
+    });
+    clock.advance(5_000);
+    await expect(overview.status()).resolves.toMatchObject({
+      cannotStartFfmpeg: false,
+      counts: { checking: 1 },
+    });
+    await expect(service.read("d")).resolves.toMatchObject({
+      request: "checking",
+      cannotStartFfmpeg: false,
+    });
+
+    await service.shutdown();
+    expect(service.progress().cannotStartFfmpeg).toBe(false);
+  });
+
+  it("says FFmpeg starts while one check decodes beside one it could not start for", async () => {
+    const context = await setUp(2);
+    context.service.lookAgain();
+    await context.started(2);
+    context.clock.advance(5_000);
+    context.detector.started[0]?.reject(NOT_STARTED());
+    await letItSpin();
+    expect(context.service.progress()).toMatchObject({
+      cannotStartFfmpeg: false,
+      running: new Map([["b", expect.any(Number)]]),
+    });
+  });
+
+  it("does not say that work began by itself until FFmpeg started on a file", async () => {
+    const context = await setUp();
+    const { service, clock } = context;
+    service.lookAgain();
+    await context.started(1);
+    expect(service.progress().hasStartedUnasked).toBe(false);
+    await context.failToStart(1);
+    expect(service.progress().hasStartedUnasked).toBe(false);
+
+    await context.passRest();
+    await context.started(2);
+    clock.advance(5_000);
+    expect(service.progress().hasStartedUnasked).toBe(true);
+  });
+
   it("still counts the tries of a file that FFmpeg starts on and fails", async () => {
     const context = await setUp();
     const { service, overview } = context;

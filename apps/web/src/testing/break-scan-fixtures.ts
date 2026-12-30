@@ -74,6 +74,7 @@ export function itemBreaks(overrides: Partial<ItemBreaks> = {}): ItemBreaks {
     failureKind: null,
     failureReason: null,
     request: null,
+    cannotStartFfmpeg: false,
     durationMs: 40 * 60_000,
     breakPoints: [],
     ...overrides,

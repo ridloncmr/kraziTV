@@ -1,17 +1,12 @@
 import type { DecodeTools } from "../../child-process/contracts.js";
 import { describeFailedExit } from "../../child-process/describe-failed-exit.js";
+import { isNotStartedExit } from "../../child-process/is-not-started-exit.js";
 import {
   runChildProcess,
   type ChildProcessOptions,
 } from "../../child-process/run-child-process.js";
 import { BreakDetectionError } from "../break-detection-error.js";
 import { FfmpegStartError } from "../ffmpeg-start-error.js";
-
-/**
- * What a program that starts another, such as `ionice` or a shell, exits with
- * when it cannot. FFmpeg itself ends with neither.
- */
-const NOT_STARTED_CODES: readonly (number | null)[] = [126, 127];
 
 /**
  * Runs one FFmpeg decode to its end and returns what it wrote to stdout.
@@ -41,7 +36,7 @@ export async function runFfmpegDecode(
   if (stop.signal.aborted) return undefined;
   const failure = describeFailedExit("FFmpeg", exit, stderrTail);
   if (failure === undefined) return stdout;
-  throw NOT_STARTED_CODES.includes(exit.code)
+  throw isNotStartedExit(exit)
     ? new FfmpegStartError(failure)
     : new BreakDetectionError(failure);
 }

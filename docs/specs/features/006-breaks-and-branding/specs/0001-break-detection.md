@@ -187,6 +187,7 @@ Below, four tabs, each with a count and a search field:
   estimates it says why: **kraziTV can't start FFmpeg, the program it checks
   files with. Files stay in line until it can. The server log says what went
   wrong.** Every file keeps its place in Up next, one the owner asked for too.
+  It says so no longer once FFmpeg has run on a file for a few seconds.
 - **Check next** on an Up next row moves it to the front.
 - **Check again** on a Checked row checks that one file again, as below.
 - Skipped files are listed under **Uses chapter marks**, where the button reads
@@ -207,6 +208,8 @@ the sentence says it plainly too.
   only its action and ✕, and never keeps the tray icon. The balloon then stays
   until the owner closes it, even if the work ends first: nobody may have been
   there to read it. Only pausing closes it, so the second can take its place.
+- The first waits until FFmpeg has started on a file, so it is never spent while
+  nothing can be checked.
 - With more than one channel with commercials, the second says "some channels"
   in place of "channel 12".
 - Both open only while no media scan or lookup runs, after which an earlier
@@ -243,7 +246,9 @@ on a file that has not been checked yet, so the owner need not wait.
 **Check again** puts the file ahead of everything waiting, and it starts as soon
 as a place is free. It runs even while Break Finder is paused, and the rest stay
 paused. It still waits for a media scan. The dialog shows **Looking for breaks**
-until it finishes, then the new results. The old breaks stay in use until then,
+until it finishes, then the new results. While FFmpeg cannot be started it says
+**Nothing can be checked right now** and why, in Break Finder's words, and the
+button stays usable, since pressing it tries at once. The old breaks stay in use until then,
 and stay if the check fails.
 
 The owner's edits always win. A later scan never changes a point the owner set
@@ -544,7 +549,8 @@ What could be tried next, none of it built:
   disk while its root can be read: it is checked once it is back. A file that is
   there but cannot be read, as when kraziTV lacks permission, is a failed file.
 - **FFmpeg or ffprobe that cannot be started is not the file's fault either**, as
-  when it is missing, may not be run, or the system is out of processes. No try
+  when it is missing, may not be run, lacks a library, or the system is out of
+  processes. No try
   is counted, and the file keeps its turn and the owner's request. No more checks
   start; kraziTV tries again every ten minutes, or at once when the owner asks
   for a file, and goes on by itself once FFmpeg starts. A file that FFmpeg starts

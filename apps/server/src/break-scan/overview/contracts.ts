@@ -91,7 +91,7 @@ interface UncheckedShows {
 /** What Break Finder shows above its lists, and what the tray reminds of. */
 export interface BreakScanStatus {
   state: OverviewState;
-  /** Whether kraziTV has started a check nobody asked for since the server started. */
+  /** Whether FFmpeg has started on a file nobody asked for since the server did. */
   hasStartedUnasked: boolean;
   /** Whether FFmpeg could not be started when last tried, so no file is checked. */
   cannotStartFfmpeg: boolean;

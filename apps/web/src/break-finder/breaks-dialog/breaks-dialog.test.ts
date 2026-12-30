@@ -993,6 +993,29 @@ it("still offers a check of a file only moved up in line, which a pause holds up
   expect(text()).toContain("Looking for breaks");
 });
 
+it("says why a file asked for is not checked while FFmpeg cannot be started, and can be asked again", async () => {
+  const { api, text } = await openDialog(UNCHECKED);
+  const heldUp = {
+    ...UNCHECKED,
+    request: "waiting" as const,
+    cannotStartFfmpeg: true,
+  };
+  acceptCheck(api, heldUp);
+  await press("Check now");
+  expect(text()).toContain("Nothing can be checked right now");
+  expect(text()).toContain(
+    "kraziTV can't start FFmpeg, the program it checks files with. Files stay in line until it can.",
+  );
+  expect(text()).not.toContain("Looking for breaks");
+  expect(text()).not.toContain("It starts as soon as");
+
+  acceptCheck(api, { ...UNCHECKED, request: "checking" });
+  await press("Check now");
+  expect(api.requestsTo(CHECK)).toHaveLength(2);
+  expect(text()).toContain("Looking for breaks");
+  expect(text()).not.toContain("FFmpeg");
+});
+
 it("offers no check of a file replaced since the last media scan", async () => {
   const { text } = await openDialog({
     ...THREE,
