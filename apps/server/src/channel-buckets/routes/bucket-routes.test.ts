@@ -353,7 +353,7 @@ describe("bucket writes and the schedule", () => {
     ).toMatchObject([{ channelId: CHANNEL_ID }]);
   });
 
-  it("regenerates when the last member leaves, and not when nothing changes", async () => {
+  it("regenerates after the airing entry when the last member leaves, and not when nothing changes", async () => {
     const { server, db } = await midEpisode();
     const put = (members: unknown[]) =>
       putBucket(server, COMMERCIALS_URL, members);
@@ -373,6 +373,9 @@ describe("bucket writes and the schedule", () => {
       schedule: filled.schedule + 1,
       configuration: filled.configuration + 1,
     });
+    const [kept, next] = await entrySequence(db, CHANNEL_ID);
+    expect(kept).toBe(sequence[0]);
+    expect(next).toBeGreaterThan(sequence.at(-1)!);
   });
 
   it("holds one collection in the same bucket on two channels, regenerating only the one written", async () => {

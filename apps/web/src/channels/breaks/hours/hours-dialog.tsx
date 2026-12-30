@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { CheckboxOption } from "../../../controls/checkbox-option/checkbox-option.js";
 import { RequestFeedback } from "../../../controls/dialogs/request-feedback.js";
 import { WindowDialog } from "../../../controls/dialogs/window-dialog.js";
@@ -15,6 +15,7 @@ import { memberKey } from "../../../media-search/collection-or-item-search.js";
 import { useProgrammingTimezone } from "../../../programming-timezone/use-programming-timezone.js";
 import { bucketName } from "../breaks-words.js";
 import { useBucketWrite } from "../bucket/use-bucket-write.js";
+import { useOutcomeFocus } from "../bucket/use-outcome-focus.js";
 
 /**
  * Sets when one member of a bucket may air. A failed write keeps the dialog
@@ -50,9 +51,7 @@ export function HoursDialog({
   const choice = useId();
   const [limited, setLimited] = useState(member.hours !== null);
   const [draft, setDraft] = useState(() => toTimeWindowDraft(member.hours));
-  // Saving switches every control off, which would drop the focus out of the
-  // dialog, so it waits with the outcome.
-  const outcome = useRef<HTMLDivElement>(null);
+  const outcome = useOutcomeFocus(saving.error);
   const isGone = !members.some(({ source }) => memberKey(source) === key);
   // Could mean no time at all or all day, so the server refuses it as well.
   const isSameTime = limited && draft.start !== "" && draft.start === draft.end;
