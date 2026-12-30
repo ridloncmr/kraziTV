@@ -74,8 +74,9 @@ export class MediaItemRepository {
    * loading the catalog. Exclusions bind as one JSON parameter, so any number
    * of IDs stays under SQLite's parameter limit. A folder that is not in its
    * media root matches nothing, as any other unknown filter value does. A
-   * breaks filter is worked out last, over only what everything else keeps, and
-   * before paging, so pages and `total` count the same rows.
+   * breaks filter keeps shows only, since nothing airs inside a clip or an
+   * infomercial. It is worked out last, over only what everything else keeps,
+   * and before paging, so pages and `total` count the same rows.
    */
   async list(query: MediaItemQuery): Promise<MediaItemPage> {
     const { folder: ref, breaks = [] } = query.filter ?? {};
@@ -99,6 +100,7 @@ export class MediaItemRepository {
         eb.and([
           ...filterConditions(eb, query.filter ?? {}),
           ...(folder === undefined ? [] : [isBelowFolder(eb, folder)]),
+          ...(breaks.length === 0 ? [] : [isShow(eb)]),
         ]),
       );
     if (breaks.length === 0) {

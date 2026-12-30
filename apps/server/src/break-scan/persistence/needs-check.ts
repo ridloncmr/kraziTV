@@ -58,9 +58,10 @@ export interface RequestRow extends CheckRow {
  * Whether a stored request has its file waiting for a check by `now`. One is
  * over while its file is no show, and once the file has failed every try. One
  * that does not include files whose own marks are enough is over once they are.
- * Each stays stored until its turn all the same. A file that failed once waits only from when its retry is due, even if
- * a pause then holds it up. Either one waits at once if it has changed since it
- * failed. Everything that says what is waiting uses this.
+ * Each stays stored until its turn all the same. A file that failed once waits
+ * only from when its retry is due, even if a pause then holds it up. Either one
+ * waits at once if it has changed since it failed. Everything that says what is
+ * waiting uses this.
  */
 export function isRequestWaiting(
   row: RequestRow,

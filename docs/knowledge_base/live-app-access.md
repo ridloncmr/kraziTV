@@ -35,7 +35,8 @@ The wiki and README never show the owner's library. Their screenshots come from 
 kraziTV, the demo, at `http://localhost:3100` with its own database under
 `data/demo/`. Its media is placeholder title cards: public-domain shows and
 films that TMDB matches, and a `Commercials` folder of made-up ads that it is
-not meant to match. `localhost` keeps its session cookie apart from
+not meant to match. Every show and movie fades to black now and then, so Break
+Finder finds breaks in them. `localhost` keeps its session cookie apart from
 the real app's on `127.0.0.1`.
 
 ```sh
@@ -49,6 +50,8 @@ node scripts/live-app/readme-screenshots.mjs   # docs/images/, arranged desktop 
 
 - The seed runs once. To start over, stop the demo, delete `data/demo/db`,
   start it, and seed again.
+- Media made before BRK-025 has no fades. Delete `data/demo/media` before
+  making it again, or Break Finder finds nothing in it.
 - `scripts/demo-library/library.mjs` lists the titles; the names at the top
   of both screenshot scripts are objects the seed creates. Change them together.
 - Before each shot the script swaps the demo's media folder for `/media` and
