@@ -924,10 +924,11 @@ schedule rows, and a transition commits only if it still matches.
   name an item with the same content, start, and end. Content is the media item
   and the offset the item starts at in it, not a viewer's join offset.
   `TransitionCandidate` carries the channel, cursor, and end today, so it gains
-  the start, media item, and offset. A regenerated entry keeps its ID when it
-  airs the same file from the same start to the same end, though its breaks may
-  differ, so the end of the entry alone proves nothing. PROMO-009 adds a revision
-  check for a promo, whose words depend on later entries.
+  the start, media item, and offset. Among the first 500 entries a regeneration
+  writes, which always hold the next program, one keeps its ID when it airs the
+  same file from the same start to the same end, though its breaks may differ,
+  so the end of the entry alone proves nothing. PROMO-009 adds a revision check
+  for a promo, whose words depend on later entries.
 - Public API responses for channel state and the playout timeline say which
   entry an item belongs to and whether it is a clip, and never a media path.
 

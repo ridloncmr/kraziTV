@@ -15,14 +15,14 @@ import type { ScheduleService } from "../schedule-service.js";
 export const EXTENSION_DELAY_MS = PREPARE_LEAD_MS + RECOVERY_TIMEOUT_MS;
 
 // A channel of very short items is looked up again before each wait is over.
-// This long after the first lookup that put an extension off, one extends first,
-// so its coverage cannot run out.
+// This long after the first lookup that put an extension off, not counting its
+// wait for its turn, one extends first, so its coverage cannot run out.
 const LONGEST_EXTENSION_DELAY_MS = 60_000;
 
 interface WaitingChannel {
   log: ScheduleLog;
   dueAt: number;
-  /** When a lookup first put it off; waiting for its turn is not being put off. */
+  /** When a lookup first put it off, moved on by the time it then queued. */
   postponedAt?: number;
 }
 
@@ -64,7 +64,10 @@ export class CoverageExtender {
     const waiting = this.#waiting.get(channelId);
     if (waiting === undefined) return true;
     const now = this.schedules.now();
-    waiting.postponedAt ??= now;
+    // Overdue, it has been waiting for its turn, which no lookup caused.
+    const queuedFor = Math.max(0, now - waiting.dueAt);
+    waiting.postponedAt =
+      waiting.postponedAt === undefined ? now : waiting.postponedAt + queuedFor;
     // Either way: a clock set back must not put it off for longer.
     if (Math.abs(now - waiting.postponedAt) >= LONGEST_EXTENSION_DELAY_MS) {
       this.#waiting.delete(channelId);

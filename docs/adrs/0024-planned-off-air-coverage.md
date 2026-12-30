@@ -94,9 +94,9 @@ Three ADR 0003 rules assume every transmitted instant has a schedule entry:
   any input that determines off-air time, advances `scheduleRevision` exactly
   once in the same commit. A reservation create, edit, or delete commits with
   its regeneration in one immediate transaction and advances the revision once
-  even when no entry changes. No second counter is added, so the transition
-  coordinator's single revision check invalidates stale off-air and program
-  preparations alike.
+  even when no entry changes. No second counter is added. The transition
+  coordinator does not compare revisions: it finds a stale off-air or program
+  preparation by the airing item itself, as amended on 2026-12-29.
 - **An airing off-air interval is protected like an airing entry.** The
   regeneration boundary is the end of the airing playout item, program or
   off-air interval. Routine edits keep an airing interval's content, end, and
@@ -128,9 +128,8 @@ Three ADR 0003 rules assume every transmitted instant has a schedule entry:
   that program left the schedule, by purge, interruption, or an earlier gap
   repair, the interval also covers that earlier empty time, which is in the
   past. The guide shows it **Off air** rather than empty.
-- Reservation writes always advance the revision, so a worker may discard a
-  still-valid preparation after an edit that changed nothing it airs. That
-  costs one fresh selection at the boundary and never a wrong commit.
+- Reservation writes always advance the revision, but an edit that changed
+  nothing a worker airs next leaves its preparation valid.
 - Every playout read and the transition coordinator read reservations in the
   same snapshot or immediate transaction as entries.
 - An off-air interval's identity is its end instant, so concurrent coverage

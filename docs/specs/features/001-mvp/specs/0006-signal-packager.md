@@ -303,8 +303,8 @@ Conceptual interface:
 ```ts
 type TransitionCandidate = {
   channelId: string;
-  scheduleEntryId: string;
-  scheduleRevision: number;
+  cursor: PlayoutCursor;
+  endsAt: number;
 };
 
 interface TransitionCoordinator {
@@ -317,9 +317,10 @@ interface TransitionCoordinator {
 
 The production persistence adapter implements this boundary with the same
 connection-pinned SQLite `BEGIN IMMEDIATE` mechanism as schedule mutation. After
-acquiring write authority, it obtains the boundary time, reads the persisted
-revision, and confirms that the candidate schedule entry is the entry covering
-that time (`startsAt <= boundaryTime < endsAt`). The spike injects an in-memory
+acquiring write authority, it obtains the boundary time and confirms that the
+candidate's schedule entry, or off-air time, covers that time
+(`startsAt <= boundaryTime < endsAt`) and still ends where it was prepared to,
+whatever the schedule revision is now. The spike injects an in-memory
 fake with the same observable result. Persistence implementation and dependency
 wiring stay outside `packages/signal`.
 
@@ -349,12 +350,13 @@ request starts a fresh worker.
 
 Schedule regeneration uses its transaction's time after acquiring the same
 write authority. If regeneration acquires authority first, it commits its new
-revision before the worker can validate, so the worker discards the stale
-preparation. If the worker commits the transition first, later regeneration sees
-the newly current entry and preserves it. An item must never be committed before
-its scheduled boundary merely to avoid this coordination.
+revision before the worker can validate, so the worker discards a preparation
+whose item that regeneration removed, replaced, or gave another end. If the
+worker commits the transition first, later regeneration sees the newly current
+entry and preserves it. An item must never be committed before its scheduled
+boundary merely to avoid this coordination.
 
-Revision revalidation is required even when no in-process schedule-change
+Revalidating the item is required even when no in-process schedule-change
 notification was observed. A notification may invalidate the queue earlier,
 but it is an optimization rather than the correctness mechanism. Consequently,
 an active worker cannot maintain a long authoritative queue independent of the
@@ -491,7 +493,7 @@ Kysely read transaction. The adapter returns only the completed domain result;
 the worker cannot combine a revision from one call with items from another.
 
 The provider has no separate revision read. The TransitionCoordinator
-revalidates a candidate's schedule revision itself, under write authority,
+revalidates a candidate's item and its end itself, under write authority,
 inside the transition coordination boundary.
 
 For the MVP, `afterScheduleEntryId` is the continuation cursor because each
@@ -724,7 +726,7 @@ Important boundaries:
   prefetch, transition orchestration through an injected coordinator, startup
   buffering, stream fan-out, late-join stream initialization, and subscriber
   isolation. It does not own persistence or transaction mechanics.
-- TransitionCoordinator owns atomic schedule-revision/entry revalidation and
+- TransitionCoordinator owns atomic revalidation of the prepared item and
   synchronous prepared-item commit. Its production adapter owns the SQLite
   immediate-transaction mechanics; the spike may inject an in-memory fake.
 - SignalPackager prepares selected media and performs the worker's synchronous
@@ -863,14 +865,15 @@ boundaries, so the boundary gap remains below the selected 2,000 ms ceiling.
 - Every item is transcoded to the fixed MVP compatibility profile.
 - A viewer connected to a channel stream remains connected when the current playout item ends and the next scheduled item begins.
 - A schedule regeneration while a worker is active preserves the current item,
-  invalidates future candidates selected under the old `scheduleRevision`, and
-  transitions to the item selected from the new materialized schedule.
+  invalidates future candidates whose item is gone, was replaced, or ends
+  elsewhere, and transitions to the item selected from the new materialized
+  schedule.
 - Preparing a future item does not commit it to the broadcast, and a stale or
   unused preparation can be discarded without changing session output.
 - At every following-item boundary, the worker delegates to its injected
   `TransitionCoordinator`. The production adapter acquires the same SQLite
   immediate-transaction coordination boundary used by schedule mutation,
-  revalidates the revision and entry, and invokes synchronous `commit()` before
+  revalidates the entry and its end, and invokes synchronous `commit()` before
   releasing the boundary; an in-memory fake provides the spike behavior.
 - An active channel has one committed encoder pipeline and at most one
   bounded prepared-next item; whether preparation uses a second FFmpeg process

@@ -30,7 +30,8 @@ program or off-air time, an entry's first item included. The coordinator commits
 the item when, read under write authority, the same entry, or off-air time,
 covers the instant of the commit and still ends where it was prepared to. A
 regeneration that schedules the same file at the same time again keeps the
-entry's ID, so such a program stays valid too. With the revision check, changes
+entry's ID among the first 500 entries it writes, which always hold the next
+program, so a prepared one stays valid too. With the revision check, changes
 that followed each other faster than FFmpeg starts made a worker prepare the
 same program again and again until its viewers were cut off: four deletions of
 100 files did so in every run, with most cores idle. Only a promo, whose words

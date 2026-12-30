@@ -1822,6 +1822,27 @@ describe("ScheduleService.regenerate", () => {
     expect(ids(before)).not.toContain(changed[1]?.id);
   });
 
+  it("gives a program that now ends elsewhere a new ID", async () => {
+    const { db, channelId, service, log } = await setup();
+    await service.ensureCoverage(channelId, log);
+    const before = (await readScheduleEntries(db, channelId))[1];
+    await db
+      .updateTable("media_items")
+      .set({ duration_ms: (before?.duration_ms ?? 0) + MINUTE })
+      .where("id", "=", before?.media_item_id ?? "")
+      .execute();
+
+    await service.regenerate(channelId, log);
+
+    const after = (await readScheduleEntries(db, channelId))[1];
+    expect(after).toMatchObject({
+      media_item_id: before?.media_item_id,
+      starts_at: before?.starts_at,
+      ends_at: (before?.ends_at ?? 0) + MINUTE,
+    });
+    expect(after?.id).not.toBe(before?.id);
+  });
+
   it("generates the first schedule for a channel without state", async () => {
     const { channelId, service, log } = await setup();
 

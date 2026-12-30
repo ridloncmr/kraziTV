@@ -101,7 +101,12 @@ describe("CoverageExtender", () => {
     extender.extendLater("a", log);
     expect(extender.postpone("a")).toBe(true);
 
-    clock.advance(60 * SECOND - 1);
+    // Each lookup comes before the wait is over.
+    for (let lookup = 1; lookup < 6; lookup += 1) {
+      clock.advance(10 * SECOND);
+      expect(extender.postpone("a")).toBe(true);
+    }
+    clock.advance(10 * SECOND - 1);
     expect(extender.postpone("a")).toBe(true);
     clock.advance(1);
     expect(extender.postpone("a")).toBe(false);
@@ -126,6 +131,33 @@ describe("CoverageExtender", () => {
     clock.advance(60 * SECOND);
 
     expect(extender.postpone("b")).toBe(true);
+    barrier.release();
+    await extender.shutdown();
+    expect(extended).toEqual(["a"]);
+  });
+
+  it("does not count a wait for its turn after a lookup put the extension off", async () => {
+    const barrier = createBarrier();
+    const { extender, extended, clock, log, pass } = setup((id) =>
+      id === "a" ? barrier.wait() : Promise.resolve(),
+    );
+    extender.extendLater("a", log);
+    extender.extendLater("b", log);
+    pass(EXTENSION_DELAY_MS);
+    await barrier.reached;
+    expect(extender.postpone("b")).toBe(true);
+
+    // Due after one delay, then a minute behind the other channel.
+    clock.advance(EXTENSION_DELAY_MS + 60 * SECOND);
+    expect(extender.postpone("b")).toBe(true);
+
+    // The delay before that wait still counts.
+    for (let waited = 0; waited < 40; waited += 10) {
+      clock.advance(10 * SECOND);
+      expect(extender.postpone("b")).toBe(true);
+    }
+    clock.advance(9 * SECOND);
+    expect(extender.postpone("b")).toBe(false);
     barrier.release();
     await extender.shutdown();
     expect(extended).toEqual(["a"]);

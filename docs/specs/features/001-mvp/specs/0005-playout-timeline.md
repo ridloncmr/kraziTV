@@ -104,8 +104,10 @@ and continuation cursor for a derived program playout item. The MVP does not
 create a separate `playoutItemId`. Following-item lookup finds the source
 schedule entry within the channel and continues in channel sequence order.
 Revalidating the entry prevents a worker from continuing with a cursor into
-future entries that regeneration has replaced. An entry regenerated with the same
-file at the same time keeps its ID, so the cursor into it stays valid.
+future entries that regeneration has replaced. Among the first 500 entries a
+regeneration writes, which always hold the next program, one with the same file
+at the same time keeps its ID, so the cursor into it stays valid. Later entries
+get new IDs.
 
 ### Playout Items
 
@@ -329,9 +331,9 @@ horizon that falls short is extended afterwards.
 - **When**: 11 seconds later, the longest a worker may take from a lookup to its
   commit. The extension holds the one database connection, which would hold up
   that commit. Each worker lookup starts the wait over, for at most a minute from
-  the first that did; the next lookup then extends first. Waiting for other
-  channels' extensions does not count. A clock set back holds nothing up for
-  longer than 11 seconds.
+  the first that did; the next lookup then extends first. Time spent waiting for
+  other channels' extensions does not count. A clock set back holds nothing up
+  for longer than 11 seconds.
 - **Reads that still extend at once**: a guide, XMLTV, or playout timeline
   request. One that lands between a worker's lookup and its commit makes the
   commit wait for it; the prepared item stays valid.
