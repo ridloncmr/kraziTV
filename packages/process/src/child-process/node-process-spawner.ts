@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { constants, setPriority } from "node:os";
 
 import type {
@@ -12,22 +12,58 @@ interface NodeProcessSpawnerOptions {
   /** Replaces Node's spawn, so adapter tests are deterministic. */
   spawnChild?: typeof spawn;
   /**
-   * Runs every child at the lowest priority, for background work that must
-   * give way to everything else. A child whose priority cannot be set runs at
-   * the normal one, and `onFailure` hears why.
+   * Runs every child at the lowest priority for the processor and, on Linux,
+   * for the drive, as background work that must give way to everything else.
+   * What cannot be lowered stays normal, and `onFailure` hears why.
    */
   lowPriority?: { onFailure: (error: unknown) => void };
 }
 
+/**
+ * Starts a program that reads its drives only while nothing else wants them.
+ * Set before the program begins, since a later change would miss its threads.
+ */
+const IDLE_DISK = ["ionice", "-c", "3"] as const;
+
+/**
+ * Finds the command to put before a child's own, which is none where the system
+ * has no such priority. Trying it now means no child can fail to start over it.
+ */
+function findIdleDiskCommand(
+  onFailure: (error: unknown) => void,
+): readonly string[] {
+  if (process.platform !== "linux") return [];
+  const [command, ...args] = IDLE_DISK;
+  const { error, status, stderr } = spawnSync(command, [...args, "true"], {
+    encoding: "utf8",
+  });
+  if (status === 0) return IDLE_DISK;
+  onFailure(error ?? new Error(`${command} failed: ${stderr.trim()}`));
+  return [];
+}
+
 /** Adapts Node child-process events to the process port. */
 export class NodeProcessSpawner implements ProcessSpawner {
+  /** Goes before every child's own command; empty at normal priority. */
+  readonly #prefix: readonly string[];
+
   /** Spawns at normal priority with Node's own spawn unless told otherwise. */
-  constructor(private readonly options: NodeProcessSpawnerOptions = {}) {}
+  constructor(private readonly options: NodeProcessSpawnerOptions = {}) {
+    const { lowPriority } = options;
+    this.#prefix = lowPriority
+      ? findIdleDiskCommand(lowPriority.onFailure)
+      : [];
+  }
 
   /** Spawns without a shell and treats stdio closure as verified completion. */
   spawn(request: ProcessSpawnRequest): SpawnedProcess {
     const { spawnChild = spawn, lowPriority } = this.options;
-    const child = spawnChild(request.command, [...request.args], {
+    const [command = request.command, ...args] = [
+      ...this.#prefix,
+      request.command,
+      ...request.args,
+    ];
+    const child = spawnChild(command, args, {
       shell: false,
       stdio: [request.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       windowsHide: true,

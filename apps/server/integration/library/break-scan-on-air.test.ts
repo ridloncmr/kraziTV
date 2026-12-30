@@ -1,6 +1,7 @@
 // Proves a break scan at full speed leaves a channel on the air alone, on the
 // wall clock over real library files, which it only reads. Run it with
-// `test:break-scan`, alone on the machine, with BREAK_SCAN_LIBRARY set.
+// `test:break-scan`, alone on the machine, with BREAK_SCAN_LIBRARY set. Each
+// test is one run, so `-t` splits them where the machine is shared.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -82,7 +83,8 @@ afterEach(cleanUpTestEnvironment, MINUTE);
 
 /**
  * Probes files spread over the library until there are enough long ones, the
- * same for the same library. Those aired first are 1080p where it has them.
+ * same for the same library. Those aired and checked first are its largest
+ * 1080p ones for their length, which ask the most of the drive.
  */
 async function pickFiles(library: string): Promise<LibraryFile[]> {
   const prober = createMediaProber({ ...probe, ffmpegPath });
@@ -112,6 +114,9 @@ async function pickFiles(library: string): Promise<LibraryFile[]> {
   expect(files.length, "long files in the library").toBeGreaterThanOrEqual(
     FILES,
   );
+  const bitRate = ({ fileSize, durationMs }: LibraryFile) =>
+    (fileSize ?? 0) / durationMs;
+  files.sort((a, b) => bitRate(b) - bitRate(a));
   const isFullHd = ({ video }: LibraryFile) => (video?.height ?? 0) >= 1_000;
   return [
     ...files.filter(isFullHd),
@@ -258,12 +263,47 @@ async function scanAtFullSpeed({ server, db, breakScans }: Channel) {
   };
 }
 
-/** Watches one channel for ten minutes, beside a scan or without one. */
-async function watch(
-  library: string,
-  files: readonly LibraryFile[],
-  isScanned: boolean,
-) {
+/**
+ * Makes one half-minute preview after another from files the scan has not
+ * reached, as an owner looking through breaks does. Returns how to stop, which
+ * tells how long each took.
+ */
+function makePreviews({ server, db }: Channel, files: readonly LibraryFile[]) {
+  let isWanted = true;
+  const tookMs: number[] = [];
+  const making = (async () => {
+    for (let index = FILES / 2; isWanted; index = (index + 1) % FILES) {
+      const file = files[index];
+      if (file === undefined) throw new Error("No file to preview");
+      const { id } = await db
+        .selectFrom("media_items")
+        .select("id")
+        .where("path", "=", file.path)
+        .executeTakeFirstOrThrow();
+      const askedAt = Date.now();
+      const { statusCode } = await server.inject(
+        `/media-items/${id}/break-previews/clip?fromMs=${5 * MINUTE}&lengthMs=30000`,
+      );
+      expect(statusCode, `preview of ${file.path}`).toBe(200);
+      tookMs.push(Date.now() - askedAt);
+    }
+  })();
+  // Reported when it stops; until then a failure must not end the run.
+  making.catch(() => {});
+  return async () => {
+    isWanted = false;
+    await making;
+    return tookMs;
+  };
+}
+
+/** Watches one channel for ten minutes, beside a scan and previews or alone. */
+async function watch(isScanned: boolean) {
+  const library = process.env.BREAK_SCAN_LIBRARY;
+  if (!library) {
+    throw new Error("Set BREAK_SCAN_LIBRARY to a folder of real shows");
+  }
+  const files = await pickFiles(library);
   const channel = await startChannel(library, files);
   const { baseUrl, boundaries, breakScans, db, packager, startedAt } = channel;
   const closeBreakFinder = isScanned
@@ -285,11 +325,13 @@ async function watch(
     arrivals.push(Date.now());
     capture.write(chunk);
   });
+  const stopPreviews = isScanned ? makePreviews(channel, files) : undefined;
   const holds = monitorEventLoopDelay({ resolution: 10 });
   holds.enable();
   await sleep(startedAt + TUNED_AFTER_MS + RUN_MS - Date.now());
   const endedAt = Date.now();
   holds.disable();
+  const previewsTookMs = await stopPreviews?.();
   await closeBreakFinder?.();
   const checksAfter = breakScans.progress().running.size;
   const checked = await db
@@ -328,6 +370,8 @@ async function watch(
     checksTuned,
     isScannedThroughout: checksBefore > 0 && checksAfter > 0,
     filesChecked: checked.length,
+    previewsMade: previewsTookMs?.length ?? 0,
+    slowestPreviewMs: Math.max(0, ...(previewsTookMs ?? [])),
     load: loadavg().map((load) => load.toFixed(1)),
   };
   console.log(isScanned ? "With a scan" : "Without a scan", result);
@@ -374,26 +418,34 @@ async function videoMs(path: string): Promise<number> {
   return Math.round((last - first) * 1_000);
 }
 
-it(
-  "delivers a channel without a long pause, alone and beside a break scan at full speed",
-  async () => {
-    const library = process.env.BREAK_SCAN_LIBRARY;
-    if (!library) {
-      throw new Error("Set BREAK_SCAN_LIBRARY to a folder of real shows");
-    }
-    const files = await pickFiles(library);
+/** Holds a run to what a viewer may notice. */
+function expectSteady({
+  longestPauseMs,
+  videoOffScheduleMs,
+}: Awaited<ReturnType<typeof watch>>) {
+  expect(longestPauseMs).toBeLessThan(DELIVERY_GAP_CEILING_MS);
+  // Ahead is only what FFmpeg read early.
+  expect(videoOffScheduleMs).toBeGreaterThan(-DRIFT_CEILING_MS);
+}
 
-    const alone = await watch(library, files, false);
-    const beside = await watch(library, files, true);
+it(
+  "delivers a channel without a long pause when nothing else runs",
+  async () => {
+    expectSteady(await watch(false));
+  },
+  30 * MINUTE,
+);
+
+it(
+  "delivers a channel without a long pause beside a break scan at full speed and break previews",
+  async () => {
+    const beside = await watch(true);
 
     // Otherwise the run proves nothing.
     expect(beside.isScannedThroughout, "files left to check").toBe(true);
     expect(beside.checksTuned, "checks left running").toBeLessThanOrEqual(2);
-    for (const { longestPauseMs, videoOffScheduleMs } of [alone, beside]) {
-      expect(longestPauseMs).toBeLessThan(DELIVERY_GAP_CEILING_MS);
-      // Ahead is only what FFmpeg read early.
-      expect(videoOffScheduleMs).toBeGreaterThan(-DRIFT_CEILING_MS);
-    }
+    expect(beside.previewsMade, "previews made").toBeGreaterThan(0);
+    expectSteady(beside);
   },
-  60 * MINUTE,
+  30 * MINUTE,
 );
