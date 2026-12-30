@@ -253,9 +253,9 @@ it("tells a save that failed twice under each setting it put back, and only ther
     await screen.findAllByRole("alert");
   expect(others).toEqual([]);
   const below = Node.DOCUMENT_POSITION_FOLLOWING;
-  expect(movies.compareDocumentPosition(underMovies!) & below).toBeTruthy();
-  expect(underMovies!.compareDocumentPosition(longest) & below).toBeTruthy();
-  expect(longest.compareDocumentPosition(underLongest!) & below).toBeTruthy();
+  expect(movies.compareDocumentPosition(underMovies) & below).toBeTruthy();
+  expect(underMovies.compareDocumentPosition(longest) & below).toBeTruthy();
+  expect(longest.compareDocumentPosition(underLongest) & below).toBeTruthy();
   expect(chosenOption(longest)).toBe("3 minutes");
   expect(chosenOption(movies)).toBe("Throughout");
 });
