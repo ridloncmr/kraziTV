@@ -2,10 +2,10 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import type { ScheduledTask, TimerScheduler } from "@krazitv/signal";
 
-import { PREPARE_LEAD_MS } from "../channels/runtime/prepare-lead.js";
-import { RECOVERY_TIMEOUT_MS } from "../channels/runtime/recovery-timeout.js";
-import type { ScheduleLog } from "./contracts.js";
-import type { ScheduleService } from "./schedule-service.js";
+import { PREPARE_LEAD_MS } from "../../channels/runtime/prepare-lead.js";
+import { RECOVERY_TIMEOUT_MS } from "../../channels/runtime/recovery-timeout.js";
+import type { ScheduleLog } from "../contracts.js";
+import type { ScheduleService } from "../schedule-service.js";
 
 /**
  * How long an extension waits after a lookup: the longest a worker may take

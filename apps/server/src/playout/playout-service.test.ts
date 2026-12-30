@@ -6,7 +6,7 @@ import { BroadcastProfileRepository } from "../broadcast-profiles/broadcast-prof
 import { PREPARE_LEAD_MS } from "../channels/runtime/prepare-lead.js";
 import { RECOVERY_TIMEOUT_MS } from "../channels/runtime/recovery-timeout.js";
 import { SqliteTransitionCoordinator } from "../channels/runtime/sqlite-transition-coordinator.js";
-import { EXTENSION_DELAY_MS } from "../schedules/coverage-extender.js";
+import { EXTENSION_DELAY_MS } from "../schedules/extension/coverage-extender.js";
 import { SCHEDULE_REQUEST_LIMIT_MS } from "../schedules/schedule-coverage.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { savedProfileFixture } from "../testing/broadcast-profile-fixtures.js";

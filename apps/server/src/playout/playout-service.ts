@@ -10,7 +10,7 @@ import type { Kysely } from "kysely";
 import { readBroadcastProfile } from "../broadcast-profiles/broadcast-profile-repository.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { ScheduleLog } from "../schedules/contracts.js";
-import { CoverageExtender } from "../schedules/coverage-extender.js";
+import { CoverageExtender } from "../schedules/extension/coverage-extender.js";
 import type { ScheduleService } from "../schedules/schedule-service.js";
 import type {
   CoverageRequirement,

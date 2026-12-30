@@ -1,13 +1,13 @@
 import { SCHEDULE_HORIZON_MS } from "@krazitv/krazi-brain";
 import { describe, expect, it, vi } from "vitest";
 
-import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
-import { manualClock } from "../testing/manual-clock.js";
-import { ManualTimers } from "../testing/manual-timers.js";
-import { recordingLog } from "../testing/recording-log.js";
-import { createBarrier, type TestBarrier } from "../testing/test-barrier.js";
+import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
+import { manualClock } from "../../testing/manual-clock.js";
+import { ManualTimers } from "../../testing/manual-timers.js";
+import { recordingLog } from "../../testing/recording-log.js";
+import { createBarrier, type TestBarrier } from "../../testing/test-barrier.js";
 import { CoverageExtender, EXTENSION_DELAY_MS } from "./coverage-extender.js";
-import type { ScheduleService } from "./schedule-service.js";
+import type { ScheduleService } from "../schedule-service.js";
 
 const SECOND = 1_000;
 
