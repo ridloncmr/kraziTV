@@ -238,6 +238,7 @@ export async function startTestServer(
     assertListed: breakDetector.assertListed,
     channelsWithCommercials: () => findChannelsWithCommercials(database.db),
     maxRunning: 1,
+    isOnAir: () => false,
     isScanning: () => wired.dependencies?.scanner.isAnyRootScanning() ?? false,
     timers: new SystemRuntime(),
     now: Date.now,

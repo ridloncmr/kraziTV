@@ -1,0 +1,81 @@
+import { availableParallelism } from "node:os";
+
+import {
+  assertStillListed,
+  BreakPreviewer,
+  detectBreaks,
+  readChapters,
+  readFileState,
+} from "@krazitv/media";
+import { NodeProcessSpawner } from "@krazitv/process";
+import type { Clock, TimerScheduler } from "@krazitv/signal";
+import type { FastifyBaseLogger } from "fastify";
+import type { Kysely } from "kysely";
+
+import { findChannelsWithCommercials } from "../channel-buckets/persistence/find-channels-with-commercials.js";
+import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import type { MediaItemRepository } from "../media-items/persistence/media-item-repository.js";
+import { BreakScanService } from "./break-scan-service.js";
+import { BreakScanOverview } from "./overview/break-scan-overview.js";
+import { BreakScanRepository } from "./persistence/break-scan-repository.js";
+
+interface BreakScanCompositionOptions {
+  db: Kysely<DatabaseSchema>;
+  mediaItems: MediaItemRepository;
+  log: FastifyBaseLogger;
+  runtime: Clock & TimerScheduler;
+  ffmpegPath: string;
+  probe: { ffprobePath: string; timeoutMs: number };
+  /** Whether a catalog scan of any root is running, which no check starts beside. */
+  isScanning: () => boolean;
+  /** Whether any channel stream worker is active, which slows the checks. */
+  isOnAir: () => boolean;
+}
+
+/**
+ * Builds the checks for breaks, what reports on them, and the previews over one
+ * low-priority spawner, so all of them give way to channels and everything else.
+ */
+export function composeBreakScans({
+  db,
+  mediaItems,
+  log,
+  runtime,
+  ffmpegPath,
+  probe,
+  isScanning,
+  isOnAir,
+}: BreakScanCompositionOptions): {
+  breakScans: BreakScanService;
+  breakOverview: BreakScanOverview;
+  breakPreviews: BreakPreviewer;
+} {
+  const spawner = new NodeProcessSpawner({
+    lowPriority: {
+      onFailure: (err) =>
+        log.warn({ err }, "Could not lower the priority of FFmpeg or ffprobe"),
+    },
+  });
+  const now = () => runtime.now();
+  const breakScans = new BreakScanService({
+    breaks: new BreakScanRepository(db),
+    detect: (path, facts, stop) =>
+      detectBreaks(path, facts, { ffmpegPath, spawner }, stop),
+    readChapters: (path, signal) =>
+      readChapters(path, { ...probe, spawner }, signal),
+    readState: readFileState,
+    assertListed: assertStillListed,
+    channelsWithCommercials: () => findChannelsWithCommercials(db),
+    maxRunning: Math.max(1, Math.floor(availableParallelism() / 2)),
+    isScanning,
+    isOnAir,
+    timers: runtime,
+    now,
+    log,
+  });
+  return {
+    breakScans,
+    breakOverview: new BreakScanOverview({ db, breakScans, mediaItems, now }),
+    breakPreviews: new BreakPreviewer({ ffmpegPath, spawner }),
+  };
+}

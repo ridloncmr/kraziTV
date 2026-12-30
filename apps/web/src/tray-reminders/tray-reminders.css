@@ -76,6 +76,14 @@
     transform: translateY(6px);
   }
 }
+/*
+ * Out of the way of a dialog it would cover. It keeps its box, so it can tell
+ * when it covers nothing, and it fades back in.
+ */
+.tray-balloon.aside {
+  visibility: hidden;
+  opacity: 0;
+}
 /* Gregg beside the title, his quip one line under it. */
 .tray-balloon-head {
   display: flex;

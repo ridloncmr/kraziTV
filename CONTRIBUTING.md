@@ -69,6 +69,12 @@ need is missing:
 | `npm run test:ffmpeg`  | FFmpeg arguments, break detection, stream packaging, or the channel stream runtime | `ffmpeg`                                        |
 | `npm run test:vaapi`   | hardware encoder detection or arguments                                            | `ffmpeg` and the reference machine's AMD RX 480 |
 
+`npm run test:break-scan --workspace @krazitv/server` checks that a break scan
+leaves a channel on the air alone. Run it when you change how fast the scan
+works. It takes about 25 minutes, and needs `ffmpeg`, `ffprobe`, and
+`BREAK_SCAN_LIBRARY` set to a folder with at least 160 shows of 15 minutes or
+more, which it only reads. Put it on the slowest drive you have.
+
 `test:vaapi` measures encoding speed and expects that graphics card's results,
 so run it with nothing else loading the machine. It cannot run in CI.
 `test:ffmpeg` checks real broadcasts against the wall clock, so run it on an
@@ -134,23 +140,25 @@ packages/
 
 The server keeps one folder per domain under `apps/server/src/`:
 
-| Domain                                                            | What it owns                                                            |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `auth/`                                                           | The account, sessions, and the auth gate                                |
-| `media-roots/`, `media-items/`                                    | The catalog's roots and items                                           |
-| `catalog-scan/`, `catalog-removal/`                               | Scan jobs and lookup retries; removal and purge                         |
-| `quick-look/`                                                     | The daily look for new files and its setting                            |
-| `clip-types/`                                                     | Folder and file types, and the suggestions the owner reviews            |
-| `content-metadata/`                                               | TMDB matches, corrections, tags, refreshes, and the stored TMDB key     |
-| `media-collections/`                                              | Collections, automatic membership, exclusions, and recommendations      |
-| `channels/`                                                       | Channels and their channel stream workers                               |
-| `programming-assignments/`, `programming-rules/`, `reservations/` | Programming source assignments, programming rules, and reservations     |
-| `schedules/`                                                      | Schedule entries: generation, coverage, regeneration, and the guide     |
-| `playout/`                                                        | What a channel transmits now and next                                   |
-| `plex/`                                                           | The HDHomeRun and XMLTV routes Plex calls                               |
-| `web-app/`                                                        | Serving the built web app                                               |
-| `database/`                                                       | The schema, migrations, and write authority                             |
-| `config/`, `http/`, `terminal/`                                   | Settings, shared HTTP error and request shapes, and the password prompt |
+| Domain                                                            | What it owns                                                                      |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `auth/`                                                           | The account, sessions, and the auth gate                                          |
+| `media-roots/`, `media-items/`                                    | The catalog's roots and items                                                     |
+| `catalog-scan/`, `catalog-removal/`                               | Scan jobs and lookup retries; removal and purge                                   |
+| `quick-look/`                                                     | The daily look for new files and its setting                                      |
+| `clip-types/`                                                     | Folder and file types, and the suggestions the owner reviews                      |
+| `path-hints/`                                                     | Each file's path hints, parsed once and shared by lookups and suggestions         |
+| `content-metadata/`                                               | TMDB matches, corrections, tags, refreshes, and the stored TMDB key               |
+| `media-collections/`                                              | Collections, automatic membership, exclusions, and recommendations                |
+| `channels/`                                                       | Channels and their channel stream workers                                         |
+| `programming-assignments/`, `programming-rules/`, `reservations/` | Programming source assignments, programming rules, and reservations               |
+| `channel-buckets/`, `break-settings/`                             | What each channel's buckets hold and which clips they can air; its break settings |
+| `schedules/`                                                      | Schedule entries: generation, coverage, regeneration, and the guide               |
+| `playout/`                                                        | What a channel transmits now and next                                             |
+| `plex/`                                                           | The HDHomeRun and XMLTV routes Plex calls                                         |
+| `web-app/`                                                        | Serving the built web app                                                         |
+| `database/`                                                       | The schema, migrations, and write authority                                       |
+| `config/`, `http/`, `terminal/`                                   | Settings, shared HTTP error and request shapes, and the password prompt           |
 
 The web app keeps one folder per desktop program under `apps/web/src/`,
 beside the shell and the pieces programs share. `app.tsx` chooses between
@@ -176,7 +184,9 @@ sit beside it), and `main.tsx` mounts it.
 | `collection-types/`, `media-availability/` | Collection type and media status labels shared across programs                                                                                                                |
 | `clip-types/`                              | The words for each clip type, shared across programs                                                                                                                          |
 | `media-search/`                            | The media and collection pickers                                                                                                                                              |
+| `media-folders/`                           | Browsing the catalog by folder, shared by Media Library and the picker for a channel's buckets                                                                                |
 | `source-facts/`, `video-encoder/`          | Words for what a scan learned about a file, and the video encoder setting, shared by the programs that show them                                                              |
+| `programming-timezone/`                    | Reads the programming timezone, for the screens that ask for hours or dates                                                                                                   |
 | `account-fields/`, `password-check/`       | Name and password checks shared by setup, the logon screen, and Account Settings                                                                                              |
 | `tray-reminders/`                          | The tray's reminder list, its one icon and balloon, the owner's stored choices, and Gregg's drawings                                                                          |
 | `scan-jobs/`                               | Whether a scan or lookup job still runs, the scan route and the start of a new-files scan, and the lookup of every root's outstanding files, shared by the shell and programs |

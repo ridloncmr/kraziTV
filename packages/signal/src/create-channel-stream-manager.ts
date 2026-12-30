@@ -14,6 +14,8 @@ export type CreateChannelStreamManagerOptions = Omit<
   idleGraceMs: number;
   /** Receives failures of published workers, which no viewer request reports. */
   logger: SignalLogger;
+  /** Hears of each worker as it starts; it must neither wait nor throw. */
+  onWorkerStarting?: (() => void) | undefined;
   /**
    * Defaults to the MPEG-TS join point the FFmpeg packager's output needs, so
    * callers never choose the container; tests with marker-byte fakes override it.
@@ -34,5 +36,6 @@ export function createChannelStreamManager(
     timers: options.timers,
     idleGraceMs: options.idleGraceMs,
     logger: options.logger,
+    onWorkerStarting: options.onWorkerStarting,
   });
 }
