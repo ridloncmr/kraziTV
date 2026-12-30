@@ -131,17 +131,26 @@ describe("findMemberAssigned", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("asks about all members at once", async () => {
+  it("asks about all members of a kind at once", async () => {
     const ids = Array.from({ length: 50 }, (_, index) => `film-${index}`);
     const counted = countQueries(await setupShows(ids));
 
     await findMemberAssigned(
       counted.db,
       channelFixture.id,
-      ids.map(file),
+      [KNOWN_COLLECTION, ...ids.map(file)],
       "films",
     );
 
-    expect(counted.count()).toBe(1);
+    expect(counted.count()).toBe(2);
+  });
+
+  it("reads only the members asked about, however many the channel plays", async () => {
+    const ids = Array.from({ length: 50 }, (_, index) => `film-${index}`);
+    const counted = countQueries(await setupShows(ids));
+
+    await findMemberAssigned(counted.db, channelFixture.id, [file("film-7")]);
+
+    expect(counted.rows()).toBe(1);
   });
 });

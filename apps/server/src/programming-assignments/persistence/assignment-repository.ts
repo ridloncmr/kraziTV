@@ -26,12 +26,16 @@ import {
 import type {
   AssignmentSettings,
   CreateAssignmentResult,
+  CreateManyAssignmentsResult,
+  CreateRefusal,
   DeleteAssignmentResult,
+  MemberAssignedResult,
   MemberSource,
   ReorderAssignmentsResult,
   SaveMarathonSettingsResult,
   SourceAssignment,
   StretchSuggestion,
+  UnknownMemberResult,
   UpdateAssignmentResult,
 } from "../contracts.js";
 
@@ -207,16 +211,41 @@ export class AssignmentRepository {
     settings: AssignmentSettings,
     now: number,
   ): Promise<CreateAssignmentResult> {
-    const channel = await trx
-      .selectFrom("channels")
-      .select("id")
-      .where("id", "=", channelId)
-      .executeTakeFirst();
-    if (channel === undefined) return { kind: "channel_not_found" };
-    const refused =
-      (await findUnknownMember(trx, settings.members)) ??
-      (await findMemberAssigned(trx, channelId, settings.members));
-    if (refused !== undefined) return refused;
+    const refused = await findCreateRefusal(trx, channelId, [settings]);
+    if (refused !== undefined) return refused.refusal;
+    return {
+      kind: "created",
+      assignment: await this.#append(trx, channelId, settings, now),
+    };
+  }
+
+  /**
+   * Adds several assignments in request order, all or none: every one is
+   * checked, as `create` checks its one, before the first is written. The
+   * caller refuses a member that two of them share.
+   */
+  async createMany(
+    trx: Executor,
+    channelId: string,
+    settings: readonly AssignmentSettings[],
+    now: number,
+  ): Promise<CreateManyAssignmentsResult> {
+    const refused = await findCreateRefusal(trx, channelId, settings);
+    if (refused !== undefined) return { kind: "refused", ...refused };
+    const assignments: SourceAssignment[] = [];
+    for (const entry of settings) {
+      assignments.push(await this.#append(trx, channelId, entry, now));
+    }
+    return { kind: "created", assignments };
+  }
+
+  // Writes one checked assignment last in saved order.
+  async #append(
+    trx: Executor,
+    channelId: string,
+    settings: AssignmentSettings,
+    now: number,
+  ): Promise<SourceAssignment> {
     const last = await trx
       .selectFrom("programming_source_assignments")
       .select((eb) => eb.fn.max("assignment_order").as("order"))
@@ -237,7 +266,7 @@ export class AssignmentRepository {
       .returningAll()
       .executeTakeFirstOrThrow();
     await writeMembers(trx, row, settings.members, now);
-    return { kind: "created", assignment: await readAssignment(trx, row) };
+    return readAssignment(trx, row);
   }
 
   /**
@@ -276,8 +305,7 @@ export class AssignmentRepository {
       return { kind: "renamed", assignment: await readAssignment(trx, row) };
     }
     const refused =
-      (await findUnknownMember(trx, settings.members)) ??
-      (await findMemberAssigned(
+      (await findMemberRefusal(
         trx,
         channelId,
         settings.members,
@@ -383,6 +411,47 @@ export class AssignmentRepository {
       ? { kind: "deleted" }
       : { kind: "not_found" };
   }
+}
+
+// Reports the first of several new assignments the channel cannot take, by its
+// place in the request. All members are asked about together, and only a
+// refused request asks again per assignment, to name the one at fault.
+async function findCreateRefusal(
+  trx: Executor,
+  channelId: string,
+  settings: readonly AssignmentSettings[],
+): Promise<CreateRefusal | undefined> {
+  const channel = await trx
+    .selectFrom("channels")
+    .select("id")
+    .where("id", "=", channelId)
+    .executeTakeFirst();
+  if (channel === undefined) {
+    return { index: 0, refusal: { kind: "channel_not_found" } };
+  }
+  const members = settings.flatMap((entry) => entry.members);
+  if ((await findMemberRefusal(trx, channelId, members)) === undefined) {
+    return undefined;
+  }
+  for (const [index, entry] of settings.entries()) {
+    const refusal = await findMemberRefusal(trx, channelId, entry.members);
+    if (refusal !== undefined) return { index, refusal };
+  }
+  return undefined;
+}
+
+// Reports why an assignment on the channel cannot play these members: one the
+// catalog lacks, or else one another assignment plays.
+async function findMemberRefusal(
+  trx: Executor,
+  channelId: string,
+  members: readonly MemberSource[],
+  exceptAssignmentId?: string,
+): Promise<UnknownMemberResult | MemberAssignedResult | undefined> {
+  return (
+    (await findUnknownMember(trx, members)) ??
+    (await findMemberAssigned(trx, channelId, members, exceptAssignmentId))
+  );
 }
 
 // Reads an assignment row with its members into the shape the API uses.

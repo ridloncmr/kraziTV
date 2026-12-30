@@ -1,6 +1,10 @@
 import type { Kysely, Selectable } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import {
+  jsonIdList,
+  parameterChunks,
+} from "../../database/writes/parameter-chunks.js";
 import type { ProgrammingAssignmentMemberTable } from "../../database/schema/programming-assignment-member-table.js";
 import type { ProgrammingSourceAssignmentTable } from "../../database/schema/programming-source-assignment-table.js";
 import { collectionExists } from "../../media-collections/persistence/collection-rows.js";
@@ -82,27 +86,34 @@ export function memberKey(member: MemberSource): string {
 }
 
 // Reports the first member another assignment on the channel already
-// plays; the per-channel unique indexes remain the final guard. The channel's
-// members are read once, because a show can hold thousands of files.
+// plays; the per-channel unique indexes remain the final guard. Only the
+// members asked about are read, however many files the channel holds.
 export async function findMemberAssigned(
   executor: Executor,
   channelId: string,
   members: readonly MemberSource[],
   exceptAssignmentId?: string,
 ): Promise<MemberAssignedResult | undefined> {
-  let query = executor
-    .selectFrom("programming_assignment_members")
-    .select(["assignment_id", "media_collection_id", "media_item_id"])
-    .where("channel_id", "=", channelId);
-  if (exceptAssignmentId !== undefined) {
-    query = query.where("assignment_id", "!=", exceptAssignmentId);
+  const assigned = new Map<string, string>();
+  // One statement per kind: SQLite answers both in one `or` by walking every
+  // member of the channel, not by index.
+  for (const column of ["media_item_id", "media_collection_id"] as const) {
+    const ids = members.flatMap(
+      (member) => toMemberColumns(member)[column] ?? [],
+    );
+    if (ids.length === 0) continue;
+    let query = executor
+      .selectFrom("programming_assignment_members")
+      .select(["assignment_id", "media_collection_id", "media_item_id"])
+      .where("channel_id", "=", channelId)
+      .where(column, "in", jsonIdList(ids));
+    if (exceptAssignmentId !== undefined) {
+      query = query.where("assignment_id", "!=", exceptAssignmentId);
+    }
+    for (const row of await query.execute()) {
+      assigned.set(memberKey(toMemberSource(row)), row.assignment_id);
+    }
   }
-  const assigned = new Map(
-    (await query.execute()).map((row) => [
-      memberKey(toMemberSource(row)),
-      row.assignment_id,
-    ]),
-  );
   for (const member of members) {
     const assignmentId = assigned.get(memberKey(member));
     if (assignmentId !== undefined) {
