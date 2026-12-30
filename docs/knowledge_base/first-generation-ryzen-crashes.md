@@ -62,12 +62,11 @@ open: why every x264 crash is at the same instruction.
 ### Not explained
 
 The fault is known for random crashes, yet all four x264 crashes are at one
-instruction. The replay shows what happened there, not why there. The same has
-been seen before: one 2017 reporter's
+instruction. The replay shows what happened there, not why there. Crashes repeating at one address have been seen before: one 2017 reporter's
 [kernel log](https://gist.github.com/fujii/ede7cf7e125db2165c0d687652103fed) has
 three bash crashes at one address, the address in his
 [write-up of the Ryzen fault](https://fujii.github.io/2017/06/23/how-to-reproduce-the-segmentation-faluts-on-ryzen).
-He gives no reason, and no source read for this note does.
+That was a related slip, not the `0x40` one: the processor ran an instruction from the function that had just returned. He gives no reason for the repeat, and no source read for this note does.
 
 ### Not trellis
 
@@ -110,11 +109,10 @@ The crashing process's own arguments on its own episode, from the start.
 - Keep the encoder settings. Avoiding one instruction hides one place where
   this processor fails, and the decoder crash shows there are others.
 - Before counting a crash as this fault, check who sent the signal. In a core,
-  `$_siginfo.si_code` 0 means a program sent it on purpose, as some of
-  kraziTV's tests do. Node crashed once for real on this machine, on 2026-12-28,
+  `$_siginfo.si_code` 0 means a program sent it on purpose, as throwaway test scripts did on this machine. Node crashed once for real on this machine, on 2026-12-28,
   at an address this pattern does not simply explain. Three older cores, from
   2026-12-21 to 2026-12-23, could be a processor fault or bad memory.
-- Treat a crash report from a Ryzen 1000 as a suspected hardware fault first:
+- Treat a crash report from a Ryzen 1000 as a suspected hardware fault first, though the Gentoo wiki says only the "very few early Ryzen batches" of 2017 should be affected:
   compare the address with the nearest instruction, then with the address less
   `0x40`.
 - `coredumpctl` naming `trellis_coefn` means only "somewhere in x264's
@@ -124,15 +122,13 @@ The crashing process's own arguments on its own episode, from the start.
 
 None was tested here.
 
-- People have tried turning off SMT, the Opcache, or address randomization, and
-  changing the BIOS version. Each helped some of them. With SMT off, one
-  reporter still saw a crash every 3 to 4 hours.
+- Some people reported help from turning off SMT, the Opcache, or address randomization. Changing the BIOS version is also suggested. With SMT off, one reporter still saw a crash every 3 to 4 hours, and the 2017 kernel log above is titled as from a Ryzen without the Opcache.
 - A firmware or microcode fix that reliably ends the crashes was looked for in
   the sources below and a web search, and not found. This machine's BIOS is from
   July 2020, and it still crashes.
 - AMD replaced affected processors under warranty. A replacement of the same
   generation is not certain to be good: Takeuchi needed two.
-- Whether later Ryzens are free of the fault was not established.
+- Whether later Ryzens are free of the fault was not established. The Gentoo wiki names only early batches.
 
 ## Sources
 
@@ -144,7 +140,7 @@ None was tested here.
 - [Gentoo wiki, Ryzen](https://wiki.gentoo.org/wiki/Ryzen): Opcache, address
   randomization and BIOS workarounds, and replacement under warranty
 - [How to reproduce the faults, Fujii Hironori](https://fujii.github.io/2017/06/23/how-to-reproduce-the-segmentation-faluts-on-ryzen):
-  a bash core read the same way
+  a bash core where the reported address was also wrong, but not by `0x40`
 - [Ryzen SEGV Battle, Satoru Takeuchi](https://speakerdeck.com/sat/ryzen-segv-battle):
   the same analysis from registers, the workarounds people tried, and mixed
   results from replacement processors
