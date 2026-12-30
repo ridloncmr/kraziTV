@@ -379,9 +379,10 @@ owner watches it once and names the numbers that felt wrong.
 
 The video's `key.json` says which clips are the 22 and which the 8. The two
 limits are judged apart. `scripts/break-accuracy/make-video.mjs` makes the video,
-and BRK-007 in the
+which is `/home/cmr/Videos/krazitv-break-check/breaks.mp4`. **Watch the video
+first**: BRK-007 in the
 [plan](../../../../implementation_plan/006-breaks-and-branding/0001-break-detection.md)
-says where it is and what an agent saw in it.
+gives an agent's opinion of single clips, which should not sway the owner's.
 
 Thirty clips show whether the detector is clearly bad. They do not prove an exact
 rate. That is acceptable because unsure points are never used and the owner can
