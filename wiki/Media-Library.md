@@ -460,8 +460,9 @@ change, and says how many files that was. Look again, then answer for those.
 ## Deleting media
 
 Select rows and click **Delete…**, or delete a whole root from its row
-menu. Deleted media leaves every collection and every channel's upcoming
-schedule at once. The files on disk are never touched.
+menu. Deleted media leaves every collection, every channel's
+[Breaks](Breaks) tab, and every channel's upcoming schedule at once. The files
+on disk are never touched.
 
 If something you are deleting is on the air right now, kraziTV asks whether
 to let it finish or stop it now. If a channel would be left with nothing to

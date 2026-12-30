@@ -47,6 +47,8 @@ Once a channel is on the air, these pages explain the ideas behind it:
 - [Marathons](Marathons): letting a show run long now and then.
 - [Rules](Rules): different programming on certain days, dates, or hours.
 - [Specials](Specials): something exact at an exact time.
+- [Breaks](Breaks): the commercials, bumpers, and other clips you choose to go
+  around a channel's shows.
 - [Off air and other screens](Off-Air): what viewers see when no program is
   on.
 
