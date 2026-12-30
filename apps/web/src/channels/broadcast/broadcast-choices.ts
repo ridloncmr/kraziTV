@@ -1,7 +1,5 @@
+import type { Choice } from "../../controls/choice-field/choice-field.js";
 import type { BroadcastProfile } from "../../http/contracts/channels.js";
-
-/** One option of a broadcast setting, with the words the owner picks it by. */
-export type BroadcastChoice<Value> = { value: Value; label: string };
 
 /**
  * Every choice of each broadcast setting the tab shows, default first
@@ -9,7 +7,7 @@ export type BroadcastChoice<Value> = { value: Value; label: string };
  * smallest and are not all offered: see `offeredSizes`.
  */
 export const BROADCAST_CHOICES: {
-  [Setting in keyof BroadcastProfile]: readonly BroadcastChoice<
+  [Setting in keyof BroadcastProfile]: readonly Choice<
     BroadcastProfile[Setting]
   >[];
 } = {
@@ -61,7 +59,7 @@ export const BROADCAST_CHOICES: {
 export function offeredSizes(
   maxCeiling: BroadcastProfile["ceiling"],
   kept: readonly BroadcastProfile["ceiling"][],
-): readonly BroadcastChoice<BroadcastProfile["ceiling"]>[] {
+): readonly Choice<BroadcastProfile["ceiling"]>[] {
   return BROADCAST_CHOICES.ceiling.filter(
     ({ value }) => value <= maxCeiling || kept.includes(value),
   );

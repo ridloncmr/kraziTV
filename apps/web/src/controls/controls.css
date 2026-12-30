@@ -1050,8 +1050,8 @@
 .form-stack > ol {
   margin: 0;
 }
-/* The Broadcast tab's fields sit in a window that can be maximized, so they stop at a readable width. */
-.broadcast-fields {
+/* A channel's settings sit in a window that can be maximized, so they stop at a readable width. */
+.channel-settings {
   max-width: 480px;
 }
 /* A sentence with the button that acts on it beside it. */
