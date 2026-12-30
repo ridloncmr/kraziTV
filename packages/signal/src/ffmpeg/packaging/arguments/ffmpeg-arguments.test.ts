@@ -383,6 +383,21 @@ describe("buildFfmpegArguments", () => {
     expect(defaultArguments(item({ hasAudio: false }))).not.toContain("-af");
   });
 
+  it.each([
+    { kind: "sound", planned: item({ hasAudio: false }) },
+    { kind: "picture", planned: item({ hasVideo: false }) },
+  ])(
+    "ends $kind generated for a file that lacks it with that file",
+    ({ planned }) => {
+      expect(defaultArguments(planned)).toContain("-shortest");
+      // A black tail runs on past the file, to the end of the airtime.
+      expect(
+        defaultArguments({ ...planned, blackTailMs: 5_000 }),
+      ).not.toContain("-shortest");
+      expect(defaultArguments(item())).not.toContain("-shortest");
+    },
+  );
+
   it("fails a file cut off before the item starts in it, so a card airs instead", () => {
     expect(defaultArguments(item())).toEqual(
       expect.arrayContaining(["-abort_on", "empty_output_stream"]),

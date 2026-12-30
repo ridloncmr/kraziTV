@@ -21,8 +21,7 @@ const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 // and a viewer never gets it back (ADR 0020). It repeats the last frame, because
 // FFmpeg makes black even for a file with no frame left, which would then air
 // instead of the card held for it. FFmpeg writes all this as the file ends, about
-// three seconds ahead, and the card airs about 3.2 s after the file's end, so
-// 3.5 s lasts until the card and more would only put viewers further behind.
+// three seconds ahead, which leaves the card ample time to follow it.
 const CUT_OFF_TAIL_VIDEO_FILTER = "tpad=stop_mode=clone:stop_duration=3.5";
 const CUT_OFF_TAIL_AUDIO_FILTER = "apad=pad_dur=3.5";
 
@@ -198,6 +197,8 @@ function programArguments(
     videoStream,
     "-map",
     audioStream,
+    // A generated stream never ends by itself, so it ends with the file's.
+    ...(generatedSources.length > 0 && !hasBlackTail ? ["-shortest"] : []),
     // A file cut off before this item's part of it has no picture to give, only
     // generated silence. Failing then brings in the offline card (ADR 0020).
     ...["-abort_on", "empty_output_stream"],

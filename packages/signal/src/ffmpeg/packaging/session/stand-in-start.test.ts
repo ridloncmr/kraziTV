@@ -254,28 +254,51 @@ describe("when the stand-in for an item that fails before it airs starts", () =>
 });
 
 describe("when the stand-in for an item whose file ends early starts", () => {
-  /** Commits an item due in three seconds whose process ended `earlyMs` before then. */
-  const airEndedEarly = async (earlyMs: number, commitLateMs = 0) => {
+  /**
+   * Commits a ten-second item whose process sent `sentMs` of it and ended two
+   * seconds before its boundary.
+   */
+  const airEndedEarly = async (sentMs: number, commitLateMs = 0) => {
     const [clip, card] = [new FakeProcess(), new FakeProcess()];
     const aired = await startAiring([clip, card]);
     const preparation = await aired.session.prepare({
       ...nextItem,
       airsAt: aired.timers.now() + 3_000,
+      playDurationMs: 10_000,
     });
-    await write(clip, usablePacket("clip"));
-    aired.timers.advanceBy(3_000 - earlyMs);
+    // A frame at 30 fps lasts to the end of what was sent.
+    const pts = [0, sentMs * 90 - 3_000];
+    await write(
+      clip,
+      Buffer.concat([
+        usablePacket("clip"),
+        ...pts.map((at) => transportPacket({ pid: VIDEO_PID, pts: at })),
+      ]),
+    );
+    aired.timers.advanceBy(1_000);
     clip.exit({ code: 0, signal: null });
     await settlePromises(3);
-    aired.timers.advanceBy(earlyMs + commitLateMs);
+    aired.timers.advanceBy(2_000 + commitLateMs);
     preparation.commit();
     return { ...aired, card };
   };
 
-  it("counts the silence from the process's end when that came before the boundary", async () => {
+  it.each([
+    {
+      what: "a cut-off file, as what it sent runs out",
+      sentMs: 4_500,
+      at: 3_500,
+    },
+    {
+      what: "a whole file, only once its boundary is late",
+      sentMs: 10_000,
+      at: 10_000,
+    },
+  ])("covers $what", async ({ sentMs, at }) => {
     const { session, timers, started, standIns, card } =
-      await airEndedEarly(2_000);
+      await airEndedEarly(sentMs);
 
-    timers.advanceBy(2_999);
+    timers.advanceBy(at - 1);
     expect(started()).toEqual(["program", "program"]);
     timers.advanceBy(1);
     expect(started()).toEqual(["program", "program", "card"]);
@@ -283,10 +306,59 @@ describe("when the stand-in for an item whose file ends early starts", () => {
     await stopSession(session, card);
   });
 
-  it("does not count a boundary that comes late against the item", async () => {
+  it.each([
+    { what: "by what the item before it ran over", overMs: 200, laterMs: 200 },
+    { what: "by half a second at most", overMs: 2_000, laterMs: 500 },
+  ])("comes later $what", async ({ overMs, laterMs }) => {
+    const [before, clip, card] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { session, timers, started } = await startAiring([
+      before,
+      clip,
+      card,
+    ]);
+    const airsAt = timers.now();
+    const send = (process: FakeProcess, sentMs: number) =>
+      write(
+        process,
+        Buffer.concat([
+          usablePacket("item"),
+          ...[0, sentMs * 90 - 3_000].map((pts) =>
+            transportPacket({ pid: VIDEO_PID, pts }),
+          ),
+          transportPacket({ pid: VIDEO_PID, pesStart: true }),
+        ]),
+      );
+    const item = { ...nextItem, playDurationMs: 4_000 };
+    (await session.prepare({ ...item, airsAt })).commit();
+    await send(before, 4_000 + overMs);
+    timers.advanceBy(4_000);
+
+    const next = await session.prepare({
+      ...item,
+      airsAt: airsAt + 4_000,
+      playDurationMs: 10_000,
+    });
+    await send(clip, 4_500);
+    clip.exit({ code: 0, signal: null });
+    await settlePromises(3);
+    next.commit();
+
+    // It ran out after 4.5 s, and a card takes about one to start.
+    timers.advanceBy(3_500 + laterMs - 1);
+    expect(started()).toHaveLength(3);
+    timers.advanceBy(1);
+    expect(started().at(-1)).toBe("card");
+    await stopSession(session, before, card);
+  });
+
+  it("gives an item committed after its airtime the usual silence, so the next one is not carded with it", async () => {
     const { session, spawner, timers, started, card } = await airEndedEarly(
-      0,
-      8_000,
+      4_500,
+      10_000,
     );
     // The program before it fell silent while the boundary waited.
     expect(started()).toEqual(["program", "program", "card"]);

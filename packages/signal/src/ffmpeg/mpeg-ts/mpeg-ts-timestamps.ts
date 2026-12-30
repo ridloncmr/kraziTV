@@ -1,5 +1,7 @@
 import type { PacketSink } from "../contracts.js";
 import {
+  AUDIO_PID,
+  countSoundFrames,
   MPEG_TS_PACKET_BYTES,
   packetPid,
   pcrBaseOffset,
@@ -12,6 +14,9 @@ import {
 
 /** MPEG-TS timestamps are 33-bit counts of a 90 kHz clock that wrap. */
 const TIMESTAMP_MODULUS = 2 ** 33;
+
+/** One AAC frame, 1,024 samples of the 48 kHz sound every item airs. */
+const SOUND_FRAME_TICKS = 1_920;
 
 /** One frame at the packager's 30 fps, for a stream that has shown only one. */
 const DEFAULT_FRAME_TICKS = 3_000;
@@ -53,9 +58,16 @@ export class MpegTsTimestamps implements PacketSink {
   /** What the current process's timestamps are shifted by, modulo 2^33. */
   private offset = 0;
   private pending: PendingSplice | undefined;
+  /** The latest end of any stream, and how far it has moved since the first frame. */
+  private end: { at: number; movedTicks: number } | undefined;
 
   /** Takes the sink that continues the stream after its timestamps. */
   constructor(private readonly destination: PacketSink) {}
+
+  /** How much time the output's timeline covers so far. */
+  get endMs(): number {
+    return Math.round((this.end?.movedTicks ?? 0) / 90);
+  }
 
   /**
    * Marks that the next packets come from a different FFmpeg process, or a
@@ -170,29 +182,53 @@ export class MpegTsTimestamps implements PacketSink {
         dts = wrap(readTimestamp(packets, fields.dtsAt) + this.offset);
         writeTimestamp(packets, fields.dtsAt, dts);
       }
-      this.advance(packetPid(packets, offset), dts, pts);
+      const pid = packetPid(packets, offset);
+      const soundFrames =
+        pid === AUDIO_PID ? countSoundFrames(packets, offset, fields.ptsAt) : 0;
+      this.advance(pid, dts, pts, soundFrames * SOUND_FRAME_TICKS);
     }
   }
 
   /**
-   * Records a written PES packet, learning the stream's PES spacing from the
-   * step since its last one, so the next process starts after the last
-   * packet's content. The packager keeps sound to one frame per packet; only
-   * near silence shares one, and a last packet shorter than the step then
-   * leaves a gap.
+   * Records a written PES packet and how long it lasts, so the next process
+   * starts after its content: `soundTicks` when its sound frames could be
+   * counted, or else the step since the stream's last one. Near silence shares
+   * packets, and the last holds fewer frames than the step before it.
    */
-  private advance(pid: number, dts: number, pts: number): void {
+  private advance(
+    pid: number,
+    dts: number,
+    pts: number,
+    soundTicks: number,
+  ): void {
+    this.record(pid, dts, pts, soundTicks);
+    const clock = this.clocks.get(pid);
+    if (clock === undefined) return;
+    const at = wrap(clock.maxPts + clock.frameTicks);
+    this.end ??= { at: pts, movedTicks: 0 };
+    const moved = timestampDifference(at, this.end.at);
+    if (moved > 0) this.end = { at, movedTicks: this.end.movedTicks + moved };
+  }
+
+  /** Moves one stream's clock to a written PES packet. */
+  private record(
+    pid: number,
+    dts: number,
+    pts: number,
+    soundTicks: number,
+  ): void {
     const clock = this.clocks.get(pid);
     if (clock === undefined) {
       this.clocks.set(pid, {
         lastDts: dts,
         maxPts: pts,
-        frameTicks: DEFAULT_FRAME_TICKS,
+        frameTicks: soundTicks || DEFAULT_FRAME_TICKS,
       });
       return;
     }
     const step = timestampDifference(dts, clock.lastDts);
-    if (step > 0 && step <= MAX_SPLICE_SKEW_TICKS) clock.frameTicks = step;
+    if (soundTicks > 0) clock.frameTicks = soundTicks;
+    else if (step > 0 && step <= MAX_SPLICE_SKEW_TICKS) clock.frameTicks = step;
     clock.lastDts = dts;
     if (timestampDifference(pts, clock.maxPts) > 0) clock.maxPts = pts;
   }

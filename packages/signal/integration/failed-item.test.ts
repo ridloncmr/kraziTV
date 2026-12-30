@@ -219,12 +219,44 @@ describe("real FFmpeg failed item", () => {
     const airedS =
       (after?.frames[0]?.atS ?? 0) - (clipped?.frames[0]?.atS ?? 0);
     expect(airedS).toBeGreaterThan((clips.length * CLIP_MS) / 1_000 - 0.5);
-    // Each clip that ends in silence, a card included, leaves a gap of about a
-    // quarter second after it (ADR 0021). None airs past its boundary otherwise.
-    expect(airedS).toBeLessThan(
-      (clips.length * CLIP_MS) / 1_000 + clips.length * 0.3,
-    );
+    // Nor may it run over, which puts the viewer behind the schedule for good.
+    expect(airedS).toBeLessThan((clips.length * CLIP_MS) / 1_000 + 0.5);
   }, 60_000);
+
+  it("ends a long clip with no sound at its boundary when its file is cut off", async () => {
+    const mutePath = join(fixtureDirectory, "mute.mkv");
+    runFfmpeg(
+      ["-y", "-i", cutOffPath, "-an", "-c", "copy", mutePath],
+      "FFmpeg could not take the sound out of the fixture",
+    );
+    const clipAt = 2 * ITEM_MS;
+    const airtimeMs = 9_000;
+    const { capture } = await captureBroadcast(
+      (at) => [
+        program("first", tonedPath, at, clipAt),
+        program("mute", mutePath, at + clipAt, airtimeMs, {
+          hasAudio: false,
+          sourceFacts: videoFacts(640, 360),
+        }),
+        program("last", tonedPath, at + clipAt + airtimeMs, 10_000),
+      ],
+      {
+        captureMs: clipAt + airtimeMs + 3_000,
+        prepareLeadMs: PREPARE_LEAD_MS,
+      },
+    );
+
+    // The held frame, then the card, with no hole between them: silence made for
+    // the whole airtime once put the card after all of it.
+    const { frames } = decodeCapture(capture);
+    const steps = frames
+      .slice(1)
+      .map((frame, index) => frame.atS - (frames[index]?.atS ?? 0));
+    expect(Math.max(...steps)).toBeLessThan(0.5);
+    const [, clip, after] = groupBySize(frames);
+    const airedS = (after?.frames[0]?.atS ?? 0) - (clip?.frames[0]?.atS ?? 0);
+    expect(Math.abs(airedS - airtimeMs / 1_000)).toBeLessThan(1);
+  }, 45_000);
 
   it("holds a card for a part of a program that its cut-off file no longer reaches", async () => {
     const { startsAt, capture, arrivals } = await captureBroadcast(
