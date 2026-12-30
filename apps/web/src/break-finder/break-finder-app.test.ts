@@ -159,6 +159,71 @@ it("says there is nothing to check yet, and how to change that, with nothing to 
   expect(screen.queryByRole("progressbar")).toBeNull();
 });
 
+/** Only clips are being measured, and no show or movie is left to check. */
+const MEASURING = breakScanStatus({
+  state: "measuring_loudness",
+  counts: { ...NOTHING_LEFT, checked: 0 },
+  totalCount: 0,
+  lastFinishedAt: null,
+  nextDayMsLeft: null,
+  allMsLeft: null,
+});
+const MEASURING_TITLE = "Measuring how loud commercials and other clips are";
+
+it("says it is measuring clips, with a pause and nothing about files checked", async () => {
+  const { api, text } = await openBreakFinder(MEASURING);
+  expect(screen.getByRole("status").textContent).toBe(MEASURING_TITLE);
+  expect(text()).not.toContain("files checked");
+  expect(text()).not.toContain("Working out");
+  expect(screen.queryByRole("progressbar")).toBeNull();
+
+  api.handle(
+    "/break-scan/pause",
+    () => {
+      api.reply("/break-scan", { ...MEASURING, state: "paused" });
+      return api.response(null, 204);
+    },
+    "POST",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  await elapse(0);
+  expect(screen.getByRole("status").textContent).toBe("Paused");
+  expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+});
+
+it("says it is measuring clips while the shows in line wait behind them", async () => {
+  const { text } = await openBreakFinder(
+    breakScanStatus({
+      state: "measuring_loudness",
+      counts: { checking: 0, upNext: 11_251, checked: 1_204, failed: 3 },
+    }),
+  );
+  expect(text()).toContain(`${MEASURING_TITLE}: 1,204 of 12,455 files checked`);
+  expect(screen.getByRole("progressbar")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+});
+
+it("says FFmpeg cannot be used with only clips left, which can be paused", async () => {
+  const { text } = await openBreakFinder({
+    ...MEASURING,
+    cannotUseFfmpeg: true,
+  });
+  expect(screen.getByRole("status").textContent).toBe(
+    "Nothing can be checked right now",
+  );
+  expect(text()).toContain("kraziTV can't use FFmpeg");
+  expect(text()).not.toContain("Measuring");
+  expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+});
+
+it("says that only clips wait for a media scan, which can be paused", async () => {
+  await openBreakFinder({ ...MEASURING, state: "waiting_for_media_scan" });
+  expect(screen.getByRole("status").textContent).toBe(
+    "Waiting for a media scan to finish",
+  );
+  expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+});
+
 const CHECKED_WHILE_PAUSED =
   "A file you ask to have checked by itself doesn't wait until you resume.";
 

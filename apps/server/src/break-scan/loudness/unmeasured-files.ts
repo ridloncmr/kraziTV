@@ -12,8 +12,9 @@ export class UnmeasuredFiles {
     BreakScanRepository,
     "findUnmeasured" | "findUnmeasuredTarget"
   >;
-  /** The files as last listed; undefined once that is out of date. */
-  #files: UnmeasuredFile[] | undefined;
+  /** The files as last listed, kept until they are listed anew. */
+  #files: UnmeasuredFile[] = [];
+  #isOutOfDate = true;
   /** Counts what puts the list out of date. */
   #look = 0;
 
@@ -25,7 +26,15 @@ export class UnmeasuredFiles {
   /** Has the files listed again before the next one is given. */
   putOutOfDate(): void {
     this.#look += 1;
-    this.#files = undefined;
+    this.#isOutOfDate = true;
+  }
+
+  /**
+   * Whether any file may still need measuring, going by the last list, so that
+   * asking reads nothing. One just measured counts until the next one is given.
+   */
+  hasLeft(isPassedOver: (file: UnmeasuredFile) => boolean): boolean {
+    return this.#files.some((file) => !isPassedOver(file));
   }
 
   /**
@@ -36,7 +45,7 @@ export class UnmeasuredFiles {
     isPassedOver: (file: UnmeasuredFile) => boolean,
   ): Promise<BreakCheckTarget | undefined> {
     for (;;) {
-      const files = this.#files ?? (await this.#list());
+      const files = this.#isOutOfDate ? await this.#list() : this.#files;
       const index = files.findIndex((file) => !isPassedOver(file));
       const file = files[index];
       if (file === undefined) return undefined;
@@ -52,7 +61,10 @@ export class UnmeasuredFiles {
   async #list(): Promise<UnmeasuredFile[]> {
     const look = this.#look;
     const files = await this.#breaks.findUnmeasured();
-    if (look === this.#look) this.#files = files;
+    if (look === this.#look) {
+      this.#files = files;
+      this.#isOutOfDate = false;
+    }
     return files;
   }
 }

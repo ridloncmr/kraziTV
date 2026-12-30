@@ -19,6 +19,7 @@ import type {
   CheckNextRequest,
   ItemBreaks,
   ScannedFiles,
+  UnmeasuredFile,
 } from "./contracts.js";
 import { checkFile, type FileDecoders } from "./file-check/check-file.js";
 import { CountedTries } from "./file-check/counted-tries.js";
@@ -110,7 +111,7 @@ interface RunningCheck {
  * for, then what is left of the shows of channels with commercials, soonest to
  * air first. Clips and whatever else a bucket holds take the same places, ahead
  * of all but a file the owner wants at once, to have their loudness measured;
- * no list or count tells of them. A failed file gets one retry an hour later.
+ * no list or count tells of them, only whether any are left. A failed file gets one retry an hour later.
  * One that is not on the disk, or whose media root cannot be read, waits until
  * it is back. Once a check cannot be stored, or FFmpeg cannot be started, no
  * more start until another check ends well or a while has passed. While paused,
@@ -207,6 +208,7 @@ export class BreakScanService {
           .filter(([, { target }]) => !target.isLoudnessOnly)
           .map(([id, { startedAt }]) => [id, startedAt]),
       ),
+      hasLoudnessLeft: this.#hasLoudnessLeft(),
       missingIds: this.#resting.missingIds(),
       unreadableRootIds: this.#roots.restingIds(),
     };
@@ -592,13 +594,29 @@ export class BreakScanService {
 
   /** Finds a file to measure, passing over what no check can reach or has now. */
   #findUnmeasured(): Promise<BreakCheckTarget | undefined> {
-    const unreadableRootIds = this.#roots.restingIds();
+    const isOutOfReach = this.#outOfReach();
     return this.#unmeasured.next(
-      ({ mediaItemId, mediaRootId }) =>
-        this.#running.has(mediaItemId) ||
-        this.#resting.isUnmeasurable(mediaItemId) ||
-        unreadableRootIds.includes(mediaRootId),
+      (file) => this.#running.has(file.mediaItemId) || isOutOfReach(file),
     );
+  }
+
+  /**
+   * Whether a pause has any measuring to hold back. One under way counts by
+   * itself, since the list may have been made before its file was in it.
+   */
+  #hasLoudnessLeft(): boolean {
+    return (
+      [...this.#running.values()].some(({ target }) => target.isLoudnessOnly) ||
+      this.#unmeasured.hasLeft(this.#outOfReach())
+    );
+  }
+
+  /** Tells which files cannot be measured until something about them changes. */
+  #outOfReach(): (file: UnmeasuredFile) => boolean {
+    const unreadableRootIds = this.#roots.restingIds();
+    return ({ mediaItemId, mediaRootId }) =>
+      this.#resting.isUnmeasurable(mediaItemId) ||
+      unreadableRootIds.includes(mediaRootId);
   }
 
   /**

@@ -1157,6 +1157,7 @@ describe("BreakScanOverview, read every second", () => {
           isScanning: false,
           maxRunning: 1,
           running: new Map(),
+          hasLoudnessLeft: false,
           missingIds: new Set(),
           unreadableRootIds: [],
         }),

@@ -78,12 +78,19 @@ export function stateWords(
   const checked = `${filesWords(status.counts.checked)} checked`;
   switch (status.state) {
     case "running":
+    case "measuring_loudness": {
+      const doing =
+        status.state === "running"
+          ? "Looking for breaks"
+          : "Measuring how loud commercials and other clips are";
+      const title = status.cannotUseFfmpeg ? NOTHING_CAN_BE_CHECKED : doing;
+      // With only clips left, a count of shows and movies would tell nothing.
+      if (filesLeft(status) === 0) return { title };
       return {
-        title: status.cannotUseFfmpeg
-          ? NOTHING_CAN_BE_CHECKED
-          : "Looking for breaks",
+        title,
         detail: `${displayCount(status.counts.checked)} of ${filesWords(status.totalCount)} checked`,
       };
+    }
     case "waiting_for_media_scan":
       return { title: "Waiting for a media scan to finish" };
     case "paused": {

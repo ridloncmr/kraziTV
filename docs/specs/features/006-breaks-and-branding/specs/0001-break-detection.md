@@ -154,6 +154,7 @@ The top says what is happening:
 | State            | Words                                                                             |
 | ---------------- | --------------------------------------------------------------------------------- |
 | Running          | **Looking for breaks**: 1,204 of 12,455 files checked                             |
+| Measuring clips  | **Measuring how loud commercials and other clips are**                            |
 | Waiting          | **Waiting for a media scan to finish**                                            |
 | Paused           | **Paused**: 11,251 files left                                                     |
 | Nothing to do    | **All caught up**: 12,455 files checked, last one today at 3:12 PM                |
@@ -164,6 +165,10 @@ The top says what is happening:
   have finished to tell, both read **Working out how long this will take…**.
 - **Pause** and **Resume**. A pause lasts through a restart. The files in
   progress start over on resume.
+- Measuring clips for loudness goes ahead of the shows in line. The top says so
+  while nothing else is worked on, followed by the files checked if any show or
+  movie is in line, and **Pause** is there even when none is. Clips are in no list
+  or count, and Gregg says nothing of them.
 - One standing sentence sets expectations: **This can take days for a large
   library and keeps your processor busy. Faster computers finish sooner, and
   your channels keep playing.**
