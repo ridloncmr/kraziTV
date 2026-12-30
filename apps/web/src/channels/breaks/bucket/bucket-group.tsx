@@ -14,14 +14,16 @@ import {
   CHECK_THE_LIST,
   EMPTY_BUCKET,
 } from "../breaks-words.js";
+import { HoursDialog } from "../hours/hours-dialog.js";
+import { uncoveredHoursWords } from "../hours/hours-words.js";
 import { SortBumpersButton } from "../sort-bumpers/sort-bumpers-button.js";
 import { BucketRow } from "./bucket-row.js";
 import { FindingBreaksNote } from "./finding-breaks-note.js";
 import { useBucketWrite } from "./use-bucket-write.js";
 
 /**
- * One bucket: what it holds, how much of it can air, **Remove** on each
- * member, and **Add…**. Removing the last one is how a bucket is turned off, so
+ * One bucket: what it holds, how much of it can air and when, **Hours…** and
+ * **Remove** on each member, and **Add…**. Removing the last one is how a bucket is turned off, so
  * there is no switch. A refused removal is told here, beside the member it kept.
  */
 export function BucketGroup({
@@ -53,6 +55,8 @@ export function BucketGroup({
   const name = bucketName(bucket);
   const removal = useBucketWrite(path, contents, changed);
   const [adding, setAdding] = useState(false);
+  const [settingHours, setSettingHours] = useState<ListedBucketMember>();
+  const uncovered = uncoveredHoursWords(contents);
   const focus = useRowFocus();
   const locked = removal.pending || stale;
   // Saves the bucket without one of its members; the rest keep their order.
@@ -84,6 +88,11 @@ export function BucketGroup({
                       member={member}
                       bucketLabel={name}
                       locked={locked}
+                      onSetHours={() => {
+                        // A failed removal is behind the owner once they go on.
+                        removal.clearError();
+                        setSettingHours(member);
+                      }}
                       onRemove={() => void remove(member)}
                     />
                   ))}
@@ -91,6 +100,7 @@ export function BucketGroup({
               </table>
             </div>
             <p className="secondary">{bucketCountWords(contents)}</p>
+            {uncovered && <p className="warning-label">{uncovered}</p>}
           </>
         )}
       </div>
@@ -137,6 +147,17 @@ export function BucketGroup({
           onFolderTyped={onFolderTyped}
           onClose={() => setAdding(false)}
           openProgram={openProgram}
+        />
+      )}
+      {settingHours && (
+        <HoursDialog
+          path={path}
+          contents={contents}
+          member={settingHours}
+          locked={locked}
+          visible={visible}
+          changed={changed}
+          onClose={() => setSettingHours(undefined)}
         />
       )}
     </fieldset>

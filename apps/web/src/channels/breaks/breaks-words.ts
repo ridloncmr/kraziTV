@@ -69,7 +69,7 @@ export function bucketName(bucket: Bucket): string {
   return bucket === "filler" ? label : `${label}s`;
 }
 
-/** Names a bucket inside a sentence, as in "mark this folder as station IDs". */
+/** Names a bucket inside a sentence, as in "there are no station IDs". */
 export function bucketNameInText(bucket: Bucket): string {
   return lowerFirst(bucketName(bucket));
 }

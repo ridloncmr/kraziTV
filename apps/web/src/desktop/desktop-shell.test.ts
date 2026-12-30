@@ -165,6 +165,27 @@ it("reaches an offline desktop and dismisses Start with keyboard focus restored"
   ).toBeTruthy();
 });
 
+it("closes Start when the keyboard moves focus out of it", async () => {
+  vi.stubGlobal("fetch", new BrowserApi().fetch);
+  render(
+    createElement(DesktopShell, {
+      account,
+      onAccountChanged: () => {},
+      onLoggedOff: () => {},
+    }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "start" }));
+  expect(
+    screen.getByRole("navigation", { name: "Start programs" }),
+  ).toBeTruthy();
+  const outside = document.querySelector<HTMLElement>(".connection-indicator")!;
+  act(() => outside.focus());
+  expect(
+    screen.queryByRole("navigation", { name: "Start programs" }),
+  ).toBeNull();
+  expect(document.activeElement).toBe(outside);
+});
+
 it("moves through the desktop icons with Up, Down, Home, and End, as Start does", async () => {
   const api = new BrowserApi();
   api.reply("/health", { status: "ok" });
