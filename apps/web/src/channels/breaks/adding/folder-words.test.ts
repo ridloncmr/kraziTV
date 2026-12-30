@@ -19,6 +19,14 @@ describe("folderCollectionName", () => {
     { taken: ["Shows"], name: "Ads" },
     { taken: ["ads"], name: "Ads (TV)" },
     { taken: ["Ads", "Ads (TV)"], name: "80s/Ads (TV)" },
+    {
+      taken: ["Ads", "Ads (TV)", "80s/Ads (TV)"],
+      name: "80s/Ads (/mnt/TV)",
+    },
+    {
+      taken: ["Ads", "Ads (TV)", "80s/Ads (TV)", "80s/Ads (/mnt/TV)"],
+      name: "Ads (2)",
+    },
   ])("names a folder $name when $taken are taken", ({ taken, name }) => {
     expect(folderCollectionName(ads, taken)).toBe(name);
   });
@@ -30,6 +38,24 @@ describe("folderCollectionName", () => {
     { root: "/", taken: [], name: "/" },
   ])("names the media root $root $name", ({ root, taken, name }) => {
     expect(folderCollectionName(picked(root), taken)).toBe(name);
+  });
+
+  it("tells two media roots of one name apart by their paths", () => {
+    expect(
+      folderCollectionName(picked("/mnt/b/TV", "Ads"), ["Ads", "Ads (TV)"]),
+    ).toBe("Ads (/mnt/b/TV)");
+  });
+
+  it("never cuts a long name to one that is taken", () => {
+    const long = picked("/mnt/TV", "80s", "a".repeat(200));
+    const taken: string[] = [];
+    for (let count = 0; count < 6; count += 1) {
+      const name = folderCollectionName(long, taken);
+      expect(name.length).toBeLessThanOrEqual(120);
+      expect(taken).not.toContain(name);
+      taken.push(name);
+    }
+    expect(taken[1]).toBe(`${"a".repeat(115)} (TV)`);
   });
 
   it("cuts a folder's name to what a collection can have", () => {

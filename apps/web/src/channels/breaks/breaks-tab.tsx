@@ -15,12 +15,15 @@ import { BucketGroup } from "./bucket/bucket-group.js";
 export function BreaksTab({
   channelId,
   visible,
+  onDirtyChange,
   openProgram,
   onCommercialsChanged,
   onFolderTyped,
 }: {
   channelId: string;
   visible: boolean;
+  /** Reports whether a folder is still being added, so closing the window asks first. */
+  onDirtyChange: (dirty: boolean) => void;
   /** Opens another program: the picker needs Media Library, and a note Break Finder. */
   openProgram: (id: ProgramId) => void;
   /** Follows every write to Commercials, whatever came of it. */
@@ -47,6 +50,7 @@ export function BreaksTab({
             buckets.refresh();
             if (contents.bucket === "commercial") onCommercialsChanged();
           }}
+          onDirtyChange={onDirtyChange}
           onFolderTyped={onFolderTyped}
           openProgram={openProgram}
         />

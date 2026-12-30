@@ -21,13 +21,19 @@ import {
 import { account } from "../testing/auth-fixtures.js";
 import { breakScanStatus } from "../testing/break-scan-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
+import { serveBuckets } from "../testing/bucket-api.js";
 import { chooseOption } from "../testing/choose-option.js";
+import { clickWhenEnabled } from "../testing/click-when-enabled.js";
 import { serveCollection } from "../testing/collection-api.js";
 import { fakeBroadcasts } from "../testing/fake-broadcasts.js";
 import { elapse } from "../testing/fake-time.js";
 import { pressKey } from "../testing/press-key.js";
 import { regainFocus } from "../testing/regain-focus.js";
+import { mediaRoot } from "../testing/scan-fixtures.js";
 import { DesktopShell } from "./desktop-shell.js";
+
+// jsdom lays nothing out, so it has no scrolling to stand in for.
+Element.prototype.scrollIntoView = () => {};
 
 // TV's player needs Media Source Extensions, which jsdom lacks.
 vi.mock("../tv/broadcast-player.js", async () => {
@@ -752,6 +758,91 @@ it.each([
     ).toContain("Discard your unsaved changes to Northwoods TV?");
   },
 );
+
+it("asks before closing a Channel Properties window that is still adding a folder, and then shows why it failed", async () => {
+  const api = new BrowserApi();
+  api.reply("/health", { status: "ok" });
+  api.reply("/media-roots", [
+    mediaRoot({
+      clipType: "commercial",
+      matchCounts: { ...mediaRoot().matchCounts, items: 40 },
+    }),
+  ]);
+  api.reply("/channels", [adminFixtures.channels[0]]);
+  api.reply("/channels/one", adminFixtures.channels[0]);
+  api.reply("/channels/one/programming-assignments", [
+    favoritesAssignment("chronological"),
+  ]);
+  api.reply("/media-collections", []);
+  serveBuckets(api, {});
+  vi.stubGlobal("fetch", api.fetch);
+  render(
+    createElement(DesktopShell, {
+      account,
+      onAccountChanged: () => {},
+      onLoggedOff: () => {},
+    }),
+  );
+  fireEvent.click(
+    within(screen.getByLabelText("Desktop programs")).getByRole("button", {
+      name: "My Channels",
+    }),
+  );
+  const list = await screen.findByRole("region", { name: "My Channels" });
+  fireEvent.doubleClick(
+    await within(list).findByRole("button", { name: "Northwoods TV" }),
+  );
+  const window = await screen.findByRole("region", {
+    name: "Northwoods TV Properties",
+  });
+  fireEvent.click(await within(window).findByRole("tab", { name: "Breaks" }));
+  const bucket = await within(window).findByRole("group", {
+    name: "Commercials",
+  });
+  fireEvent.click(within(bucket).getByRole("button", { name: "Add…" }));
+  fireEvent.click(
+    await within(window).findByRole("radio", { name: "Folders" }),
+  );
+  await clickWhenEnabled(
+    await within(window).findByRole("button", {
+      name: "Make a collection from /media",
+    }),
+  );
+  api.hold("/media-collections", "POST");
+  await clickWhenEnabled(
+    await within(window).findByRole("button", { name: "Add to Commercials" }),
+  );
+  await waitFor(() =>
+    expect(
+      api
+        .requestsTo("/media-collections")
+        .some(({ method }) => method === "POST"),
+    ).toBe(true),
+  );
+
+  fireEvent.click(
+    within(window).getByRole("button", {
+      name: "Close Northwoods TV Properties",
+    }),
+  );
+  await within(window).findByRole("dialog", { name: "Unsaved changes" });
+  api.release(
+    "/media-collections",
+    { error: { code: "schedule_busy", message: "Busy" } },
+    "POST",
+    503,
+  );
+
+  // Nothing is under way any more, so the question goes and the reason shows.
+  expect((await within(window).findByRole("alert")).textContent).toMatch(
+    /^Making its collection failed, so nothing was added\./,
+  );
+  await waitFor(() =>
+    expect(
+      within(window).queryByRole("dialog", { name: "Unsaved changes" }),
+    ).toBeNull(),
+  );
+});
 
 it("closes a Channel Properties window from General's OK once it saves, and from Cancel", async () => {
   const api = new BrowserApi();

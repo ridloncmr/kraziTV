@@ -8,7 +8,9 @@ import type {
   MediaCollectionSummary,
 } from "../../../http/contracts/collections.js";
 import type { MediaFilter } from "../../../http/contracts/media.js";
+import type { useResource } from "../../../http/resources/use-resource.js";
 import type { PickedFolder } from "../../../media-folders/folder-picker.js";
+import { useUnsavedReport } from "../../../desktop/windows/use-unsaved-report.js";
 import { useMediaItemPage } from "../../../media-search/use-media-item-page.js";
 import {
   bucketName,
@@ -34,7 +36,8 @@ const MATCHED: MediaFilter = { matchState: ["matched"] };
  * collection joins the end of the bucket and keeps itself up to date. A folder
  * whose files count as shows can be given the bucket's type along with it,
  * ticked from the start unless a file in it is matched on TMDB. A failure keeps
- * the dialog, says how far it got, and lets the owner try the rest again.
+ * the dialog, says how far it got, and lets the owner try the rest again. So
+ * that no failure goes unseen, closing the window while it saves asks first.
  */
 export function AddFolderDialog({
   folder,
@@ -44,6 +47,7 @@ export function AddFolderDialog({
   locked,
   visible,
   changed,
+  onDirtyChange,
   onTyped,
   onAdded,
   onClose,
@@ -52,13 +56,15 @@ export function AddFolderDialog({
   /** Where the bucket is saved. */
   path: string;
   contents: ChannelBucket;
-  /** Every collection, for the folder's own and the names in use; undefined until read. */
-  collections: readonly MediaCollectionSummary[] | undefined;
+  /** Every collection, for the folder's own and the names in use. */
+  collections: ReturnType<typeof useResource<MediaCollectionSummary[]>>;
   /** Whether nothing may be written from `contents`, which may be out of date. */
   locked: boolean;
   visible: boolean;
   /** Reads the buckets again after a write, whatever came of it. */
   changed: () => void;
+  /** Reports whether the folder is still being added, so closing the window asks first. */
+  onDirtyChange: (dirty: boolean) => void;
   /** Follows the folder's new type, which changes what is left to look up. */
   onTyped: () => void;
   /** Called once the bucket holds the folder's collection. */
@@ -67,6 +73,7 @@ export function AddFolderDialog({
 }) {
   const { bucket } = contents;
   const adding = useAddFolder(path, contents, changed, onTyped);
+  useUnsavedReport(adding.pending, onDirtyChange);
   const canMark = folder.clipType === "show" && !adding.isMarked;
   const matched = useMediaItemPage("", 1, visible && canMark, {
     filter: MATCHED,
@@ -78,9 +85,10 @@ export function AddFolderDialog({
   const [choice, setChoice] = useState<boolean>();
   const isTicked = choice ?? (matched.data !== undefined && !hasMatches);
   const isAsking = canMark && !matched.data && !matched.error;
+  const listed = collections.data;
   const own =
     adding.made ??
-    collections?.find(
+    listed?.find(
       ({ criterion }) =>
         criterion?.kind === "folder" && criterion.path === folder.path,
     );
@@ -88,16 +96,21 @@ export function AddFolderDialog({
     own?.name ??
     folderCollectionName(
       folder,
-      (collections ?? []).map((collection) => collection.name),
+      (listed ?? []).map((collection) => collection.name),
     );
   const isAdded = own !== undefined && holdsCollection(contents, own);
+  // A write whose answer was lost may still have been saved, which the bucket
+  // read since then shows; it has then not failed.
+  const error = isAdded
+    ? undefined
+    : folderFailure(adding.error, adding.stage, {
+        bucket,
+        name,
+        isMarked: adding.isMarked,
+      });
   const outcome = useOutcomeFocus(adding.error);
   const canAdd =
-    collections !== undefined &&
-    !isAsking &&
-    !isAdded &&
-    !locked &&
-    !adding.pending;
+    listed !== undefined && !isAsking && !isAdded && !locked && !adding.pending;
   return (
     <WindowDialog
       title="Make a collection from this folder"
@@ -116,7 +129,7 @@ export function AddFolderDialog({
           <p>
             <strong>{folder.path}</strong>
           </p>
-          {collections && (
+          {listed && (
             <p>
               {isAdded
                 ? alreadyAddedWords(name, bucket)
@@ -137,7 +150,9 @@ export function AddFolderDialog({
                 Also mark this folder as {bucketNameInText(bucket)}
               </label>
               {!isAsking && (
-                <p className="secondary">{markFolderWords(hasMatches)}</p>
+                <p className="secondary">
+                  {markFolderWords(matched.data && hasMatches)}
+                </p>
               )}
               <p className="secondary">{SKIPPED_ON_AIR_WORDS}</p>
             </>
@@ -145,15 +160,24 @@ export function AddFolderDialog({
         </fieldset>
         <div ref={outcome} tabIndex={-1}>
           <RequestFeedback
-            loading={adding.pending || isAsking || collections === undefined}
-            error={
-              folderFailure(adding.error, adding.stage, {
-                bucket,
-                name,
-                isMarked: adding.isMarked,
-              }) ?? (canMark ? matched.error : undefined)
+            loading={
+              adding.pending || isAsking || (!listed && collections.loading)
             }
+            error={listed ? error : collections.error}
           />
+          {!listed && collections.error && (
+            <button
+              type="button"
+              disabled={collections.loading}
+              onClick={() => {
+                // The button goes off and then away, and would drop the focus.
+                outcome.current?.focus();
+                collections.refresh();
+              }}
+            >
+              Refresh
+            </button>
+          )}
         </div>
         {locked && !adding.pending && (
           <p className="secondary">{waitingForBucketWords(bucket)}</p>

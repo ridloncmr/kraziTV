@@ -38,6 +38,7 @@ export function AddToBucketDialog({
   locked,
   visible,
   changed,
+  onDirtyChange,
   onFolderTyped,
   onClose,
   openProgram,
@@ -50,6 +51,8 @@ export function AddToBucketDialog({
   visible: boolean;
   /** Reads the buckets again after a write, whatever came of it. */
   changed: () => void;
+  /** Reports whether a folder is still being added, so closing the window asks first. */
+  onDirtyChange: (dirty: boolean) => void;
   /** Follows a folder given a type here, which changes what is left to look up. */
   onFolderTyped: () => void;
   onClose: () => void;
@@ -168,10 +171,11 @@ export function AddToBucketDialog({
           folder={folder}
           path={path}
           contents={contents}
-          collections={collections.data}
+          collections={collections}
           locked={locked}
           visible={visible}
           changed={changed}
+          onDirtyChange={onDirtyChange}
           onTyped={onFolderTyped}
           onAdded={({ id, name: collectionName }) => {
             const key = memberKey({

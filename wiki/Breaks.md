@@ -64,7 +64,8 @@ and no second one is made.
 kraziTV may still count the files as shows. **Also mark this folder as
 commercials** says what they are, so kraziTV stops looking them up on TMDB. In
 another bucket the box names that bucket's kind. It starts ticked, unless TMDB
-knows some of the files, since those may be real shows. You don't see the box when
+knows some of the files, since those may be real shows, or kraziTV couldn't find
+out. You don't see the box when
 the folder already has a type. To change the type later, use
 [Media Library](Media-Library#saying-what-a-folder-holds).
 
@@ -73,6 +74,10 @@ until you click **Add**.
 
 If something goes wrong halfway, the window says what was done and what wasn't.
 Click **Add to Commercials** again to do the rest.
+
+If you close the window while the folder is still being added, kraziTV asks
+first. Choose **Keep editing** to see how it ends. **Discard changes** closes the
+window, but doesn't stop or undo the adding.
 
 ## What a bucket can air
 

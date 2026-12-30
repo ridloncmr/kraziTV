@@ -56,6 +56,7 @@ async function openFolders({
   ads = {},
   matchedCount = 0,
   bucketName = "Commercials",
+  collectionsFail = false,
 }: {
   filled?: Parameters<typeof serveBuckets>[1];
   collections?: MediaCollectionSummary[];
@@ -63,6 +64,8 @@ async function openFolders({
   /** How many files below Ads have an accepted match. */
   matchedCount?: number;
   bucketName?: string;
+  /** Whether reading the collections fails until a test replies otherwise. */
+  collectionsFail?: boolean;
 } = {}) {
   const api = new BrowserApi();
   api.reply("/channels/one/programming-assignments", [
@@ -102,7 +105,11 @@ async function openFolders({
     "PUT",
   );
   const saved = [...collections];
-  api.handle(COLLECTIONS, () => api.response(saved));
+  api.handle(COLLECTIONS, () =>
+    collectionsFail
+      ? api.response(failure("internal_error"), 500)
+      : api.response(saved),
+  );
   const library = [
     ...collections.map(({ id, name }) => bucketCollection(id, name)),
     bucketFile(ALPHA.id, ALPHA.title),
@@ -297,8 +304,36 @@ it("starts unticked when it could not be learned whether files are matched", asy
   const { api, picker } = await openFolders();
   api.reply("/media-items", failure("internal_error"), "GET", 500);
   const dialog = await makeAds(picker);
-  await dialog.findByRole("alert");
+  await dialog.findByText(
+    /^This starts unticked because kraziTV could not find out whether TMDB knows any of these files\./,
+  );
   expect((await box(dialog)).checked).toBe(false);
+  // Adding still works, so nothing reads as having failed.
+  expect(dialog.queryByRole("alert")).toBeNull();
+});
+
+it("says when the collections could not be read, and reads them again", async () => {
+  const { api, picker } = await openFolders({ collectionsFail: true });
+  const dialog = await makeAds(picker);
+  expect((await dialog.findByRole("alert")).textContent).toMatch(
+    /^kraziTV hit a problem/,
+  );
+  await box(dialog);
+  await waitFor(() => expect(screen.queryByText(/^Working…/)).toBeNull());
+  expect(
+    dialog.getByRole<HTMLButtonElement>("button", {
+      name: "Add to Commercials",
+    }).disabled,
+  ).toBe(true);
+
+  api.reply(COLLECTIONS, []);
+  const refresh = dialog.getByRole("button", { name: "Refresh" });
+  refresh.focus();
+  fireEvent.click(refresh);
+  await dialog.findByText(/^Makes the collection “Ads”/);
+  expect(dialog.queryByRole("alert")).toBeNull();
+  expect(dialog.queryByRole("button", { name: "Refresh" })).toBeNull();
+  expect(document.activeElement).not.toBe(document.body);
 });
 
 it("words the box for the bucket and sets that bucket's type", async () => {
@@ -448,6 +483,61 @@ it.each([
     expect(saved).toHaveLength(1);
   },
 );
+
+it("keeps what another browser added when trying again after a conflict", async () => {
+  const cola = bucketFile("cola", "Cola spot");
+  const { held, picker } = await openFolders({
+    filled: { commercial: [cola] },
+  });
+  const dialog = await makeAds(picker);
+  held.set("commercial", [cola, bucketFile(ALPHA.id, ALPHA.title)]);
+  await add(dialog);
+  expect((await dialog.findByRole("alert")).textContent).toMatch(
+    /Commercials was changed somewhere else at the same time/,
+  );
+  expect(names(held)).toEqual(["Cola spot", "Alpha"]);
+
+  await add(dialog);
+  await waitFor(() =>
+    expect(names(held)).toEqual(["Cola spot", "Alpha", "Ads"]),
+  );
+});
+
+it("drops the failure when the bucket turns out to have been saved", async () => {
+  const { api, held, picker } = await openFolders();
+  const dialog = await makeAds(picker);
+  // Saves the bucket, but its answer never arrives.
+  const { fetch } = api;
+  vi.stubGlobal("fetch", async (...sent: Parameters<BrowserApi["fetch"]>) => {
+    const answer = await fetch(...sent);
+    if (sent[1]?.method === "PUT" && String(sent[0]).endsWith(COMMERCIALS))
+      throw new TypeError("Failed to fetch");
+    return answer;
+  });
+  await add(dialog);
+
+  await dialog.findByText(
+    "“Ads”, the collection of this folder, is already in Commercials.",
+  );
+  expect(dialog.queryByRole("alert")).toBeNull();
+  dialog.getByRole("button", { name: "Close" });
+  expect(names(held)).toEqual(["Ads"]);
+});
+
+it("says to try again when kraziTV cannot be reached", async () => {
+  const { api, picker } = await openFolders();
+  const dialog = await makeAds(picker);
+  const { fetch } = api;
+  vi.stubGlobal("fetch", (...sent: Parameters<BrowserApi["fetch"]>) =>
+    sent[1]?.method === "PUT"
+      ? Promise.reject(new TypeError("Failed to fetch"))
+      : fetch(...sent),
+  );
+  await add(dialog);
+  expect((await dialog.findByRole("alert")).textContent).toBe(
+    "Marking the folder as commercials failed, so no collection was made. Can't reach kraziTV. Check that it is running, then try again.",
+  );
+});
 
 it("sends one of each write however often Add is clicked, and cannot close meanwhile", async () => {
   const { api, held, picker } = await openFolders();

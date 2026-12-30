@@ -61,7 +61,7 @@ export function ChannelPropertySheet({
   onTabChange: (tab: ChannelTab) => void;
   /** Refreshes the channel list after an identity change. */
   changed: () => void;
-  /** Reports whether a tab holds unsaved edits, so closing the window asks first. */
+  /** Reports whether a tab holds unsaved edits or is still saving, so closing the window asks first. */
   onDirtyChange: (dirty: boolean) => void;
   /** Opens another program, which the pickers need for Media Library. */
   openProgram: (id: ProgramId) => void;
@@ -153,6 +153,7 @@ export function ChannelPropertySheet({
           <BreaksTab
             channelId={channel.id}
             visible={visible && shown === "breaks"}
+            onDirtyChange={onDirtyChange}
             openProgram={openProgram}
             onCommercialsChanged={onCommercialsChanged}
             onFolderTyped={onFolderTyped}
