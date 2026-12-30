@@ -55,7 +55,12 @@ describe("BucketRepository", () => {
         "bumper",
         "station_id",
         "infomercial",
-      ].map((bucket) => ({ bucket, members: [], clips: [] })),
+      ].map((bucket) => ({
+        bucket,
+        members: [],
+        clips: [],
+        ...(bucket === "infomercial" && { givesWindow: false }),
+      })),
     );
   });
 
