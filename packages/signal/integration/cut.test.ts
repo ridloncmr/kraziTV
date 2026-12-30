@@ -26,6 +26,11 @@ const PROGRAM_MS = 8_000;
 /** The cut, measured from the program's start: well inside its media. */
 const CUT_MS = 3_000;
 const SPECIAL_MS = 10_000;
+/**
+ * How far past its cut a program tuned at its start may air: about 0.5 s with
+ * the 1.5 s it reads ahead, and a full second if that were 2 s (ADR 0018).
+ */
+const MAX_PAST_CUT_S = 1;
 /** Long enough past the cut for the next FFmpeg process to start under load. */
 const CAPTURE_MS = 10_000;
 
@@ -124,13 +129,17 @@ describe("real FFmpeg cut", () => {
       "FFmpeg could not decode the cut capture",
       capture,
     );
-    // The special's black starts at the cut on the stream's own timeline,
-    // which began about when the viewer tuned in, and lasts to the capture's
-    // end: the program never resumed.
+    // The special's black lasts to the capture's end: the program never
+    // resumed. Where it starts is how much of the program aired.
     const black = /black_start:([\d.]+) black_end:([\d.]+)/.exec(analysis);
     expect(black, analysis).not.toBeNull();
     const [blackStart, blackEnd] = [Number(black?.[1]), Number(black?.[2])];
-    expect(Math.abs(blackStart - (cutAt - tunedAt) / 1_000)).toBeLessThan(1);
+    // The stream begins with the program's own start, so what aired past the cut
+    // is counted from there. Counted from the tune's answer it would include
+    // the tune's wait, which grows with load.
+    expect(blackStart - CUT_MS / 1_000).toBeLessThan(MAX_PAST_CUT_S);
+    // Nor did the viewer get much less than they had time to watch.
+    expect(blackStart).toBeGreaterThan((cutAt - tunedAt) / 1_000 - 1);
     const decodedEnd = /time=(\d+):(\d+):([\d.]+)/g;
     const times = [...analysis.matchAll(decodedEnd)].at(-1);
     expect(times, analysis).toBeDefined();
