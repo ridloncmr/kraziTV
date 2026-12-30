@@ -241,6 +241,15 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
       ('channel', 'commercial', 0, 'collection', 'manual', null, 1320, 240,
         221),
       ('channel', 'commercial', 1, 'media_item', null, 'a', null, null, 222);`,
+
+  53: `update media_items set bumper_direction = 'in' where id = 'a';`,
+
+  54: `
+    insert into channel_break_settings (channel_id, clock_alignment,
+      commercials_air, ads_in_shows, ads_in_movies, movie_breaks,
+      longest_break_minutes, created_at, updated_at)
+    values ('channel', 'never', 'between_shows_only', 'normal', 'heavy',
+      'before_and_after_only', 7, 231, 232);`,
 };
 
 /** One row of any table, by column name. */

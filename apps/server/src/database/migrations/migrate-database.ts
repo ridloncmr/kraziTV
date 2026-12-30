@@ -57,6 +57,8 @@ import { clipTypesMigration } from "./049-clip-types.js";
 import { clipTypeSuggestionsMigration } from "./050-clip-type-suggestions.js";
 import { purgedAiringsMigration } from "./051-purged-airings.js";
 import { channelBucketsMigration } from "./052-channel-buckets.js";
+import { bumperDirectionMigration } from "./053-bumper-direction.js";
+import { breakSettingsMigration } from "./054-break-settings.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 import {
   isBusy,
@@ -117,6 +119,8 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "050_clip_type_suggestions": clipTypeSuggestionsMigration,
   "051_purged_airings": purgedAiringsMigration,
   "052_channel_buckets": channelBucketsMigration,
+  "053_bumper_direction": bumperDirectionMigration,
+  "054_break_settings": breakSettingsMigration,
 });
 
 /** The last migration that commits by itself, and the last one 1.0.0 shipped. */

@@ -108,6 +108,8 @@ export interface MediaCollectionSummary extends MediaCollection {
   memberCount: number;
   /** Members that stay included but cannot air until their missing file returns; not those programming passes over. */
   missingCount: number;
+  /** The types its members have, each once, so a picker can narrow collections by type. */
+  clipTypes: ClipType[];
 }
 
 /**

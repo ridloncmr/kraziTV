@@ -30,6 +30,8 @@ export interface MediaItem {
   clipType: ClipType;
   /** The type the owner gave this file alone; null means the same as its folder. */
   ownClipType: ClipType | null;
+  /** Whether a bumper leads into a break or back from one; null serves either way. */
+  bumperDirection: MediaItemTable["bumper_direction"];
   metadata: ContentMetadata;
 }
 

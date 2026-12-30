@@ -33,13 +33,14 @@ returned Playwright `page`.
 
 The wiki and README never show the owner's library. Their screenshots come from a second
 kraziTV, the demo, at `http://localhost:3100` with its own database under
-`data/demo/`. Its media is placeholder title cards for public-domain shows
-and films that TMDB matches. `localhost` keeps its session cookie apart from
+`data/demo/`. Its media is placeholder title cards: public-domain shows and
+films that TMDB matches, and a `Commercials` folder of made-up ads that it is
+not meant to match. `localhost` keeps its session cookie apart from
 the real app's on `127.0.0.1`.
 
 ```sh
 npm run build                                   # the demo serves the build
-node scripts/demo-library/make-media.mjs        # once: about 650 MB of cards
+node scripts/demo-library/make-media.mjs        # about 650 MB of cards; a rerun makes only missing ones
 node scripts/demo-library/start.mjs             # leave running
 TMDB_API_KEY=... node scripts/demo-library/seed.mjs   # once, on an empty data/demo/db
 node scripts/live-app/wiki-screenshots.mjs     # wiki/images/

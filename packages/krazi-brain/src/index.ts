@@ -59,6 +59,12 @@ export type {
   StretchSetting,
 } from "./krazi-plan/contracts.js";
 
+// What a channel's bucket can air, resolved by the server, and the break
+// settings it stores, with what each amount of ads means.
+export type { BreakSettings, BumperClip } from "./breaks/contracts.js";
+export { ADS_PER_HOUR_MS } from "./breaks/ad-amounts.js";
+export { DEFAULT_BREAK_SETTINGS } from "./breaks/default-break-settings.js";
+
 // Calendar conditions programming rules are evaluated by, in the
 // server-wide programming timezone, and the local dates they are read from.
 export { findCalendarProblem } from "./calendar/calendar-problems.js";

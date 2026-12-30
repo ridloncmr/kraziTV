@@ -12,6 +12,7 @@ import {
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { seedEpisodes } from "../../testing/collection-fixtures.js";
 import { manualClock } from "../../testing/manual-clock.js";
+import { ManualTimers } from "../../testing/manual-timers.js";
 import {
   itemId,
   setupEnrichmentScan,
@@ -228,6 +229,7 @@ describe("CollectionMaintenance", () => {
       isScanning: () => false,
       collections: new RecordingCollectionMaintenance(),
       breakScans: { stopRemoved: () => {} },
+      timers: new ManualTimers(),
     });
 
     const pass = context.maintenance.request();
@@ -484,7 +486,13 @@ describe("CollectionMaintenance: metadata playback orders", () => {
     await schedules.ensureCoverage(channelFixture.id, log);
     clock.set(FIXTURE_TIME + 60_000);
     log.lines.splice(0);
-    return { db, log, maintenance };
+    return {
+      db,
+      log,
+      maintenance,
+      schedules,
+      collectionId: created.collection.id,
+    };
   }
 
   // Reads the fixture channel's first `count` entries as [id, item].
@@ -535,6 +543,28 @@ describe("CollectionMaintenance: metadata playback orders", () => {
     await maintenance.request();
 
     await expect(firstEntries(db, 5)).resolves.toEqual(before);
+    expect(log.lines).toEqual([]);
+  });
+
+  it("works out each mode's own order when channels play one collection in different ones", async () => {
+    const { db, log, maintenance, schedules, collectionId } =
+      await orderedChannel("episode");
+    await db
+      .insertInto("channels")
+      .values({ ...channelFixture, id: "z-release", number: "9", name: "Z" })
+      .execute();
+    await insertCollectionAssignment(db, {
+      id: "z-assignment",
+      channelId: "z-release",
+      mediaCollectionId: collectionId,
+      playbackMode: "release",
+    });
+    await schedules.ensureCoverage("z-release", log);
+    log.lines.splice(0);
+
+    await maintenance.request();
+
+    // Nothing changed, so each order still is the one its channel recorded.
     expect(log.lines).toEqual([]);
   });
 

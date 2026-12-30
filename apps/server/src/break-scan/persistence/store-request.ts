@@ -16,7 +16,7 @@ import {
   CHECK_COLUMNS,
   isRequestWaiting,
   needsCheck,
-  type CheckRow,
+  type RequestRow,
 } from "./needs-check.js";
 import { summarizeBreaks, summarizeBreaksWithin } from "./read-item-breaks.js";
 
@@ -32,8 +32,7 @@ export async function storeRequest(
   now: number,
 ): Promise<BreakCheckRequest> {
   const item = await findItem(trx, mediaItemId);
-  if (item === undefined) return "not_found";
-  if (item.status !== "available") return "unavailable";
+  if (typeof item === "string") return item;
   const asked = {
     goes_first: toSqliteBoolean(true),
     runs_while_paused: toSqliteBoolean(true),
@@ -136,8 +135,7 @@ export async function storeCheckNext(
   now: number,
 ): Promise<CheckNextRequest> {
   const item = await findItem(trx, mediaItemId);
-  if (item === undefined) return "not_found";
-  if (item.status !== "available") return "unavailable";
+  if (typeof item === "string") return item;
   const { includes_chapter_marks } = item;
   const isWaiting =
     includes_chapter_marks === null
@@ -175,9 +173,9 @@ export async function storeCheckNext(
 /**
  * Ends the requests given, which come in the order of their turns, up to the
  * first whose file is still waiting, and answers whether there were any. Nothing
- * else changes for their files: their own marks are enough, or they are back at
- * a version that failed every try, and the owner did not ask for such a file
- * outright.
+ * else changes for their files: they are no shows, their own marks are enough, or
+ * they are back at a version that failed every try, and the owner did not ask for
+ * a file of the last two kinds outright.
  *
  * Their files and requests may have changed since they were read, so each is
  * judged again under the write authority that ends it. One whose file is waiting
@@ -216,7 +214,7 @@ export async function endNeedlessRequests(
 }
 
 /** One request with what the last check of its file left. */
-type StoredRequest = CheckRow & { id: string; includes_chapter_marks: number };
+type StoredRequest = RequestRow & { id: string };
 
 /** Whether a request still has a check coming, however long its retry is off. */
 function isWanted(
@@ -227,7 +225,7 @@ function isWanted(
   return isRequestWaiting(row, usesChapterMarks, Infinity);
 }
 
-/** Reads the requests stored for some items that a file's own marks can end. */
+/** Reads the requests for some items that can end with no check made. */
 function findStoredRequests(
   trx: Kysely<DatabaseSchema>,
   mediaItemIds: readonly string[],
@@ -240,17 +238,23 @@ function findStoredRequests(
       "items.id",
       "items.probed_file_size",
       "items.probed_file_modified_at",
+      "items.effective_clip_type",
       "requests.includes_chapter_marks",
       ...CHECK_COLUMNS,
     ])
     .where("items.id", "in", jsonIdList(mediaItemIds))
-    .where("requests.includes_chapter_marks", "=", toSqliteBoolean(false))
+    .where((eb) =>
+      eb.or([
+        eb("requests.includes_chapter_marks", "=", toSqliteBoolean(false)),
+        eb("items.effective_clip_type", "!=", "show"),
+      ]),
+    )
     .execute();
 }
 
-/** Reads what decides whether a request for one cataloged item is accepted. */
-function findItem(trx: Kysely<DatabaseSchema>, mediaItemId: string) {
-  return trx
+/** Reads what decides how to store a request for one item, or why none can be. */
+async function findItem(trx: Kysely<DatabaseSchema>, mediaItemId: string) {
+  const item = await trx
     .selectFrom("media_items as items")
     .innerJoin("media_roots as roots", "roots.id", "items.media_root_id")
     .leftJoin("media_break_scans as scans", "scans.media_item_id", "items.id")
@@ -261,6 +265,7 @@ function findItem(trx: Kysely<DatabaseSchema>, mediaItemId: string) {
     )
     .select([
       "items.status",
+      "items.effective_clip_type",
       "items.probed_file_size",
       "items.probed_file_modified_at",
       ...CHECK_COLUMNS,
@@ -270,4 +275,7 @@ function findItem(trx: Kysely<DatabaseSchema>, mediaItemId: string) {
     .where("items.id", "=", mediaItemId)
     .where("items.removed_at", "is", null)
     .executeTakeFirst();
+  if (item === undefined) return "not_found";
+  if (item.status !== "available") return "unavailable";
+  return item.effective_clip_type === "show" ? item : "not_a_show";
 }

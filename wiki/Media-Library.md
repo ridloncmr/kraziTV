@@ -43,6 +43,8 @@ added; see [New files](#new-files). The row menu holds the rest:
   its own, and Gregg's **Look them up** balloon offers it for files left
   over (see [The desktop](The-Desktop#the-tray-and-gregg)), so you mostly
   need it after TMDB was unreachable.
+- **Find breaks…** looks for places for commercials in the root's shows and
+  movies. See [Breaks](#breaks).
 - **What's in this folder…** says the root holds commercials, filler, or
   something else that is not shows. See
   [Saying what a folder holds](#saying-what-a-folder-holds). A root that holds
@@ -249,8 +251,14 @@ To have many files checked:
 
 - Select them and press **Find breaks**, beside **Type…**. kraziTV checks exactly
   those files, even ones it checked before, and clears them from the selection.
-- Choose **Find breaks…** in a media root's **…** menu to check the files in it
-  that haven't been checked. It asks first and says how many there are.
+- Choose **Find breaks…** in the **…** menu of a media root, or of a folder in
+  [**Folders**](#browsing-by-folder), such as one show's. It checks the files in
+  it, and in every folder below it, that haven't been checked. It asks first and
+  says how many there are.
+
+Only shows and movies are checked. Commercials and
+[other files that are not shows](#saying-what-a-folder-holds) are left out,
+because nothing plays inside them.
 
 Break Finder shows how far it is, and whether it is paused. While it is, files
 you ask for wait until you press **Resume** there.
@@ -355,8 +363,8 @@ you are; click any part of it to go back to that level.
   below it. Clear both to get the folder back.
 - Files you tick stay ticked as you move between folders, so you can gather
   files from several and delete them or set their type together.
-- The **…** menu on a folder sets
-  [what it holds](#saying-what-a-folder-holds).
+- The **…** menu on a folder [looks for breaks](#breaks) in the shows and movies
+  below it, and sets [what it holds](#saying-what-a-folder-holds).
 - Only folders holding cataloged files are listed. If one is missing, **Scan**
   its root.
 - An unplugged drive can still be browsed, because the folders come from the
@@ -386,16 +394,68 @@ you scan into it later get it too. The closest folder wins, so `TV Shows` can
 be shows while `TV Shows/Weeds/Specials` is filler. A line at the top then says
 how many files changed.
 
-For an exception, tick the files and click **Type…**, beside **Delete…**. A
+For an exception, tick the files and click **Type…** above the list. A
 file's own type wins over its folder's, whatever you do to the folder later,
 until you pick **Same as folder**. Saving clears the selection, so you can tick
 the next batch right away.
 
 - Only shows and movies are looked up on TMDB. A movie you make filler keeps its
   match, so making it a show again needs no new lookup.
+- A type goes with the file's or folder's path. Set it again after you rename or
+  move something you gave a type, after you delete such a file from kraziTV and
+  scan it back, and after you delete a media root and add it again.
 - Nothing leaves your collections. A clip that an automatic collection picked up
   by itself is skipped on the air, though; [Collection
   Properties](Collections#collection-properties) says how to air one.
+
+## Reviewing suggestions
+
+In a folder that mixes shows with ads and extras, kraziTV can tell many of them
+apart. **Review suggestions (n)…**, beside **Review matches**, lists the files it
+thinks are not shows, shortest first, and says why for each group. It never
+changes a type by itself.
+
+| Why kraziTV suggests it                                                                      | Suggested type          | Starts   |
+| -------------------------------------------------------------------------------------------- | ----------------------- | -------- |
+| It is in a folder named for a type, such as `Commercials`, `Ads`, `Bumpers`, or `Station ID` | The type the name means | Ticked   |
+| It is an extra, such as a featurette or a deleted scene                                      | **Filler**              | Ticked   |
+| It is 3 minutes or shorter, with no episode number and no TMDB match                         | **Commercial**          | Ticked   |
+| It is that short, but sits beside a show's episodes                                          | **Commercial**          | Unticked |
+| It is a special (season 0), or it is in a show's folder with no episode number               | **Filler**              | Unticked |
+
+Unticked files may be real episodes, such as a Christmas special, so look
+before you tick them. A short file whose name could hold an episode number, such
+as `E01` or `Part 1`, is not suggested for its length.
+
+1. Clear the tick of every file kraziTV has wrong, and tick any others it has
+   right. The box on a group's heading ticks or clears the whole group, even its
+   files on other pages, so look through those pages too. The line above the
+   buttons says how many ticked files are on other pages.
+2. Click **Accept**. The button says how many files it reaches. After an answer
+   nothing is ticked, on this page or any other.
+3. Tick only the files it has wrong and click **Decline**. Look at the number on
+   the button first: declining cannot be undone, and kraziTV never suggests a
+   type for those files again.
+
+To decline before you accept anything, clear every other tick first.
+
+Whatever you leave unticked waits for next time, and so do groups on pages you
+have not opened. With many files, an answer can take a few seconds.
+
+If the list changes while you are looking at it, because a scan found files or
+you answered in another window, kraziTV clears every tick and says so above the
+buttons. If you answer before it notices, it settles only the files you ticked
+one by one that are still in the list. It leaves alone every group that was
+ticked as a whole, by its heading or from the start, even one that did not
+change, and says how many files that was. Look again, then answer for those.
+
+- Accepting a whole group by the box on its heading, in a folder named for a
+  type, can set [the folder's type](#saying-what-a-folder-holds) too, so files
+  you add to it later follow. That does not happen if you tick its files one by
+  one or leave one out, or if it would change a file you did not accept.
+- To give a file another type than the suggested one, use **Type…**.
+- A file whose type you set, or whose folder you set to anything but **Show**,
+  is never suggested.
 
 ## Deleting media
 

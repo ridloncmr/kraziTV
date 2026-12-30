@@ -2,9 +2,9 @@ import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
 import { sql, type Kysely, type RawBuilder } from "kysely";
 
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import { compactPositions } from "../database/writes/compact-positions.js";
-import { recordConfigurationChange } from "../schedules/persistence/assignment-sources.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { compactPositions } from "../../database/writes/compact-positions.js";
+import { recordConfigurationChange } from "../../schedules/persistence/assignment-sources.js";
 
 /** The bucket members to take out: those naming a collection, or any of the items a subquery selects. */
 type RemovedSource =

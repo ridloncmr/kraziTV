@@ -9,7 +9,10 @@ import {
 } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
-import { parameterChunks } from "../../database/writes/parameter-chunks.js";
+import {
+  jsonIdList,
+  parameterChunks,
+} from "../../database/writes/parameter-chunks.js";
 import { saveUnreadChapters } from "../../media-items/persistence/media-chapters.js";
 import type {
   AskedFiles,
@@ -242,7 +245,8 @@ export class BreakScanRepository {
    * Counts a try as its check starts, so a file that crashes the server cannot
    * do so forever, and answers whether to go on. One that has had every try is
    * given up instead: kraziTV stopped during the last one, or its end would
-   * have been stored. One removed since it was chosen is not checked either.
+   * have been stored. One removed since it was chosen, or no show any more, is
+   * not checked either.
    *
    * A retry leaves the item unchecked rather than failed until it ends, so one
    * cut off by a crash is seen to have never ended. The row names the version of
@@ -258,6 +262,7 @@ export class BreakScanRepository {
         .select("id")
         .where("id", "=", mediaItemId)
         .where("removed_at", "is", null)
+        .where("effective_clip_type", "=", "show")
         .executeTakeFirst();
       if (item === undefined) return false;
       const last = await findLastCheck(trx, mediaItemId);
@@ -297,6 +302,17 @@ export class BreakScanRepository {
         .execute();
       return true;
     });
+  }
+
+  /** Tells which of some items are no shows, so that nothing airs inside them. */
+  async findNonShows(mediaItemIds: readonly string[]): Promise<Set<string>> {
+    const rows = await this.#db
+      .selectFrom("media_items")
+      .select("id")
+      .where("id", "in", jsonIdList(mediaItemIds))
+      .where("effective_clip_type", "!=", "show")
+      .execute();
+    return new Set(rows.map(({ id }) => id));
   }
 
   /** Gives back the try of a check that says nothing about its file. */

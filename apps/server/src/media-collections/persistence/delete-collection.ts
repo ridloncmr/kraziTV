@@ -1,4 +1,4 @@
-import { removeFromBuckets } from "../../channel-buckets/remove-from-buckets.js";
+import { removeFromBuckets } from "../../channel-buckets/persistence/remove-from-buckets.js";
 import {
   deleteEndedReservations,
   listBlockingReservations,

@@ -10,12 +10,15 @@ export function Pager({
   limit,
   total,
   list,
+  disabled = false,
   onChange,
 }: {
   offset: number;
   limit: number;
   total: number;
   list: RefObject<HTMLElement | null>;
+  /** Whether no page can be turned for now, as while a save works on the one in view. */
+  disabled?: boolean;
   onChange: (offset: number) => void;
 }) {
   const nav = useRef<HTMLElement>(null);
@@ -32,7 +35,7 @@ export function Pager({
     <nav ref={nav} className="pager" aria-label="Pages">
       <button
         type="button"
-        disabled={offset === 0}
+        disabled={disabled || offset === 0}
         onClick={() => turnTo(Math.max(0, offset - limit))}
       >
         Previous
@@ -42,7 +45,7 @@ export function Pager({
       </span>
       <button
         type="button"
-        disabled={offset + limit >= total}
+        disabled={disabled || offset + limit >= total}
         onClick={() => turnTo(offset + limit)}
       >
         Next

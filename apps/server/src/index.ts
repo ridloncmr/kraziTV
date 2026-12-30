@@ -33,7 +33,8 @@ import { ChannelRepository } from "./channels/repository/channel-repository.js";
 import { ClipTypeRepository } from "./clip-types/persistence/clip-type-repository.js";
 import { ClipTypeSuggestionRepository } from "./clip-types/suggestions/clip-type-suggestion-repository.js";
 import { SourceHintRepository } from "./source-hints/source-hint-repository.js";
-import { BucketRepository } from "./channel-buckets/bucket-repository.js";
+import { BucketRepository } from "./channel-buckets/persistence/bucket-repository.js";
+import { BreakSettingsRepository } from "./break-settings/break-settings-repository.js";
 import { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { composeVideoEncoding } from "./video-encoder/video-encoding-composition.js";
 import { composeChannelStreamManager } from "./channels/runtime/channel-stream-composition.js";
@@ -107,6 +108,7 @@ const sourceHints = new SourceHintRepository(database.db);
 const mediaCollections = new MediaCollectionRepository(database.db);
 const channels = new ChannelRepository(database.db);
 const broadcastProfiles = new BroadcastProfileRepository(database.db);
+const breakSettings = new BreakSettingsRepository(database.db);
 const assignments = new AssignmentRepository(database.db);
 const rules = new RuleRepository(database.db);
 const buckets = new BucketRepository(database.db);
@@ -145,6 +147,7 @@ const trackMappings = new TrackMappingService(
   tmdb,
   collectionMaintenance,
 );
+const runtime = new SystemRuntime();
 // Removal asks the scanner whether a root is scanning, and every completed
 // scan purges; removal also stops a check for breaks in what it removed. The
 // closures resolve the scanner and the checks when a removal runs.
@@ -153,8 +156,8 @@ const catalogRemovals = new CatalogRemovalService(database.db, {
   isScanning: (rootId): boolean => scanner.isScanning(rootId),
   collections: collectionMaintenance,
   breakScans: { stopRemoved: (removed) => breakScans.stopRemoved(removed) },
+  timers: runtime,
 });
-const runtime = new SystemRuntime();
 // Shares the TMDB client with scans and never refreshes a root a scan or
 // retry job holds; the closure resolves the scanner when a pass runs, and
 // the scanner asks for a pass whenever a job ends.
@@ -312,6 +315,7 @@ const server = buildServer(
     channelRuntime: channelStreams,
     channelStreams,
     broadcastProfiles,
+    breakSettings,
     videoEncoder,
     clipTypes,
     clipTypeSuggestions,

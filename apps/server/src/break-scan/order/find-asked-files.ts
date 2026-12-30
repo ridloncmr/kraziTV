@@ -1,6 +1,7 @@
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
-import type { Kysely } from "kysely";
+import { currentPathPlatform } from "@krazitv/media";
+import type { Expression, ExpressionBuilder, Kysely, SqlBool } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import {
@@ -11,7 +12,12 @@ import {
   collectionExists,
   selectMemberIds,
 } from "../../media-collections/persistence/collection-rows.js";
+import {
+  isBelowFolder,
+  isShow,
+} from "../../media-items/persistence/item-conditions.js";
 import { CHAPTERS_VERSION } from "../../media-items/persistence/media-chapters.js";
+import { findMediaFolder } from "../../media-items/persistence/media-folders.js";
 import { findUnknownMediaItemIds } from "../../media-items/persistence/media-item-repository.js";
 import type { AskedFiles, AskedFilesRefusal } from "../contracts.js";
 import { summarizeBreaksWithin } from "../persistence/read-item-breaks.js";
@@ -47,7 +53,28 @@ export async function findAskedFiles(
         .executeTakeFirst();
       return root === undefined
         ? { kind: "media_root_not_found", mediaRootId }
-        : findCatalogedIds(db, mediaRootId);
+        : findCatalogedIds(db, (eb) =>
+            eb("media_items.media_root_id", "=", mediaRootId),
+          );
+    }
+    case "folder": {
+      const { folderRootId: mediaRootId, folderPath: path } = files;
+      const folder = await findMediaFolder(
+        db,
+        { mediaRootId, path },
+        currentPathPlatform(),
+      );
+      if (folder.kind === "root_not_found") {
+        return { kind: "media_root_not_found", mediaRootId };
+      }
+      const ids =
+        folder.kind === "found"
+          ? await findCatalogedIds(db, (eb) => isBelowFolder(eb, folder))
+          : [];
+      // A folder is known only by its files, so one without any does not exist.
+      return ids.length === 0
+        ? { kind: "folder_not_found", mediaRootId, path }
+        : ids;
     }
     case "collection": {
       const { mediaCollectionId } = files;
@@ -60,18 +87,18 @@ export async function findAskedFiles(
   }
 }
 
-/** Reads the ID of every cataloged file, or of those on one media root. */
+/** Reads the ID of every cataloged file, or of those a condition keeps. */
 async function findCatalogedIds(
   db: Kysely<DatabaseSchema>,
-  mediaRootId?: string,
+  isNamed: (
+    eb: ExpressionBuilder<DatabaseSchema, "media_items">,
+  ) => Expression<SqlBool> = (eb) => eb.lit(true),
 ): Promise<string[]> {
   const rows = await db
     .selectFrom("media_items")
     .select("id")
     .where("removed_at", "is", null)
-    .$if(mediaRootId !== undefined, (query) =>
-      query.where("media_root_id", "=", mediaRootId ?? ""),
-    )
+    .where(isNamed)
     .execute();
   return rows.map(({ id }) => id);
 }
@@ -89,8 +116,9 @@ interface ChosenAskedFiles {
 /**
  * Decides which of the files named to ask for, in the caller's transaction, so
  * that no check ends between this and storing the requests. A file the last scan
- * could not read is left out. Files picked one by one are all asked for; of a
- * media root, a collection or the library, those a check of their current
+ * could not read is left out, as is a clip or an infomercial, however it was
+ * named. Any other file picked by itself is asked for; of a media root, a
+ * folder, a collection or the library, those a check of their current
  * version has succeeded on are left out, even if a later one failed. A disabled
  * media root's files are asked for too, as the owner named them.
  */
@@ -105,6 +133,7 @@ export async function chooseAskedFiles(
     .where("id", "in", jsonIdList(mediaItemIds))
     .where("status", "=", "available")
     .where("removed_at", "is", null)
+    .where(isShow)
     .execute();
   const breaks = await summarizeBreaksWithin(
     trx,

@@ -47,10 +47,13 @@ import {
   type StopInterrupted,
 } from "./channels/runtime/settle-runtime-stop.js";
 import { registerChannelStreamRoutes } from "./channels/routes/channel-stream-routes.js";
+import { registerBreakSettingsRoutes } from "./break-settings/break-settings-routes.js";
+import type { BreakSettingsRepository } from "./break-settings/break-settings-repository.js";
 import type { BroadcastProfileRepository } from "./broadcast-profiles/broadcast-profile-repository.js";
 import { registerBroadcastProfileRoutes } from "./broadcast-profiles/broadcast-profile-routes.js";
-import type { BucketRepository } from "./channel-buckets/bucket-repository.js";
-import { registerBucketRoutes } from "./channel-buckets/bucket-routes.js";
+import type { BucketRepository } from "./channel-buckets/persistence/bucket-repository.js";
+import { registerBucketRoutes } from "./channel-buckets/routes/bucket-routes.js";
+import { registerBumperRoutes } from "./channel-buckets/routes/bumper-routes.js";
 import type { ClipTypeRepository } from "./clip-types/persistence/clip-type-repository.js";
 import { registerClipTypeRoutes } from "./clip-types/routes/clip-type-routes.js";
 import { registerClipTypeSuggestionRoutes } from "./clip-types/routes/clip-type-suggestion-routes.js";
@@ -138,6 +141,7 @@ export type ServerDependencies = {
   channelRuntime: ChannelRuntime;
   channelStreams: ChannelStreams;
   broadcastProfiles: BroadcastProfileRepository;
+  breakSettings: BreakSettingsRepository;
   /** Checks for a hardware encoder once the server listens; stopped at shutdown. */
   videoEncoder: VideoEncoderService;
   assignments: AssignmentRepository;
@@ -252,11 +256,13 @@ function registerRoutes(
     server,
     dependencies.clipTypes,
     dependencies.schedules,
+    dependencies.breakScans,
   );
   registerClipTypeSuggestionRoutes(
     server,
     dependencies.clipTypeSuggestions,
     dependencies.schedules,
+    dependencies.breakScans,
   );
   registerBreakScanRoutes(server, dependencies.breakScans);
   registerBreakOverviewRoutes(server, dependencies.breakOverview);
@@ -330,10 +336,17 @@ function registerRoutes(
     dependencies.channels,
     dependencies.schedules,
   );
-  registerBucketRoutes(
+  registerBreakSettingsRoutes(
+    server,
+    dependencies.breakSettings,
+    dependencies.channels,
+    dependencies.schedules,
+  );
+  registerBucketRoutes(server, dependencies.buckets, dependencies.schedules);
+  registerBumperRoutes(
     server,
     dependencies.buckets,
-    dependencies.channels,
+    dependencies.mediaItems,
     dependencies.schedules,
   );
   registerReservationRoutes(
@@ -398,7 +411,7 @@ export function buildServer(
   // Scan jobs are cancelled first so every ffprobe child closes, and a
   // committing job finishes, before onClose releases the database. The TMDB
   // refresh stops the same way, finishing a commit already under way, and
-  // so does collection maintenance. A check for breaks ends with its FFmpeg
+  // so do collection maintenance and the purge after a removal. A check for breaks ends with its FFmpeg
   // process and starts over at the next boot. A running encoder check ends
   // with its FFmpeg process, and a running quick look without storing its
   // answer.
@@ -415,6 +428,7 @@ export function buildServer(
       dependencies.breakScans.shutdown(),
       dependencies.quickLook.shutdown(),
       dependencies.collectionMaintenance.shutdown(),
+      dependencies.catalogRemovals.shutdown(),
       dependencies.channelStreams.shutdown(),
       dependencies.videoEncoder.stop(),
     ]);

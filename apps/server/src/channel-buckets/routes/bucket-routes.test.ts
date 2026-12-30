@@ -1,19 +1,23 @@
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { channelBucketsMigration } from "../database/migrations/052-channel-buckets.js";
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import { loadConfigurationRevision } from "../schedules/persistence/assignment-sources.js";
-import { ScheduleService } from "../schedules/schedule-service.js";
-import { send } from "../testing/api-requests.js";
-import { captureLogLines } from "../testing/captured-log-lines.js";
+import { channelBucketsMigration } from "../../database/migrations/052-channel-buckets.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { loadConfigurationRevision } from "../../schedules/persistence/assignment-sources.js";
+import { ScheduleService } from "../../schedules/schedule-service.js";
+import { send } from "../../testing/api-requests.js";
+import { captureLogLines } from "../../testing/captured-log-lines.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
   minutesAfterFixtureTime,
-} from "../testing/catalog-fixtures.js";
-import { channelFixture } from "../testing/channel-fixtures.js";
-import { expectRefusal } from "../testing/refusal-details.js";
+} from "../../testing/catalog-fixtures.js";
+import {
+  putBucket,
+  readBucketFingerprint,
+} from "../../testing/bucket-requests.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
+import { expectRefusal } from "../../testing/refusal-details.js";
 import {
   insertCollectionAssignment,
   insertCollectionOfItems,
@@ -21,12 +25,13 @@ import {
   readScheduleEntries,
   readScheduleShape,
   seedScheduleScenario,
-} from "../testing/schedule-fixtures.js";
-import { startScheduleScenarioServer } from "../testing/schedule-server.js";
+} from "../../testing/schedule-fixtures.js";
+import { startScheduleScenarioServer } from "../../testing/schedule-server.js";
 import {
   cleanUpTestEnvironment,
   startTestServer,
-} from "../testing/test-environment.js";
+} from "../../testing/test-environment.js";
+import { resolveBuckets } from "../persistence/resolve-buckets.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -64,16 +69,14 @@ async function entryIds(db: Kysely<DatabaseSchema>, channelId: string) {
 }
 
 describe("channel bucket routes", () => {
-  it("answers a write with the bucket, and lists it among the six", async () => {
+  it("answers a write with what it saved, and lists the bucket among the six with what it can air", async () => {
     const { server } = await midEpisode();
     const members = [
       itemMember("ads-2"),
       { ...collectionMember(), hours: LATE_NIGHT },
     ];
 
-    await expect(
-      send(server, "PUT", COMMERCIALS_URL, { members }),
-    ).resolves.toEqual({
+    await expect(putBucket(server, COMMERCIALS_URL, members)).resolves.toEqual({
       status: 200,
       body: { bucket: "commercial", members },
     });
@@ -81,12 +84,73 @@ describe("channel bucket routes", () => {
     await expect(send(server, "GET", BUCKETS_URL)).resolves.toEqual({
       status: 200,
       body: [
-        { bucket: "commercial", members },
-        { bucket: "filler", members: [] },
-        { bucket: "promo", members: [] },
-        { bucket: "bumper", members: [] },
-        { bucket: "station_id", members: [] },
-        { bucket: "infomercial", members: [] },
+        {
+          bucket: "commercial",
+          fingerprint: expect.any(String) as string,
+          // Both members hold `ads-2`, which counts once.
+          clipCount: 2,
+          totalDurationMs: 60_000,
+          members: [
+            {
+              ...members[0],
+              name: "ads-2",
+              itemCount: 1,
+              clipCount: 1,
+              tooShortCount: 0,
+            },
+            {
+              ...members[1],
+              name: "ads",
+              itemCount: 2,
+              clipCount: 2,
+              tooShortCount: 0,
+            },
+          ],
+        },
+        ...["filler", "promo", "bumper", "station_id", "infomercial"].map(
+          (bucket) => ({
+            bucket,
+            fingerprint: expect.any(String) as string,
+            clipCount: 0,
+            totalDurationMs: 0,
+            members: [],
+          }),
+        ),
+      ],
+    });
+  });
+
+  it("counts what the resolver gives, leaving out a file that is missing or too short", async () => {
+    const { server, db } = await midEpisode();
+    await insertCollectionOfItems(db, "mixed", [15_000, 2_000, 45_000]);
+    await db
+      .updateTable("media_items")
+      .set({ status: "missing" })
+      .where("id", "=", "mixed-3")
+      .execute();
+    await putBucket(server, COMMERCIALS_URL, [
+      collectionMember(),
+      collectionMember("mixed"),
+    ]);
+
+    const [resolved] = await db
+      .transaction()
+      .execute((trx) => resolveBuckets(trx, CHANNEL_ID));
+    const lengths = resolved?.clips.map((clip) => clip.durationMs) ?? [];
+    expect(lengths).toEqual([30_000, 30_000, 15_000]);
+
+    await expect(send(server, "GET", BUCKETS_URL)).resolves.toMatchObject({
+      body: [
+        {
+          clipCount: lengths.length,
+          totalDurationMs: 75_000,
+          members: resolved?.members,
+        },
+        {},
+        {},
+        {},
+        {},
+        {},
       ],
     });
   });
@@ -96,13 +160,13 @@ describe("channel bucket routes", () => {
     const { source } = collectionMember();
 
     await expect(
-      send(server, "PUT", COMMERCIALS_URL, { members: [{ source }] }),
+      putBucket(server, COMMERCIALS_URL, [{ source }]),
     ).resolves.toMatchObject({ body: { members: [{ source, hours: null }] } });
   });
 
   it("refuses an unknown channel and an unknown bucket", async () => {
     const { server } = await midEpisode();
-    const body = { members: [collectionMember()] };
+    const body = { fingerprint: "any", members: [collectionMember()] };
 
     for (const { status, body: refused } of [
       await send(server, "GET", "/channels/missing/buckets"),
@@ -132,9 +196,7 @@ describe("channel bucket routes", () => {
       .execute();
     const before = await readRevisions(db);
     const put = (member: unknown) =>
-      send(server, "PUT", COMMERCIALS_URL, {
-        members: [itemMember("ads-2"), member],
-      });
+      putBucket(server, COMMERCIALS_URL, [itemMember("ads-2"), member]);
 
     const collection = await put(collectionMember("gone"));
     expect(collection.status).toBe(400);
@@ -151,6 +213,52 @@ describe("channel bucket routes", () => {
     await expect(
       db.selectFrom("channel_bucket_members").selectAll().execute(),
     ).resolves.toEqual([]);
+  });
+
+  it("refuses a write built on a list the bucket no longer holds, and changes nothing", async () => {
+    const { server, db } = await midEpisode();
+    await putBucket(server, COMMERCIALS_URL, [
+      itemMember("ads-1"),
+      itemMember("ads-2"),
+    ]);
+    const fingerprint = await readBucketFingerprint(server, COMMERCIALS_URL);
+    // Another browser takes one out and puts the collection in.
+    const saved = [itemMember("ads-1"), collectionMember()];
+    await putBucket(server, COMMERCIALS_URL, saved);
+    const before = await readRevisions(db);
+    const ids = await entryIds(db, CHANNEL_ID);
+
+    // An unknown item in the same write is not what the owner hears about.
+    for (const member of [itemMember("ads-2"), itemMember("gone")]) {
+      const { status, body } = await send(server, "PUT", COMMERCIALS_URL, {
+        fingerprint,
+        members: [member],
+      });
+      expect(status).toBe(409);
+      expectRefusal(body, "bucket_out_of_date", {
+        channelId: CHANNEL_ID,
+        bucket: "commercial",
+      });
+    }
+
+    await expect(send(server, "GET", BUCKETS_URL)).resolves.toMatchObject({
+      body: [{ members: saved }, {}, {}, {}, {}, {}],
+    });
+    await expect(readRevisions(db)).resolves.toEqual(before);
+    await expect(entryIds(db, CHANNEL_ID)).resolves.toEqual(ids);
+  });
+
+  it("refuses a write that does not say which list it was built from", async () => {
+    const { server } = await midEpisode();
+
+    await expect(
+      send(server, "PUT", COMMERCIALS_URL, { members: [collectionMember()] }),
+    ).resolves.toMatchObject({
+      status: 400,
+      body: {
+        error: { code: "invalid_request", fields: [{ path: "fingerprint" }] },
+      },
+    });
   });
 
   it.each([
@@ -188,7 +296,7 @@ describe("channel bucket routes", () => {
     const { server } = await midEpisode();
 
     await expect(
-      send(server, "PUT", COMMERCIALS_URL, { members }),
+      putBucket(server, COMMERCIALS_URL, members),
     ).resolves.toMatchObject({
       status: 400,
       body: { error: { code: "invalid_request", fields: [{ path }] } },
@@ -203,9 +311,7 @@ describe("bucket writes and the schedule", () => {
     const shape = await readScheduleShape(db, CHANNEL_ID);
     const before = await readRevisions(db);
 
-    await send(server, "PUT", COMMERCIALS_URL, {
-      members: [collectionMember()],
-    });
+    await putBucket(server, COMMERCIALS_URL, [collectionMember()]);
 
     const after = await readScheduleEntries(db, CHANNEL_ID);
     expect(after[0]).toEqual(entries[0]);
@@ -234,9 +340,7 @@ describe("bucket writes and the schedule", () => {
       { logger: { level: "info", stream } },
     );
 
-    await send(server, "PUT", COMMERCIALS_URL, {
-      members: [itemMember("item-001")],
-    });
+    await putBucket(server, COMMERCIALS_URL, [itemMember("item-001")]);
 
     expect(
       lines.filter((line) => line.reason === "bucket_changed"),
@@ -246,7 +350,7 @@ describe("bucket writes and the schedule", () => {
   it("regenerates when the last member leaves, and not when nothing changes", async () => {
     const { server, db } = await midEpisode();
     const put = (members: unknown[]) =>
-      send(server, "PUT", COMMERCIALS_URL, { members });
+      putBucket(server, COMMERCIALS_URL, members);
     await put([collectionMember()]);
     const filled = await readRevisions(db);
     const ids = await entryIds(db, CHANNEL_ID);
@@ -277,20 +381,20 @@ describe("bucket writes and the schedule", () => {
       mediaCollectionId: collectionFixture.id,
     });
     await send(server, "POST", "/channels/second/schedule/generate");
-    const body = { members: [collectionMember()] };
-    await send(server, "PUT", COMMERCIALS_URL, body);
+    const members = [collectionMember()];
+    await putBucket(server, COMMERCIALS_URL, members);
     const first = await entryIds(db, CHANNEL_ID);
     const second = await entryIds(db, "second");
     expect(second.length).toBeGreaterThan(1);
 
     await expect(
-      send(server, "PUT", "/channels/second/buckets/commercial", body),
+      putBucket(server, "/channels/second/buckets/commercial", members),
     ).resolves.toMatchObject({ status: 200 });
 
     await expect(entryIds(db, CHANNEL_ID)).resolves.toEqual(first);
     await expect(entryIds(db, "second")).resolves.not.toEqual(second);
     await expect(send(server, "GET", BUCKETS_URL)).resolves.toMatchObject({
-      body: [body, {}, {}, {}, {}, {}],
+      body: [{ members }, {}, {}, {}, {}, {}],
     });
   });
 

@@ -1,20 +1,20 @@
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
-import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
-import { jsonIdList } from "../database/writes/parameter-chunks.js";
-import { loadConfigurationRevision } from "../schedules/persistence/assignment-sources.js";
-import { FIXTURE_TIME, rootFixture } from "../testing/catalog-fixtures.js";
-import { channelFixture } from "../testing/channel-fixtures.js";
-import { countQueries } from "../testing/query-counter.js";
-import { insertCollectionOfItems } from "../testing/schedule-fixtures.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
+import { jsonIdList } from "../../database/writes/parameter-chunks.js";
+import { loadConfigurationRevision } from "../../schedules/persistence/assignment-sources.js";
+import { replaceBucket } from "../../testing/bucket-fixtures.js";
+import { FIXTURE_TIME, rootFixture } from "../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
+import { countQueries } from "../../testing/query-counter.js";
+import { insertCollectionOfItems } from "../../testing/schedule-fixtures.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
-} from "../testing/test-environment.js";
-import { BucketRepository } from "./bucket-repository.js";
-import type { Bucket } from "./contracts.js";
+} from "../../testing/test-environment.js";
+import type { Bucket } from "../contracts.js";
 import { removeFromBuckets } from "./remove-from-buckets.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -39,9 +39,8 @@ async function setup() {
     .execute();
   await db.insertInto("media_roots").values(rootFixture).execute();
   await insertCollectionOfItems(db, "ads", [1, 2, 3, 4, 5]);
-  const buckets = new BucketRepository(db);
   const fill = (channelId: string, bucket: Bucket, ids: string[]) =>
-    buckets.replace(
+    replaceBucket(
       db,
       channelId,
       bucket,
@@ -52,7 +51,6 @@ async function setup() {
             : { kind: "media_item", mediaItemId: id },
         hours: null,
       })),
-      FIXTURE_TIME,
     );
   return { db, fill };
 }

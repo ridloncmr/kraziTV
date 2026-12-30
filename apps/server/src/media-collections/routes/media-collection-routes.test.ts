@@ -241,7 +241,7 @@ describe("GET /media-collections", () => {
     ]);
   });
 
-  it("reports each collection's maintenance mode and member count", async () => {
+  it("reports each collection's maintenance mode, member count, and members' types", async () => {
     const server = await startServer();
     await create(server, {
       name: "The Office",
@@ -266,10 +266,17 @@ describe("GET /media-collections", () => {
         maintenanceIncomplete: null,
         memberCount: 0,
         missingCount: 0,
+        clipTypes: [],
         createdAt: "2024-01-01T00:00:00.000Z",
         updatedAt: "2024-01-01T00:00:00.000Z",
       },
-      { ...createdCollection, memberCount: 3, missingCount: 1 },
+      {
+        ...createdCollection,
+        memberCount: 3,
+        missingCount: 1,
+        // Each type once, in the order every list of types reads.
+        clipTypes: ["show", "commercial"],
+      },
     ]);
   });
 });

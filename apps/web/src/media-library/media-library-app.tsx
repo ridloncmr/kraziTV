@@ -64,6 +64,12 @@ export function MediaLibraryApp({
     "/metadata/match-reviews",
     visible,
   );
+  // Working this out reads the whole catalog, so it is read on open and by
+  // refresh(), never on a timer; a failed read only disables the button.
+  const suggestions = useResource<{ total: number }>(
+    "/media-items/clip-type-suggestions/count",
+    visible,
+  );
   const mutation = useMutation();
   // Refresh reloads open dialogs too, not just the lists.
   const { refresh: refreshWindow } = useRefreshScope();
@@ -139,6 +145,7 @@ export function MediaLibraryApp({
     roots.refresh();
     browsing.refresh();
     review.refresh();
+    suggestions.refresh();
   }
   return (
     <div className="program-page">
@@ -285,7 +292,14 @@ export function MediaLibraryApp({
                               label: `${FIND_BREAKS_LABEL}…`,
                               disabled: root.matchCounts.items === 0,
                               onSelect: () =>
-                                setDialog({ kind: "breaks", root }),
+                                setDialog({
+                                  kind: "breaks",
+                                  files: {
+                                    kind: "media_root",
+                                    mediaRootId: root.id,
+                                  },
+                                  path: root.path,
+                                }),
                             },
                             {
                               label: "What's in this folder…",
@@ -326,6 +340,7 @@ export function MediaLibraryApp({
         chosen={chosen}
         onChosen={setChosen}
         reviewCount={review.data?.steps.length ?? 0}
+        suggestionCount={suggestions.data?.total ?? 0}
         onDialog={setDialog}
       />
       <MediaLibraryDialogs
@@ -340,6 +355,7 @@ export function MediaLibraryApp({
         onRemoved={selectionDone}
         onFolderTypeSet={filesChanged}
         onFileTypesSet={selectionDone}
+        onSuggestionsAnswered={filesChanged}
         onBreaksAsked={breaksAsked}
         onOpenChannels={() => openProgram("channels")}
         refresh={refresh}

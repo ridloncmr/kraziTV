@@ -21,6 +21,7 @@ import {
   readOnlyScheduleState,
   readScheduleEntries,
 } from "../testing/schedule-fixtures.js";
+import { recordingLog } from "../testing/recording-log.js";
 import type { RecordingChannelRuntime } from "../testing/recording-channel-runtime.js";
 import { startScheduleScenarioServer } from "../testing/schedule-server.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
@@ -534,7 +535,8 @@ describe("interrupting reservations", () => {
   });
 
   it("writes an aired cut into history when the ended special goes with its media", async () => {
-    const { server, db, clock, movie } = await airingFirstEpisode();
+    const { server, db, clock, movie, dependencies } =
+      await airingFirstEpisode();
     await reserveItems(server, at(10), [movie], undefined, {
       interrupts: true,
     });
@@ -547,6 +549,7 @@ describe("interrupting reservations", () => {
     });
 
     expect(removed.status).toBe(200);
+    await dependencies.catalogRemovals.purge(recordingLog());
     await expect(send(server, "GET", RESERVATIONS)).resolves.toMatchObject({
       body: [],
     });

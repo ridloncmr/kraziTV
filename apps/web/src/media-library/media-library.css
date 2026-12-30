@@ -68,3 +68,8 @@
 .folder-name svg {
   flex: none;
 }
+/* A group of suggestions explains itself in sentences and a path, so its heading wraps where other headings do not. */
+.program-page .suggestion-group {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -28,6 +28,7 @@ export function toApiMediaItem(item: MediaItem) {
     sourceHints: item.sourceHints,
     clipType: item.clipType,
     ownClipType: item.ownClipType,
+    bumperDirection: item.bumperDirection,
     metadata: {
       ...item.metadata,
       refreshedAt: toApiTimestampOrNull(item.metadata.refreshedAt),

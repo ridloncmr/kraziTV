@@ -7,7 +7,7 @@ import { SheetFooter } from "../../controls/sheet-footer/sheet-footer.js";
 import { UnsavedChangesDialog } from "../../controls/dialogs/unsaved-changes-dialog.js";
 import { TabbedPanel } from "../../controls/tabbed-panel/tabbed-panel.js";
 import { WindowDialog } from "../../controls/dialogs/window-dialog.js";
-import type { MediaCollection } from "../../http/contracts/collections.js";
+import type { MediaCollectionSummary } from "../../http/contracts/collections.js";
 import type {
   AssignmentMember,
   MarathonSettings,
@@ -76,7 +76,7 @@ export function ShowPropertiesDialog({
   assignmentsPath: string;
   assignment: SourceAssignment;
   title: string;
-  collections: MediaCollection[] | undefined;
+  collections: MediaCollectionSummary[] | undefined;
   /** Names a saved member; members picked here are named by the picker. */
   memberName: (member: AssignmentMember) => string;
   /** Members other shows play, by member key, which this show cannot add. */

@@ -1,18 +1,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { replaceBucket } from "../../testing/bucket-fixtures.js";
 import {
   collectionFixture,
   FIXTURE_TIME,
   insertTitledItems,
   rootFixture,
-} from "../testing/catalog-fixtures.js";
-import { channelFixture } from "../testing/channel-fixtures.js";
+} from "../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../testing/channel-fixtures.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
-} from "../testing/test-environment.js";
+} from "../../testing/test-environment.js";
 import { BucketRepository } from "./bucket-repository.js";
-import type { Bucket, BucketMember } from "./contracts.js";
+import type { Bucket, BucketMember } from "../contracts.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -27,8 +28,7 @@ function single(mediaItemId: string): BucketMember {
   return { source: { kind: "media_item", mediaItemId }, hours: null };
 }
 
-// One channel, one collection, and the named files, with a writer that stands
-// in for the schedule input change around every write.
+// One channel, one collection, and the named files.
 async function setup(itemIds = ["spot", "jingle"]) {
   const { db } = await openTestDatabase();
   await db.insertInto("channels").values(channelFixture).execute();
@@ -36,15 +36,13 @@ async function setup(itemIds = ["spot", "jingle"]) {
   await db.insertInto("media_collections").values(collectionFixture).execute();
   await insertTitledItems(db, itemIds);
   const buckets = new BucketRepository(db);
-  const replace = (
-    bucket: Bucket,
-    members: BucketMember[],
-    now = FIXTURE_TIME,
-  ) => buckets.replace(db, CHANNEL_ID, bucket, members, now);
+  // What is stored of each member, without what it can air.
   const read = async (bucket: Bucket) =>
-    (await buckets.listForChannel(CHANNEL_ID)).find(
-      (contents) => contents.bucket === bucket,
-    )?.members;
+    (await buckets.readForChannel(CHANNEL_ID))
+      ?.find((contents) => contents.bucket === bucket)
+      ?.members.map(({ source, hours }) => ({ source, hours }));
+  const replace = (bucket: Bucket, members: BucketMember[], now?: number) =>
+    replaceBucket(db, CHANNEL_ID, bucket, members, now);
   return { db, buckets, replace, read };
 }
 
@@ -52,7 +50,7 @@ describe("BucketRepository", () => {
   it("lists six empty buckets in the owner's order for a channel with none filled", async () => {
     const { buckets } = await setup();
 
-    await expect(buckets.listForChannel(CHANNEL_ID)).resolves.toEqual(
+    await expect(buckets.readForChannel(CHANNEL_ID)).resolves.toEqual(
       [
         "commercial",
         "filler",
@@ -60,7 +58,7 @@ describe("BucketRepository", () => {
         "bumper",
         "station_id",
         "infomercial",
-      ].map((bucket) => ({ bucket, members: [] })),
+      ].map((bucket) => ({ bucket, members: [], clips: [] })),
     );
   });
 

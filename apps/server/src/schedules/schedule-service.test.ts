@@ -25,6 +25,7 @@ import {
 import { episodeFacts, movieFacts } from "../testing/collection-fixtures.js";
 import { manualClock } from "../testing/manual-clock.js";
 import { correctionRow } from "../testing/metadata-match-fixtures.js";
+import { EPISODE_REF } from "../testing/metadata-match-fixtures.js";
 import { countQueries } from "../testing/query-counter.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { recordingLog } from "../testing/recording-log.js";
@@ -978,6 +979,45 @@ describe("ScheduleService.applyInputChange", () => {
         "item-002",
       ]);
     }
+  });
+
+  it("reads what files hold once however many channels lost programs", async () => {
+    const { db, channelId, clock, log } = await setup();
+    await db
+      .insertInto("channels")
+      .values({ ...channelFixture, id: "second", number: "2", name: "Second" })
+      .execute();
+    await insertCollectionAssignment(db, {
+      id: "second-assignment",
+      channelId: "second",
+    });
+    await db
+      .insertInto("metadata_provider_refs")
+      .values({ ...EPISODE_REF, media_item_id: "item-002" })
+      .execute();
+    let contentReads = 0;
+    const counter = countQueries(db, (node) => {
+      if (JSON.stringify(node).includes("movie_tmdb_id")) contentReads += 1;
+    });
+    const service = new ScheduleService(counter.db, { now: clock.now });
+    const affectedChannelIds = [channelId, "second"];
+    await service.applyInputChange(log, "membership_changed", async () => ({
+      value: undefined,
+      affectedChannelIds,
+    }));
+    const [first] = await readScheduleEntries(db, channelId);
+    clock.set((first?.ends_at ?? 0) + 1);
+
+    await service.applyInputChange(log, "membership_changed", async (trx) => {
+      await trx
+        .deleteFrom("media_collection_items")
+        .where("media_item_id", "=", "item-002")
+        .execute();
+      return { value: undefined, affectedChannelIds };
+    });
+
+    // One of the program that left, and one of the collection's files.
+    expect(contentReads).toBe(2);
   });
 
   it("rolls back the change when its first chunk fails", async () => {

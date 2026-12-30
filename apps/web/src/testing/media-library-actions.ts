@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 import type { MediaItem } from "../http/contracts/media.js";
+import type { SuggestionGroup } from "../http/contracts/clip-type-suggestions.js";
 import type { ReviewStep } from "../http/contracts/metadata.js";
 import { MediaLibraryApp } from "../media-library/media-library-app.js";
 import {
@@ -11,19 +12,23 @@ import {
   TRACK_PROPOSAL,
 } from "./admin-fixtures.js";
 import { BrowserApi } from "./browser-api.js";
+import { serveSuggestions } from "./suggestion-api.js";
 
 /**
  * Renders Media Library over a catalog of `items`, no media roots, and
- * `steps` waiting for review, and returns the API so a test can add routes.
+ * `steps` and `suggestions` waiting for review, and returns the API so a test
+ * can add routes.
  */
 export async function showMediaLibrary(
   items: MediaItem[],
   steps: ReviewStep[] = [],
+  suggestions: SuggestionGroup[] = [],
 ) {
   const api = new BrowserApi();
   api.reply("/media-roots", []);
   api.reply("/media-items", { items, total: items.length });
   api.reply("/metadata/match-reviews", { steps });
+  serveSuggestions(api, suggestions);
   vi.stubGlobal("fetch", api.fetch);
   render(
     createElement(MediaLibraryApp, {

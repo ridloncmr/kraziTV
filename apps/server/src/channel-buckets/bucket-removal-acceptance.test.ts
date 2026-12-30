@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { loadConfigurationRevision } from "../schedules/persistence/assignment-sources.js";
 import { send, waitForMembers } from "../testing/api-requests.js";
+import { putBucket } from "../testing/bucket-requests.js";
 import {
   animeRootFixture,
   collectionFixture,
@@ -51,14 +52,15 @@ function collection(mediaCollectionId: string) {
 
 /** Puts exactly `members` in the channel's Commercials. */
 async function fill({ server }: Pick<Server, "server">, members: unknown[]) {
-  const { status } = await send(server, "PUT", COMMERCIALS_URL, { members });
+  const { status } = await putBucket(server, COMMERCIALS_URL, members);
   expect(status).toBe(200);
 }
 
-/** Reads what the channel's Commercials hold. */
+/** Reads what the channel's Commercials hold, as a write names it: without names and counts. */
 async function commercials({ server }: Pick<Server, "server">) {
   const { body } = await send(server, "GET", `/channels/${CHANNEL_ID}/buckets`);
-  return (body as { members: unknown[] }[])[0]?.members;
+  const [bucket] = body as { members: { source: unknown; hours: unknown }[] }[];
+  return bucket?.members.map(({ source, hours }) => ({ source, hours }));
 }
 
 /**

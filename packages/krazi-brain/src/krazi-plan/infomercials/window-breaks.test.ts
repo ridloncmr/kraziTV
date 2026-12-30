@@ -10,7 +10,7 @@ import type {
 import { programEndsAt } from "../../breaks/entry-breaks.js";
 import type { GeneratedScheduleEntry } from "../../schedule/contracts.js";
 import { hash32 } from "../../schedule/seeded-hash.js";
-import { defaultBreakSettings } from "../../testing/break-settings.js";
+import { DEFAULT_BREAK_SETTINGS } from "../../breaks/default-break-settings.js";
 import {
   bucketClips,
   bumperClips,
@@ -84,7 +84,7 @@ function breakInputs(
   overrides: Partial<BreakInputs> = {},
 ): BreakInputs {
   return {
-    settings: { ...defaultBreakSettings, ...settings },
+    settings: { ...DEFAULT_BREAK_SETTINGS, ...settings },
     buckets: { ...EMPTY_BUCKETS, ...buckets },
     progress: CLIPS_START,
     previousProgramEndsAt: null,

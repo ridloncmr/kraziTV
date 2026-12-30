@@ -81,3 +81,16 @@ export const movies = [
   { title: "Terror by Night", year: 1946, minutes: 60, tags: [] },
   { title: "Dressed to Kill", year: 1946, minutes: 72, tags: [] },
 ];
+
+/**
+ * Made-up ads, in a folder whose name lets Media Library suggest their type.
+ * The seed leaves them untyped, so Review suggestions has something to show.
+ */
+export const commercials = [
+  { title: "Fizzwell Cola", seconds: 30 },
+  { title: "Captain Crumb Cereal", seconds: 30 },
+  { title: "Brightwhite Soap", seconds: 60 },
+  { title: "Zoomline Vacuums", seconds: 60 },
+  { title: "Uncle Ned's Used Cars", seconds: 15 },
+  { title: "Moonglow Motor Lodge", seconds: 20 },
+];

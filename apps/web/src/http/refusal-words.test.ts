@@ -228,6 +228,12 @@ it("says kraziTV is busy saving another change, whatever the write", () => {
   ).toBe("kraziTV is busy saving another change. Try again in a moment.");
 });
 
+it("says a bucket changed elsewhere and that nothing was saved", () => {
+  expect(
+    refusalWords(new ApiError("bucket_out_of_date", "for logs", 409)),
+  ).toBe("This list was changed somewhere else, so nothing was saved.");
+});
+
 it("has no words for an unknown code or an error that is not a refusal", () => {
   expect(
     refusalWords(new ApiError("something_else", "for logs", 409)),

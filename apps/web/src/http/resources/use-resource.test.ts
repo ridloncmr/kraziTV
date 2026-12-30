@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement, type ReactNode } from "react";
+import { createElement, type ReactNode, useState } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BrowserApi } from "../../testing/browser-api.js";
@@ -265,6 +265,87 @@ it("reloads every read in a refresh scope, quietly when the scope turns active",
   view.rerender();
   expect(view.result.current.one.loading).toBe(false);
   await waitFor(() => expect(api.requests).toHaveLength(6));
+});
+
+it("reports loading in the same render that asks for a loud read", async () => {
+  const api = new BrowserApi();
+  api.reply("/one", { name: "one" });
+  vi.stubGlobal("fetch", api.fetch);
+  // Every render, with a state its caller changes beside the refresh.
+  const renders: { asked: boolean; loading: boolean }[] = [];
+  const view = renderHook(() => {
+    const [asked, setAsked] = useState(false);
+    const one = useResource<{ name: string }>("/one");
+    renders.push({ asked, loading: one.loading });
+    return { one, setAsked };
+  });
+  await waitFor(() => expect(view.result.current.one.loading).toBe(false));
+
+  act(() => {
+    view.result.current.one.refresh();
+    view.result.current.setAsked(true);
+  });
+
+  expect(renders.find(({ asked }) => asked)?.loading).toBe(true);
+  await waitFor(() => expect(view.result.current.one.loading).toBe(false));
+});
+
+it("takes loading back when a refresh starts no read, and reads once shown", async () => {
+  const api = new BrowserApi();
+  api.reply("/one", { name: "one" });
+  vi.stubGlobal("fetch", api.fetch);
+  const view = renderHook(
+    ({ visible }) => useResource<{ name: string }>("/one", visible),
+    { initialProps: { visible: false } },
+  );
+
+  act(() => view.result.current.refresh());
+  expect(view.result.current.loading).toBe(false);
+  expect(api.requests).toEqual([]);
+
+  view.rerender({ visible: true });
+  expect(view.result.current.loading).toBe(true);
+  await waitFor(() => expect(view.result.current.data?.name).toBe("one"));
+});
+
+it("keeps a refresh asked for while hidden loud through quiet reloads, until it is answered", async () => {
+  let active = true;
+  const api = new BrowserApi();
+  api.reply("/one", { name: "old" });
+  vi.stubGlobal("fetch", api.fetch);
+  const view = renderHook(
+    ({ visible }) => useResource<{ name: string }>("/one", visible),
+    {
+      initialProps: { visible: true },
+      wrapper: scopeWrapper(() => active),
+    },
+  );
+  await waitFor(() => expect(view.result.current.data?.name).toBe("old"));
+  // The browser loses and regains focus.
+  const reloadQuietly = (visible: boolean) => {
+    active = false;
+    view.rerender({ visible });
+    active = true;
+    view.rerender({ visible });
+  };
+
+  view.rerender({ visible: false });
+  act(() => view.result.current.refresh());
+  reloadQuietly(false);
+  reloadQuietly(false);
+  api.reply("/one", { name: "new" });
+  view.rerender({ visible: true });
+  // What is shown is known to be old, so the read says it is under way.
+  expect(view.result.current.data?.name).toBe("old");
+  expect(view.result.current.loading).toBe(true);
+  await waitFor(() => expect(view.result.current.data?.name).toBe("new"));
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+
+  // Once answered, a quiet reload is quiet again.
+  const reads = api.requests.length;
+  reloadQuietly(true);
+  expect(view.result.current.loading).toBe(false);
+  await waitFor(() => expect(api.requests).toHaveLength(reads + 1));
 });
 
 it("skips a quiet scope reload while its read is still in flight", async () => {

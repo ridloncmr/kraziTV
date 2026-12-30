@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BucketRepository } from "../../channel-buckets/bucket-repository.js";
+import { replaceBucket } from "../../testing/bucket-fixtures.js";
 import {
   collectionFixture,
-  FIXTURE_TIME,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
 import {
@@ -111,9 +110,8 @@ describe("findChannelsUsingCollections", () => {
     for (const id of ["ads", "shows", "other"]) {
       await insertCollectionOfItems(db, id, [30_000]);
     }
-    const buckets = new BucketRepository(db);
     const hold = (channelId: string, ...ids: string[]) =>
-      buckets.replace(
+      replaceBucket(
         db,
         channelId,
         "commercial",
@@ -121,7 +119,6 @@ describe("findChannelsUsingCollections", () => {
           source: { kind: "collection", mediaCollectionId },
           hours: null,
         })),
-        FIXTURE_TIME,
       );
     await hold("c", "ads", "shows");
     await hold("a", "ads");

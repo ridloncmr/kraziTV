@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { TabbedPanel } from "../../controls/tabbed-panel/tabbed-panel.js";
 import type { ProgramId } from "../../desktop/contracts.js";
 import type { Channel } from "../../http/contracts/channels.js";
+import { BreaksTab } from "../breaks/breaks-tab.js";
 import { BroadcastTab } from "../broadcast/broadcast-tab.js";
 import { GeneralTab } from "../identity/general-tab.js";
 import { LineupTab } from "../lineup/lineup-tab.js";
@@ -12,7 +13,13 @@ import { SpecialsSection } from "../specials/specials-section.js";
 
 /** One tab of a channel's property sheet. */
 export type ChannelTab =
-  "general" | "broadcast" | "lineup" | "rules" | "specials" | "preview";
+  | "general"
+  | "broadcast"
+  | "lineup"
+  | "rules"
+  | "specials"
+  | "breaks"
+  | "preview";
 
 const TABS: readonly { key: ChannelTab; label: string }[] = [
   { key: "general", label: "General" },
@@ -20,6 +27,7 @@ const TABS: readonly { key: ChannelTab; label: string }[] = [
   { key: "lineup", label: "Lineup" },
   { key: "rules", label: "Rules" },
   { key: "specials", label: "Specials" },
+  { key: "breaks", label: "Breaks" },
   { key: "preview", label: "Preview" },
 ];
 
@@ -29,7 +37,7 @@ const NEEDS_A_SHOW: ReadonlySet<ChannelTab> = new Set(["rules", "preview"]);
 
 /**
  * The selected channel as an XP property sheet: General, Broadcast, Lineup, Rules,
- * Specials, and Preview tabs, under a heading whose **Watch** opens TV on
+ * Specials, Breaks, and Preview tabs, under a heading whose **Watch** opens TV on
  * the channel, as My Channels' Watch does, so the owner can see what they
  * just built. The window owns the chosen tab, so it stays while the program
  * is open; a channel whose lineup is empty opens on Lineup. Tab state is
@@ -53,7 +61,7 @@ export function ChannelPropertySheet({
   changed: () => void;
   /** Reports whether a tab holds unsaved edits, so closing the window asks first. */
   onDirtyChange: (dirty: boolean) => void;
-  /** Opens another program, which the lineup's show picker needs for Media Library. */
+  /** Opens another program, which the pickers need for Media Library. */
   openProgram: (id: ProgramId) => void;
   /** Opens TV on a channel, as My Channels' Watch does. */
   onWatch: (channelId: string) => void;
@@ -133,6 +141,15 @@ export function ChannelPropertySheet({
             onDirtyChange={onDirtyChange}
           />
         )}
+        {/* Kept mounted behind the other tabs, since a bucket saves at once:
+            leaving would abort a save and lose the reason one failed. */}
+        <div hidden={shown !== "breaks"}>
+          <BreaksTab
+            channelId={channel.id}
+            visible={visible && shown === "breaks"}
+            openProgram={openProgram}
+          />
+        </div>
         {shown === "preview" && (
           <PreviewTab
             channelId={channel.id}

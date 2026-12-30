@@ -331,6 +331,7 @@ describe("GET /media-items/:id", () => {
       sourceHints: null,
       clipType: "show",
       ownClipType: null,
+      bumperDirection: null,
       metadata: NO_CONTENT_METADATA,
     });
   });

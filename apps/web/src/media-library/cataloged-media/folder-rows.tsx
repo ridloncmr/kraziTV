@@ -1,3 +1,4 @@
+import { FIND_BREAKS_LABEL } from "../../break-finder/find-breaks/find-breaks-words.js";
 import { CLIP_TYPE_LABELS } from "../../clip-types/clip-type-label.js";
 import { filesWords } from "../../controls/formatting/files-words.js";
 import { RowMenu } from "../../controls/popups/row-menu.js";
@@ -15,10 +16,12 @@ export function FolderRows({
   folders,
   onOpen,
   onSetType,
+  onFindBreaks,
 }: {
   folders: readonly (CatalogFolder & FolderStep)[];
   onOpen: (folder: FolderStep) => void;
   onSetType: (folder: CatalogFolder & FolderStep) => void;
+  onFindBreaks: (folder: FolderStep) => void;
 }) {
   return folders.map((folder) => (
     <tr key={`${folder.mediaRootId} ${folder.path}`}>
@@ -50,6 +53,12 @@ export function FolderRows({
           <RowMenu
             label={`Folder actions for ${folder.name}`}
             items={[
+              {
+                label: `${FIND_BREAKS_LABEL}…`,
+                // Only a media root's row can hold none, before its first scan.
+                disabled: folder.itemCount === 0,
+                onSelect: () => onFindBreaks(folder),
+              },
               {
                 label: "What's in this folder…",
                 onSelect: () => onSetType(folder),

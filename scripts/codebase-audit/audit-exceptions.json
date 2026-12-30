@@ -14,6 +14,15 @@
     {
       "rule": "cross-package-copy",
       "files": [
+        "apps/server/src/break-scan/contracts.ts",
+        "apps/web/src/http/contracts/break-scan.ts"
+      ],
+      "reason": "AskedFiles is the body the break scan's request routes take. The browser cannot import server source and no shared API-contract package exists, so the web app declares the shape it sends; the overlap is the list of kinds itself.",
+      "source": "apps/web/src/http/contracts/ (browser-side wire types, one file per API area)"
+    },
+    {
+      "rule": "cross-package-copy",
+      "files": [
         "apps/server/src/catalog-scan/contracts.ts",
         "apps/web/src/http/contracts/scan.ts"
       ],
