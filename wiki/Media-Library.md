@@ -43,6 +43,8 @@ added; see [New files](#new-files). The row menu holds the rest:
   its own, and Gregg's **Look them up** balloon offers it for files left
   over (see [The desktop](The-Desktop#the-tray-and-gregg)), so you mostly
   need it after TMDB was unreachable.
+- **Find breaks…** looks for places for commercials in the root's shows and
+  movies. See [Breaks](#breaks).
 - **What's in this folder…** says the root holds commercials, filler, or
   something else that is not shows. See
   [Saying what a folder holds](#saying-what-a-folder-holds). A root that holds
@@ -392,7 +394,7 @@ you scan into it later get it too. The closest folder wins, so `TV Shows` can
 be shows while `TV Shows/Weeds/Specials` is filler. A line at the top then says
 how many files changed.
 
-For an exception, tick the files and click **Type…**, beside **Delete…**. A
+For an exception, tick the files and click **Type…** above the list. A
 file's own type wins over its folder's, whatever you do to the folder later,
 until you pick **Same as folder**. Saving clears the selection, so you can tick
 the next batch right away.

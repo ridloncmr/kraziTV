@@ -77,11 +77,11 @@ The first three are this plan's. The owner answered the fourth on 2026-12-27.
 | Filter dialog         | `apps/web/src/catalog-filter/catalog-filter-dialog.tsx`, used by Media Library, `collections/editor/catalog-picker.tsx`, and `media-search/`                                                                                                                          | One more section, in every place at once.                                                                                       |
 | Tray reminders        | `apps/web/src/tray-reminders/tray-reminder-list.ts`                                                                                                                                                                                                                   | Nothing. Its counts come from the root counts and recommendations changed above.                                                |
 
-Not built yet, and this plan does not build them: buckets and the rule that
-clips in them skip the duration floor (spec 0003), and the break scan's own
-exclusion of clips (BRK-024). The quick look (MVP spec 0013) is already built:
-its new-files scan writes through the same scan writer CLIP-006 changes, and
-its LOOK-005 edited the Media Library file CLIP-003 splits.
+This plan does not build buckets or the rule that clips in them skip the
+duration floor (spec 0003), nor the break scan's own exclusion of clips
+(BRK-024). The quick look (MVP spec 0013) was built before it: its new-files
+scan writes through the same scan writer CLIP-006 changes, and its LOOK-005
+edited the Media Library file CLIP-003 splits.
 
 Test helpers to reuse: `apps/server/src/testing/catalog-fixtures.ts`,
 `controlled-prober.ts`, `api-requests.ts`, and `test-environment.ts`;
