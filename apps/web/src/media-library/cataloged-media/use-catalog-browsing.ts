@@ -59,6 +59,8 @@ export function useCatalogBrowsing(visible: boolean) {
   return {
     search,
     setSearch,
+    /** The search last sent to the server, which typing may have moved past. */
+    settledSearch: media.search,
     filter,
     setFilter,
     filtersInUse,
