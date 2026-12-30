@@ -23,17 +23,31 @@ const ITEM_MS = 8_000;
 /** Long enough that a stall detected seconds in still airs its stand-in. */
 const LONG_ITEM_MS = 14_000;
 const PREPARE_LEAD_MS = 3_000;
+/** The packager's own limit on an airing process that writes nothing. */
+const STALL_TIMEOUT_MS = 5_000;
 /**
- * The longest pause a viewer may see while a stand-in's cold FFmpeg starts.
- * Plex waits far longer before giving up on a tuner, so this proves the
- * viewer never needs to tune again.
+ * The longest kraziTV may take to start a stand-in's process once the item it
+ * replaces cannot air. This is the part kraziTV controls.
  */
-const RECOVERY_GAP_CEILING_MS = 2_500;
+const STAND_IN_START_CEILING_MS = 2_500;
+/**
+ * The longest pause a viewer may see after a kill. Most of it is the
+ * stand-in's cold FFmpeg, which the machine's load decides, so the limit is
+ * that a dead process is covered sooner than a silent one is even noticed. A
+ * card whose own FFmpeg needs 2.5 to 5 s to start on an idle machine passes.
+ */
+const KILL_GAP_CEILING_MS = STALL_TIMEOUT_MS;
+/** How far past a kill the pause is measured: beyond its limit, to show it. */
+const KILL_GAP_WINDOW_MS = KILL_GAP_CEILING_MS + 1_000;
+/**
+ * The longest pause a viewer may see when a program that froze cuts back in.
+ * Its process is already warm.
+ */
+const RESUME_GAP_CEILING_MS = 2_500;
 /**
  * The longest pause a viewer may see when the airing process goes silent:
- * the packager's five-second stall timeout, then a cold stand-in's start.
+ * the stall timeout, then a cold stand-in's start.
  */
-const STALL_TIMEOUT_MS = 5_000;
 const STALL_RECOVERY_CEILING_MS = STALL_TIMEOUT_MS + 2_500;
 /** What the stand-in's drawtext filter writes, which names its process. */
 const STAND_IN_MARKER = "Programming offline";
@@ -133,13 +147,18 @@ async function waitUntil(
   }
 }
 
-/** The longest pause between chunk arrivals inside `[from, to]`. */
+/**
+ * The longest pause between chunk arrivals inside `[from, to]`. A pause still
+ * running at `to` counts up to there, so one that outlasts the window is not
+ * missed.
+ */
 function longestGapMs(
   arrivals: readonly number[],
   from: number,
   to: number,
 ): number {
   const inside = arrivals.filter((at) => at >= from && at <= to);
+  inside.push(to);
   expect(inside.length).toBeGreaterThan(2);
   let longest = 0;
   for (let index = 1; index < inside.length; index += 1) {
@@ -260,18 +279,23 @@ function silences(chunks: readonly Buffer[]): number[] {
 
 describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
   it("airs the stand-in for the rest of an episode whose FFmpeg was killed halfway, then the next program", async () => {
-    const channel = await tuneViewer();
+    // Long enough that a pause at its limit ends before the next program,
+    // which would otherwise end it and hide a late stand-in.
+    const channel = await tuneViewer({
+      path: longPath,
+      durationMs: LONG_ITEM_MS,
+    });
 
-    await channel.until(ITEM_MS / 2);
+    await channel.until(LONG_ITEM_MS / 2);
+    const killed = signalFfmpegFor(longPath);
     const killedAt = channel.runtime.now();
-    const killed = signalFfmpegFor(episodePath);
     await waitUntil(
       () => childrenMatching(STAND_IN_MARKER).length === 1,
-      3_000,
+      STAND_IN_START_CEILING_MS,
     );
-    expect(childrenMatching(episodePath)).not.toContain(killed);
+    expect(childrenMatching(longPath)).not.toContain(killed);
 
-    await channel.until(ITEM_MS + 3_000);
+    await channel.until(LONG_ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
       { kind: "program", scheduleEntryId: "next" },
@@ -281,19 +305,20 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     const recoveryGapMs = longestGapMs(
       channel.arrivals,
       killedAt - 1_000,
-      killedAt + 3_000,
+      killedAt + KILL_GAP_WINDOW_MS,
     );
-    expect(recoveryGapMs).toBeLessThan(RECOVERY_GAP_CEILING_MS);
+    expect(recoveryGapMs).toBeLessThan(KILL_GAP_CEILING_MS);
     await channel.finish();
 
     // Tone, then the stand-in's silence across the episode's second half,
     // then tone from the next program, all in one decodable stream.
     const [silence, ...others] = silences(channel.chunks);
     expect(others).toEqual([]);
-    // The card airs for the half that is left, less the pause its FFmpeg's cold
-    // start took, which grows with load and has its own ceiling above.
-    expect(silence).toBeGreaterThan((ITEM_MS / 2 - recoveryGapMs) / 1_000);
-    expect(silence).toBeLessThan(5.5);
+    // The card airs for what was left when the kill landed, less the pause its
+    // FFmpeg's cold start took. Both grow with load.
+    const leftMs = channel.startsAt + LONG_ITEM_MS - killedAt;
+    expect(silence).toBeGreaterThan((leftMs - recoveryGapMs) / 1_000);
+    expect(silence).toBeLessThan(LONG_ITEM_MS / 2_000 + 1.5);
   }, 45_000);
 
   it("airs the stand-in at the boundary when the held next process is killed before it", async () => {
@@ -303,6 +328,11 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     // before its boundary.
     await channel.until(ITEM_MS - 1_000);
     signalFfmpegFor(nextPath);
+    await channel.until(ITEM_MS);
+    await waitUntil(
+      () => childrenMatching(STAND_IN_MARKER).length === 1,
+      STAND_IN_START_CEILING_MS,
+    );
 
     await channel.until(ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
@@ -310,18 +340,6 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
       { kind: "program", scheduleEntryId: "next" },
     ]);
     expect(childrenMatching(STAND_IN_MARKER)).toHaveLength(1);
-    const boundaryAt = channel.startsAt + ITEM_MS;
-    // Counted from the boundary: the episode was read ahead of its airtime, so
-    // the viewer already held all of it and delivery paused before then, as it
-    // does before every boundary (ADR 0016).
-    expect(
-      longestGapMs(
-        [boundaryAt, ...channel.arrivals],
-        boundaryAt,
-        // Longer than the ceiling, so a late stand-in reads as a gap over it.
-        boundaryAt + 3_000,
-      ),
-    ).toBeLessThan(RECOVERY_GAP_CEILING_MS);
 
     await channel.until(2 * ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
@@ -329,12 +347,25 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
       { kind: "program", scheduleEntryId: "next" },
       { kind: "program", scheduleEntryId: "after" },
     ]);
+    const boundaryAt = channel.startsAt + ITEM_MS;
+    // Counted from the boundary: the episode was read ahead of its airtime, so
+    // the viewer already held all of it and delivery paused before then, as it
+    // does before every boundary (ADR 0016).
+    const recoveryGapMs = longestGapMs(
+      [boundaryAt, ...channel.arrivals],
+      boundaryAt,
+      boundaryAt + KILL_GAP_WINDOW_MS,
+    );
+    expect(recoveryGapMs).toBeLessThan(KILL_GAP_CEILING_MS);
     await channel.finish();
 
     // The killed program never aired: the stand-in filled its whole slot.
     const [silence, ...others] = silences(channel.chunks);
     expect(others).toEqual([]);
-    expect(silence).toBeGreaterThan(6.5);
+    // It is short of the slot by its FFmpeg's start and the frames x264 still
+    // holds when the next commit stops it. Both also delay its first output, so
+    // the pause measured above allows for them on any machine.
+    expect(silence).toBeGreaterThan((ITEM_MS - recoveryGapMs) / 1_000);
     expect(silence).toBeLessThan(9.5);
   }, 45_000);
 
@@ -347,11 +378,11 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
       () => channel.coordinator.calls.length === 1,
       ITEM_MS + 3_000,
     );
-    const killedAt = channel.runtime.now();
     signalFfmpegFor(nextPath);
+    const killedAt = channel.runtime.now();
     await waitUntil(
       () => childrenMatching(STAND_IN_MARKER).length === 1,
-      3_000,
+      STAND_IN_START_CEILING_MS,
     );
 
     await channel.until(2 * ITEM_MS + 3_000);
@@ -360,14 +391,20 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
       { kind: "program", scheduleEntryId: "next" },
       { kind: "program", scheduleEntryId: "after" },
     ]);
-    expect(
-      longestGapMs(channel.arrivals, killedAt - 1_000, killedAt + 3_000),
-    ).toBeLessThan(RECOVERY_GAP_CEILING_MS);
+    const recoveryGapMs = longestGapMs(
+      channel.arrivals,
+      killedAt - 1_000,
+      killedAt + KILL_GAP_WINDOW_MS,
+    );
+    expect(recoveryGapMs).toBeLessThan(KILL_GAP_CEILING_MS);
     await channel.finish();
 
     const [silence, ...others] = silences(channel.chunks);
     expect(others).toEqual([]);
-    expect(silence).toBeGreaterThan(6.5);
+    // The slot is short by however late the kill landed too: the killed program
+    // can send until then, so the pause may only begin there.
+    const leftMs = channel.startsAt + 2 * ITEM_MS - killedAt;
+    expect(silence).toBeGreaterThan((leftMs - recoveryGapMs) / 1_000);
     expect(silence).toBeLessThan(9.5);
   }, 45_000);
 
@@ -449,7 +486,7 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     const boundaryAt = channel.startsAt + LONG_ITEM_MS;
     expect(
       longestGapMs(channel.arrivals, resumedAt, boundaryAt + 2_000),
-    ).toBeLessThan(RECOVERY_GAP_CEILING_MS);
+    ).toBeLessThan(RESUME_GAP_CEILING_MS);
     await channel.finish();
 
     // Tone, the card's silence while it was frozen, then tone again from
