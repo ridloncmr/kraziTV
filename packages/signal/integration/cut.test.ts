@@ -27,8 +27,11 @@ const PROGRAM_MS = 8_000;
 const CUT_MS = 3_000;
 const SPECIAL_MS = 10_000;
 /**
- * How far past its cut a program tuned at its start may air: about 0.5 s with
- * the 1.5 s it reads ahead, and a full second if that were 2 s (ADR 0018).
+ * How far past its cut a program tuned at its start may air on the reference
+ * machine's 12 processors: about 0.5 s with the 1.5 s it reads ahead, and a full
+ * second if that were 2 s (ADR 0018). x264 holds back fewer frames on fewer
+ * processors, so more has been sent by the cut: with 4, this fails at 1.17 s and
+ * nothing is wrong. A higher limit would no longer catch a 2 s read-ahead here.
  */
 const MAX_PAST_CUT_S = 1;
 /** Long enough past the cut for the next FFmpeg process to start under load. */

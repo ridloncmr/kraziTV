@@ -6,6 +6,7 @@ import type {
   ListedBucketMember,
 } from "../http/contracts/channel-buckets.js";
 import { memberKey } from "../media-search/collection-or-item-search.js";
+import { serveBreakSettings } from "./break-settings-api.js";
 import type { BrowserApi } from "./browser-api.js";
 
 /** The six buckets in the order the server lists them. */
@@ -75,7 +76,8 @@ function notFound(source: BucketMember["source"]) {
  * built from, or when a source is not in the library, naming the first; the next
  * read lists what it holds now with its counts. `library` is what else can be added, as a bucket would list
  * it. No two members of a bucket share a file here, so a bucket's count is its
- * members' sum. Returns what each bucket holds, for a test to change as another
+ * members' sum. The break settings the tab reads beside them are the
+ * defaults. Returns what each bucket holds, for a test to change as another
  * browser would.
  */
 export function serveBuckets(
@@ -83,6 +85,7 @@ export function serveBuckets(
   filled: Partial<Record<Bucket, ListedBucketMember[]>>,
   library: readonly ListedBucketMember[] = [],
 ): Map<Bucket, ListedBucketMember[]> {
+  serveBreakSettings(api);
   const held = new Map(BUCKETS.map((bucket) => [bucket, filled[bucket] ?? []]));
   const fingerprintOf = (bucket: Bucket) =>
     JSON.stringify(

@@ -5,6 +5,10 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 
 import { insertMembers } from "../../media-collections/persistence/collection-rows.js";
 import {
+  collectionSource,
+  itemSource,
+} from "../../testing/assignment-bodies.js";
+import {
   collectionFixture,
   FIXTURE_TIME,
   insertTitledItems,
@@ -25,14 +29,7 @@ import {
 
 afterEach(cleanUpTestEnvironment);
 
-const COLLECTION: MemberSource = {
-  kind: "collection",
-  mediaCollectionId: collectionFixture.id,
-};
-
-function file(mediaItemId: string): MemberSource {
-  return { kind: "media_item", mediaItemId };
-}
+const COLLECTION = collectionSource(collectionFixture.id);
 
 // A channel with one show per member list, in order, over the named files and
 // a collection of the files whose IDs start with "episode".
@@ -81,8 +78,8 @@ it("loads each show's files and collections in saved member order, files missing
   const db = await seedShows(
     ["a", "b", "c", "d", "episode-1", "episode-2"],
     [
-      [file("d"), COLLECTION, file("a")],
-      [file("c"), file("b")],
+      [itemSource("d"), COLLECTION, itemSource("a")],
+      [itemSource("c"), itemSource("b")],
     ],
   );
   await db
@@ -124,7 +121,10 @@ it("loads each show's files and collections in saved member order, files missing
 it("reads the files of every show at once, however many there are", async () => {
   const ids = Array.from({ length: 50 }, (_, index) => `film-${index}`);
   const counted = countQueries(
-    await seedShows(ids, [ids.slice(0, 30).map(file), ids.slice(30).map(file)]),
+    await seedShows(ids, [
+      ids.slice(0, 30).map(itemSource),
+      ids.slice(30).map(itemSource),
+    ]),
   );
 
   await loadProgrammingAssignments(counted.db, channelFixture.id);
@@ -134,7 +134,7 @@ it("reads the files of every show at once, however many there are", async () => 
 });
 
 it("fails on a file the catalog no longer holds instead of leaving it out", async () => {
-  const db = await seedShows(["a", "b"], [[file("a"), file("b")]]);
+  const db = await seedShows(["a", "b"], [[itemSource("a"), itemSource("b")]]);
   await sql`pragma foreign_keys = off`.execute(db);
   await db.deleteFrom("media_items").where("id", "=", "b").execute();
 

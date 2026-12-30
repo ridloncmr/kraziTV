@@ -5,7 +5,7 @@ import type { MatchableItem, Recommendation, TmdbKind } from "../contracts.js";
 import { listCatalogGroups } from "../criteria/catalog-groups.js";
 import { criterionKey } from "../criteria/collection-criterion.js";
 import { matchMembership } from "../criteria/match-criterion.js";
-import { readMatchableItems } from "../criteria/matchable-items.js";
+import { readMatchableItems, toMember } from "../criteria/matchable-items.js";
 import { compareNames } from "../name-order.js";
 
 /** A series or franchise needs this many cataloged items to be suggested; tune from real catalogs. */
@@ -127,15 +127,7 @@ function toRecommendation(
     criterion,
     name,
     reason: `${members.length} cataloged ${unit} of ${describe(name)}`,
-    members: members.map((item, position) => ({
-      position,
-      mediaItemId: item.id,
-      title: item.title,
-      path: item.path,
-      status: item.status,
-      durationMs: item.durationMs,
-      clipType: item.clipType,
-    })),
+    members: members.map(toMember),
     seasonCount: criterion.kind === "series" ? countSeasons(members) : null,
     collectionId,
     decision,

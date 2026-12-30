@@ -266,14 +266,14 @@ An active worker's following-item transition delegates to an injected
 `TransitionCoordinator`; the worker does not depend on SQLite, Kysely, or their
 transaction APIs. The production coordinator uses the same immediate-transaction
 helper as schedule mutation. At or after the scheduled boundary, it acquires
-write authority, obtains the boundary time, revalidates the candidate entry and
-`scheduleRevision`, and synchronously invokes the prepared SignalPackager commit
-before releasing authority. The transition does not mutate
-the materialized schedule or increment `scheduleRevision`. If regeneration owns
-write authority first, the worker validates only after its commit and observes
-the resulting revision. If transition commit occurs first, regeneration obtains
-its effective time afterward and preserves that now-current entry through
-`endsAt`.
+write authority, obtains the boundary time, revalidates that the candidate's
+entry still airs and ends where it was prepared to, and synchronously invokes
+the prepared SignalPackager commit before releasing authority. The transition
+does not mutate the materialized schedule or increment `scheduleRevision`. If
+regeneration owns write authority first, the worker validates only after its
+commit and observes the resulting revision. If transition commit occurs first,
+regeneration obtains its effective time afterward and preserves that
+now-current entry through `endsAt`.
 
 SQLite has one writer per database, so the transition holds write authority for
 every channel, not just its own. The coordinator therefore keeps that window

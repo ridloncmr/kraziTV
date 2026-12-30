@@ -325,7 +325,20 @@ fps, with a boundary 8 s after the tune unless the table says otherwise:
 - **A cut learned after that media was sent airs that much past the cut**, before
   what follows it. That is why the `zerolatency` figure is shorter. At 2 s, a
   program tuned at its start aired a full second past a late cut; at 1.5 s,
-  about half a second.
+  about half a second. Both are for the reference machine's 12 processors. Fewer
+  processors hold back fewer frames, so more has been sent by the cut. Measured
+  on 2026-12-30 at 1.5 s, on the same machine with FFmpeg held to some of its
+  processors, as how much aired past the cut in three runs each (12 processors
+  at 6 s: one run):
+
+  | Processors | Cut 3 s after the tune | Cut 6 s after the tune |
+  | ---------- | ---------------------- | ---------------------- |
+  | 12         | 0.50 to 0.53 s         | 0.50 s                 |
+  | 4          | 1.17 s                 | 1.17 to 1.20 s         |
+  | 2          | 0.53 to 0.63 s         | 1.27 to 1.30 s         |
+
+  With two, the encoder is still catching up 3 s after the tune.
+
 - **A special cancelled just before its cut, which the worker notices only at or
   after that instant, restarts the program on air and repeats about 2 s of it**,
   a length reasoned from the read-ahead and the restart's startup, not measured.

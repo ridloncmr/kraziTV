@@ -9,7 +9,7 @@ import {
   insertTitledItems,
   rootFixture,
 } from "../../testing/catalog-fixtures.js";
-import { replaceBucket } from "../../testing/bucket-fixtures.js";
+import { itemMember, replaceBucket } from "../../testing/bucket-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { clipTypeWriter } from "../../testing/clip-type-writer.js";
 import { countQueries } from "../../testing/query-counter.js";
@@ -163,10 +163,7 @@ describe("removeFromCatalog", () => {
       db,
       channelFixture.id,
       "bumper",
-      ["a", "c"].map((mediaItemId) => ({
-        source: { kind: "media_item", mediaItemId },
-        hours: null,
-      })),
+      ["a", "c"].map((id) => itemMember(id)),
     );
     await db
       .insertInto("media_collection_exclusions")

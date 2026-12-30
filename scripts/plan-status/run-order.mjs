@@ -17,8 +17,9 @@ export const RUN_ORDER_END = "<!-- run-order:end -->";
 
 /**
  * Maps each ticket in a plan to the tickets its Blocking dependencies field
- * names. A ticket without the field maps to undefined, since "nothing blocks
- * this" must be said, not assumed.
+ * names, each once however often the field explains it. A ticket without the
+ * field maps to undefined, since "nothing blocks this" must be said, not
+ * assumed.
  */
 export function parseDependencies(markdown) {
   const dependencies = new Map();
@@ -39,8 +40,10 @@ export function parseDependencies(markdown) {
     } else if (NEXT_FIELD.test(line)) {
       reading = false;
     }
-    if (reading)
-      dependencies.get(ticket).push(...(line.match(TICKET_ID) ?? []));
+    if (!reading) continue;
+    const named = dependencies.get(ticket);
+    for (const id of line.match(TICKET_ID) ?? [])
+      if (!named.includes(id)) named.push(id);
   }
   return dependencies;
 }

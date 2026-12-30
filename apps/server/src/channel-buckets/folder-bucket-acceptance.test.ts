@@ -9,9 +9,11 @@ import { afterEach, expect, it } from "vitest";
 import {
   createChannel,
   send,
+  typeFolder,
   waitForMembers,
   waitForScan,
 } from "../testing/api-requests.js";
+import { collectionMember } from "../testing/bucket-fixtures.js";
 import { putBucket } from "../testing/bucket-requests.js";
 import { rootFixture } from "../testing/catalog-fixtures.js";
 import {
@@ -56,12 +58,7 @@ it("marks a folder of ads, follows its scans on every channel, and fills again o
   // Until the folder is marked, its files are looked up as films.
   expect(tmdb.requests).not.toEqual([]);
 
-  const marked = await send(server, "PUT", "/media-items/folder/clip-type", {
-    mediaRootId: rootFixture.id,
-    path: FOLDER,
-    clipType: "commercial",
-  });
-  expect(marked.status).toBe(200);
+  await typeFolder(server, "Ads", "commercial");
   const made = await send(server, "POST", "/media-collections", {
     name: "Ads",
     criterion: { kind: "folder", mediaRootId: rootFixture.id, path: FOLDER },
@@ -75,7 +72,7 @@ it("marks a folder of ads, follows its scans on every channel, and fills again o
     const { status } = await putBucket(
       server,
       `/channels/${id}/buckets/commercial`,
-      [{ source: { kind: "collection", mediaCollectionId: ads }, hours: null }],
+      [collectionMember(ads)],
     );
     expect(status).toBe(200);
   }

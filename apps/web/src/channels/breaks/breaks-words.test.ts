@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import type { Bucket } from "../../http/contracts/channel-buckets.js";
 import { bucketCollection, bucketFile } from "../../testing/bucket-api.js";
-import { bucketCountWords, leftOutWords } from "./breaks-words.js";
+import {
+  adAmountWords,
+  bucketCountWords,
+  leftOutWords,
+} from "./breaks-words.js";
 
 it.each<[Bucket, number, string]>([
   ["commercial", 60, "About 60 different ads, 30:00 total."],
@@ -52,4 +56,16 @@ it("names files that are too short before any that cannot be played", () => {
       }),
     ),
   ).toBe("2 files are shorter than 3 seconds, too short to air");
+});
+
+it("works out what the amounts mean from the rates it is given", () => {
+  const minute = 60_000;
+  // Not the real rates, which a copy of them in the words would give.
+  const rates = { light: 5 * minute, normal: 30 * minute, heavy: 60 * minute };
+  expect(adAmountWords(rates, "episode")).toBe(
+    "Light: about 2 minutes in a 22-minute episode. Normal: about 11 minutes. Heavy: about 22 minutes.",
+  );
+  expect(adAmountWords({ ...rates, light: minute }, "movie")).toBe(
+    "Light: about 1.5 minutes in an 85-minute movie. Normal: about 43 minutes. Heavy: about 85 minutes.",
+  );
 });

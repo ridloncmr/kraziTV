@@ -3,12 +3,14 @@ import { RuleRepository } from "../programming-rules/rule-repository.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import {
   FIXTURE_TIME,
+  minutesAfterFixtureTime,
   rootFixture,
   titledItemFixture,
 } from "./catalog-fixtures.js";
 import { manualClock, type ManualClock } from "./manual-clock.js";
 import { sequentialIds } from "./record-sources.js";
 import {
+  insertCollectionOfItems,
   seedScheduleScenario,
   type ScheduleScenarioOptions,
 } from "./schedule-fixtures.js";
@@ -112,4 +114,21 @@ export async function startScheduleScenarioServer(
   });
   await server.ready();
   return { server, db, clock, dataDirectory, dependencies };
+}
+
+/**
+ * Boots `startScheduleScenarioServer` ten minutes into the channel's first
+ * episode, which is 22 minutes long. `collections` adds collections of files
+ * the channel does not play, each named with its files' durations, to put in
+ * its buckets.
+ */
+export async function startMidEpisode(
+  collections: Record<string, readonly number[]> = {},
+) {
+  const context = await startScheduleScenarioServer();
+  for (const [id, durationsMs] of Object.entries(collections)) {
+    await insertCollectionOfItems(context.db, id, durationsMs);
+  }
+  context.clock.set(minutesAfterFixtureTime(10));
+  return context;
 }
