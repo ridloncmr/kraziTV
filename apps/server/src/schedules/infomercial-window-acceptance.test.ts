@@ -488,12 +488,12 @@ describe("restarting under another programming timezone", () => {
    * Boots in UTC, then again under `timeZone` at `minute`. Returns what aired
    * by then, and the local minute of each infomercial that starts later.
    */
-  async function restart(timeZone: string, minute: number, isFilled = true) {
-    const { server, db, clock, dataDirectory, schedules } = await boot();
-    if (!isFilled) {
-      await fillBucket(server, false);
-      await schedules.coverageCompleted();
-    }
+  async function restart(
+    timeZone: string,
+    minute: number,
+    infomercials?: number[],
+  ) {
+    const { db, clock, dataDirectory } = await boot({ infomercials });
     clock.set(at(minute));
     const before = await read(db);
 
@@ -549,8 +549,11 @@ describe("restarting under another programming timezone", () => {
     },
   );
 
-  it("leaves a channel with neither a rule nor a window untouched", async () => {
-    const { db, before, after } = await restart("Europe/Paris", 176, false);
+  it.each([
+    ["a bucket holding an empty collection", []],
+    ["a bucket too long for any window", [200, 200, 200]],
+  ])("leaves a channel with no rule and %s untouched", async (_, lengths) => {
+    const { db, before, after } = await restart("Europe/Paris", 176, lengths);
 
     expect(after.slice(0, before.length)).toEqual(before);
     await expect(

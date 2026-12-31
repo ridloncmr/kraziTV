@@ -485,7 +485,11 @@ describe("beside a change", () => {
   const HOURS_AHEAD = 40;
 
   /** What Up Next and a Special's preview say of the channel's schedule. */
-  async function readAhead(server: FastifyInstance, now: number) {
+  async function readAhead(
+    server: FastifyInstance,
+    now: number,
+    hoursAhead = HOURS_AHEAD,
+  ) {
     const [upNext, special] = await Promise.all([
       send(
         server,
@@ -493,7 +497,7 @@ describe("beside a change", () => {
         `${CHANNEL_URL}/programming-assignments/${assignmentFixture.id}/preview?mediaCollectionId=${collectionFixture.id}`,
       ),
       send(server, "POST", `${CHANNEL_URL}/reservations/preview`, {
-        startsAt: iso(now + HOURS_AHEAD * 60 * MINUTE),
+        startsAt: iso(now + hoursAhead * 60 * MINUTE),
         source: { kind: "media_items", mediaItemIds: ["special"] },
       }),
     ]);
@@ -538,30 +542,87 @@ describe("beside a change", () => {
     return context;
   }
 
-  it("still being saved, Up Next and a Special's preview read the whole schedule", async () => {
-    const { server, clock, schedules } = await bootEightShows();
-    const barrier = createBarrier();
-    const saving = schedules.applyInputChange(
+  /** Boots with so few entries that a change leaves one small chunk for later. */
+  async function bootLongShows() {
+    const context = await boot({
+      lengthsMs: Array(3).fill(50 * MINUTE),
+      seed: async (db, itemIds) => {
+        await seedBreaks(db, itemIds);
+        await db
+          .insertInto("media_items")
+          .values(titledItemFixture("special", { duration_ms: 90 * MINUTE }))
+          .execute();
+      },
+    });
+    context.clock.set(at(8));
+    return context;
+  }
+
+  it.each([
+    { left: "much", bootShows: bootEightShows, hoursAhead: HOURS_AHEAD },
+    // Complete before the preview, which generates outside its snapshot, ends.
+    { left: "little", bootShows: bootLongShows, hoursAhead: 71 },
+  ])(
+    "still being saved with $left left to plan, Up Next and a Special's preview read the whole schedule",
+    async ({ bootShows, hoursAhead }) => {
+      const { server, clock, schedules } = await bootShows();
+      const barrier = createBarrier();
+      const saving = schedules.applyInputChange(
+        recordingLog(),
+        "bucket_changed",
+        async () => {
+          await barrier.wait();
+          return { value: undefined, affectedChannelIds: [CHANNEL_ID] };
+        },
+      );
+      await barrier.reached;
+
+      const reading = readAhead(server, clock.now(), hoursAhead);
+      // Long enough for both to be waiting for the database the change holds.
+      for (let turn = 0; turn < 20; turn += 1) await yieldToEventLoop();
+      barrier.release();
+      const beside = await reading;
+
+      await saving;
+      await schedules.coverageCompleted();
+      expect(beside).toEqual(await readAhead(server, clock.now(), hoursAhead));
+      expect(beside.upcoming).toHaveLength(10);
+      expect(beside.beyondHorizon).toBe(false);
+    },
+  );
+
+  it("reads again when coverage was short and complete again before the read ended", async () => {
+    const { db, schedules } = await bootLongShows();
+    const readThrough = async () =>
+      (
+        await db
+          .selectFrom("channel_schedule_states")
+          .select("last_generated_through")
+          .executeTakeFirstOrThrow()
+      ).last_generated_through;
+    const seen: number[] = [];
+
+    const through = await schedules.readComplete(
+      CHANNEL_ID,
       recordingLog(),
-      "bucket_changed",
       async () => {
-        await barrier.wait();
-        return { value: undefined, affectedChannelIds: [CHANNEL_ID] };
+        if (seen.length > 0) return readThrough();
+        const saving = schedules.applyInputChange(
+          recordingLog(),
+          "bucket_changed",
+          async () => ({ value: undefined, affectedChannelIds: [CHANNEL_ID] }),
+        );
+        await saving;
+        // The first chunk's end, before the next transaction can begin.
+        seen.push(await readThrough());
+        await schedules.coverageCompleted();
+        return seen[0];
       },
     );
-    await barrier.reached;
 
-    const reading = readAhead(server, clock.now());
-    // Long enough for both to be waiting for the database the change holds.
-    for (let turn = 0; turn < 20; turn += 1) await yieldToEventLoop();
-    barrier.release();
-    const beside = await reading;
-
-    await saving;
-    await schedules.coverageCompleted();
-    expect(beside).toEqual(await readAhead(server, clock.now()));
-    expect(beside.upcoming).toHaveLength(10);
-    expect(beside.beyondHorizon).toBe(false);
+    expect(seen[0]).toBeLessThan(at(8 + 72 * 60));
+    expect(through).toBeGreaterThanOrEqual(at(8 + 72 * 60));
+    expect(through).toBe(await readThrough());
   });
 
   it.each([

@@ -165,6 +165,11 @@ export class ScheduleService {
    * chunk can always see it here.
    */
   readonly #leftShort = new Set<string>();
+  /**
+   * How many chunks have left each channel's coverage short. It only grows, so a
+   * read can tell that one did meanwhile even if the coverage is complete again.
+   */
+  readonly #shortChunks = new Map<string, number>();
   #closed = false;
 
   // Clock, IDs, chunk size, hooks, and timezone are injectable so tests stay deterministic.
@@ -450,9 +455,10 @@ export class ScheduleService {
   /**
    * Runs a read that must see all of one channel's coverage and may otherwise
    * write nothing, completing first what an input change left short. A change
-   * still being saved when the read was asked for may leave it short meanwhile,
-   * so the read is then done again. Any other channel is left as it is, and none
-   * waits for the channels ahead of it.
+   * saved during the read may leave it short and complete it again before the
+   * read ends, so the read is done again if any chunk left it short meanwhile.
+   * Any other channel is left as it is, and none waits for the channels ahead of
+   * it.
    */
   async readComplete<T>(
     channelId: string,
@@ -460,11 +466,14 @@ export class ScheduleService {
     read: () => Promise<T>,
   ): Promise<T> {
     for (;;) {
-      if (this.#leftShort.has(channelId)) {
+      // Again if a change came in while completing: the count below would
+      // already include its chunk, and could not give it away.
+      while (this.#leftShort.has(channelId)) {
         await this.ensureCoverage(channelId, log);
       }
+      const before = this.#shortChunks.get(channelId);
       const value = await read();
-      if (!this.#leftShort.has(channelId)) return value;
+      if (this.#shortChunks.get(channelId) === before) return value;
     }
   }
 
@@ -923,7 +932,13 @@ export class ScheduleService {
       (mediaItemIds) => readProgramBreakPoints(trx, mediaItemIds),
     );
     if (generated.kind === "unschedulable") return generated;
-    if (generated.generatedThrough < target) this.#leftShort.add(channelId);
+    if (generated.generatedThrough < target) {
+      this.#leftShort.add(channelId);
+      this.#shortChunks.set(
+        channelId,
+        (this.#shortChunks.get(channelId) ?? 0) + 1,
+      );
+    }
 
     await insertBlocks(trx, channelId, generated.blocks, effectiveNow);
     const entryIds = await insertEntries(
