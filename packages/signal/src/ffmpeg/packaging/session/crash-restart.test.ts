@@ -33,14 +33,16 @@ const crash = async (
 const frameAt = (atMs: number): Buffer =>
   transportPacket({ pid: VIDEO_PID, pts: atMs * 90 });
 
-/** Usable output that covers `sentMs` at 30 fps. */
-const output = (writer: string, sentMs: number): Buffer =>
+/** Output that covers `sentMs` at 30 fps, with nothing usable in it yet. */
+const frames = (sentMs: number): Buffer =>
   Buffer.concat([
-    usablePacket(writer),
-    ...[0, sentMs * 90 - 3_000].map((pts) =>
-      transportPacket({ pid: VIDEO_PID, pts }),
-    ),
+    frameAt(0),
+    transportPacket({ pid: VIDEO_PID, pts: sentMs * 90 - 3_000 }),
   ]);
+
+/** Usable output that covers `sentMs`. */
+const output = (writer: string, sentMs: number): Buffer =>
+  Buffer.concat([usablePacket(writer), frames(sentMs)]);
 
 /** The value one FFmpeg option was given. */
 const argument = (args: readonly string[], name: string) =>
@@ -153,6 +155,52 @@ describe("an item whose FFmpeg crashes on the air", () => {
     expect(argument(spawner.spawnCalls[2].args, "-ss")).toBe("54.000");
     expect(argument(spawner.spawnCalls[2].args, "-t")).toBe("36.000");
     await stopSession(session, card, restart);
+  });
+
+  it("leaves out what a failed hardware process sent before the software retry that crashed", async () => {
+    const [retry, card, restart] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { child, packager, spawner } = createPackagerHarness(
+      [retry, card, restart],
+      { currentEncoder: () => VAAPI },
+    );
+    const session = packager.start(
+      initialItem({ mediaOffsetMs: 60_000 }),
+      DEFAULT_BROADCAST_PROFILE,
+    );
+    session.output.resume();
+    // Eight seconds of its burst, and not ready yet.
+    await write(child, frames(8_000));
+    await crash(child);
+    // The retry starts the burst again, ten seconds before the viewer's offset.
+    await write(retry, output("retry", 15_000));
+
+    await crash(retry);
+
+    const encoders = spawner.spawnCalls.map(({ args }) => videoEncoderOf(args));
+    expect(encoders).toEqual(["h264_vaapi", "libx264", "libx264", "libx264"]);
+    expect(argument(spawner.spawnCalls[3].args, "-ss")).toBe("65.000");
+    await stopSession(session, card, restart);
+  });
+
+  it("leaves the card on when the restart cannot start", async () => {
+    const card = new FakeProcess();
+    // No process is arranged for the restart, so its spawn throws.
+    const { child, session, completed, broadcast, spawner } = await startAiring(
+      [card],
+    );
+
+    await crash(child);
+    expect(spawner.spawnCalls).toHaveLength(3);
+    await write(card, output("card", 1_000));
+    await write(card, frameAt(1_000));
+
+    expect(broadcast()).toContain("card");
+    expect(completed.settled).toBe(false);
+    await stopSession(session, card);
   });
 
   it("restarts after what the card covered when the crash came to light only later", async () => {

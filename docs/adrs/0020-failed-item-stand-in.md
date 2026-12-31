@@ -312,7 +312,14 @@ crash is different.
   systemd's, and only one byte tells it to skip the core. In the image, as its
   own user, a crashed 1080p FFmpeg then exited in 0.01 s instead of 1.1 s. Where `prlimit` is missing the
   server logs `ffmpeg_core_files_not_skipped` and plays on: the card then comes
-  after five silent seconds, and the restart once the core is written.
+  after five silent seconds, and the restart once the core is written. It logs
+  the same under a hard core limit of 0 (Docker `--ulimit core=0`, systemd
+  `LimitCORE=0`), which `prlimit` cannot raise. That is harmless where cores go to
+  a file, since none is written then anyway.
+- **A missing FFmpeg now reads as one that failed, not one that did not start**, on
+  Linux: `prlimit` starts and exits with 127. The code is `packaging_failed`
+  instead of `packaging_start_failed`, with `prlimit`'s reason in the log. The
+  HTTP answer and the screen's words are the same for both.
 - **A held card that fails before its boundary is replaced at the commit**, by one
   that starts cold. Only a card that fails or hangs on the air still ends the
   session.
@@ -336,10 +343,22 @@ A viewer tuned 6 s into a 24 s program, whose process got SIGSEGV 6 s later:
   repeated, and the next program began on time. Before, the card aired for the
   12 s that were left.
 - On a busy machine the card can win. It then airs until the program is back, and
-  the viewer is behind the schedule by as much until they tune again. This was not
-  measured.
+  the viewer is behind the schedule by about as much until they tune again. Beside
+  24 busy loops it aired for 0.3 to 1.2 s, and the viewer kept 4.8 s or more.
+- On VAAPI a crashed item was back in 0.2 to 0.45 s, still on the chip, with no
+  card.
 
-What stays as it was: a process that crashes while it is still held gets a card
-for its whole airtime, and so does a session's first item that crashes before it
-is on the air, unless it was on the graphics chip. A card that crashes on the air
-ends the session.
+Not covered:
+
+- **A process that crashes while it is still held** gets a card for its whole
+  airtime, and so does a session's first item that crashes in software before it
+  is on the air.
+- **A card that crashes on the air** ends the session, also while a restart is on
+  its way.
+- **A crash that ends in a card** leaves the viewer 1.3 to 2.2 s behind the
+  schedule until they tune again. The card starts at once, while about 2 s of what
+  was already sent has yet to play. Any item that failed on the air already did
+  this.
+- **A restart can skip up to 0.5 s** when items before it ran over, which brings
+  the viewer back toward the schedule.
+- **Break scans' FFmpeg** can still write core files.

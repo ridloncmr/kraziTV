@@ -401,6 +401,7 @@ export class FfmpegSignalSession implements SignalSession {
       return true;
     }
     failed.retire();
+    this.airtime.startFirstItemOver(this.packetOutput.endMs);
     this.packetOutput.splice();
     this.active = this.attach({
       ...attached,
