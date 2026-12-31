@@ -81,3 +81,36 @@ export function leastBufferedMs(readings: readonly BufferReading[]): number {
   expect(readings.length).toBeGreaterThan(2);
   return Math.min(...readings.map(({ bufferedMs }) => bufferedMs));
 }
+
+/**
+ * How far behind the schedule a viewer who stays tuned is as each item after the
+ * first boundary starts, counted from that boundary: how much later its picture
+ * stands in the recording than `boundaries`, which are when items were due.
+ * Every item must have been held ready, so nothing arrives just before a boundary.
+ */
+export function lagAtJoinsMs(
+  chunks: readonly Buffer[],
+  arrivals: readonly number[],
+  boundaries: readonly number[],
+): number[] {
+  const startsMs = boundaries.map((boundaryAt) => {
+    const from = arrivals.findIndex((at) => at >= boundaryAt);
+    expect(from).toBeGreaterThan(0);
+    for (const chunk of chunks.slice(from)) {
+      for (let at = 0; at < chunk.byteLength; at += MPEG_TS_PACKET_BYTES) {
+        if (packetPid(chunk, at) !== VIDEO_PID) continue;
+        const fields = pesTimestampFields(chunk, at);
+        if (fields !== undefined) {
+          return readTimestamp(chunk, fields.ptsAt) / 90;
+        }
+      }
+    }
+    return Number.NaN;
+  });
+  const [firstMs = Number.NaN, ...laterMs] = startsMs;
+  const [firstAt = Number.NaN, ...laterAt] = boundaries;
+  return laterMs.map(
+    (startMs, index) =>
+      startMs - firstMs - ((laterAt[index] ?? Number.NaN) - firstAt),
+  );
+}

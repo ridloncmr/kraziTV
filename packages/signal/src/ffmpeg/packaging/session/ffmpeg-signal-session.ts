@@ -149,7 +149,10 @@ export class FfmpegSignalSession implements SignalSession {
     }
     const plan = this.options.planItem(item, this.active.plan);
     const started = present
-      ? { process: this.options.startProcess(item, plan), plan }
+      ? {
+          process: this.options.startProcess(this.airtime.shorten(item), plan),
+          plan,
+        }
       : this.options.startStandIn(item, plan);
     const prepared: PreparedItem = {
       handle: new FfmpegSignalPreparation(this, item),
@@ -412,7 +415,8 @@ export class FfmpegSignalSession implements SignalSession {
       return false;
     }
     const prepared = failed.prepared ? this.preparation : undefined;
-    const rest = prepared === undefined ? this.restOf(item) : item;
+    const rest =
+      prepared === undefined ? this.restOf(item) : this.airtime.shorten(item);
     this.options.logger.warn(
       usesHardware ? "signal_item_retried_in_software" : RESTARTED,
       { ...failed.context, ...failureSummary(error) },

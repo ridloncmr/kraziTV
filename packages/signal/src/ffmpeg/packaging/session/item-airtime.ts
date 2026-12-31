@@ -4,6 +4,7 @@ import {
   READ_AHEAD_MS,
   sessionBacklogMs,
 } from "../arguments/ffmpeg-arguments.js";
+import { airtimeMsOf, shortenedItem } from "./shortened-item.js";
 
 /** About what a card's FFmpeg takes to its first output: 0.7 to 1.2 s measured. */
 const CARD_START_MS = 1_000;
@@ -16,16 +17,23 @@ const SHORTEST_CARD_MS = 150;
 const MAX_CARRIED_MS = 500;
 
 /**
- * Compares what the committed item has sent with its airtime, so a file cut off
- * before its cataloged length still ends at its boundary (ADR 0020). Output
- * positions are milliseconds along the broadcast's own timeline.
+ * Compares what the committed items have sent with their airtime, so a file cut
+ * off before its cataloged length still ends at its boundary (ADR 0020), and so
+ * what every item runs over by is taken off a later one instead of adding up
+ * (ADR 0021). Output positions are milliseconds along the broadcast's own timeline.
  */
 export class ItemAirtime {
   /**
    * Where the committed item should start in the output. None for a session's
-   * first item, which starts with a backlog, and for off-air time.
+   * first item, which starts with a backlog. Off-air time, which does not say
+   * when it is due, keeps the one from before it.
    */
   private itemStart: { at: TimestampMs; ms: DurationMs } | undefined;
+  /**
+   * How far behind the schedule the committed item will leave the output, but
+   * for what its own process adds, which only its end shows.
+   */
+  private behindMs: DurationMs = 0;
 
   /** Where the session's first item began in the output. */
   private firstItemMs: DurationMs = 0;
@@ -47,17 +55,31 @@ export class ItemAirtime {
     coveredUntil: TimestampMs | undefined,
   ): void {
     const previous = this.itemStart;
+    const givenUpMs = airtimeMsOf(item) - airtimeMsOf(this.shorten(item));
+    this.behindMs = 0;
     if (item.kind === "off_air") {
-      this.itemStart = undefined;
+      // A card kept the viewer supplied for a time that cannot be told here.
+      if (coveredUntil !== undefined) this.itemStart = undefined;
       return;
     }
     const at = Math.max(item.airsAt, coveredUntil ?? item.airsAt);
     const dueMs =
       previous === undefined ? outputEndMs : previous.ms + at - previous.at;
-    this.itemStart = {
-      at,
-      ms: Math.min(outputEndMs, Math.max(outputEndMs - MAX_CARRIED_MS, dueMs)),
-    };
+    const ms = Math.min(
+      outputEndMs,
+      Math.max(outputEndMs - MAX_CARRIED_MS, dueMs),
+    );
+    this.itemStart = { at, ms };
+    this.behindMs = outputEndMs - ms - givenUpMs;
+  }
+
+  /**
+   * The next item as its process should send it: without what the output will be
+   * behind by. It answers the same until that item starts, so a process that
+   * replaces a failed one before the commit is shortened alike.
+   */
+  shorten(item: SignalPlayoutItem): SignalPlayoutItem {
+    return shortenedItem(item, this.behindMs);
   }
 
   /**
