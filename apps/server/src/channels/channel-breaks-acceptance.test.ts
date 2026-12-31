@@ -28,14 +28,14 @@ const CHANNEL_URL = `/channels/${CHANNEL_ID}`;
 // A minute before the first episode's first break, at 7 minutes in.
 const TUNED_AT = FIXTURE_TIME + 6 * MINUTE;
 
-/** Watches a channel whose 22-minute first episode has breaks, a minute before the first. */
-async function watchChannelWithBreaks() {
+/** Watches a channel whose 22-minute first episode has breaks, a minute before the first unless told when. */
+async function watchChannelWithBreaks(tunedAt = TUNED_AT) {
   const timers = new ManualTimers();
   const context = await startStreamingServer(
     {},
     {
       timers,
-      startAt: TUNED_AT,
+      startAt: tunedAt,
       seed: (db) => seedBreaks(db, ["item-001", "item-002", "item-003"]),
     },
   );
@@ -51,7 +51,7 @@ async function watchChannelWithBreaks() {
   const listItems = async (end: number) => {
     const timeline = await dependencies.playout.getTimeline(
       CHANNEL_ID,
-      TUNED_AT,
+      tunedAt,
       end,
       recordingLog(),
     );
@@ -126,43 +126,78 @@ describe("a worker on a channel with breaks", () => {
     expect(viewer.response.closed).toBe(false);
   });
 
-  it("airs the rest of an entry whose show goes missing during its own break", async () => {
-    const context = await watchChannelWithBreaks();
-    const { db, recording, session, listItems, prepareFor, cross } = context;
-    const [, ...following] = await listItems(FIXTURE_TIME + 40 * MINUTE);
-    const [opening] = following;
-    const rest = following.filter(
-      (item) => item.scheduleEntryId === opening?.scheduleEntryId,
-    );
-    await prepareFor(rest[0]?.startsAt ?? 0);
-    await cross(rest[0]?.startsAt ?? 0);
+  it("joins a viewer who tunes in during a break 4 s into its clip, and takes the show up where it stopped", async () => {
+    const breakAt = FIXTURE_TIME + 7 * MINUTE;
+    const { session, listItems, prepareFor, cross } =
+      await watchChannelWithBreaks(breakAt + 4_000);
+    const [clip, ...following] = await listItems(FIXTURE_TIME + 40 * MINUTE);
+    const back = following.findIndex(({ type }) => type === "program");
 
-    // As a scan's commit does: the row, then the schedule.
-    await db
-      .updateTable("media_items")
-      .set({ status: "missing" })
-      .where("id", "=", "item-001")
-      .execute();
-    await context.dependencies.schedules.regenerate(CHANNEL_ID, recordingLog());
-    for (const { startsAt } of rest.slice(1)) {
+    for (const { startsAt } of following.slice(0, back + 1)) {
       await prepareFor(startsAt);
       await cross(startsAt);
     }
 
-    const committed = session.commits.map(({ item }) => aired(item));
-    expect(committed.map(({ mediaItemId }) => mediaItemId)).toEqual(
-      rest.map((item) => item.mediaItemId),
-    );
-    // Each later segment of the show was prepared where the last one stopped.
-    expect(
-      committed.filter(({ mediaItemId }) => mediaItemId === "item-001"),
-    ).toMatchObject([
-      { mediaOffsetMs: 7 * MINUTE, playDurationMs: 8 * MINUTE },
-      { mediaOffsetMs: 15 * MINUTE, playDurationMs: 7 * MINUTE },
-    ]);
-    expect(recording.sessions).toHaveLength(1);
-    expect(context.viewer.response.closed).toBe(false);
+    expect(clip).toMatchObject({ type: "clip", startsAt: breakAt });
+    expect(session.initialItem).toMatchObject({
+      mediaItemId: clip?.mediaItemId,
+      startsAt: breakAt,
+      mediaOffsetMs: 4_000,
+    });
+    const returned = session.commits.at(-1)?.item;
+    expect(returned).toMatchObject({
+      mediaItemId: "item-001",
+      mediaOffsetMs: 7 * MINUTE,
+    });
   });
+
+  it.each([
+    { when: "before its first break", crossed: 0 },
+    { when: "during its own break", crossed: 1 },
+  ])(
+    "airs the rest of an entry whose show goes missing $when",
+    async ({ crossed }) => {
+      const context = await watchChannelWithBreaks();
+      const { db, recording, session, listItems, prepareFor, cross } = context;
+      const [show, ...following] = await listItems(FIXTURE_TIME + 40 * MINUTE);
+      const rest = following.filter(
+        (item) => item.scheduleEntryId === show?.scheduleEntryId,
+      );
+      for (const { startsAt } of rest.slice(0, crossed)) {
+        await prepareFor(startsAt);
+        await cross(startsAt);
+      }
+
+      // As a scan's commit does: the row, then the schedule.
+      await db
+        .updateTable("media_items")
+        .set({ status: "missing" })
+        .where("id", "=", "item-001")
+        .execute();
+      await context.dependencies.schedules.regenerate(
+        CHANNEL_ID,
+        recordingLog(),
+      );
+      for (const { startsAt } of rest.slice(crossed)) {
+        await prepareFor(startsAt);
+        await cross(startsAt);
+      }
+
+      const committed = session.commits.map(({ item }) => aired(item));
+      expect(committed.map(({ mediaItemId }) => mediaItemId)).toEqual(
+        rest.map((item) => item.mediaItemId),
+      );
+      // Each later segment of the show was prepared where the last one stopped.
+      expect(
+        committed.filter(({ mediaItemId }) => mediaItemId === "item-001"),
+      ).toMatchObject([
+        { mediaOffsetMs: 7 * MINUTE, playDurationMs: 8 * MINUTE },
+        { mediaOffsetMs: 15 * MINUTE, playDurationMs: 7 * MINUTE },
+      ]);
+      expect(recording.sessions).toHaveLength(1);
+      expect(context.viewer.response.closed).toBe(false);
+    },
+  );
 
   it("cuts a clip where an interruption starts, and drops the rest of the break", async () => {
     const { server, session, listItems, prepareFor, cross, clock, viewer } =
