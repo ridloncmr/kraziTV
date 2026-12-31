@@ -90,6 +90,8 @@ export type PlanReason =
   | { rule: "unknown_facts"; fallback: "default_canvas" }
   | { rule: "no_video" }
   | { rule: "previous_item" }
+  /** A clip took its canvas and frame rate from the show its break is in. */
+  | { rule: "show_canvas" }
   | { rule: "deinterlace"; because: "header" | "detected" | "hint" | "always" }
   /** Why a program got its encoder. A card has none: it is always software. */
   | {

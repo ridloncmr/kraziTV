@@ -1,4 +1,8 @@
-import type { SourceFacts, SourceHints } from "../playout/contracts.js";
+import type {
+  CanvasSource,
+  SourceFacts,
+  SourceHints,
+} from "../playout/contracts.js";
 import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
 import type { CurrentEncoder } from "../video-encoder/contracts.js";
 import type {
@@ -12,6 +16,7 @@ import { planVideo } from "./plan-video.js";
 type Canvas = PackagingPlan["canvas"];
 type Crop = PackagingPlan["crop"];
 type FrameRate = PackagingPlan["frameRate"];
+type Frame = { canvas: Canvas; frameRate: FrameRate };
 type VideoFacts = NonNullable<SourceFacts["video"]>;
 
 const DEFAULT_FRAME_RATE: FrameRate = { num: 30, den: 1 };
@@ -45,7 +50,10 @@ export function planPackaging(
   const safe = applyPlaySafe(item, context.profile);
   const { profile, hints } = safe.value;
   const crop = planCrop(item, hints);
-  const frame = planFrame(item, profile, encoder, previous, crop.value);
+  const frame =
+    item.kind === "program" && item.canvasSource !== null
+      ? planShowFrame(item, item.canvasSource, context)
+      : planFrame(item, profile, encoder, previous, crop.value);
   const deinterlace = planDeinterlace(item, profile, hints);
   const video = planVideo(item, profile, encoder, startsSession);
   const audio = planAudio(profile);
@@ -124,7 +132,7 @@ function planFrame(
   encoder: CurrentEncoder,
   previous: PackagingPlan | undefined,
   crop: Crop,
-): Decision<{ canvas: Canvas; frameRate: FrameRate }> {
+): Decision<Frame> {
   if (item.kind === "off_air" && previous !== undefined) {
     const { canvas, frameRate } = previous;
     return {
@@ -138,6 +146,27 @@ function planFrame(
   return {
     value: { canvas: canvas.value, frameRate: frameRate.value },
     reasons: [...ceiling.reasons, ...canvas.reasons, ...frameRate.reasons],
+  };
+}
+
+/**
+ * Gives a clip the frame its show gets, by planning the show again with the
+ * same rules, so not even a rounding step changes the picture at the splice.
+ * The clip's own hints say nothing about that frame. The show counts as having
+ * a picture whatever the clip has: one without has no facts either, and unknown
+ * facts give the same frame.
+ */
+function planShowFrame(
+  clip: Extract<SignalPlayoutItem, { kind: "program" }>,
+  canvasSource: CanvasSource,
+  { profile, encoder }: { profile: BroadcastProfile; encoder: CurrentEncoder },
+): Decision<Frame> {
+  const show = { ...clip, ...canvasSource, hasVideo: true };
+  const safe = applyPlaySafe(show, profile).value;
+  const crop = planCrop(show, safe.hints).value;
+  return {
+    value: planFrame(show, safe.profile, encoder, undefined, crop).value,
+    reasons: [{ rule: "show_canvas" }],
   };
 }
 

@@ -108,6 +108,12 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
       "The off-air card keeps the size and frame rate of what aired before it.",
     ],
   ],
+  show_canvas: [
+    [
+      { rule: "show_canvas" },
+      "A break keeps the size and frame rate of the show it belongs to.",
+    ],
+  ],
   deinterlace: [
     [
       { rule: "deinterlace", because: "header" },

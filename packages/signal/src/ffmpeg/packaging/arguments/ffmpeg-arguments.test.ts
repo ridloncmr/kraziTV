@@ -707,6 +707,33 @@ describe("buildFfmpegArguments: packaging plan", () => {
     ]);
   });
 
+  it("fits a clip inside its show's canvas with bars, through its held last frame or black tail", () => {
+    const clip = item({
+      sourceFacts: factsWith({ sampleAspectRatio: { num: 8, den: 9 } }),
+      canvasSource: {
+        sourceFacts: factsWith({
+          width: 1920,
+          height: 1080,
+          frameRate: { num: 30_000, den: 1_001 },
+        }),
+        sourceHints: null,
+      },
+    });
+    // Squared to 640x480, then scaled up to the canvas's height and barred.
+    const fit =
+      "scale=iw*sar:ih,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1";
+
+    const whole = defaultArguments(clip);
+    const short = defaultArguments({ ...clip, blackTailMs: 2_000 });
+
+    expect(valueOf(whole, "-vf")).toBe(`${fit},${CUT_OFF_TAIL}`);
+    expect(valueOf(short, "-vf")).toBe(
+      `${fit},tpad=stop_mode=add:stop=-1:color=black`,
+    );
+    expect(valueOf(whole, "-r")).toBe("30000/1001");
+    expect(valueOf(whole, "-g")).toBe("30");
+  });
+
   it("draws a card on the plan's canvas with text sized to its width", () => {
     const args = buildFfmpegArguments(offAirSignalItem(), smallFilmPlan());
 

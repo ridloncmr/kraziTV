@@ -56,6 +56,8 @@ const REASON_WORDS: {
     "There is no picture to match, so it gets the channel's full size.",
   previous_item: () =>
     "The off-air card keeps the size and frame rate of what aired before it.",
+  show_canvas: () =>
+    "A break keeps the size and frame rate of the show it belongs to.",
   deinterlace: ({ because }) => DEINTERLACE_WORDS[because],
   encoder: ({ because }, { encoder }) => ENCODER_WORDS[because]?.(encoder),
   quality: () => "Picture quality comes from the channel's Broadcast tab.",
