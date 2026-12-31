@@ -390,8 +390,9 @@ to its end. A crash before an item aired cost the whole program.
   is, and the watch for silence covers one that is slower. A card would take about
   as long to start and then replace the whole program.
 - **A card that crashes on the air is followed by another**, under the same limit,
-  and a restart on its way still takes over from that one. A card that fails in
-  any other way, or hangs, still ends the session.
+  and a restart on its way still takes over from that one. A third card in a row
+  that crashes within ten seconds ends the session, even with a restart on its way.
+  So does, at once, a card that fails in any other way or hangs.
 - **A card with no restart behind it starts about a second before what its item
   sent runs out**, as the one for a cut-off file does, instead of at once. It goes
   for every failure on the air, not only a crash. Until then the program is still

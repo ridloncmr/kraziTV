@@ -10,7 +10,7 @@ Amended on 2026-12-30: an item already on the air is started again when its
 process crashed, on the encoder it had. A software retry that crashes before its
 item airs is started over once, in software. Neither restart is a software retry or
 counts against the graphics chip. See
-[ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-crashes).
+[ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-keeps-crashing).
 
 ## Context
 

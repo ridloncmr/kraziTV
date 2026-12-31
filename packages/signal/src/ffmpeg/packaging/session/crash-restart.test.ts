@@ -354,6 +354,41 @@ describe("an item whose FFmpeg crashes on the air", () => {
     },
   );
 
+  it("counts what a restart aired before it fell silent, when only then it turns out to have crashed", async () => {
+    const [card, restart, secondCard, again, lastCard, third] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { child, session, timers, started } = await startAiring(
+      [card, restart, secondCard, again, lastCard, third],
+      {
+        item: initialItem({
+          mediaOffsetMs: 60_000,
+          startOffsetMs: 60_000,
+          playDurationMs: 600_000,
+        }),
+      },
+    );
+    await crash(child);
+    await write(restart, opening());
+    await crash(restart);
+    // The last restart allowed in a row airs long enough to start the count over.
+    await write(again, Buffer.concat([opening(), output("on", 11_000)]));
+    await write(again, frameAt(11_000));
+    timers.advanceBy(5_000);
+    expect(started().at(-1)).toBe("card");
+
+    await crash(again);
+
+    expect(started()).toHaveLength(7);
+    expect(started().at(-1)).toBe("item");
+    await stopSession(session, card, secondCard, lastCard, third);
+  });
+
   it("tries again behind the same card when a restart crashes before it airs", async () => {
     const [card, restart, again] = [
       new FakeProcess(),
