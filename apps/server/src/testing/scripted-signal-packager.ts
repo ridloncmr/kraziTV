@@ -46,6 +46,7 @@ export const SCRIPTED_PLAN: RunningBroadcast["plan"] = {
   deinterlace: false,
   video: { encoder: "libx264", preset: "veryfast", crf: 26 },
   audio: { codec: "aac", channels: 2, bitrate: "128k" },
+  gainDb: 0,
   reasons: [],
 };
 
