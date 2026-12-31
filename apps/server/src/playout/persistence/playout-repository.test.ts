@@ -1,6 +1,8 @@
 import type { PlayoutEntry } from "@krazitv/krazi-brain";
+import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import {
   FIXTURE_TIME,
   titledItemFixture,
@@ -17,7 +19,7 @@ import {
 } from "../../testing/test-environment.js";
 import type { SourceHints } from "../../source-hints/contracts.js";
 import {
-  findPlayoutEntryById,
+  findEntryStartsAt,
   listPlayoutEntriesAround,
   listPlayoutEntriesInWindow,
   listReservedTimeRanges,
@@ -109,11 +111,26 @@ function ids(entries: readonly PlayoutEntry[]): string[] {
   return entries.map((entry) => entry.id);
 }
 
+/** Reads one of a channel's entries whole, wherever it airs. */
+async function readEntry(
+  db: Kysely<DatabaseSchema>,
+  channelId: string,
+  id: string,
+) {
+  const entries = await listPlayoutEntriesInWindow(
+    db,
+    channelId,
+    T0,
+    T0 + 1_000 * MINUTE,
+  );
+  return entries.find((entry) => entry.id === id);
+}
+
 describe("playout queries", () => {
   it("projects an entry with its media facts as stored", async () => {
     const { db, channelId } = await setup();
 
-    const entry = await findPlayoutEntryById(db, channelId, "entry-0");
+    const entry = await readEntry(db, channelId, "entry-0");
 
     expect(entry).toEqual({
       id: "entry-0",
@@ -141,7 +158,7 @@ describe("playout queries", () => {
   it("projects null source facts and hints for media with neither", async () => {
     const { db, channelId } = await setup();
 
-    const entry = await findPlayoutEntryById(db, channelId, "entry-1");
+    const entry = await readEntry(db, channelId, "entry-1");
 
     expect(entry?.media).toMatchObject({
       sourceFacts: null,
@@ -152,22 +169,22 @@ describe("playout queries", () => {
   it("projects an audio-only item's missing video stream", async () => {
     const { db, channelId } = await setup();
 
-    const entry = await findPlayoutEntryById(db, channelId, "entry-2");
+    const entry = await readEntry(db, channelId, "entry-2");
 
     expect(entry?.media).toMatchObject({ hasVideo: false });
   });
 
-  it("finds an entry by ID, only on its own channel", async () => {
+  it("finds when an entry starts, only on its own channel", async () => {
     const { db, channelId } = await setup();
 
-    const found = await findPlayoutEntryById(db, channelId, "entry-2");
-
-    expect(found).toMatchObject({ id: "entry-2", startsAt: T0 + 45 * MINUTE });
+    await expect(findEntryStartsAt(db, channelId, "entry-2")).resolves.toBe(
+      T0 + 45 * MINUTE,
+    );
     await expect(
-      findPlayoutEntryById(db, channelId, "entry-gone"),
+      findEntryStartsAt(db, channelId, "entry-gone"),
     ).resolves.toBeUndefined();
     await expect(
-      findPlayoutEntryById(db, OTHER_CHANNEL_ID, "entry-2"),
+      findEntryStartsAt(db, OTHER_CHANNEL_ID, "entry-2"),
     ).resolves.toBeUndefined();
   });
 
@@ -176,7 +193,7 @@ describe("playout queries", () => {
     const otherEntryId = `${OTHER_CHANNEL_ID}-entry-3`;
 
     await expect(
-      findPlayoutEntryById(db, channelId, otherEntryId),
+      findEntryStartsAt(db, channelId, otherEntryId),
     ).resolves.toBeUndefined();
     await expect(
       listPlayoutEntriesAround(db, channelId, T0 + 103 * MINUTE, 5).then(ids),
@@ -369,7 +386,7 @@ describe("playout queries", () => {
         .where("id", "=", "item-001")
         .execute();
 
-      const entry = await findPlayoutEntryById(db, channelId, "entry-0");
+      const entry = await readEntry(db, channelId, "entry-0");
 
       const ad = {
         mediaItemId: "ad",
@@ -390,9 +407,9 @@ describe("playout queries", () => {
           { offsetMs: null, clips: [ad] },
         ],
       });
-      await expect(
-        findPlayoutEntryById(db, channelId, "entry-1"),
-      ).resolves.toMatchObject({ breaks: [] });
+      await expect(readEntry(db, channelId, "entry-1")).resolves.toMatchObject({
+        breaks: [],
+      });
     });
 
     it("leaves out the loudness of an earlier version of a file", async () => {
@@ -410,7 +427,7 @@ describe("playout queries", () => {
         .where("id", "=", "ad")
         .execute();
 
-      const entry = await findPlayoutEntryById(db, channelId, "entry-0");
+      const entry = await readEntry(db, channelId, "entry-0");
 
       expect(entry?.breaks[1]?.clips).toMatchObject([
         { media: { loudnessLufs: null } },
@@ -425,7 +442,7 @@ describe("playout queries", () => {
         .where("media_item_id", "=", "bumper")
         .execute();
 
-      const entry = await findPlayoutEntryById(db, channelId, "entry-0");
+      const entry = await readEntry(db, channelId, "entry-0");
 
       expect(entry?.breaks[0]?.clips).toMatchObject([
         { mediaItemId: null, kind: "bumper", durationMs: 5_000, promo: null },

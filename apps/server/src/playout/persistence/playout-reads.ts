@@ -25,7 +25,7 @@ import {
 } from "../../schedules/persistence/schedule-repository.js";
 import {
   findInterruptionStart,
-  findPlayoutEntryById,
+  findEntryStartsAt,
   hasEntriesAfter,
   listPlayoutEntriesAround,
   listPlayoutEntriesInWindow,
@@ -140,12 +140,7 @@ async function findCursorInstant(
   cursor: PlayoutCursor,
 ): Promise<number | undefined> {
   if (cursor.kind === "off_air") return cursor.endsAt - 1;
-  const entry = await findPlayoutEntryById(
-    trx,
-    channelId,
-    cursor.scheduleEntryId,
-  );
-  return entry?.startsAt;
+  return findEntryStartsAt(trx, channelId, cursor.scheduleEntryId);
 }
 
 /**

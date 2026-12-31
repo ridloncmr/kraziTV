@@ -17,20 +17,21 @@ import { readPlayoutMedia } from "./playout-media.js";
 type Executor = Kysely<DatabaseSchema>;
 
 /**
- * Finds a program cursor's entry on its channel, where following selection
- * reads from. Undefined means the cursor is stale.
+ * Finds when a program cursor's entry starts on its channel, where following
+ * selection reads from. Undefined means the cursor is stale.
  */
-export async function findPlayoutEntryById(
+export async function findEntryStartsAt(
   trx: Executor,
   channelId: string,
   entryId: string,
-): Promise<PlayoutEntry | undefined> {
-  const row = await selectPlayoutEntries(trx, channelId)
-    .where("schedule_entries.id", "=", entryId)
+): Promise<number | undefined> {
+  const row = await trx
+    .selectFrom("schedule_entries")
+    .select("starts_at")
+    .where("channel_id", "=", channelId)
+    .where("id", "=", entryId)
     .executeTakeFirst();
-  if (row === undefined) return undefined;
-  const [entry] = await toPlayoutEntries(trx, [row]);
-  return entry;
+  return row?.starts_at;
 }
 
 /**

@@ -1,9 +1,11 @@
 // CLOCK-011: the coordinator revalidates an entry's items by position and
 // content, because an entry can keep its ID while its breaks change (ADR 0025).
+import type { TransitionCandidate } from "@krazitv/signal";
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import type { ImmediateTransactionHooks } from "../../database/writes/immediate-transaction.js";
 import { PlayoutService } from "../../playout/playout-service.js";
 import { ScheduleService } from "../../schedules/schedule-service.js";
 import { BREAK_CLIPS } from "../../testing/break-inputs.js";
@@ -80,21 +82,25 @@ async function setup() {
     }
     return current.item;
   };
+  /** Commits a prepared item on the coordinator, by default over the same connection. */
+  const commitCandidate = (
+    candidate: TransitionCandidate,
+    transactionHooks?: ImmediateTransactionHooks,
+    on: Kysely<DatabaseSchema> = db,
+  ) =>
+    new SqliteTransitionCoordinator(on, clock.now, {
+      writeAuthorityWaitMs: 2_000,
+      transactionHooks,
+    }).commitPreparedTransition(candidate, vi.fn());
   /** Prepares the item airing at an instant and returns how to commit it. */
   const prepareAt = async (instant: number) => {
     const item = await itemAt(instant);
     return {
       item,
       commit: (
-        transactionHooks?: ConstructorParameters<
-          typeof SqliteTransitionCoordinator
-        >[2]["transactionHooks"],
-        on: Kysely<DatabaseSchema> = db,
-      ) =>
-        new SqliteTransitionCoordinator(on, clock.now, {
-          writeAuthorityWaitMs: 2_000,
-          transactionHooks,
-        }).commitPreparedTransition(itemCandidate(item), vi.fn()),
+        transactionHooks?: ImmediateTransactionHooks,
+        on?: Kysely<DatabaseSchema>,
+      ) => commitCandidate(itemCandidate(item), transactionHooks, on),
     };
   };
   /** Reserves half an hour that interrupts whatever airs as it starts. */
@@ -124,8 +130,21 @@ async function setup() {
     log,
     itemAt,
     prepareAt,
+    commitCandidate,
     interruptAt,
   };
+}
+
+/** The cursor of a prepared program or clip, for a case that changes part of it. */
+function programCursor({ cursor }: TransitionCandidate) {
+  if (cursor.kind !== "program") throw new Error("not a program or clip");
+  return cursor;
+}
+
+/** What a prepared program or clip airs, for a case that changes part of it. */
+function contentOf({ content }: TransitionCandidate) {
+  if (content === null) throw new Error("off-air time airs no file");
+  return content;
 }
 
 describe("SqliteTransitionCoordinator in an entry with breaks", () => {
@@ -148,6 +167,52 @@ describe("SqliteTransitionCoordinator in an entry with breaks", () => {
       start = item.endsAt;
     }
   });
+
+  it.each<[string, (prepared: TransitionCandidate) => TransitionCandidate]>([
+    [
+      "entry",
+      (c) => ({
+        ...c,
+        cursor: { ...programCursor(c), scheduleEntryId: "entry-002" },
+      }),
+    ],
+    [
+      "position",
+      (c) => ({
+        ...c,
+        cursor: {
+          ...programCursor(c),
+          position: programCursor(c).position - 1,
+        },
+      }),
+    ],
+    ["start", (c) => ({ ...c, startsAt: c.startsAt - 1_000 })],
+    ["end", (c) => ({ ...c, endsAt: c.endsAt + 1_000 })],
+    [
+      "file",
+      (c) => ({ ...c, content: { ...contentOf(c), mediaItemId: "item-002" } }),
+    ],
+    [
+      "offset",
+      (c) => ({ ...c, content: { ...contentOf(c), startOffsetMs: 0 } }),
+    ],
+  ])(
+    "refuses a segment that differs from the one airing only in its %s",
+    async (_difference, change) => {
+      const { clock, prepareAt, commitCandidate } = await setup();
+      // The show's second segment, seven minutes into its file.
+      const { item } = await prepareAt(at(14));
+      expect(item).toMatchObject({
+        mediaItemId: "item-001",
+        startOffsetMs: 7 * MINUTE,
+      });
+      const prepared = itemCandidate(item);
+      clock.set(item.startsAt);
+
+      await expect(commitCandidate(change(prepared))).resolves.toBe("stale");
+      await expect(commitCandidate(prepared)).resolves.toBe("committed");
+    },
+  );
 
   it("keeps the airing entry's next clip through a regeneration", async () => {
     const { clock, channelId, schedules, log, prepareAt } = await setup();

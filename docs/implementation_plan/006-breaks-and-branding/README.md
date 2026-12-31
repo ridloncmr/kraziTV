@@ -484,11 +484,11 @@ words. A folder that mixes shows and ads shows the most.
 
 **Breaks and the clock**
 
-| What to look at                                                                    | Where                                                                 | What to reply                                              |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------- |
-| One hour of a real channel with breaks, on a Plex client                           | Any channel with a Commercials bucket                                 | "Fine", or what froze, jumped, or blasted, and when.       |
-| Tuning in on Plex during a break, a second or two after a clip starts, a few times | The same channel. This is when the viewer has almost nothing buffered | "Fine", or whether it froze, and for how long.             |
-| CLOCK-003's simulation, only if it missed its thresholds                           | CLOCK-003's Status block                                              | Keep the spec's ad amounts, or the amounts to use instead. |
+| What to look at                                                                                                       | Where                                                                 | What to reply                                              |
+| --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------- |
+| One hour of a real channel with breaks, on a Plex client                                                              | Any channel with a Commercials bucket                                 | "Fine", or what froze, jumped, or blasted, and when.       |
+| Tuning in on Plex during a break, a second or two after a clip starts, or just after the show comes back, a few times | The same channel. This is when the viewer has almost nothing buffered | "Fine", or whether it froze, and for how long.             |
+| CLOCK-003's simulation, only if it missed its thresholds                                                              | CLOCK-003's Status block                                              | Keep the spec's ad amounts, or the amounts to use instead. |
 
 **Infomercial window**
 
