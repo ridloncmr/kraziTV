@@ -16,7 +16,6 @@ describe("planVolume", () => {
     ["a loud clip in a quiet show", -14, -27, "show", -13],
     ["a quiet clip in a loud show", -27, -18.4, "show", 8.6],
     ["a clip as loud as its show", -20, -20, "show", 0],
-    ["an unmeasured clip, taken as typical", null, -20, "show", 4],
     [
       "a clip in an unmeasured show or between shows",
       -14,
@@ -24,7 +23,6 @@ describe("planVolume", () => {
       "typical",
       -10,
     ],
-    ["a clip with neither measured", null, null, "typical", 0],
     ["a nearly silent clip, raised only so far", -60, -20, "show", 12],
     ["a very loud clip in a very quiet show", -6, -45, "show", -39],
     ["figures finer than a tenth", -14.04, -27.31, "show", -13.3],
@@ -32,6 +30,17 @@ describe("planVolume", () => {
     expect(planClip(own, program)).toEqual({
       value: gainDb,
       reasons: [{ rule: "clip_volume", follows, gainDb }],
+    });
+  });
+
+  it.each([
+    ["leaves it alone in a loud show", -14, 0],
+    ["leaves it alone in an unmeasured show or between shows", null, 0],
+    ["lowers it in a quiet show, as if it were typical", -35, -11],
+  ])("never raises an unmeasured clip: %s", (_label, programLufs, gainDb) => {
+    expect(planClip(null, programLufs)).toEqual({
+      value: gainDb,
+      reasons: [{ rule: "unmeasured_clip_volume", gainDb }],
     });
   });
 

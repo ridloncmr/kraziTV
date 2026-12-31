@@ -114,6 +114,11 @@ export type PlanReason =
    * airs between shows or its show is not measured. 0 when that changes nothing.
    */
   | { rule: "clip_volume"; follows: "show" | "typical"; gainDb: number }
+  /**
+   * How loud a clip is was never measured, so it is never raised: 0, or lowered
+   * in a show quieter than typical.
+   */
+  | { rule: "unmeasured_clip_volume"; gainDb: number }
   | { rule: "sound"; layout: "stereo" | "5.1" };
 
 /** One rule's answer, with the reasons it adds to the plan. */

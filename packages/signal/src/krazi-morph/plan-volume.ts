@@ -2,7 +2,7 @@ import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
 import type { Decision } from "./contracts.js";
 
 /**
- * How loud a show or clip nobody has measured is taken to be, and what a clip
+ * How loud a show or clip not measured is taken to be, and what a clip
  * is matched to where no one show is around it: the level ATSC A/85, the US
  * recommended practice, sets for television. A show aired from its file may be
  * mixed louder or quieter.
@@ -25,9 +25,22 @@ export function planVolume(item: SignalPlayoutItem): Decision<number> {
     return { value: 0, reasons: [] };
   }
   const { ownLufs, programLufs } = item.clipLoudness;
-  const wantedDb = (programLufs ?? TYPICAL_LUFS) - (ownLufs ?? TYPICAL_LUFS);
-  // A tenth of a decibel is finer than anyone hears.
-  const gainDb = Math.min(MAX_RAISE_DB, Math.round(wantedDb * 10) / 10);
+  if (ownLufs === null) {
+    // It may be far louder than typical, so it is only ever lowered: never
+    // raised to a loud show, but still brought down for a quiet one.
+    const gainDb = Math.min(
+      0,
+      toTenth((programLufs ?? TYPICAL_LUFS) - TYPICAL_LUFS),
+    );
+    return {
+      value: gainDb,
+      reasons: [{ rule: "unmeasured_clip_volume", gainDb }],
+    };
+  }
+  const gainDb = Math.min(
+    MAX_RAISE_DB,
+    toTenth((programLufs ?? TYPICAL_LUFS) - ownLufs),
+  );
   return {
     value: gainDb,
     reasons: [
@@ -38,4 +51,9 @@ export function planVolume(item: SignalPlayoutItem): Decision<number> {
       },
     ],
   };
+}
+
+/** Rounds to a tenth of a decibel, which is finer than anyone hears. */
+function toTenth(db: number): number {
+  return Math.round(db * 10) / 10;
 }

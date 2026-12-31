@@ -74,6 +74,10 @@ const REASON_WORDS: {
       ? `A break follows the volume of the show around it, so this ${change}.`
       : `There is no show's volume to follow here, so this follows a typical one and ${change}.`;
   },
+  unmeasured_clip_volume: ({ gainDb }) =>
+    gainDb === 0
+      ? "kraziTV hasn't measured how loud this is, so it keeps its own volume."
+      : `kraziTV hasn't measured how loud this is, and the show around it is quiet, so it airs ${Math.abs(gainDb)} dB quieter.`,
   sound: ({ layout }) =>
     `Sound goes out in ${layout}, the same for every program on the channel.`,
 };

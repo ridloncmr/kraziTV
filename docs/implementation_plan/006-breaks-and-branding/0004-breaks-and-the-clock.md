@@ -1082,7 +1082,9 @@ Complete on 2026-12-30. Every clip with sound gets one fixed gain, and Live
 Monitor says how much. It is matched to its show's loudness, or to a typical
 −24 LUFS between shows and where the show is not measured. No channel has breaks
 until CLOCK-015. Decided without the owner: a clip is raised 12 dB at most and
-lowered as far as needed; and a raised clip passes a peak limiter at −6 dB, so
+lowered as far as needed; a clip that is not measured is never raised, but is
+lowered in a show quieter than typical, since it may be louder than anyone
+knows; and a raised clip passes a peak limiter at −6 dB, so
 raising never overloads its sound. The limiter changes only peaks, not how loud
 the rest is.
 

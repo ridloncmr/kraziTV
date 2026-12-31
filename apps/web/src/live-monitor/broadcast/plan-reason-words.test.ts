@@ -190,6 +190,16 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
       "There is no show's volume to follow here, so this follows a typical one and keeps its own volume.",
     ],
   ],
+  unmeasured_clip_volume: [
+    [
+      { rule: "unmeasured_clip_volume", gainDb: 0 },
+      "kraziTV hasn't measured how loud this is, so it keeps its own volume.",
+    ],
+    [
+      { rule: "unmeasured_clip_volume", gainDb: -11 },
+      "kraziTV hasn't measured how loud this is, and the show around it is quiet, so it airs 11 dB quieter.",
+    ],
+  ],
   sound: [
     [
       { rule: "sound", layout: "stereo" },
