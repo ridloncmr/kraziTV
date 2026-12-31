@@ -233,42 +233,34 @@ for it filled the server's 32 MiB queue; one that keeps 16 s, after about 25.
 ### The Cure
 
 The session knows at each commit how far the output is behind, and asks the next
-process it prepares for that much less
+process it prepares for that much less. A part of a show that goes on after a break
+gives up nothing
 ([ADR 0021](../adrs/0021-continuous-splice-timestamps.md#amendment-2026-12-31-what-joins-add-is-given-back)).
-Three channels at 320x240 aired side by side for 40 joins each, 3 to 3.5 s apart,
-with and without it. The figures are how far behind the schedule a viewer was at
-a join, counted from the first:
+Channels at 320x240 aired side by side, items mostly 3 to 3.5 s long, one run each
+in software. The figures are how far behind the schedule a viewer was at a join,
+counted from the first:
 
-| What aired                                                        | Before, at the last join | Now, at worst | Now, at the last join |
-| ----------------------------------------------------------------- | ------------------------ | ------------- | --------------------- |
-| A 23.976 fps show and two clips a break, of 25, 29.97, and 60 fps | 1.37 s                   | 0.11 s        | 0.03 s                |
-| Whole programs of 23.976, 25, 29.97, and 60 fps                   | 1.65 s                   | 0.26 s        | 0.24 s                |
-| Clips, a program with a black tail, and off-air time, by turns    | 2.68 s                   | 0.25 s        | 0.18 s                |
+| What aired                                                         | Joins | Before, at the last join | Now, at worst | Now, at the last join |
+| ------------------------------------------------------------------ | ----- | ------------------------ | ------------- | --------------------- |
+| A 23.976 fps show and two clips a break, of 25, 29.97, and 60 fps  | 40    | 1.37 s                   | 0.11 s        | 0.04 s                |
+| Whole programs of 23.976, 25, 29.97, and 60 fps                    | 40    | 1.65 s                   | 0.07 s        | 0.02 s                |
+| Clips, a program with a black tail, and off-air time, by turns     | 40    | 2.68 s                   | 0.26 s        | 0.26 s                |
+| A silent 10 fps show with one clip a break                         | 40    | Not measured             | 0.18 s        | None                  |
+| A show and four clips a break, all missing                         | 44    | Not measured             | 0.16 s        | 0.08 s                |
+| The same with 3 s clips cut to a quarter, whose last frame is held | 44    | Not measured             | 0.16 s        | 0.06 s                |
+| The same with 7 s clips cut to a quarter, so a card follows        | 24    | Not measured             | 0.71 s        | 0.32 s                |
+| Programs with 20 ms of black tail                                  | 44    | Not measured             | 0.09 s        | 0.07 s                |
 
-- **Every part of the show aired whole**, 72 frames of 72.
+- **Every part of the 23.976 fps show aired whole**, 72 frames of 72, whatever its
+  clips did.
+- The third channel's
+  figure from before the change had its clips in another order.
 - **A tone stopped at a join is no louder a tick than it was.** Above 5 kHz it
-  peaked at 0.05 of full scale both before and after.
-- **Whole programs alone have a ceiling of about a third of a second.** The
-  challenge aired them longer, one run each: 0.28 s at worst over 210 joins in
-  software, 0.33 s over 170 on the graphics chip.
-- **On the graphics chip** the first channel stayed within 0.11 s and the third
-  within 0.13 s, one run.
+  peaked at 0.05 of full scale both before and after, in an earlier form of the
+  change.
 - **Black and off-air time add the most**, up to 0.1 s each, because their
-  near-silent sound shares packets.
-- The third channel's figure from before the change had its clips in another
-  order.
+  near-silent sound shares packets. So the third channel swings the most.
 - A day on air was not run.
-
-Breaks whose clips cannot air, after the challenge found that the first form of the
-cure let them add up. A 23.976 fps show with four such clips a break, one run each,
-and every part of the show aired whole:
-
-| What was wrong                                             | Joins | Behind at worst |
-| ---------------------------------------------------------- | ----- | --------------- |
-| Every clip missing                                         | 44    | 0.16 s          |
-| Every 3 s clip cut to a quarter, so its last frame is held | 44    | 0.16 s          |
-| Every 7 s clip cut to a quarter, so a card follows         | 24    | 0.71 s          |
-| Programs with 20 ms of black tail, no show                 | 44    | 0.09 s          |
 
 A boundary that comes 3 to 5 s late is a separate, older cause. Earlier
 checks, not repeated here, found it leaves the viewer 1.1 to 3.2 s behind until
