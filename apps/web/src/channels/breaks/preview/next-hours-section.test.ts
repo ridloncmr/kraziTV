@@ -127,8 +127,8 @@ it("lists only the next few hours, and says where a Special leaves time out", as
       api,
       [PILOT],
       [
-        previewProgram("After it", at(150), 22),
-        previewProgram("Tomorrow", at(240), 22),
+        previewProgram("After it", at(150), 100),
+        previewProgram("Out of reach", at(250), 22),
       ],
     ),
   );
@@ -138,6 +138,45 @@ it("lists only the next few hours, and says where a Special leaves time out", as
     `${clock(30)} · A Special, or off the air. No breaks.`,
     `${clock(150)} · After it On the half hour`,
   ]);
+});
+
+it("says so when a Special comes first, or runs on past the few hours", async () => {
+  await openBreaks(ADS, (api) =>
+    api.reply(PREVIEW, {
+      ...programmingPreview([PILOT], [previewProgram("Tomorrow", at(300), 22)]),
+      startsAt: at(-120),
+    }),
+  );
+
+  expect(lines(await list()).map(([first]) => first)).toEqual([
+    `${clock(-120)} · A Special, or off the air. No breaks.`,
+    `${clock(0)} · Pilot On the half hour`,
+    `${clock(30)} · A Special, or off the air. No breaks.`,
+  ]);
+});
+
+it("gives no estimate from a list of ads that could not be read again", async () => {
+  const { api } = await openBreaks(
+    { commercial: [...ADS.commercial, bucketFile("cola", "Cola")] },
+    (api) => serveProgrammingPreview(api, [PILOT]),
+  );
+  await screen.findByText(REPEATS);
+  api.reply(
+    "/channels/one/buckets",
+    { error: { code: "broken", message: "No" } },
+    "GET",
+    500,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Actions for Cola in Commercials" }),
+  );
+  fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+
+  await screen.findByText("No");
+  await waitFor(async () =>
+    expect((await list()).getAttribute("aria-busy")).toBe("false"),
+  );
+  expect(screen.queryByText(REPEATS)).toBeNull();
 });
 
 it.each([

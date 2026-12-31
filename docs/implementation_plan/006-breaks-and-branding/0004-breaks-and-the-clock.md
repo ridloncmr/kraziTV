@@ -1470,11 +1470,12 @@ each ad would repeat.
 
 **Implementation notes**: Owner: web-engineer, including the server's preview
 response. INFO-005 may be open beside this one and also edits
-`schedules/preview/schedule-preview.ts` and `http/contracts/programming.ts`;
-each adds its own field, and the second to merge rebases. Reuse `upcoming-programming.tsx`'s list and its hook; do not add a
+`schedules/preview/schedule-preview.ts` and
+`apps/web/src/http/contracts/programming.ts`; each adds its own field, and the second to merge rebases. Reuse `upcoming-programming.tsx`'s list and its hook; do not add a
 second preview request path. The estimate is one pure function with its own
-test. A stale preview is told apart by the configuration revision, as it is
-on the Preview tab.
+test. No other read returns a configuration revision to compare, so a stale
+preview is not told apart by it: both tabs read again after a write and drop the
+answer to an earlier read.
 
 **Verification**: A server test that the preview's breaks match generation's.
 Web tests that breaks show under their show; that an on-time start is marked;

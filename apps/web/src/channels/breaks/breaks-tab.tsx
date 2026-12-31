@@ -40,8 +40,9 @@ export function BreaksTab({
   const path = `${resourcePath("channels", channelId)}/buckets`;
   const buckets = useResource<ChannelBucket[]>(path, visible);
   const nextHours = useNextHours(channelId, buckets.data, visible);
-  // Not told from an old preview: its ads may no longer be the bucket's.
-  const isEstimable = !nextHours.isStale && !buckets.loading;
+  // Not told from an old preview or an old list: one's ads may not be the other's.
+  const isBucketListStale = buckets.loading || buckets.error !== undefined;
+  const isEstimable = !nextHours.isStale && !isBucketListStale;
   return (
     <section aria-label="Breaks">
       <p className="secondary">{BREAKS_INTRO}</p>
@@ -53,7 +54,7 @@ export function BreaksTab({
           contents={contents}
           // The server refuses a write built on an old list, so none is
           // offered while the list is read again, or when it could not be.
-          stale={buckets.loading || buckets.error !== undefined}
+          stale={isBucketListStale}
           airingsPerDay={
             contents.bucket === "commercial" && isEstimable
               ? estimateAiringsPerDay(nextHours.programs ?? [], contents)

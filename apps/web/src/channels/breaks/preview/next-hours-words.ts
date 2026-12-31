@@ -10,9 +10,12 @@ const MINUTE_MS = 60_000;
 /** Names the list of programs and their breaks. */
 export const NEXT_HOURS = "Next few hours";
 
-/** What the list covers: a change never reaches the show on the air. */
+/**
+ * What the list covers: a change never reaches the show on the air. Specials are
+ * named here too, for one that runs on past the last show the server lists.
+ */
 export const NEXT_HOURS_INTRO =
-  "The shows after what is on now, and the breaks these buckets and settings give them.";
+  "The shows after what is on now, and the breaks these buckets and settings give them. Specials have no breaks, so their shows aren't listed.";
 
 /** Marks a start that lines up with the clock. */
 export const ON_THE_HALF_HOUR = "On the half hour";

@@ -113,6 +113,8 @@ export interface PreviewBreak {
 export interface ProgrammingPreview {
   /** The programming configuration the preview was generated from. */
   configurationRevision: number;
+  /** Where the preview begins; the first turn starts later when a Special, which has no turn, comes first. */
+  startsAt: string;
   turns: PreviewTurn[];
   skips: { assignmentId: string; roundNumber: number; reasons: string[] }[];
 }

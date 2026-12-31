@@ -79,11 +79,16 @@ function previewTurn(
   };
 }
 
-/** A preview whose turns air these programs, one list for each turn. */
+/** A preview whose turns air these programs, one list for each turn, from when the first starts. */
 export function programmingPreview(
   ...turns: PreviewProgram[][]
 ): ProgrammingPreview {
-  return { configurationRevision: 1, turns: turns.map(previewTurn), skips: [] };
+  return {
+    configurationRevision: 1,
+    startsAt: turns[0]?.[0]?.startsAt ?? "2026-10-14T20:00:00.000Z",
+    turns: turns.map(previewTurn),
+    skips: [],
+  };
 }
 
 /** Serves channel `one`'s preview, of nothing unless `turns` say otherwise. */

@@ -45,6 +45,8 @@ export function useNextHours(
     canAirBreaks,
     // What an earlier read answered says nothing once a later one failed.
     programs: error ? undefined : data?.turns.flatMap((turn) => turn.programs),
+    /** Where the preview begins, which a Special can put before the first program. */
+    startsAt: data?.startsAt,
     error,
     isStale: loading || saving,
     refresh,

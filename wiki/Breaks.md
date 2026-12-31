@@ -225,7 +225,11 @@ hour is marked **On the half hour**.
 The list is worked out again after every change you make on the tab. It is dimmed
 until the new one is ready. It doesn't say which clips will air, because kraziTV
 may still choose others. A [Special](Specials) has no breaks, so its shows aren't
-listed; the list says where it leaves time out.
+listed. Where one comes before, between, or right after the shows, the list reads
+**A Special, or off the air**.
+
+Times here are to the closest minute. The Preview tab and the Program Guide leave
+the seconds off, so they can say 7:59 for a show that reads 8:00 here.
 
 **Commercials** also says how often you would see the same ad: "About 60 different
 ads, 30:00 total. Each would air about 4 times a day." That is an estimate from
@@ -233,8 +237,8 @@ the ads in the channel's coming shows, and not a limit. Add more ads if it is mo
 often than you like. You don't see it when no ads would air in those shows, or
 when some ads have [hours](#hours) and kraziTV can't look a whole day ahead.
 
-The [Preview tab](My-Channels#the-preview-tab) lists more of what is coming. Each
-line there says when it ends, breaks included.
+The [Preview tab](My-Channels#the-preview-tab) lists the channel's next turns
+instead, with any rule that chose each and when it ends, breaks included.
 
 ## Taking something out
 

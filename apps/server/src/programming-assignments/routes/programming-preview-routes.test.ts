@@ -13,6 +13,10 @@ import {
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { seedBreaks } from "../../testing/break-fixtures.js";
 import {
+  insertMovie,
+  reserveItems,
+} from "../../testing/reservation-fixtures.js";
+import {
   insertCollectionOfItems,
   readScheduleEntries,
 } from "../../testing/schedule-fixtures.js";
@@ -122,6 +126,22 @@ describe("GET /channels/:id/programming-preview", () => {
         turn.programs.map((program) => [program.mediaItemId, program.startsAt]),
       ),
     ).toEqual(written.slice(0, 6));
+  });
+
+  it("says where it begins, which a Special that comes first puts before the first turn", async () => {
+    const { server, db } = await scheduledServer();
+    const boundary = iso(T0 + 45 * MINUTE);
+    const { body: before } = await send(server, "GET", PREVIEW_URL);
+    expect(before.startsAt).toBe(boundary);
+    expect((before.turns as ApiTurn[])[0]?.startsAt).toBe(boundary);
+
+    await reserveItems(server, T0 + 45 * MINUTE, [await insertMovie(db)]);
+
+    const { body: after } = await send(server, "GET", PREVIEW_URL);
+    expect(after.startsAt).toBe(boundary);
+    expect((after.turns as ApiTurn[])[0]?.startsAt).toBe(
+      iso(T0 + (45 + 90) * MINUTE),
+    );
   });
 
   it("previews a reshuffled random show in its new order, as regeneration writes it", async () => {

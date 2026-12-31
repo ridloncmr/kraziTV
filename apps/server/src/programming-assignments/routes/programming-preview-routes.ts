@@ -83,6 +83,8 @@ export function registerProgrammingPreviewRoutes(
       .slice(0, query.data.turns);
     return {
       configurationRevision: preview.configurationRevision,
+      // Turns leave a Special out, so the first may start later than this.
+      startsAt: toApiTimestamp(preview.startsAt),
       turns,
       skips: preview.skips.filter((skip) =>
         turns.some((turn) => turn.roundNumber === skip.roundNumber),

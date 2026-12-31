@@ -27,7 +27,7 @@ const FEW_HOURS_MS = 4 * 60 * 60_000;
  * because kraziTV may still choose others.
  */
 export function NextHoursSection({
-  nextHours: { canAirBreaks, programs, error, isStale },
+  nextHours: { canAirBreaks, programs, startsAt, error, isStale },
 }: {
   nextHours: NextHours;
 }) {
@@ -54,37 +54,56 @@ export function NextHoursSection({
           aria-busy={isStale}
           className={isStale ? "next-hours out-of-date" : "next-hours"}
         >
-          {startingSoon(programs).map((program, index, listed) => {
-            const previousEnd = listed[index - 1]?.endsAt;
-            return (
-              <Fragment key={program.startsAt}>
-                {previousEnd !== undefined &&
-                  Date.parse(previousEnd) < Date.parse(program.startsAt) && (
-                    <li>{unlistedWords(previousEnd)}</li>
-                  )}
-                <li>
-                  {programWords(program)}{" "}
-                  {program.startsOnHalfHour && (
-                    <span className="row-badge">{ON_THE_HALF_HOUR}</span>
-                  )}
-                  <ul>
-                    {program.breaks.length === 0 && <li>{NO_BREAKS}</li>}
-                    {program.breaks.map((each) => (
-                      <li key={each.startsAt}>{breakWords(each)}</li>
-                    ))}
-                  </ul>
-                </li>
+          {listNextHours(programs, startsAt).map(
+            ({ program, unlistedFrom }) => (
+              <Fragment key={program?.startsAt ?? unlistedFrom}>
+                {unlistedFrom !== undefined && (
+                  <li>{unlistedWords(unlistedFrom)}</li>
+                )}
+                {program && (
+                  <li>
+                    {programWords(program)}{" "}
+                    {program.startsOnHalfHour && (
+                      <span className="row-badge">{ON_THE_HALF_HOUR}</span>
+                    )}
+                    <ul>
+                      {program.breaks.length === 0 && <li>{NO_BREAKS}</li>}
+                      {program.breaks.map((each) => (
+                        <li key={each.startsAt}>{breakWords(each)}</li>
+                      ))}
+                    </ul>
+                  </li>
+                )}
               </Fragment>
-            );
-          })}
+            ),
+          )}
         </ol>
       )}
     </fieldset>
   );
 }
 
-/** Keeps the programs that start within a few hours of the first. */
-function startingSoon(programs: readonly PreviewProgram[]): PreviewProgram[] {
+/**
+ * Lists the programs that start within a few hours of the first, each with when
+ * the time before it that no program fills began, if there is any. A last row
+ * without a program stands for such time right after them, whose length may be
+ * what puts the next program out of reach.
+ */
+function listNextHours(
+  programs: readonly PreviewProgram[],
+  previewStartsAt: string | undefined,
+): { program?: PreviewProgram; unlistedFrom?: string | undefined }[] {
   const until = Date.parse(programs[0]?.startsAt ?? "") + FEW_HOURS_MS;
-  return programs.filter(({ startsAt }) => Date.parse(startsAt) < until);
+  const rows = programs.map((program, index) => {
+    const freeFrom = programs[index - 1]?.endsAt ?? previewStartsAt;
+    const isUnlisted =
+      freeFrom !== undefined &&
+      Date.parse(freeFrom) < Date.parse(program.startsAt);
+    return { program, unlistedFrom: isUnlisted ? freeFrom : undefined };
+  });
+  const listed = rows.filter(
+    ({ program }) => Date.parse(program.startsAt) < until,
+  );
+  const after = rows[listed.length]?.unlistedFrom;
+  return after === undefined ? listed : [...listed, { unlistedFrom: after }];
 }
