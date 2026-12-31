@@ -181,13 +181,15 @@ export function registerReservationRoutes(
     }
   });
 
-  // What saving the body would air, computed without writing anything.
+  // What saving the body would air, computed without writing anything, once a
+  // change just made has finished: how far the schedule reaches is in the answer.
   server.post("/channels/:id/reservations/preview", async (request, reply) => {
     const { id } = idParams.parse(request.params);
     const body = previewBody.safeParse(request.body);
     if (!body.success) {
       return sendInvalidRequest(reply, body.error);
     }
+    await schedules.completeCoverage(id, request.log);
     const preview = await schedulePreview.previewReservation(
       id,
       body.data,

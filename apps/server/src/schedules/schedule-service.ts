@@ -159,6 +159,8 @@ export class ScheduleService {
   #lastTurn: Promise<unknown> = Promise.resolve();
   /** Settles once the coverage input changes left short is complete. */
   #completing: Promise<void> = Promise.resolve();
+  /** The channels whose last chunk left their coverage short, until it is complete. */
+  readonly #leftShort = new Set<string>();
   #closed = false;
 
   // Clock, IDs, chunk size, hooks, and timezone are injectable so tests stay deterministic.
@@ -234,6 +236,7 @@ export class ScheduleService {
       const chunk = await this.#immediate((trx) =>
         this.#extendChunk(trx, channelId, log, through),
       );
+      this.#noteCoverage(chunk);
       warnIfGapRepaired(chunk, log);
       if (chunk.result.kind !== "extended") return chunk.result;
     }
@@ -381,7 +384,9 @@ export class ScheduleService {
       return { value: changed.value, chunks, waiting };
     });
     onCommitted?.(value);
-    for (const { channelId, regeneration } of chunks) {
+    for (const chunk of chunks) {
+      const { channelId, regeneration } = chunk;
+      this.#noteCoverage(chunk);
       if (regeneration?.interruptedFrom !== undefined) {
         onInterrupted?.(channelId);
       }
@@ -393,6 +398,7 @@ export class ScheduleService {
           this.#rebuildWaiting(trx, channel, log),
         );
         chunks.push(chunk);
+        this.#noteCoverage(chunk);
         if (wasInterrupted) onInterrupted?.(channelId);
       } catch (err) {
         log.warn(
@@ -435,6 +441,23 @@ export class ScheduleService {
         );
       }
     });
+  }
+
+  /**
+   * Completes one channel's coverage now if an input change left it short, for a
+   * read that must see all of it and may otherwise write nothing. Any other
+   * channel is left as it is, and none waits for the channels ahead of it.
+   */
+  async completeCoverage(channelId: string, log: ScheduleLog): Promise<void> {
+    if (this.#leftShort.has(channelId)) {
+      await this.ensureCoverage(channelId, log);
+    }
+  }
+
+  /** Remembers whether a committed chunk left its channel's coverage short. */
+  #noteCoverage({ channelId, result }: ChannelChunk): void {
+    if (result.kind === "extended") this.#leftShort.add(channelId);
+    else this.#leftShort.delete(channelId);
   }
 
   /** Resolves once the coverage that input changes so far left short is complete. */

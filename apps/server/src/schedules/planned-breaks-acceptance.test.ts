@@ -1,9 +1,11 @@
 // CLOCK-015: a channel airs breaks once its buckets give it something to air.
+import type { FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { iso, send } from "../testing/api-requests.js";
+import { collectionSource } from "../testing/assignment-bodies.js";
 import { insertFoundBreaks, seedBreaks } from "../testing/break-fixtures.js";
 import {
   collectionMember,
@@ -12,15 +14,22 @@ import {
 } from "../testing/bucket-fixtures.js";
 import { putBucket } from "../testing/bucket-requests.js";
 import {
+  collectionFixture,
   FIXTURE_TIME,
   minutesAfterFixtureTime,
   titledItemFixture,
 } from "../testing/catalog-fixtures.js";
-import { channelFixture } from "../testing/channel-fixtures.js";
+import {
+  assignmentFixture,
+  channelFixture,
+} from "../testing/channel-fixtures.js";
 import { manualClock } from "../testing/manual-clock.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { recordingLog } from "../testing/recording-log.js";
 import {
+  insertCollectionAssignment,
+  insertCollectionOfItems,
+  insertMixedAssignment,
   readScheduleEntries,
   seedScheduleScenario,
 } from "../testing/schedule-fixtures.js";
@@ -467,4 +476,104 @@ describe("restarting under another programming timezone", () => {
 
     expect(after.slice(0, before.length)).toEqual(before);
   });
+});
+
+describe("straight after an answered change", () => {
+  const HOURS_AHEAD = 40;
+
+  /** What Up Next and a Special's preview say of the channel's schedule. */
+  async function readAhead(server: FastifyInstance, now: number) {
+    const upNext = await send(
+      server,
+      "GET",
+      `${CHANNEL_URL}/programming-assignments/${assignmentFixture.id}/preview?mediaCollectionId=${collectionFixture.id}`,
+    );
+    const special = await send(
+      server,
+      "POST",
+      `${CHANNEL_URL}/reservations/preview`,
+      {
+        startsAt: iso(now + HOURS_AHEAD * 60 * MINUTE),
+        source: { kind: "media_items", mediaItemIds: ["special"] },
+      },
+    );
+    const { upcoming } = upNext.body as { upcoming: unknown[] };
+    const { beyondHorizon, resumesWith } = special.body as {
+      beyondHorizon: boolean;
+      resumesWith: unknown;
+    };
+    return { upcoming, beyondHorizon, resumesWith };
+  }
+
+  it.each([
+    ["to one channel", 1],
+    ["to several", 3],
+  ])(
+    "%s, Up Next and a Special's preview read the whole schedule",
+    async (_, channelCount) => {
+      const { server, db, clock, schedules } = await boot({
+        seed: async (db, itemIds) => {
+          await seedBreaks(db, itemIds);
+          await db
+            .insertInto("media_items")
+            .values(titledItemFixture("special", { duration_ms: 90 * MINUTE }))
+            .execute();
+          // Eight shows, so one's next ten selections reach past the first part.
+          for (const index of [1, 2, 3, 4, 5, 6, 7]) {
+            const id = `other-${index}`;
+            await insertCollectionOfItems(
+              db,
+              id,
+              Array<number>(3).fill(22 * MINUTE),
+            );
+            await insertMixedAssignment(db, id, [collectionSource(id)], index);
+          }
+          for (let index = 1; index < channelCount; index += 1) {
+            const id = `ahead-${index}`;
+            await db
+              .insertInto("channels")
+              .values({ ...channelFixture, id, number: `9${index}`, name: id })
+              .execute();
+            await insertCollectionAssignment(db, { id, channelId: id });
+            await replaceBucket(db, id, "commercial", [
+              collectionMember("ads"),
+            ]);
+          }
+        },
+      });
+      clock.set(at(8));
+      const others = Array.from(
+        { length: channelCount - 1 },
+        (_, index) => `ahead-${index + 1}`,
+      );
+      const coverageOf = async (channelId: string) =>
+        (
+          await db
+            .selectFrom("channel_schedule_states")
+            .select("last_generated_through")
+            .where("channel_id", "=", channelId)
+            .executeTakeFirstOrThrow()
+        ).last_generated_through;
+
+      // The channel read is the last to be completed.
+      await schedules.applyInputChange(
+        recordingLog(),
+        "bucket_changed",
+        async () => ({
+          value: undefined,
+          affectedChannelIds: [...others, CHANNEL_ID],
+        }),
+      );
+      expect(await coverageOf(CHANNEL_ID)).toBeLessThan(
+        clock.now() + HOURS_AHEAD * 60 * MINUTE,
+      );
+      const straightAfter = await readAhead(server, clock.now());
+
+      await schedules.coverageCompleted();
+      expect(straightAfter).toEqual(await readAhead(server, clock.now()));
+      expect(straightAfter.upcoming).toHaveLength(10);
+      expect(straightAfter.beyondHorizon).toBe(false);
+      expect(straightAfter.resumesWith).not.toBeNull();
+    },
+  );
 });
