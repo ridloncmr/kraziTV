@@ -18,11 +18,11 @@ import { useBreakSettings } from "./settings/use-break-settings.js";
 
 /**
  * The Breaks tab: a channel's six buckets, in the order the server lists
- * them, Infomercials with when they air, then the settings of the breaks they fill, then what both do to the
- * channel's next few hours. A bucket saves each change
- * as the owner makes it, and every write reads all six again: only the read
- * counts what can air, and a write that failed or was never answered leaves
- * unknown what is stored.
+ * them, with when infomercials air under theirs, then the settings of the
+ * breaks they fill, then what both do to the channel's next few hours. A
+ * bucket saves each change as the owner makes it, and every write reads all
+ * six again: only the read counts what can air, and a write that failed or was
+ * never answered leaves unknown what is stored.
  */
 export function BreaksTab({
   channelId,

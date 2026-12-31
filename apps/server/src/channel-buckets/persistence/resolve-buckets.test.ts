@@ -343,6 +343,15 @@ describe("resolveBuckets", () => {
       ).resolves.toMatchObject({ givesWindow: false, members: [counts] });
     });
 
+    it("exists whatever hours its members keep, even none of its own", async () => {
+      const catalog = await setup();
+      await catalog.add("paid", [HOUR_MS]);
+
+      await expect(
+        resolveInfomercials(catalog, [collectionMember("paid", MORNING)]),
+      ).resolves.toMatchObject({ givesWindow: true });
+    });
+
     it("counts no missing file against its member", async () => {
       const catalog = await setup();
       await catalog.add("paid", [999, 4 * HOUR_MS]);
