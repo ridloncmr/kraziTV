@@ -2,7 +2,7 @@
 // regeneration, and are shortened by a cut written into their entry.
 import { buildPlayoutTimeline } from "@krazitv/krazi-brain";
 import type { Kysely } from "kysely";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";

@@ -64,7 +64,7 @@ async function setup(minutes: number[]) {
 
 describe("generating in turns", () => {
   it("gives what one uninterrupted run with every break point gives", async () => {
-    const { db, itemIds } = await setup(Array(40).fill(22));
+    const { db, itemIds } = await setup(Array<number>(40).fill(22));
     const reads: string[][] = [];
     const read = (ids: readonly string[]) => {
       reads.push([...ids]);
@@ -91,7 +91,7 @@ describe("generating in turns", () => {
   });
 
   it("reads the break points of a long run in parts, each program's once", async () => {
-    const { db, itemIds } = await setup(Array(120).fill(12));
+    const { db, itemIds } = await setup(Array<number>(120).fill(12));
     const reads: number[] = [];
     const asked = new Set<string>();
 
