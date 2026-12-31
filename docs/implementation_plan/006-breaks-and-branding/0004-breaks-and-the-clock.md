@@ -1138,8 +1138,8 @@ than 0.95 s.
 | Tuned 1 s into a clip       | No freeze; 67 ms at most             | No freeze; 83 ms at most             |
 
 The times are the longest one picture stayed at a splice, one play each. Every
-join also puts a viewer who stays tuned about 33 ms further behind, between
-ordinary programs too. It does not move the schedule. FIX-051 is its cure:
+join also put a viewer who stays tuned about 33 ms further behind, between
+ordinary programs too. It did not move the schedule, and FIX-051 has cured it:
 [the lag at each join](../../knowledge_base/break-splice-spike.md#the-lag-at-each-join).
 Left for the owner: Plex. Outside the suite, the review regenerated the schedule
 in a break three times, and aired breaks at 1080p on the graphics chip and at

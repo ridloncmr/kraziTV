@@ -15,6 +15,10 @@ Amended on 2026-12-30: a splice counts the sound frames in the last packet, so
 an item that ends in near silence no longer leaves a gap. See
 [the amendment](#amendment-2026-12-30-counting-the-last-packets-sound).
 
+Amended on 2026-12-31: what each join adds to the timeline is taken off the end
+of a later item, so it no longer adds up. See
+[the amendment](#amendment-2026-12-31-what-joins-add-is-given-back).
+
 ## Context
 
 A signal session feeds one broadcast signal from successive FFmpeg
@@ -133,3 +137,36 @@ left a gap of 0.14 to 0.26 s after it. Nothing audible was lost, but every such
 gap put viewers that much further behind the schedule, for as long as they stayed
 tuned. FFmpeg shares a packet only while all its frames fit one transport packet,
 so reading that one packet counts them all.
+
+## Amendment 2026-12-31: What Joins Add Is Given Back
+
+Every FFmpeg process sends a little more than its item's airtime: one extra AAC
+frame at its start, and the rest of its last sound and picture frames. The next
+item starts after all of it, so each join put a viewer who stayed tuned about
+33 ms further behind the schedule, about 24 s in a day of 30 joins an hour.
+
+**The session asks a later item's process for that much less.** At each commit it
+compares where the output has got to with where the schedule has. The next process
+it prepares is asked for less by what the output is behind, not counting what the
+airing item adds, which only its end shows. So a viewer stays one or two joins'
+worth behind, however many joins there are.
+
+| What airs next                | What it gives up                                      |
+| ----------------------------- | ----------------------------------------------------- |
+| A black tail, or off-air time | All of it, from black or the card, so nothing is lost |
+| A clip                        | All of it, up to 0.1 s, off its end                   |
+| A program, or a part of one   | Only what is past 0.2 s, up to 0.1 s, off its end     |
+| Anything cut to less than 1 s | Nothing                                               |
+
+- **A show is spared** because it may go on after a break from exactly where it
+  stopped, and nothing the session is told says whether it will. Its breaks' clips
+  give the time back instead. A channel of whole programs alone therefore settles
+  up to about a quarter of a second behind, after about seven joins, and stays
+  there.
+- **After a run of failed clips** a viewer can start a part of a show more than
+  0.2 s behind. That part then loses up to 0.1 s at its end.
+- **Boundaries do not move.** A shortened process still ends about three seconds
+  before its boundary, and the next item still airs on time.
+- **What an item covering for a late boundary adds is not given back**, nor
+  anything past half a second at once
+  ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-file-that-ends-early)).

@@ -271,9 +271,11 @@ schedule the viewer was at its end. One run each; a range is two:
 | A 3 s clip cut to half its bytes, then a boundary 7.5 s late | 5.3 s        | 4.4 s         | None         |
 
 - What the nine clips still take comes from the two that never open.
-- **Being behind the schedule adds up, and nothing catches it up** until the
-  viewer tunes again, because a splice only moves later items forward
-  ([ADR 0021](0021-continuous-splice-timestamps.md)). What is left is about
+- **Being behind the schedule added up, and nothing caught it up** until the
+  viewer tuned again, because a splice only moves later items forward. (Since
+  amended: later items
+  [give it back](0021-continuous-splice-timestamps.md#amendment-2026-12-31-what-joins-add-is-given-back),
+  up to half a second.) What was left was about
   0.03 s for each clip, cut off or good, and up to about half a second once after
   a run of cut-off clips: a small picture's card starts sooner than the second
   allowed for it, and only the next cut-off item takes that back.
