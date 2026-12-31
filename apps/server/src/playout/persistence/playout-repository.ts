@@ -156,7 +156,8 @@ export async function findInterruptionStart(
   return row?.starts_at;
 }
 
-// The channel's entries with the columns a playout entry carries, without the entries of `excludeReservationId`'s blocks when one is given.
+// The channel's entries with the columns a playout entry carries, without the
+// entries of `excludeReservationId`'s blocks when one is given.
 function selectPlayoutEntries(
   trx: Executor,
   channelId: string,
