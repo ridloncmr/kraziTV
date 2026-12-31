@@ -45,6 +45,11 @@ const STATUS = "/break-scan";
 /** Work that kraziTV started by itself and is still at. */
 const STARTED = breakScanStatus({ hasStartedUnasked: true });
 
+/** No show or movie is being checked or in line. */
+const ONLY_CLIPS = {
+  counts: { checking: 0, upNext: 0, checked: 1_204, failed: 3 },
+};
+
 /** A pause with shows left to check. */
 const paused = (count = 340, channelNumber: string | null = "12") =>
   breakScanStatus({
@@ -91,6 +96,15 @@ it.each([
   ["only what the owner asked for runs", breakScanStatus()],
   ["FFmpeg can't be started", { ...STARTED, cannotUseFfmpeg: true }],
   ["the work is done", { ...STARTED, state: "caught_up" as const }],
+  // Shows were checked earlier, and only clips are left since.
+  [
+    "only clips are measured",
+    { ...STARTED, ...ONLY_CLIPS, state: "measuring_loudness" as const },
+  ],
+  [
+    "only clips wait for a media scan",
+    { ...STARTED, ...ONLY_CLIPS, state: "waiting_for_media_scan" as const },
+  ],
   [
     "nothing is to be checked",
     { ...STARTED, state: "nothing_to_check" as const },
@@ -398,7 +412,10 @@ it.each(LATEST)(
 );
 
 /** Shows of a channel with commercials that kraziTV has yet to start on. */
-const yetToStart = (state: "running" | "waiting_for_media_scan" = "running") =>
+const yetToStart = (
+  state:
+    "running" | "measuring_loudness" | "waiting_for_media_scan" = "running",
+) =>
   breakScanStatus({
     state,
     uncheckedShows: { count: 3, channelNumber: "69" },
@@ -475,7 +492,7 @@ it("follows a change to the commercials while paused", async () => {
   expect(trayIcon(UNCHECKED)).toBeNull();
 });
 
-it.each(["running", "waiting_for_media_scan"] as const)(
+it.each(["running", "measuring_loudness", "waiting_for_media_scan"] as const)(
   "reads on while work is still to start and %s, and rests once it has",
   async (state) => {
     const api = await start(yetToStart(state));
@@ -504,6 +521,10 @@ it.each([
   [
     "every show left waits for a retry",
     { ...yetToStart(), state: "caught_up" as const },
+  ],
+  [
+    "clips are measured and every show left waits for a retry",
+    { ...yetToStart("measuring_loudness"), ...ONLY_CLIPS },
   ],
 ])("does not read on while %s", async (_, status) => {
   const api = await start(status);

@@ -95,8 +95,18 @@ async function setUp(maxRunning = 1) {
     await flushMicrotasks(50);
     expect(measured()).toEqual(before);
   };
+  const overview = new BreakScanOverview({
+    db,
+    breakScans: service,
+    mediaItems: new MediaItemRepository(db),
+    now: context.clock.now,
+  });
+  /** What Break Finder is told the work is doing. */
+  const state = async () => (await overview.status()).state;
   return {
     ...context,
+    overview,
+    state,
     measuring,
     measured,
     loudness,
@@ -661,14 +671,127 @@ describe("BreakScanService, measuring loudness", () => {
     });
   });
 
-  it("tells Break Finder and Gregg nothing of what is measured or left to measure", async () => {
-    const context = await setUp(2);
-    const overview = new BreakScanOverview({
-      db: context.db,
-      breakScans: context.service,
-      mediaItems: new MediaItemRepository(context.db),
-      now: context.clock.now,
+  it("says it is measuring from the first clip to the last, and that a pause holds it", async () => {
+    const context = await setUp();
+    context.channelIds.length = 0;
+    await expect(context.state()).resolves.toBe("nothing_to_check");
+    await context.setItem("c", { ...COMMERCIAL, duration_ms: 1_000 });
+    await context.setItem("d", { ...COMMERCIAL, duration_ms: 2_000 });
+    context.service.lookAgain();
+    await context.measuring(1);
+    await expect(context.overview.status()).resolves.toMatchObject({
+      state: "measuring_loudness",
+      hasStartedUnasked: false,
+      counts: { checking: 0, up_next: 0, checked: 0, failed: 0 },
+      totalCount: 0,
     });
+
+    await context.service.pause();
+    await expect(context.state()).resolves.toBe("paused");
+    await context.service.resume();
+    const again = await context.measuring(2);
+    await expect(context.state()).resolves.toBe("measuring_loudness");
+
+    // Nothing runs between two clips, and Pause must not flicker away then.
+    const between: boolean[] = [];
+    const find = context.breaks.findUnmeasuredTarget.bind(context.breaks);
+    vi.spyOn(context.breaks, "findUnmeasuredTarget").mockImplementation(
+      (id) => {
+        between.push(context.service.progress().hasLoudnessLeft);
+        return find(id);
+      },
+    );
+    again?.resolve({ loudnessLufs: -14 });
+    const last = await context.measuring(3);
+    expect(between.length).toBeGreaterThan(0);
+    expect(between).not.toContain(false);
+
+    last?.resolve({ loudnessLufs: -14 });
+    await vi.waitFor(async () =>
+      expect(await context.state()).toBe("nothing_to_check"),
+    );
+  });
+
+  it("says it is measuring while shows wait behind a clip, until one is checked", async () => {
+    const context = await setUp();
+    await context.setItem("c", COMMERCIAL);
+    context.service.lookAgain();
+    const run = await context.measuring(1);
+    await expect(context.overview.status()).resolves.toMatchObject({
+      state: "measuring_loudness",
+      counts: { checking: 0, up_next: 2 },
+    });
+
+    run?.resolve({ loudnessLufs: -14 });
+    await context.started(1);
+    await expect(context.state()).resolves.toBe("running");
+  });
+
+  it("still has something to measure while FFmpeg cannot be used", async () => {
+    const context = await setUp();
+    context.channelIds.length = 0;
+    await context.setItem("c", COMMERCIAL);
+    context.service.lookAgain();
+    const run = await context.measuring(1);
+    run?.reject(new FfmpegStartError("spawn ENOENT"));
+    await vi.waitFor(() => expect(context.timers.delays).toContain(REST_MS));
+
+    await expect(context.overview.status()).resolves.toMatchObject({
+      state: "measuring_loudness",
+      cannotUseFfmpeg: true,
+    });
+  });
+
+  it("has nothing to measure while the only clip is not on the disk", async () => {
+    const context = await setUp();
+    context.channelIds.length = 0;
+    await context.setItem("c", COMMERCIAL);
+    context.detector.stamp = GONE;
+    context.service.lookAgain();
+    await vi.waitFor(() =>
+      expect(context.service.progress().missingIds.size).toBe(1),
+    );
+    await expect(context.state()).resolves.toBe("nothing_to_check");
+  });
+
+  it("says that clips left to measure wait for a media scan", async () => {
+    const context = await setUp();
+    context.channelIds.length = 0;
+    await context.setItem("c", { ...COMMERCIAL, duration_ms: 1_000 });
+    await context.setItem("d", { ...COMMERCIAL, duration_ms: 2_000 });
+    context.service.lookAgain();
+    const run = await context.measuring(1);
+    context.scan.running = true;
+    // The scan does not stop the clip under way.
+    await expect(context.state()).resolves.toBe("measuring_loudness");
+    run?.resolve({ loudnessLufs: -14 });
+    await vi.waitFor(async () =>
+      expect(await context.state()).toBe("waiting_for_media_scan"),
+    );
+
+    context.scan.running = false;
+    context.service.lookAgain();
+    await context.measuring(2);
+    await expect(context.state()).resolves.toBe("measuring_loudness");
+  });
+
+  it("has nothing to measure once the last clip ends, also during a media scan", async () => {
+    const context = await setUp();
+    context.channelIds.length = 0;
+    await context.setItem("c", COMMERCIAL);
+    context.service.lookAgain();
+    const run = await context.measuring(1);
+    context.scan.running = true;
+    run?.resolve({ loudnessLufs: -14 });
+
+    await vi.waitFor(async () =>
+      expect(await context.state()).toBe("nothing_to_check"),
+    );
+  });
+
+  it("puts nothing that is measured or left to measure in Break Finder's lists", async () => {
+    const context = await setUp(2);
+    const { overview } = context;
     // Nothing starts, so only what is left to measure could make a difference.
     context.scan.running = true;
     await context.setItem("c", COMMERCIAL);
