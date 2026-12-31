@@ -346,9 +346,10 @@ A viewer tuned 6 s into a 24 s program, whose process got SIGSEGV 6 s later:
 | 1080p   | 2    | 9.4 s          | 8.7 s       | None       | 24.0 s        |
 | 640x360 | 2    | 8.8 s          | 8.8 s       | None       | 24.0 s        |
 
-- The program was back before the card had sent anything, no picture was lost or
+- The program was back before the card had sent anything, nothing was
   repeated, and the next program began on time. Before, the card aired for the
-  12 s that were left.
+  12 s that were left. A crash does lose a moment of picture and sound, which the
+  amendment below measures.
 - On a busy machine the card can win. It then airs until the program is back, and
   the viewer is behind the schedule by about as much until they tune again. Beside
   24 busy loops it aired for 0.3 to 1.2 s, and the viewer kept 4.8 s or more.
@@ -365,9 +366,11 @@ to its end. A crash before an item aired cost the whole program.
   seconds.** Of processes that do not, two in a row are allowed; after a third
   crash the card stays until the next commit. So there is no limit on random
   crashes, and a film survives any number of them. A file that always crashes at
-  one spot is stopped, because a restart begins just before that spot and airs only
-  what the crashed process still held, at most about four seconds. Such a file costs
-  the viewer two short returns before the card.
+  one spot is stopped, however far into it the spot is: a restart begins where the
+  crashed process's output ended, so one that crashes at the same spot airs next to
+  nothing. Such a file costs the viewer two short returns at most before the card.
+  The exception is a card that covers the spot itself, after which the program goes
+  on past it.
 - **Why two and not one.** At one crash in four minutes, about 4% of restarts
   crash again within ten seconds. With one allowed, a film that crashes five times
   would lose its rest in about one case of five; with two, in fewer than one of a
@@ -384,8 +387,8 @@ to its end. A crash before an item aired cost the whole program.
   restart follows only if that crashes. It is once because a lead is about three
   seconds, and a second try would take the time its card needs. It is tried
   however little time is left: an item not open at its commit airs as soon as it
-  is, a second or two late, and the watch for silence covers one that is slower. A
-  card would take about as long to start and then replace the whole program.
+  is, and the watch for silence covers one that is slower. A card would take about
+  as long to start and then replace the whole program.
 - **A card that crashes on the air is followed by another**, under the same limit,
   and a restart on its way still takes over from that one. A card that fails in
   any other way, or hangs, still ends the session.
@@ -394,6 +397,24 @@ to its end. A crash before an item aired cost the whole program.
   for every failure on the air, not only a crash. Until then the program is still
   on the viewer's screen, and is described as airing. A session's first item is
   not measured, so its card still starts at once.
+
+Measured through the channel manager as above, on 2026-12-31, at 640x360. One run
+each. No card aired in any but the last:
+
+| Case                                                      | Result                                                                                         |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| A 24 s program, crashed once                              | Aired to 23.9 s. At most 3 frames and 0.16 s of sound lost at one place                        |
+| A 40 s program, crashed at 10, 14 and 28 s                | Aired to 39.9 s. At most 1 frame and 0.13 s of sound lost at one place; the next began on time |
+| A held program, crashed 2 s before its boundary           | On time, from its first frame                                                                  |
+| A held program, crashed 0.2 s before its boundary         | 0.12 s late, from its first frame                                                              |
+| A program crashed about a second after each time it began | Two restarts, then the card; the next began on time                                            |
+
+- **A crash always costs a moment.** What the process had not finished sending is
+  gone, and the restart begins where the longer of picture and sound had got to,
+  so the other has a hole. A second measurement the same day, of the version
+  before this one, found 0.09 to 0.39 s of sound and 1 to 6 frames lost.
+- A held program's restart takes longer to its first output at 1080p, which was not
+  measured.
 
 Not covered:
 

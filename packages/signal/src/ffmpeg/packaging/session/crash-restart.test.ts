@@ -304,6 +304,56 @@ describe("an item whose FFmpeg crashes on the air", () => {
     await stopSession(session, card, secondCard, lastCard, next);
   });
 
+  it.each([
+    { what: "never beats a restart", cardMs: 0 },
+    { what: "airs for a second each time", cardMs: 1_000 },
+  ])(
+    "stops trying a file whose crash is always 40 s in, when the card $what",
+    async ({ cardMs }) => {
+      const spotMs = 100_000;
+      // What FFmpeg has read but not sent yet when it crashes.
+      const unsentMs = 4_000;
+      const later = Array.from({ length: 40 }, () => new FakeProcess());
+      const { child, session, spawner, started } = await startAiring(later, {
+        item: initialItem({
+          mediaOffsetMs: 60_000,
+          startOffsetMs: 60_000,
+          playDurationMs: 7_200_000,
+        }),
+        sentMs: spotMs - unsentMs - 60_000,
+      });
+      const processes = [child, ...later];
+      await crash(child);
+
+      // Every restart plays from its own offset up to the same spot.
+      let restarts = 0;
+      for (let index = 1; index < started().length; index += 1) {
+        const process = processes[index];
+        const args = spawner.spawnCalls[index]?.args;
+        if (process === undefined || args === undefined) break;
+        if (started()[index] === "card") {
+          if (cardMs > 0) await write(process, output("card", cardMs));
+          continue;
+        }
+        restarts += 1;
+        const fromMs = Number(argument(args, "-ss")) * 1_000;
+        expect(fromMs).toBeLessThan(spotMs);
+        await write(
+          process,
+          Buffer.concat([
+            opening(),
+            output("on", Math.max(100, spotMs - unsentMs - fromMs)),
+          ]),
+        );
+        await crash(process);
+      }
+
+      expect(restarts).toBe(2);
+      expect(started().at(-1)).toBe("card");
+      await stopSession(session, ...later);
+    },
+  );
+
   it("tries again behind the same card when a restart crashes before it airs", async () => {
     const [card, restart, again] = [
       new FakeProcess(),

@@ -3,9 +3,9 @@ import { isCrash } from "./packaging-errors.js";
 import type { ProcessBinding } from "./process-binding.js";
 
 /**
- * How long a process must air for its crash to count as a new one. A process
- * started again just before the spot that crashes FFmpeg airs only what the
- * crashed one still held, a few seconds, however often it is tried.
+ * How long a process must air for its crash to count as a new one. A restart
+ * begins where the crashed process's output ended, so one that crashes at the
+ * same spot of its file airs next to nothing, however far in that spot is.
  */
 const NEW_CRASH_MS: DurationMs = 10_000;
 

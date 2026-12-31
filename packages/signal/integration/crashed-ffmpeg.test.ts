@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MPEG_TS_PACKET_BYTES } from "../src/ffmpeg/mpeg-ts/mpeg-ts-packet-run.js";
 import { MpegTsTimestamps } from "../src/ffmpeg/mpeg-ts/mpeg-ts-timestamps.js";
 import { decodeCapture, groupBySize } from "./captured-frames.js";
+import { longestSoundHoleMs } from "./captured-sound.js";
 import {
   captureBroadcast,
   childrenMatching,
@@ -61,6 +62,23 @@ afterAll(async () => {
   }
 });
 
+/** The most frames one crash may leave out of the picture. */
+const MOST_FRAMES_LOST = 15;
+/** The longest hole one crash may leave in the sound. */
+const MOST_SOUND_LOST_MS = 600;
+
+/**
+ * The most frames missing at one place in a picture at 30 fps. A restart begins
+ * where the longer of picture and sound had got to, so what the other is short
+ * of shows as a hole of its own.
+ */
+function mostFramesLost(frames: readonly { atS: number }[]): number {
+  const steps = frames
+    .slice(1)
+    .map(({ atS }, index) => atS - (frames[index]?.atS ?? 0));
+  return Math.round(Math.max(...steps) * 30) - 1;
+}
+
 /** Makes a clip whose picture brightens steadily, so a frame tells its time. */
 function makeBrighteningClip(
   path: string,
@@ -102,7 +120,7 @@ function mediaMs(capture: Buffer): number {
 }
 
 describe("real FFmpeg crashed on the air", () => {
-  it("brings the show back from where the viewer was, with nothing of it lost, repeated, or late", async () => {
+  it("brings the show back from where the viewer was, with next to nothing of it lost, and nothing repeated or late", async () => {
     const capturing = captureBroadcast(
       (at) => [
         program("show", showPath, at, SHOW_MS, {
@@ -152,7 +170,14 @@ describe("real FFmpeg crashed on the air", () => {
     );
     const cardMs = ((shown.length - played.length) / 30) * 1_000;
     const airedMs = (shown.length / 30) * 1_000;
-    console.info("[crash]", { before, least, after, cardMs, airedMs });
+    const framesLost = mostFramesLost(shown);
+    const soundLostMs = longestSoundHoleMs(capture);
+    console.info("[crash]", {
+      ...{ before, least, after, cardMs, airedMs },
+      ...{ framesLost, soundLostMs },
+    });
+    expect(framesLost).toBeLessThan(MOST_FRAMES_LOST);
+    expect(soundLostMs).toBeLessThan(MOST_SOUND_LOST_MS);
 
     expect(before - least).toBeLessThan(MOST_TAKEN_MS);
     // A card that beat the show to its first output stays in the timeline.
@@ -213,7 +238,14 @@ describe("real FFmpeg crashed on the air", () => {
           brightness - (played[index]?.brightness ?? 0),
       );
     const lastBrightness = played.at(-1)?.brightness ?? 0;
-    console.info("[crashes]", { cardMs, airedMs, lastBrightness });
+    const framesLost = mostFramesLost(shown);
+    const soundLostMs = longestSoundHoleMs(capture);
+    console.info("[crashes]", {
+      ...{ cardMs, airedMs, lastBrightness },
+      ...{ framesLost, soundLostMs },
+    });
+    expect(framesLost).toBeLessThan(MOST_FRAMES_LOST);
+    expect(soundLostMs).toBeLessThan(MOST_SOUND_LOST_MS);
 
     // Each restart takes back what the card before it took, so only the last
     // one's time, at most, is left over.
