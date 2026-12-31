@@ -18,8 +18,10 @@ import {
   initialItem,
   presentMedia,
   stopSession,
+  usablePacket,
   VAAPI,
   videoEncoderOf,
+  write,
 } from "../../testing/packager-harness.js";
 import { expectSignalError } from "../../testing/expect-signal-error.js";
 import { offAirSignalItem } from "../../testing/off-air-signal-item.js";
@@ -1783,47 +1785,44 @@ describe("FfmpegSignalPackager", () => {
     expect(timers.pendingTimerCount).toBe(0);
   });
 
-  it("feeds an old FFmpeg process stop failure into session completion", async () => {
-    const first = new FakeProcess();
-    const second = new FakeProcess();
-    const spawner = new FakeProcessSpawner();
-    const timers = new FakeClock();
-    spawner.enqueue(first);
-    spawner.enqueue(second);
-    const packager = new FfmpegSignalPackager({
-      isMediaPresent: presentMedia,
-      ffmpegPath: "ffmpeg",
-      hasCatchUpRate: false,
-      spawner,
-      timers,
-      clock: timers,
-      logger: new RecordingLogger(),
-      terminationGraceMs: 10,
-      itemReadinessTimeoutMs: 100,
-      createReadinessInspector: () => new MarkerReadinessInspector(),
-    });
+  it("keeps airing the next item when the process on the air at its boundary cannot be stopped", async () => {
+    const [second, third] = [new FakeProcess(), new FakeProcess()];
+    const { child, timers, logger, packager } = createPackagerHarness(
+      [second, third],
+      { terminationGraceMs: 10 },
+    );
     const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
-    first.writeStdout("usable-output");
-    await session.ready;
-    const preparing = session.prepare(
+    const received: Buffer[] = [];
+    session.output.on("data", (chunk: Buffer) => received.push(chunk));
+    const completed = trackSettlement(session.completion);
+    await write(child, usablePacket("first"));
+    const preparation = await session.prepare(
       initialItem({ scheduleEntryId: "entry-2", mediaItemId: "media-2" }),
     );
-    const preparation = await preparing;
-    second.writeStdout("usable-output");
     preparation.commit();
-    const completion = expectSignalError(
-      session.completion,
-      "runtime_cleanup_failed",
-    );
 
-    timers.advanceBy(10);
-    await flushMicrotasks(2);
-    timers.advanceBy(10);
+    // Stuck in a read, it outlasts both signals.
+    for (const signals of [["SIGTERM"], ["SIGTERM", "SIGKILL"]]) {
+      expect(child.terminationSignals).toEqual(signals);
+      timers.advanceBy(10);
+      await settlePromises(3);
+    }
+    expect(logger.errors.map(({ message }) => message)).toEqual([
+      "FFmpeg did not close after forced termination",
+    ]);
+    await write(second, usablePacket("second"));
+    expect(Buffer.concat(received).toString("latin1")).toContain("second");
+    expect(completed.settled).toBe(false);
 
-    await completion;
-    expect(second.terminationSignals).toEqual(["SIGTERM"]);
-    first.exit({ code: null, signal: "SIGKILL" });
+    // Stopping the session tries again, and still reports what it cannot end.
+    const stopped = expectSignalError(session.stop(), "runtime_cleanup_failed");
     second.exit({ code: null, signal: "SIGTERM" });
+    await settlePromises(3);
+    timers.advanceBy(10);
+    await settlePromises(3);
+    timers.advanceBy(10);
+    await stopped;
+    child.exit({ code: null, signal: "SIGKILL" });
   });
 
   it("stops before readiness, settles ready, and verifies child closure", async () => {

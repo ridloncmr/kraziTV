@@ -1,7 +1,7 @@
 // Real-FFmpeg helpers shared by this package's opt-in integration suites; nothing under src/ imports them.
 // `test:ffmpeg` runs two suites at a time: they check wall-clock delivery, and
 // a few 1080p channels encoding at once fall behind on a busy machine (ADR 0018).
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 import { NodeProcessSpawner } from "@krazitv/process";
 import { expect } from "vitest";
@@ -220,6 +220,42 @@ export function expectCleanDecode(analysis: string): void {
 /** Lets a real broadcast run for a fixed wall-clock span. */
 export function wait(delayMs: number): Promise<void> {
   return new Promise((resolve) => globalThis.setTimeout(resolve, delayMs));
+}
+
+/**
+ * Lists this test process's direct children whose command line contains
+ * `marker`. `ps` is the one portable view of another process's arguments on
+ * Linux and macOS; the packager exposes no process IDs, by design.
+ */
+export function childrenMatching(marker: string): number[] {
+  const listing = execFileSync("ps", ["-ww", "-A", "-o", "pid=,ppid=,args="], {
+    encoding: "utf8",
+  });
+  return listing
+    .split("\n")
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+    .filter((match) => match !== null)
+    .filter(
+      ([, , ppid, args]) =>
+        Number(ppid) === process.pid && args?.includes(marker),
+    )
+    .map(([, pid]) => Number(pid));
+}
+
+/**
+ * Signals the one FFmpeg child encoding `mediaPath`: SIGKILL ends it as the
+ * OOM killer would, SIGSEGV as a crash of its own does, and SIGSTOP freezes it
+ * alive and silent, as a hang does.
+ */
+export function signalFfmpegFor(
+  mediaPath: string,
+  signal: "SIGKILL" | "SIGSEGV" | "SIGSTOP" = "SIGKILL",
+): number {
+  const pids = childrenMatching(mediaPath);
+  expect(pids, `one FFmpeg process for ${mediaPath}`).toHaveLength(1);
+  const pid = pids[0] ?? Number.NaN;
+  process.kill(pid, signal);
+  return pid;
 }
 
 /** A program as kraziBrain selects it, airing from its media's start. */

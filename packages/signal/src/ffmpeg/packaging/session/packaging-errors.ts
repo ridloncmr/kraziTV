@@ -48,6 +48,20 @@ export function outputStalled(): SignalError {
   );
 }
 
+/** What the system ends a process with when its own code went wrong. */
+const CRASH_SIGNALS: readonly unknown[] = ["SIGSEGV", "SIGILL", "SIGBUS"];
+
+/**
+ * Tells an FFmpeg that crashed, which may well work if it is run again, from one
+ * that gave up on its media, and from one another program killed. SIGABRT is
+ * left out: FFmpeg ends itself that way on media it cannot handle.
+ */
+export function isCrash(error: unknown): boolean {
+  return (
+    error instanceof SignalError && CRASH_SIGNALS.includes(error.details.signal)
+  );
+}
+
 /** Limits a failure a stand-in can cover to the reasons a screen has words for. */
 function itemFailed(message: string, reason: ItemFailureReason): SignalError {
   return new SignalError("packaging_failed", message, { reason });

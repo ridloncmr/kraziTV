@@ -32,6 +32,11 @@ Amended again on 2026-12-30: a file that ends before its cataloged length keeps
 its last frame, in silence, for up to 3.5 s of the airtime it leaves. See
 [that amendment](#amendment-2026-12-30-a-file-that-ends-early).
 
+Amended a third time on 2026-12-30: an item whose process crashed on the air is
+started again once behind its card. A held card that fails, and a process that
+cannot be stopped at a boundary, no longer end the session. See
+[that amendment](#amendment-2026-12-30-a-process-that-crashes).
+
 ## Context
 
 A signal session serves one channel from successive FFmpeg processes, one
@@ -66,7 +71,8 @@ same way mid-program.
   (ADR 0018), so the card arrives before the picture freezes. The watch
   moves with every commit, so a process that ends at its boundary is never
   replaced. A stand-in started while airing gets the readiness timeout, so
-  one that never produces output, or later falls silent, fails the session.
+  one that never produces output, or later hangs, fails the session. (Since
+  amended: one that finished is followed by another.)
 - **A stalled item that recovers returns.** A silent process that is still
   running is set aside behind its stand-in rather than stopped, and its
   output is dropped until a clean entry point: a PAT, then a video
@@ -83,11 +89,13 @@ same way mid-program.
   next playout item airs at its scheduled start.
 - **The session never decides what airs instead.** A stand-in is packaging
   continuity, like a black tail, not programming: it never retries, skips
-  ahead, or picks another item. Its wording is one fixed string the owner
+  ahead, or picks another item. (Since amended: a crashed item is started again
+  once.) Its wording is one fixed string the owner
   chose; unlike filler's (ADR 0014) it names no time, because the session
   cannot know when programming resumes in the programming timezone.
 - **One stand-in per item, and none for itself.** A stand-in that fails, or
-  cannot start, fails the session as any process did before. A
+  cannot start, fails the session as any process did before. (Since amended: only
+  one on the air does.) A
   preparation that cannot start at all still rejects `prepare()`, and held
   output past its limit still fails the session.
 - **A prepared program's media is checked before FFmpeg starts.** When the
@@ -108,7 +116,8 @@ same way mid-program.
   item's identity and the failure's code and reason, after FFmpeg's own
   error line, and `signal_media_missing` when the check found the file gone.
 - A worker still fails on transition failures, a failed stand-in, and
-  cleanup failures; those keep ADR 0008's behavior of ending subscribers.
+  cleanup failures; those keep ADR 0008's behavior of ending subscribers. (Since
+  amended: a held stand-in, and a process a boundary replaced, are excepted.)
 - A hung or short item costs viewers up to five seconds of frozen picture
   before the card, logged as `signal_item_replaced_by_stand_in` with reason
   `output_stalled`. A hang that clears brings the item back, logged as
@@ -133,7 +142,7 @@ and breaks, which put short clips back to back, can repeat them.
   ([ADR 0023](0023-software-retry-for-hardware-items.md)), and the card starts
   when that fails too. A card that could not be started is tried once more at
   the commit. One that starts and then fails before the commit still fails the
-  session there.
+  session there. (Since amended: another is started at the commit.)
 - **An item slow to open is watched from the last output, not from its first.**
   The five silent seconds now also run for a prepared item that has written
   nothing usable by its commit, and they count from the broadcast's last output
@@ -185,7 +194,8 @@ break or the file, and had 7.6 s in hand at a boundary that is met:
   rest of its card's start.
 
 What stays as it was: an item that fails or falls silent once it is on the air
-gets a card that starts cold, and is not restarted.
+gets a card that starts cold, and is not restarted. (Since amended: one that
+crashes is.)
 
 ## Amendment 2026-12-30: A File That Ends Early
 
@@ -271,3 +281,65 @@ schedule the viewer was at its end. One run each; a range is two:
   second and a half, or leave the viewer about a second behind, once.
 - A cut learned just after the tail was sent airs that much of the held frame
   before what follows.
+
+## Amendment 2026-12-30: A Process That Crashes
+
+On some processors FFmpeg crashes now and then on a file it otherwise plays
+([Crashes on first-generation Ryzen](../knowledge_base/first-generation-ryzen-crashes.md)),
+and the viewer then watched the card for the rest of the program. An item that
+fails on its media would only fail again, which is why nothing was restarted. A
+crash is different.
+
+- **An item whose process dies on the air from SIGSEGV, SIGILL, or SIGBUS is
+  started again, once.** The card starts first, as for any failure. The new
+  process runs behind it like a stalled item that may recover, and cuts in at its
+  first keyframe. Should it crash too, or fail, the card stays until the next
+  commit. An exit with an error, SIGKILL, and SIGABRT, with which FFmpeg ends
+  itself on media it cannot handle, never restart anything.
+- **It continues where the broadcast has got to**, so nothing airs twice. What a
+  card already covered counts, as when a crash comes to light only after the
+  item fell silent. The new process reads ahead by its own start, as one started
+  late always does ([ADR 0018](0018-join-backlog.md)).
+- **It needs at least 3 s of its media left.** With less, it would flash up after
+  the card for a moment.
+- **It keeps the item's packaging plan, its encoder included.** ADR 0023 says
+  what that means for the graphics chip.
+- **kraziTV's FFmpeg for channels leaves no core file on Linux.** A crashed
+  process has not exited until its core is written, which took 32 s here, and
+  nothing can be restarted before. Each is started through `prlimit`, from the
+  same package as `ionice`, with a core limit of one byte. A limit of none does
+  not do it: Linux ignores that when it hands cores to a program such as
+  systemd's, and only one byte tells it to skip the core. A 300 MB process that
+  crashed then exited in 0.05 s instead of 0.95 s. Where `prlimit` is missing the
+  server logs `ffmpeg_core_files_not_skipped` and plays on: the card then comes
+  after five silent seconds, and the restart once the core is written.
+- **A held card that fails before its boundary is replaced at the commit**, by one
+  that starts cold. Only a card that fails or hangs on the air still ends the
+  session.
+- **A process that cannot be stopped never ends the broadcast.** The amendment
+  above covered an item already behind its card. The same now holds for whatever
+  is on the air when a boundary replaces it: the next item is already airing, and
+  ending it would not free the stuck process. FFmpeg's failure is logged as
+  before, and stopping the session tries again and still reports it. Not covered
+  is a held process that a cut discards: a session holds one preparation at a
+  time, so the next item cannot start until that one has stopped.
+
+Measured through the channel manager, alone on the reference machine, with x264.
+A viewer tuned 6 s into a 24 s program, whose process got SIGSEGV 6 s later:
+
+| Picture | Runs | In hand before | Least after | Card shown | Program aired |
+| ------- | ---- | -------------- | ----------- | ---------- | ------------- |
+| 1080p   | 2    | 9.4 s          | 8.7 s       | None       | 24.0 s        |
+| 640x360 | 2    | 8.8 s          | 8.8 s       | None       | 24.0 s        |
+
+- The program was back before the card had sent anything, no picture was lost or
+  repeated, and the next program began on time. Before, the card aired for the
+  12 s that were left.
+- On a busy machine the card can win. It then airs until the program is back, and
+  the viewer is behind the schedule by as much until they tune again. This was not
+  measured.
+
+What stays as it was: a process that crashes while it is still held gets a card
+for its whole airtime, and so does a session's first item that crashes before it
+is on the air, unless it was on the graphics chip. A card that crashes on the air
+ends the session.

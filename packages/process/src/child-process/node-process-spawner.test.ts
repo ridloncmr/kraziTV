@@ -208,12 +208,63 @@ describe("NodeProcessSpawner", () => {
   );
 
   it.runIf(process.platform === "linux")(
-    "still runs a child where ionice is missing, and reports it once",
+    "has a crashing child leave no core file only when asked, on Linux",
+    async () => {
+      const onFailure = vi.fn();
+      const coreLimit = async (spawner: NodeProcessSpawner) => {
+        const child = spawner.spawn({
+          command: "prlimit",
+          args: ["--core", "--output", "SOFT", "--noheadings", "--raw"],
+        });
+        const stdout: Buffer[] = [];
+        child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+        await child.exited;
+        return collect(stdout).trim();
+      };
+
+      // One byte is the limit under which Linux leaves none, however it stores them.
+      await expect(
+        coreLimit(new NodeProcessSpawner({ skipsCoreFile: { onFailure } })),
+      ).resolves.toBe("1");
+      await expect(
+        coreLimit(
+          new NodeProcessSpawner({
+            lowPriority: { onFailure, yieldsDrive: true },
+            skipsCoreFile: { onFailure },
+          }),
+        ),
+      ).resolves.toBe("1");
+      await expect(coreLimit(new NodeProcessSpawner())).resolves.not.toBe("1");
+      expect(onFailure).not.toHaveBeenCalled();
+    },
+  );
+
+  it.runIf(process.platform === "linux")(
+    "still names the signal that ended a child it keeps from leaving a core file",
+    async () => {
+      const child = new NodeProcessSpawner({
+        skipsCoreFile: { onFailure: vi.fn() },
+      }).spawn({
+        command: process.execPath,
+        args: ["-e", "process.kill(process.pid, 'SIGSEGV')"],
+      });
+
+      await expect(child.exited).resolves.toEqual({
+        code: null,
+        signal: "SIGSEGV",
+      });
+    },
+  );
+
+  it.runIf(process.platform === "linux")(
+    "still runs a child where ionice or prlimit is missing, and reports each once",
     async () => {
       vi.stubEnv("PATH", "/nonexistent");
       const onFailure = vi.fn();
+      const onCoreFailure = vi.fn();
       const spawner = new NodeProcessSpawner({
         lowPriority: { onFailure, yieldsDrive: true },
+        skipsCoreFile: { onFailure: onCoreFailure },
       });
       const run = () =>
         spawner.spawn({ command: process.execPath, args: ["-e", ""] }).exited;
@@ -221,6 +272,9 @@ describe("NodeProcessSpawner", () => {
       await expect(run()).resolves.toEqual({ code: 0, signal: null });
       await expect(run()).resolves.toEqual({ code: 0, signal: null });
       expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ code: "ENOENT" }),
+      );
+      expect(onCoreFailure).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ code: "ENOENT" }),
       );
     },

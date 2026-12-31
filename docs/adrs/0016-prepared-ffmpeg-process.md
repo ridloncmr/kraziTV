@@ -213,8 +213,8 @@ first bytes. With 1080p at 23.976 fps, x264 and an ordinary bitrate:
   1.1 s in all, about 0.6 s of it at a late boundary; nobody with a backlog had
   under 3 s.
 - **The pause itself cuts no viewer off.** The broadcast ends when a transition
-  is 8 s late ([ADR 0018](0018-join-backlog.md)), or when a card fails or falls
-  silent ([ADR 0020](0020-failed-item-stand-in.md)), and a pause is neither. How
+  is 8 s late ([ADR 0018](0018-join-backlog.md)), or when a card on the air
+  fails or hangs ([ADR 0020](0020-failed-item-stand-in.md)), and a pause is neither. How
   long Plex waits was not measured.
 - **Release 1.0.0 paused the same way**, for 2.6 s in the same runs. The
   exception was the first boundary after a tune, where its program ran late and
