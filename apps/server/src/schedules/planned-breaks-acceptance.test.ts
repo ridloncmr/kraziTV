@@ -180,7 +180,15 @@ describe("a channel with something in its buckets", () => {
       await replaceBucket(db, CHANNEL_ID, "promo", []);
     });
 
-    expect(before.length).toBeGreaterThan(190);
+    // Back to back, for three days.
+    expect(before).toEqual(
+      Array.from({ length: Math.ceil((72 * 60) / 22) }, (_, index) => ({
+        starts_at: at(22 * index),
+        ends_at: at(22 * (index + 1)),
+        media_item_id: `item-00${(index % 3) + 1}`,
+        sequence_number: index,
+      })),
+    );
     expect(emptied).toEqual(before);
   });
 });

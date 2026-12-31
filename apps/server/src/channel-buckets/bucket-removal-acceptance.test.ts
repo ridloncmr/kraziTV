@@ -61,8 +61,9 @@ async function commercials({ server }: Pick<Server, "server">) {
 const midEpisode = () => startMidEpisode({ ads: [30_000, 30_000] });
 
 /**
- * Runs `act` and asserts it regenerated the channel once: the airing entry
- * stands as it was, and every later one is new. Returns how far the
+ * Runs `act` and asserts it regenerated the channel once, in however many parts
+ * its breaks were stored: the airing entry stands as it was, and every later one
+ * is new. Returns how far the
  * configuration revision moved.
  */
 async function expectRegenerated(
@@ -70,7 +71,7 @@ async function expectRegenerated(
   act: () => Promise<unknown>,
 ) {
   const [airing, ...later] = await readScheduleEntries(db, CHANNEL_ID);
-  const { schedule_revision: before } = await readOnlyScheduleState(db);
+  const { programming_revision: before } = await readOnlyScheduleState(db);
   const configuration = await loadConfigurationRevision(db, CHANNEL_ID);
 
   await act();
@@ -81,7 +82,7 @@ async function expectRegenerated(
   const old = new Set(later.map((entry) => entry.sequence_number));
   expect(rebuilt.filter((entry) => old.has(entry.sequence_number))).toEqual([]);
   await expect(readOnlyScheduleState(db)).resolves.toMatchObject({
-    schedule_revision: before + 1,
+    programming_revision: before + 1,
   });
   return (await loadConfigurationRevision(db, CHANNEL_ID)) - configuration;
 }

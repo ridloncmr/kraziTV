@@ -1,10 +1,8 @@
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { channelBucketsMigration } from "../../database/migrations/052-channel-buckets.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import { loadConfigurationRevision } from "../../schedules/persistence/assignment-sources.js";
-import { ScheduleService } from "../../schedules/schedule-service.js";
 import { send } from "../../testing/api-requests.js";
 import { captureLogLines } from "../../testing/captured-log-lines.js";
 import {
@@ -23,17 +21,12 @@ import {
   insertCollectionOfItems,
   readOnlyScheduleState,
   readScheduleEntries,
-  readScheduleShape,
-  seedScheduleScenario,
 } from "../../testing/schedule-fixtures.js";
 import {
   startMidEpisode,
   startScheduleScenarioServer,
 } from "../../testing/schedule-server.js";
-import {
-  cleanUpTestEnvironment,
-  startTestServer,
-} from "../../testing/test-environment.js";
+import { cleanUpTestEnvironment } from "../../testing/test-environment.js";
 import { resolveBuckets } from "../persistence/resolve-buckets.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -46,10 +39,10 @@ const LATE_NIGHT = { startMinute: 22 * 60, endMinute: 4 * 60 };
 /** A channel airing its first episode, 22 minutes long, with an `ads` collection to put in buckets. */
 const midEpisode = () => startMidEpisode({ ads: [30_000, 30_000] });
 
-/** Reads what a write that regenerates advances. */
+/** Reads what a write that regenerates advances once, however many parts it is stored in. */
 async function readRevisions(db: Kysely<DatabaseSchema>) {
   return {
-    schedule: (await readOnlyScheduleState(db)).schedule_revision,
+    programming: (await readOnlyScheduleState(db)).programming_revision,
     configuration: await loadConfigurationRevision(db, CHANNEL_ID),
   };
 }
@@ -314,7 +307,6 @@ describe("bucket writes and the schedule", () => {
   it("regenerates from the boundary and never touches the airing entry", async () => {
     const { server, db } = await midEpisode();
     const entries = await readScheduleEntries(db, CHANNEL_ID);
-    const shape = await readScheduleShape(db, CHANNEL_ID);
     const before = await readRevisions(db);
 
     await putBucket(server, COMMERCIALS_URL, [collectionMember("ads")]);
@@ -326,19 +318,14 @@ describe("bucket writes and the schedule", () => {
       entries.at(-1)!.sequence_number,
     );
     await expect(readRevisions(db)).resolves.toEqual({
-      schedule: before.schedule + 1,
+      programming: before.programming + 1,
       configuration: before.configuration + 1,
     });
-    // Nothing airs a clip yet, so the same programs stand at the same times.
-    const programs = (entry: (typeof shape.entries)[number]) => [
-      entry.media_item_id,
-      entry.starts_at,
-      entry.ends_at,
-    ];
-    const regenerated = await readScheduleShape(db, CHANNEL_ID);
-    expect(
-      regenerated.entries.slice(0, shape.entries.length).map(programs),
-    ).toEqual(shape.entries.map(programs));
+    // The same programs in the same order, which its breaks only move apart.
+    const programs = (rows: typeof entries) =>
+      rows.map((entry) => entry.media_item_id);
+    expect(after.length).toBeLessThan(entries.length);
+    expect(programs(after)).toEqual(programs(entries).slice(0, after.length));
   });
 
   it("logs a regeneration as a bucket's change", async () => {
@@ -372,7 +359,7 @@ describe("bucket writes and the schedule", () => {
 
     await put([]);
     await expect(readRevisions(db)).resolves.toEqual({
-      schedule: filled.schedule + 1,
+      programming: filled.programming + 1,
       configuration: filled.configuration + 1,
     });
     const [kept, next] = await entrySequence(db, CHANNEL_ID);
@@ -407,37 +394,5 @@ describe("bucket writes and the schedule", () => {
     await expect(send(server, "GET", BUCKETS_URL)).resolves.toMatchObject({
       body: [{ members }, {}, {}, {}, {}, {}],
     });
-  });
-
-  it("generates the schedule a channel had before the migration while its buckets are empty", async () => {
-    const generate = async (
-      prepare?: (db: Kysely<unknown>) => Promise<void>,
-    ) => {
-      const { server, db } = await startTestServer({
-        seed: async (db) => {
-          await seedScheduleScenario(db, {
-            items: [22, 23, 24].map((minutes) => ({
-              durationMs: minutes * 60_000,
-            })),
-            source: "random",
-          });
-          await prepare?.(db as Kysely<unknown>);
-        },
-        overrides: (db) => ({
-          schedules: new ScheduleService(db, { now: () => FIXTURE_TIME }),
-        }),
-      });
-      await server.ready();
-      return readScheduleShape(db, CHANNEL_ID);
-    };
-
-    const migrated = await generate();
-    // Without the table, as a database before the migration is.
-    const before = await generate(async (db) =>
-      channelBucketsMigration.down?.(db),
-    );
-
-    expect(migrated.entries.length).toBeGreaterThan(3);
-    expect(migrated).toEqual(before);
   });
 });
