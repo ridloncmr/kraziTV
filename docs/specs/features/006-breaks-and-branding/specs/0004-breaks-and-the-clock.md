@@ -1,6 +1,9 @@
 # Breaks And The Clock
 
-Status: Draft
+Status: Implemented. Two criteria are not met in every case: ads can cost a show
+before a Special more than three hours away, and a break can rarely air at another
+size than a show above 1080p. [CLOCK-019](../../../../implementation_plan/006-breaks-and-branding/0004-breaks-and-the-clock.md#the-walk)
+has both, and the open faults that touch others.
 
 ## Problem
 

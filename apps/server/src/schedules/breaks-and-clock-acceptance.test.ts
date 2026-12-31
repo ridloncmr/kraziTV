@@ -43,7 +43,7 @@ async function airFrom(
   startsAt: number,
   {
     minutes = [22, 22, 22],
-    settings = {},
+    settings,
     timeZone = "UTC",
     seed,
   }: {
@@ -70,7 +70,7 @@ async function airFrom(
     server,
     "PATCH",
     `${CHANNEL_URL}/break-settings`,
-    settings,
+    { clockAlignment: "every_show", ...settings },
   );
   expect(status).toBe(200);
   await schedules.coverageCompleted();
@@ -143,7 +143,7 @@ describe("lining up with the clock", () => {
     // Off the clock, for the programs after it to absorb.
     { adsInMovies: "normal", endsAfter: 85 + (85 * 10) / 60 },
   ])(
-    "ends an 85-minute movie on $adsInMovies after about $endsAfter minutes",
+    "gives an 85-minute movie on $adsInMovies its own ads, far from two hours",
     async ({ adsInMovies, endsAfter }) => {
       const { listEntries } = await airFrom(EIGHT_PM, {
         minutes: [85, 85, 85],
@@ -398,7 +398,12 @@ describe("removing the last member of a bucket", () => {
       expect(after.filter(isAiring).map(withoutRevision)).toEqual(
         before.filter(isAiring).map(withoutRevision),
       );
-      const others = [...kindsIn(before)].filter((kind) => kind !== bucket);
+      // Only commercials air in breaks inside a show, and beside filler a bumper
+      // airs nowhere else.
+      const stopped = bucket === "commercial" ? [bucket, "bumper"] : [bucket];
+      const others = [...kindsIn(before)].filter(
+        (kind) => !stopped.includes(kind),
+      );
       for (const later of [after.filter((item) => !isAiring(item)), grown]) {
         expect(kindsIn(later)).toEqual(new Set(others));
       }

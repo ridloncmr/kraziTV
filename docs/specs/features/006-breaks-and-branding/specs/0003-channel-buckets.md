@@ -1,6 +1,6 @@
 # Channel Buckets
 
-Status: In Development
+Status: Implemented
 
 ## Problem
 
