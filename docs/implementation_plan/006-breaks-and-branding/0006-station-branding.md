@@ -603,8 +603,8 @@ software and on a graphics chip.
   movie=<logo>:format_name=png_pipe,<fit>,format=rgba,
   colorchannelmixer=aa=<opacity>,scale=out_color_matrix=<matrix>,
   format=yuva420p,setparams=colorspace=unknown,
-  scale=in_color_matrix=<matrix>[bug];
-  [picture][bug]overlay=<offset>
+  scale=in_color_matrix=<matrix>[logo];
+  [picture][logo]overlay=<offset>
   ```
 
 - Keep that order and the last two filters. Without any one of them, FFmpeg 7.1,

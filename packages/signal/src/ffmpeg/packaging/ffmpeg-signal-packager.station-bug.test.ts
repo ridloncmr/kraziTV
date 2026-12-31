@@ -106,8 +106,8 @@ it("draws the bug at a tune, for a prepared item, and in its software retry", as
     );
   }
   expect(contextsOf(logger.warns, "station_logo_missing")).toEqual([]);
-  await preparation.discard();
-  await stopSession(session, child);
+  preparation.commit();
+  await stopSession(session, child, retry);
 });
 
 it("keeps the bug when an item starts again after a crash, but never draws it on the card before", async () => {

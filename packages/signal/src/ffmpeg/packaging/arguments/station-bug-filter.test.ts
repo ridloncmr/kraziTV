@@ -65,7 +65,7 @@ const LOGO =
   "scale=w=max(2\\,2*round(min(480\\,130*a)/2)):h=max(2\\,2*round(min(130\\,480/a)/2))," +
   "format=rgba,colorchannelmixer=aa=0.7,scale=out_color_matrix=bt709," +
   "format=yuva420p,setparams=colorspace=unknown,scale=in_color_matrix=bt709";
-const OVER = "[bug];[picture][bug]overlay=x=W-w-44:y=44";
+const OVER = "[logo];[picture][logo]overlay=x=W-w-44:y=44";
 const UPLOAD = ",format=nv12,hwupload";
 
 describe("the station bug's filter", () => {
@@ -134,7 +134,7 @@ describe("the station bug's filter", () => {
     );
 
     expect(filter).toContain("scale=out_color_matrix=smpte170m,");
-    expect(filter).toContain("scale=in_color_matrix=smpte170m[bug]");
+    expect(filter).toContain("scale=in_color_matrix=smpte170m[logo]");
     expect(filter).not.toContain("bt709");
   });
 

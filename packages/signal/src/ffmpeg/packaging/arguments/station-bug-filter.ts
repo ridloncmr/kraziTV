@@ -1,51 +1,21 @@
 import type { PlannedBug } from "../../../krazi-morph/contracts.js";
-import { escapeFilterValue } from "./escape-filter-value.js";
+import { drawLogo } from "./logo-filter.js";
 
 /**
- * Draws a logo over a finished chain of picture filters, for one `-vf` value.
- * The graph opens the logo itself, so it is scaled once and survives a file that
- * changes size partway, which a logo given as a second input does not.
- *
- * The order, and the end of the logo's chain, look odd and must stay. FFmpeg 7.1
- * gives both sides of an overlay one color matrix, the first it can settle on:
- *
- * - The picture's chain comes first, so its matrix wins. The other way around,
- *   the show would be converted to the logo's.
- * - An RGB show has no matrix, so the logo's would win after all. `setparams`
- *   therefore hides it, and the last `scale` is told what it was, to convert the
- *   logo where the show is tagged with another.
- *
- * FFmpeg 6.1 has none of this, so a run on it alone never shows a mistake here.
+ * Draws a planned bug over a finished chain of picture filters. It is placed by
+ * its margin and not its box, which the fitted logo may not fill.
  */
 export function drawStationBug(
   picture: string,
-  { corner, box, margin, opacity, colorMatrix }: PlannedBug,
+  { corner, margin, ...look }: PlannedBug,
   logoPath: string,
 ): string {
-  const logo = [
-    // Told it is a PNG, or a folder named like `100%d` reads as a numbered
-    // sequence of pictures.
-    `movie=${escapeFilterValue(logoPath)}:format_name=png_pipe`,
-    fitInside(box),
-    "format=rgba",
-    `colorchannelmixer=aa=${opacity}`,
-    `scale=out_color_matrix=${colorMatrix}`,
-    "format=yuva420p",
-    "setparams=colorspace=unknown",
-    `scale=in_color_matrix=${colorMatrix}`,
-  ].join(",");
-  const x = corner.endsWith("left") ? `${margin}` : `W-w-${margin}`;
-  const y = corner.startsWith("top") ? `${margin}` : `H-h-${margin}`;
-  // The end has no label, because VAAPI's upload is chained on after it.
-  return `[in]${picture}[picture];${logo}[bug];[picture][bug]overlay=x=${x}:y=${y}`;
-}
-
-/**
- * Scales a logo to the largest size of its own shape inside the box. Both sides
- * come out even, and never 0, which a logo of 4096 by 1 would otherwise round
- * to and end FFmpeg.
- */
-function fitInside({ width, height }: PlannedBug["box"]): string {
-  const even = (length: string): string => `max(2\\,2*round(${length}/2))`;
-  return `scale=w=${even(`min(${width}\\,${height}*a)`)}:h=${even(`min(${height}\\,${width}/a)`)}`;
+  return drawLogo(picture, {
+    ...look,
+    logoPath,
+    position: {
+      x: corner.endsWith("left") ? `${margin}` : `W-w-${margin}`,
+      y: corner.startsWith("top") ? `${margin}` : `H-h-${margin}`,
+    },
+  });
 }
