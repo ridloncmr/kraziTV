@@ -1084,9 +1084,9 @@ Monitor says how much. It is matched to its show's loudness, or to a typical
 until CLOCK-015. Decided without the owner: a clip is raised 12 dB at most and
 lowered as far as needed; a clip that is not measured is never raised, but is
 lowered in a show quieter than typical, since it may be louder than anyone
-knows; and a raised clip passes a peak limiter at −6 dB, so
-raising never overloads its sound. The limiter changes only peaks, not how loud
-the rest is.
+knows; and a raise takes no peak above −6 dB, and leaves a peak already above
+that as it was. So a clip never airs quieter for being raised, but one with high
+peaks can stay below a much louder show.
 
 **Goal**: An ad is as loud as the show around it.
 

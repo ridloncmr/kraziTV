@@ -179,7 +179,7 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
     ],
     [
       { rule: "clip_volume", follows: "show", gainDb: 3 },
-      "A break follows the volume of the show around it, so this airs 3 dB louder.",
+      "A break follows the volume of the show around it, so this airs up to 3 dB louder.",
     ],
     [
       { rule: "clip_volume", follows: "typical", gainDb: -6 },

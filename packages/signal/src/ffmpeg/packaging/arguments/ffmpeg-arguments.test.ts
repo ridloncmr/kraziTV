@@ -946,7 +946,7 @@ describe("buildFfmpegArguments: surround", () => {
 describe("buildFfmpegArguments: gain", () => {
   const SURROUND = { codec: "aac", channels: 6, bitrate: "384k" } as const;
   const RAISE =
-    "aresample=48000,volume=6.5dB,alimiter=limit=0.5:level=disabled:latency=1";
+    "aresample=48000,compand=attacks=0:decays=0.05:points=-90/-83.5|-12.5/-6|-6/-6|0/0";
 
   it.each([
     ["lowers", -12.5, {}, {}, "volume=-12.5dB,apad=pad_dur=3.5"],
@@ -955,14 +955,21 @@ describe("buildFfmpegArguments: gain", () => {
       6.5,
       {},
       {},
-      `aformat=channel_layouts=stereo,${RAISE},apad=pad_dur=3.5`,
+      `aformat=sample_fmts=fltp:channel_layouts=stereo,${RAISE},apad=pad_dur=3.5`,
     ],
     [
       "raises in 5.1",
       6.5,
       {},
       { audio: SURROUND },
-      `aformat=channel_layouts=5.1,${RAISE},apad=pad_dur=3.5`,
+      `aformat=sample_fmts=fltp:channel_layouts=5.1,${RAISE},apad=pad_dur=3.5`,
+    ],
+    [
+      "lowers in 5.1",
+      -3,
+      {},
+      { audio: SURROUND },
+      "aformat=channel_layouts=5.1,volume=-3dB,apad=pad_dur=3.5",
     ],
     [
       "lowers before a black tail",

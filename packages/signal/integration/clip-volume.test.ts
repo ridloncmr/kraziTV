@@ -19,7 +19,6 @@ import {
   packageClip,
   runFfmpeg,
   silentLogger,
-  TONE_IN_EVERY_SPEAKER,
   videoFacts,
 } from "./real-ffmpeg.js";
 
@@ -38,6 +37,60 @@ afterAll(async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+/** Six different speakers, which a stereo channel mixes together. */
+const SPEAKERS =
+  "'0.02*(2*random(0)-1)|0.02*(2*random(1)-1)|0.1*(2*random(2)-1)|0.04*sin(2*PI*50*t)|0.012*(2*random(3)-1)|0.012*(2*random(4)-1)':c=5.1";
+const DRUM =
+  "0.9*sin(2*PI*180*t)*exp(-30*mod(t,0.5))+0.5*(2*random(0)-1)*exp(-60*mod(t+0.25,0.5))";
+const DRUMS = `'${DRUM}|${DRUM}'`;
+/** Passes full scale once a stereo channel mixes it down, as a loud 5.1 ad can. */
+const LOUD_MIX = `'${[700, 701, 900, 60, 1_100, 1_300]
+  .map(
+    (hz) => `0.5*(sin(2*PI*220*t)+0.6*sin(2*PI*${hz}*t))*(0.6+0.4*sin(4*PI*t))`,
+  )
+  .join("|")}':c=5.1`;
+
+/** Near silence with a short burst of noise every second. */
+function bursts(level: number): string {
+  const burst = `if(lt(mod(t,1),0.05),${level},0.003)*(2*random(0)-1)`;
+  return `'${burst}|${burst}'`;
+}
+
+/** Makes a six-second file of a generated sound, and measures it. */
+async function makeSound(name: string, source: string, codec: string) {
+  const mediaPath = join(directory, `${name}.mkv`);
+  runFfmpeg(
+    [
+      ...["-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=6"],
+      ...["-f", "lavfi", "-i", `aevalsrc=${source}:s=48000:d=6`],
+      ...["-c:v", "libx264", "-c:a", codec, mediaPath],
+    ],
+    `FFmpeg could not generate ${name}`,
+  );
+  return { mediaPath, lufs: loudnessLufs(await readFile(mediaPath)) };
+}
+
+/** Airs a clip in a show louder than it by `gainDb`, which is then its gain. */
+async function airAt(
+  { mediaPath, lufs }: { mediaPath: string; lufs: number },
+  gainDb: number,
+  sound: "stereo" | "surround" = "stereo",
+): Promise<Buffer> {
+  return readFile(
+    packageClip(
+      mediaPath,
+      {
+        hasAudio: true,
+        sourceFacts: FACTS,
+        canvasSource: { sourceFacts: FACTS, sourceHints: null },
+        clipLoudness: { ownLufs: lufs, programLufs: lufs + gainDb },
+        playDurationMs: ITEM_MS,
+      },
+      { ...DEFAULT_BROADCAST_PROFILE, sound },
+    ),
+  );
+}
 
 /** Makes a toned file at a volume, and measures it as the break scan would. */
 async function makeAtVolume(name: string, volumeDb: number) {
@@ -98,41 +151,62 @@ describe("real FFmpeg clip volume", () => {
     }
   }, 60_000);
 
+  it.each(["pcm_f32le", "flac", "pcm_s16le", "pcm_s24le", "ac3", "aac"])(
+    "changes a 5.1 %s clip by exactly its gain on a stereo channel",
+    async (codec) => {
+      const clip = await makeSound(`speakers-${codec}`, SPEAKERS, codec);
+      const kept = loudnessLufs(await airAt(clip, 0));
+
+      for (const gainDb of [-3, 1, 10]) {
+        const aired = loudnessLufs(await airAt(clip, gainDb));
+        expect(Math.abs(aired - kept - gainDb)).toBeLessThan(0.3);
+      }
+    },
+    60_000,
+  );
+
+  it.each([
+    ["drum hits", DRUMS, "stereo"],
+    ["drum hits in 5.1", DRUMS, "surround"],
+    ["bursts of noise", bursts(0.9), "stereo"],
+    ["bursts of noise in 5.1", bursts(0.9), "surround"],
+    ["a loud 5.1 file", LOUD_MIX, "stereo"],
+  ] as const)(
+    "never airs %s near full scale quieter, or with higher peaks, for being raised",
+    async (_label, source, sound) => {
+      const clip = await makeSound(`near-full-${sound}`, source, "pcm_f32le");
+      const kept = await airAt(clip, 0, sound);
+
+      for (const gainDb of [0.1, 1, 6, 12]) {
+        const raised = await airAt(clip, gainDb, sound);
+        expect(loudnessLufs(raised)).toBeGreaterThan(loudnessLufs(kept) - 0.3);
+        // AAC alone moves them this much: noise that went in with the same peak
+        // came out up to 1.6 dB apart.
+        expect(peakDb(raised)).toBeLessThan(Math.max(0, peakDb(kept)) + 2);
+      }
+    },
+    60_000,
+  );
+
+  it("airs a clip with high peaks within 2 dB of a show 1 dB louder", async () => {
+    const clip = await makeSound("drums", DRUMS, "pcm_f32le");
+
+    const aired = loudnessLufs(await airAt(clip, 1));
+
+    expect(Math.abs(aired - (clip.lufs + 1))).toBeLessThan(2);
+  }, 60_000);
+
   it.each(["stereo", "surround"] as const)(
-    "never overloads the sound of a quiet clip with loud peaks it raises in %s",
+    "keeps bursts of noise under full scale when it raises them the most in %s",
     async (sound) => {
-      // Mostly near silence, with bursts at almost full scale in every speaker,
-      // which mixing down to stereo adds together, at a rate that is converted.
-      const mediaPath = join(directory, `peaks-${sound}.mkv`);
-      const burst = "if(lt(mod(t\\,1)\\,0.05)\\,0.9\\,0.01)";
-      runFfmpeg(
-        [
-          ...["-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=6"],
-          ...["-f", "lavfi", "-i"],
-          `aevalsrc=${burst}*(2*random(0)-1):s=44100:d=6`,
-          ...[...TONE_IN_EVERY_SPEAKER, "-c:v", "libx264"],
-          ...["-c:a", "pcm_s16le", mediaPath],
-        ],
-        "FFmpeg could not generate the clip with loud peaks",
-      );
+      const clip = await makeSound(`quiet-${sound}`, bursts(0.3), "pcm_f32le");
 
-      const aired = packageClip(
-        mediaPath,
-        {
-          hasAudio: true,
-          sourceFacts: FACTS,
-          canvasSource: { sourceFacts: FACTS, sourceHints: null },
-          clipLoudness: { ownLufs: -40, programLufs: -20 },
-          playDurationMs: ITEM_MS,
-        },
-        { ...DEFAULT_BROADCAST_PROFILE, sound },
-      );
+      const peak = peakDb(await airAt(clip, 12, sound));
 
-      const peak = peakDb(await readFile(aired));
-      // Raised to the limit, so the peaks were held down rather than left low.
+      // Raised as far as they may go, so something held them.
       expect(peak).toBeGreaterThan(-7);
       expect(peak).toBeLessThan(0);
     },
-    30_000,
+    60_000,
   );
 });

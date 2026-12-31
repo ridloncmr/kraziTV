@@ -69,7 +69,10 @@ const REASON_WORDS: {
     const change =
       gainDb === 0
         ? "keeps its own volume"
-        : `airs ${Math.abs(gainDb)} dB ${gainDb < 0 ? "quieter" : "louder"}`;
+        : gainDb < 0
+          ? `airs ${-gainDb} dB quieter`
+          : // Its loudest moments may be raised less, or not at all.
+            `airs up to ${gainDb} dB louder`;
     return follows === "show"
       ? `A break follows the volume of the show around it, so this ${change}.`
       : `There is no show's volume to follow here, so this follows a typical one and ${change}.`;

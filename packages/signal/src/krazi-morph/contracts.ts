@@ -66,7 +66,10 @@ export type PackagingPlan = {
   video: VideoEncoding;
   /** The same for every item of a session, so the splice never changes it. */
   audio: { codec: "aac"; channels: 2 | 6; bitrate: "128k" | "384k" };
-  /** How far the item's sound is raised, or lowered when negative; 0 leaves it alone. */
+  /**
+   * How far the item's sound is raised, or lowered when negative; 0 leaves it
+   * alone. Peaks near full scale are raised less, or not at all.
+   */
   gainDb: number;
   /** Every rule that shaped the plan, in the order applied. */
   reasons: PlanReason[];
