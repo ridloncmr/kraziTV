@@ -270,7 +270,7 @@ describe("an item whose FFmpeg crashes on the air", () => {
       expect(offset).toBeCloseTo(10 + index * 10.1, 0);
     }
     expect(completed.settled).toBe(false);
-    await stopSession(session, ...later);
+    await stopSession(session, card, ...later);
   });
 
   it("gives a file that crashes at the same spot two more tries, then the card until the next item", async () => {
@@ -301,7 +301,7 @@ describe("an item whose FFmpeg crashes on the air", () => {
     await settlePromises();
     expect(broadcast()).toContain("next");
     expect(completed.settled).toBe(false);
-    await stopSession(session, lastCard, next);
+    await stopSession(session, card, secondCard, lastCard, next);
   });
 
   it("tries again behind the same card when a restart crashes before it airs", async () => {
@@ -441,7 +441,10 @@ describe("a card that crashes on the air", () => {
     expect(started()).toEqual(["item", "card", "item", "card"]);
     expect(session.describe().standIn).toEqual(why);
     await write(another, output("another", 1_000));
-    await write(restart, opening());
+    await write(
+      restart,
+      Buffer.concat([opening(), output("restarted", 1_000)]),
+    );
     expect(broadcast()).toMatch(/card.*another.*opened/s);
     expect(completed.settled).toBe(false);
     await stopSession(session, another, restart);
@@ -462,7 +465,7 @@ describe("a card that crashes on the air", () => {
 });
 
 describe("a card with no restart behind it", () => {
-  /** Airs a ten-second clip, half a second ahead of the clock once 8 s of it are sent. */
+  /** Airs an eight-second clip, two seconds ahead of the clock once 6.5 s of it are sent. */
   const airClip = async (later: readonly FakeProcess[]) => {
     const clip = new FakeProcess();
     const aired = await startAiring([clip, ...later]);
@@ -471,13 +474,13 @@ describe("a card with no restart behind it", () => {
         scheduleEntryId: "clip",
         mediaOffsetMs: 0,
         airsAt: aired.timers.now(),
-        playDurationMs: 10_000,
+        playDurationMs: 8_000,
       }),
     );
     preparation.commit();
-    aired.timers.advanceBy(6_000);
-    await write(clip, output("clip", 8_000));
-    await write(clip, frameAt(8_000));
+    aired.timers.advanceBy(4_500);
+    await write(clip, output("clip", 6_500));
+    await write(clip, frameAt(6_500));
     return { ...aired, clip };
   };
 
@@ -522,7 +525,7 @@ describe("an item whose FFmpeg crashes before it airs", () => {
   /** A session on air with the next program held, due in three seconds. */
   const holdNext = async (
     later: readonly FakeProcess[],
-    options: Parameters<typeof createPackagerHarness>[1] = {},
+    options: Parameters<typeof startAiring>[1] = {},
   ) => {
     const held = new FakeProcess();
     const aired = await startAiring([held, ...later], options);
@@ -549,9 +552,9 @@ describe("an item whose FFmpeg crashes before it airs", () => {
     const { args } = spawner.spawnCalls[2];
     expect(argument(args, "-ss")).toBe("7.000");
     expect(argument(args, "-t")).toBe("30.000");
-    expect(Number(argument(args, "-readrate_initial_burst"))).toBeGreaterThan(
-      Number(argument(spawner.spawnCalls[1].args, "-readrate_initial_burst")),
-    );
+    // The first had a full lead, and so needed none.
+    expect(spawner.spawnCalls[1].args).not.toContain("-readrate_initial_burst");
+    expect(argument(args, "-readrate_initial_burst")).toBe("2.500");
     expect(logger.warns.map(({ message }) => message)).toEqual([
       "signal_item_restarted",
     ]);
@@ -622,7 +625,7 @@ describe("an item whose FFmpeg crashes before it airs", () => {
     ];
     const { child, held, session, spawner, started } = await holdNext(
       [retry, restart, card],
-      { currentEncoder: () => VAAPI },
+      { currentEncoder: () => VAAPI, sentMs: 5_000 },
     );
     await crash(held);
     await crash(retry);
