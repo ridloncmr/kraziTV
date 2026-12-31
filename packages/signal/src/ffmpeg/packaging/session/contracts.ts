@@ -25,11 +25,11 @@ export type PlannedProcess = { process: FfmpegProcess; plan: PackagingPlan };
 export type FfmpegSignalSessionOptions = {
   /**
    * Decides when the first process, or what replaces it, makes the session ready
-   * for its first viewer, given how much of the item was sent before it.
+   * for its first viewer, given how much backlog that viewer has yet to get.
    */
   createInitialReadinessInspector: (
     plan: PackagingPlan,
-    sentMs: DurationMs,
+    backlogMs: DurationMs,
   ) => OutputReadinessInspector;
   /** Decides when each prepared process is ready for its commit. */
   createReadinessInspector: () => OutputReadinessInspector;

@@ -27,6 +27,9 @@ export class ItemAirtime {
    */
   private itemStart: { at: TimestampMs; ms: DurationMs } | undefined;
 
+  /** Where the session's first item began in the output. */
+  private firstItemMs: DurationMs = 0;
+
   /** Takes how long the broadcast may be silent before a late boundary's card. */
   constructor(private readonly stallTimeoutMs: DurationMs) {}
 
@@ -58,12 +61,22 @@ export class ItemAirtime {
   }
 
   /**
+   * Marks that the session's first item has yet to begin at the output's end,
+   * backlog included, because no viewer can start on what was sent before.
+   */
+  startFirstItemOver(outputEndMs: DurationMs): void {
+    this.firstItemMs = outputEndMs;
+  }
+
+  /**
    * How far into the committed item the broadcast has got, a card that covered
    * part of it included. Negative while a session's first item is still sending
    * the backlog it started with.
    */
   reachedMs(item: SignalPlayoutItem, outputEndMs: DurationMs): DurationMs {
-    return outputEndMs - (this.itemStart?.ms ?? sessionBacklogMs(item));
+    const startMs =
+      this.itemStart?.ms ?? this.firstItemMs + sessionBacklogMs(item);
+    return outputEndMs - startMs;
   }
 
   /**

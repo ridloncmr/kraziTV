@@ -387,7 +387,9 @@ to its end. A crash before an item aired cost the whole program.
   from its beginning, since nothing of it was sent. A session's first item has sent
   part of its backlog when it crashes, and the viewer whose tune is waiting gets
   that. So it goes on where that ended, and the tune is answered once the rest of
-  the backlog is sent. Started from the beginning, it aired up to 8.6 s twice and
+  the backlog is sent. Sound sent before any picture does not count, because a
+  viewer starts on a picture and never gets it: such an item starts from its
+  beginning, backlog included. Started from the beginning, it aired up to 8.6 s twice and
   left the viewer that much behind. On hardware the software retry of
   [ADR 0023](0023-software-retry-for-hardware-items.md) still comes first, and the
   restart follows only if that crashes. It is once because a lead is about three

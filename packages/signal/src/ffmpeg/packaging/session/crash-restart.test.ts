@@ -18,7 +18,7 @@ import {
 import { settlePromises } from "../../../testing/settle-promises.js";
 import { trackSettlement } from "../../../testing/settlement-flag.js";
 import { transportPacket } from "../../../testing/transport-packet.js";
-import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
+import { AUDIO_PID, VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 
 /** Ends a child as a processor fault does. */
 const crash = async (
@@ -33,12 +33,32 @@ const crash = async (
 const frameAt = (atMs: number): Buffer =>
   transportPacket({ pid: VIDEO_PID, pts: atMs * 90 });
 
-/** Output that covers `sentMs` at 30 fps, with nothing usable in it yet. */
+/** Output that covers `sentMs` at 30 fps from a keyframe, with nothing usable in it yet. */
 const frames = (sentMs: number): Buffer =>
   Buffer.concat([
-    frameAt(0),
+    transportPacket({ pid: VIDEO_PID, keyframe: true, pts: 0 }),
     transportPacket({ pid: VIDEO_PID, pts: sentMs * 90 - 3_000 }),
   ]);
+
+/** Sound alone that covers about `sentMs`, as from an encoder that makes no picture. */
+const sound = (sentMs: number): Buffer =>
+  Buffer.concat(
+    Array.from({ length: sentMs / 20 + 1 }, (_, frame) =>
+      transportPacket({ pid: AUDIO_PID, pts: frame * 1_800 }),
+    ),
+  );
+
+/** One keyframe a second with sound, `count` of them from second `from`. */
+const keyframes = (count: number, from = 0): Buffer =>
+  Buffer.concat(
+    Array.from({ length: count }, (_, second) => {
+      const pts = (from + second) * 90_000;
+      return [
+        transportPacket({ pid: VIDEO_PID, keyframe: true, pts }),
+        transportPacket({ pid: AUDIO_PID, pts }),
+      ];
+    }).flat(),
+  );
 
 /** Usable output that covers `sentMs`. */
 const output = (writer: string, sentMs: number): Buffer =>
@@ -824,6 +844,60 @@ describe("an item whose FFmpeg crashes before it airs", () => {
     },
   );
 
+  it.each(
+    [
+      { sent: "nothing", output: Buffer.alloc(0) },
+      { sent: "3.5 s of sound", output: sound(3_500) },
+      { sent: "12 s of sound", output: sound(12_000) },
+    ].flatMap((what) => [
+      { ...what, encoder: "software", options: {} },
+      {
+        ...what,
+        encoder: "hardware",
+        options: { currentEncoder: () => VAAPI },
+      },
+    ]),
+  )(
+    "starts a session's first item over, backlog included, when its $encoder process sent $sent and no picture",
+    async ({ output: sent, options }) => {
+      const [restart, card, again] = [
+        new FakeProcess(),
+        new FakeProcess(),
+        new FakeProcess(),
+      ];
+      const { child, packager, spawner } = createPackagerHarness(
+        [restart, card, again],
+        { ...options, createReadinessInspector: undefined },
+      );
+      const session = packager.start(
+        initialItem({ mediaOffsetMs: 60_000 }),
+        DEFAULT_BROADCAST_PROFILE,
+      );
+      const ready = trackSettlement(session.ready);
+      session.output.resume();
+      if (sent.byteLength > 0) await write(child, sent);
+
+      await crash(child);
+
+      // No viewer can start on sound, so none of it counts as sent.
+      const args = spawner.spawnCalls[1]?.args ?? [];
+      expect(argument(args, "-ss")).toBe("50.000");
+      expect(argument(args, "-t")).toBe("40.000");
+      await write(restart, keyframes(10));
+      expect(ready.settled).toBe(false);
+      await write(restart, keyframes(2, 10));
+      await settlePromises();
+      expect(ready.settled).toBe(true);
+
+      // Later restarts leave that sound out too: 12 s were aired from 50 s.
+      await crash(restart);
+      const later = Number(argument(spawner.spawnCalls[3]?.args ?? [], "-ss"));
+      expect(later).toBeGreaterThan(60);
+      expect(later).toBeLessThanOrEqual(62);
+      await stopSession(session, card, again);
+    },
+  );
+
   it("answers the tune once the rest of the backlog is sent, not all of it again", async () => {
     const restart = new FakeProcess();
     const { child, packager } = createPackagerHarness([restart], {
@@ -835,23 +909,13 @@ describe("an item whose FFmpeg crashes before it airs", () => {
     );
     const ready = trackSettlement(session.ready);
     session.output.resume();
-    const keyframes = (count: number) =>
-      Buffer.concat(
-        Array.from({ length: count }, (_, second) =>
-          transportPacket({
-            pid: VIDEO_PID,
-            keyframe: true,
-            pts: second * 90_000,
-          }),
-        ),
-      );
     await write(child, Buffer.concat([keyframes(8), frameAt(7_967)]));
     await crash(child);
 
     // Two seconds are left: a keyframe for each, and the one they start on.
     await write(restart, keyframes(2));
     expect(ready.settled).toBe(false);
-    await write(restart, keyframes(1));
+    await write(restart, keyframes(1, 2));
 
     await settlePromises();
     expect(ready.settled).toBe(true);

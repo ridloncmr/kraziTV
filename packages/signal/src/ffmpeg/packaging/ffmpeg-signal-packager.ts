@@ -3,10 +3,7 @@ import {
   type ProcessSpawner,
 } from "@krazitv/process";
 
-import {
-  buildFfmpegArguments,
-  sessionBacklogMs,
-} from "./arguments/ffmpeg-arguments.js";
+import { buildFfmpegArguments } from "./arguments/ffmpeg-arguments.js";
 import { standInCard } from "./arguments/stand-in-card.js";
 import { FfmpegProcess } from "../process/ffmpeg-process.js";
 import type { PlannedProcess, ReadinessTimeout } from "./session/contracts.js";
@@ -157,13 +154,9 @@ export class FfmpegSignalPackager implements SignalPackager {
       (() => new MpegTsReadinessInspector());
 
     return new FfmpegSignalSession(process, initialItem, initialPlan, {
-      createInitialReadinessInspector: (plan, sentMs) =>
+      createInitialReadinessInspector: (plan, backlogMs) =>
         this.dependencies.createReadinessInspector?.() ??
-        this.initialReadinessInspector(
-          sessionBacklogMs(initialItem) - sentMs,
-          plan,
-          startedAt,
-        ),
+        this.initialReadinessInspector(backlogMs, plan, startedAt),
       createReadinessInspector,
       // One keyframe, however long it takes.
       createPictureInspector: () =>
@@ -196,12 +189,12 @@ export class FfmpegSignalPackager implements SignalPackager {
   }
 
   /**
-   * Holds the first process unready until its burst backlog, or the `backlogMs`
-   * that one before it left unsent, is written, one
-   * keyframe per second of it plus the one it starts on, so the first
-   * viewer's tune answers with all of it (ADR 0018). Without a burst, the
-   * first complete packets are enough. The hold limit counts from the
-   * session's start, so a software retry never adds a second one.
+   * Holds the first process unready until its burst backlog is written, so the
+   * first viewer's tune answers with all of it (ADR 0018): one keyframe per
+   * second of `backlogMs` plus the one it starts on. A process that goes on from
+   * a failed one has only what that one left unsent. Without a burst, the first
+   * complete packets are enough. The hold limit counts from the session's start,
+   * so a software retry never adds a second one.
    */
   private initialReadinessInspector(
     backlogMs: DurationMs,

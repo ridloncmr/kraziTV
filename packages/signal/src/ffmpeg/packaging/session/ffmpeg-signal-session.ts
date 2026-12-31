@@ -116,7 +116,7 @@ export class FfmpegSignalSession implements SignalSession {
       plan: initialPlan,
       item: initialItem,
       role: "item",
-      inspector: options.createInitialReadinessInspector(initialPlan, 0),
+      inspector: this.initialInspector(initialItem, initialPlan),
     });
   }
 
@@ -352,6 +352,9 @@ export class FfmpegSignalSession implements SignalSession {
     // Its finished packets go out first, so every position below counts them.
     binding.retire();
     binding.airedMs += this.packetOutput.sinceSpliceMs;
+    if (!this.packetOutput.isJoinable) {
+      this.airtime.startFirstItemOver(this.packetOutput.endMs);
+    }
     if (binding.role === "stand_in") {
       const restartsInARow = nextRestart(binding, error);
       if (restartsInARow === undefined) this.fail(error);
@@ -395,8 +398,8 @@ export class FfmpegSignalSession implements SignalSession {
    * on hardware (ADR 0023), or as it was, once, when it crashed (ADR 0020). It
    * takes the failed process's place under the same preparation, from the item's
    * beginning, since nothing held was sent. In a session not ready yet it goes on
-   * where the failed one's output ended, which its first viewer still gets, and
-   * sends the rest of the backlog. A held one never waits to see whether
+   * where the failed one's output ended, when that holds a picture its first
+   * viewer can start on, and sends the rest of the backlog. A held one never waits to see whether
    * time is left: one not open at its commit is only late, and is watched like
    * any other. Answers false when the failure stands: the item was on air, may
    * not or could not start again, or the session is ending.
@@ -439,10 +442,7 @@ export class FfmpegSignalSession implements SignalSession {
     this.packetOutput.splice();
     this.active = this.attach({
       ...attached,
-      inspector: this.options.createInitialReadinessInspector(
-        started.plan,
-        this.packetOutput.endMs,
-      ),
+      inspector: this.initialInspector(item, started.plan),
     });
     return true;
   }
@@ -469,6 +469,15 @@ export class FfmpegSignalSession implements SignalSession {
     if (restartsInARow === undefined) return undefined;
     const rest = this.restOf(crashed.item);
     return isWorthRestarting(rest) ? { rest, restartsInARow } : undefined;
+  }
+
+  /** Judges a session's first process by the backlog its first viewer has yet to get. */
+  private initialInspector(
+    item: SignalPlayoutItem,
+    plan: PackagingPlan,
+  ): OutputReadinessInspector {
+    const reachedMs = this.airtime.reachedMs(item, this.packetOutput.endMs);
+    return this.options.createInitialReadinessInspector(plan, -reachedMs);
   }
 
   /** What is left of the item on the air from where the broadcast has got to. */
