@@ -180,7 +180,7 @@ you ticked stays ticked, as long as the file is still on the page.
 Infomercials can take over part of the night. **From** and **To** under
 **Infomercials** say when, every day: 2:00 AM to 5:00 AM until you change it. The
 times follow the server's programming timezone, and a **To** earlier than **From**
-is on the next day. Each change is saved as you make it.
+is on the next day. A time is saved when you leave its field or press Enter.
 
 With nothing in the bucket, your shows play all night. Once something in it fits
 between the two times, infomercials air there in place of your shows. The show that

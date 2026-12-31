@@ -58,8 +58,14 @@ type Group = Awaited<ReturnType<typeof openWindow>>["group"];
 const time = (group: Group, label: "From" | "To") =>
   group.getByLabelText<HTMLInputElement>(label);
 
-const setTime = (group: Group, label: "From" | "To", value: string) =>
+const type = (group: Group, label: "From" | "To", value: string) =>
   fireEvent.change(time(group, label), { target: { value } });
+
+// Types a time and leaves its field.
+const setTime = (group: Group, label: "From" | "To", value: string) => {
+  type(group, label, value);
+  fireEvent.blur(time(group, label));
+};
 
 const shownTimes = (group: Group) => [
   time(group, "From").value,
@@ -114,6 +120,16 @@ it("reads as giving no window with only a program too long for it, and says so o
   expect(row.textContent).toContain("0 files");
 });
 
+it("counts only infomercials that fit, beside others that are too long", async () => {
+  const { group } = await openWindow([
+    bucketCollection("knives", "Miracle knives", { tooLongForWindowCount: 10 }),
+    bucketFile("telethon", "Telethon", { tooLongForWindowCount: 1 }),
+  ]);
+  expect(
+    group.getByText("About 2 different infomercials, 1:00 total."),
+  ).toBeTruthy();
+});
+
 it("saves each field alone, as its minute of the day", async () => {
   const { api, group } = await openWindow([KNIVES]);
   setTime(group, "From", "01:30");
@@ -162,9 +178,43 @@ it("saves nothing while both times are the same, then every time that changed", 
   );
 });
 
+it("saves a time once, when its field is left, and not what it reads while it is typed", async () => {
+  const { api, group } = await openWindow([KNIVES]);
+  // As a browser reports 10:30 PM typed over 5:00 AM; 2:00 AM is From's own.
+  for (const value of ["01:00", "02:00", "10:00", "10:30", "22:30"]) {
+    type(group, "To", value);
+    expect(time(group, "To").value).toBe(value);
+    expect(group.queryByRole("alert")).toBeNull();
+  }
+  expect(saves(api)).toEqual([]);
+
+  fireEvent.blur(time(group, "To"));
+  await waitFor(() => expect(api.readAfterLastWrite(SETTINGS)).toBe(true));
+  expect(saves(api)).toEqual([{ infomercialEndMinute: 22 * 60 + 30 }]);
+  expect(shownTimes(group)).toEqual(["02:00", "22:30"]);
+});
+
+it("saves a time on Enter, and not again when its field is left", async () => {
+  const { api, group } = await openWindow([KNIVES]);
+  type(group, "From", "03:00");
+  fireEvent.keyDown(time(group, "From"), { key: "Enter" });
+  fireEvent.blur(time(group, "From"));
+  await waitFor(() => expect(api.readAfterLastWrite(SETTINGS)).toBe(true));
+  expect(saves(api)).toEqual([{ infomercialStartMinute: 180 }]);
+});
+
+it("puts back only the field left empty, and keeps the other's refused time", async () => {
+  const { api, group } = await openWindow([KNIVES]);
+  setTime(group, "From", "05:00");
+  setTime(group, "To", "");
+  expect(shownTimes(group)).toEqual(["05:00", "05:00"]);
+  expect(group.getByRole("alert").textContent).toBe(SAME_WINDOW_TIMES);
+  expect(saves(api)).toEqual([]);
+});
+
 it("saves nothing for a time that is not filled in, and puts it back when it is left", async () => {
   const { api, group } = await openWindow([KNIVES]);
-  setTime(group, "From", "");
+  type(group, "From", "");
   expect(shownTimes(group)).toEqual(["", "05:00"]);
   expect(group.queryByRole("alert")).toBeNull();
   fireEvent.blur(time(group, "From"));

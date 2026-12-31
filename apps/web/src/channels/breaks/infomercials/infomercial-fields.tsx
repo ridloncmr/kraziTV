@@ -30,9 +30,10 @@ export function toInfomercialWindow({
 
 /**
  * When a channel airs its infomercials and whether the guide names them, below
- * what the bucket holds. Each change is saved as it is made. A time that makes
- * no window, because it is not filled in yet or equals the other, stays in its
- * field unsaved until it does.
+ * what the bucket holds. A time is saved once its field is left, or on Enter:
+ * 10:30 PM is 1 AM on the way, and each save rebuilds the schedule. Then one the
+ * same as the other stays in its field, refused, and an empty one goes back to
+ * what is saved.
  */
 export function InfomercialFields({
   contents,
@@ -48,27 +49,32 @@ export function InfomercialFields({
 }) {
   const timezone = useProgrammingTimezone(visible);
   // Only the fields that differ, so one changed in another browser still shows.
-  const [unsaved, setUnsaved] = useState<Partial<TimeWindowDraft>>({});
+  const [typed, setTyped] = useState<Partial<TimeWindowDraft>>({});
+  const [isRefused, setIsRefused] = useState(false);
   if (!settings) return <RequestFeedback error={readError} />;
   const window = toInfomercialWindow(settings);
   const saved = toTimeWindowDraft(window);
-  const shown = { ...saved, ...unsaved };
-  const change = (times: TimeWindowDraft) => {
+  const type = (times: TimeWindowDraft) => {
+    setIsRefused(false);
+    setTyped({
+      ...(times.start !== saved.start && { start: times.start }),
+      ...(times.end !== saved.end && { end: times.end }),
+    });
+  };
+  const save = () => {
+    const filled = {
+      ...(typed.start && { start: typed.start }),
+      ...(typed.end && { end: typed.end }),
+    };
+    const times = { ...saved, ...filled };
+    const isSameTime = times.start === times.end;
+    setIsRefused(isSameTime);
+    setTyped(isSameTime ? filled : {});
+    if (isSameTime || (!filled.start && !filled.end)) return;
     const { startMinute, endMinute } = toTimeWindow(times);
-    const isStartNew = times.start !== saved.start;
-    const isEndNew = times.end !== saved.end;
-    if (times.start === "" || times.end === "" || startMinute === endMinute) {
-      setUnsaved({
-        ...(isStartNew && { start: times.start }),
-        ...(isEndNew && { end: times.end }),
-      });
-      return;
-    }
-    setUnsaved({});
-    if (!isStartNew && !isEndNew) return;
     choose({
-      ...(isStartNew && { infomercialStartMinute: startMinute }),
-      ...(isEndNew && { infomercialEndMinute: endMinute }),
+      ...(filled.start && { infomercialStartMinute: startMinute }),
+      ...(filled.end && { infomercialEndMinute: endMinute }),
     });
   };
   return (
@@ -77,20 +83,20 @@ export function InfomercialFields({
         {infomercialWindowWords(contents, window)}
       </p>
       <div
-        // A field left empty goes back to the time that is saved.
-        onBlur={() => {
-          if (shown.start === "" || shown.end === "") setUnsaved({});
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") save();
         }}
       >
         <TimeWindowFields
           startLabel="From"
           endLabel="To"
           hint={hoursHint(timezone.data?.programmingTimezone)}
-          value={shown}
-          onChange={change}
+          value={{ ...saved, ...typed }}
+          onChange={type}
         />
       </div>
-      {shown.start !== "" && shown.start === shown.end && (
+      {isRefused && (
         <p role="alert" className="error-message">
           {SAME_WINDOW_TIMES}
         </p>

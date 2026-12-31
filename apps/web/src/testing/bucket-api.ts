@@ -77,8 +77,8 @@ function notFound(source: BucketMember["source"]) {
  * built from, or when a source is not in the library, naming the first; the next
  * read lists what it holds now with its counts. `library` is what else can be added, as a bucket would list
  * it. No two members of a bucket share a file here, so a bucket's count is its
- * members' sum, and what of Infomercials is too long for its
- * window is as listed, whatever the window. The break settings the tab reads beside them are the
+ * members' sum without what is too long for the infomercial
+ * window, which is as listed, whatever the window. The break settings the tab reads beside them are the
  * defaults, and the preview lists nothing. Returns what each bucket holds, for a test to change as another
  * browser would.
  */
@@ -99,7 +99,8 @@ export function serveBuckets(
       BUCKETS.map((bucket): ChannelBucket => {
         const members = held.get(bucket) ?? [];
         const clipCount = members.reduce(
-          (sum, each) => sum + each.clipCount,
+          (sum, each) =>
+            sum + each.clipCount - (each.tooLongForWindowCount ?? 0),
           0,
         );
         return {
@@ -109,9 +110,7 @@ export function serveBuckets(
           totalDurationMs: clipCount * 30_000,
           members,
           ...(bucket === "infomercial" && {
-            givesWindow: members.some(
-              (each) => each.clipCount > (each.tooLongForWindowCount ?? 0),
-            ),
+            givesWindow: clipCount > 0,
           }),
         };
       }),

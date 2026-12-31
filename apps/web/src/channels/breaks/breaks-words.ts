@@ -107,11 +107,8 @@ export function bucketCountWords({
   bucket,
   clipCount,
   totalDurationMs,
-  givesWindow,
 }: ChannelBucket): string {
-  // Infomercials that all are too long for the window air no more than none do.
-  if (clipCount === 0 || givesWindow === false)
-    return "Nothing here can air right now.";
+  if (clipCount === 0) return "Nothing here can air right now.";
   const total = `${displayDuration(totalDurationMs)} total`;
   if (clipCount === 1) return `1 ${clipNoun(bucket, 1)}, ${total}.`;
   return `About ${displayCount(clipCount)} different ${clipNoun(bucket, clipCount)}, ${total}.`;

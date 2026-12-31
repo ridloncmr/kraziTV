@@ -352,6 +352,22 @@ describe("resolveBuckets", () => {
       ).resolves.toMatchObject({ givesWindow: true });
     });
 
+    it("could air each file that fits it once, and leaves the rest among the clips", async () => {
+      const catalog = await setup();
+      await catalog.add("paid", [4 * HOUR_MS, HOUR_MS]);
+
+      const resolved = await resolveInfomercials(catalog, [
+        collectionMember("paid"),
+        itemMember("paid-1"),
+        itemMember("paid-2"),
+      ]);
+
+      const ids = (clips: { mediaItemId: string }[] | undefined) =>
+        clips?.map(({ mediaItemId }) => mediaItemId);
+      expect(ids(resolved?.clipsInWindow)).toEqual(["paid-2"]);
+      expect(ids(resolved?.clips)).toEqual(["paid-1", "paid-2"]);
+    });
+
     it("counts no missing file against its member", async () => {
       const catalog = await setup();
       await catalog.add("paid", [999, 4 * HOUR_MS]);

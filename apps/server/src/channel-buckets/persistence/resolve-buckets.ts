@@ -126,6 +126,14 @@ export async function resolveBuckets(
     if (bucket !== "infomercial" || infomercialWindow === null) {
       return { bucket, members: members.map(countFiles), clips };
     }
+    const clipsInWindow = mergeClips(
+      members.map((member) => ({
+        ...member,
+        files: member.files.filter((file) =>
+          canAirInWindow(file, infomercialWindow),
+        ),
+      })),
+    );
     return {
       bucket,
       members: members.map((member) => ({
@@ -133,9 +141,8 @@ export async function resolveBuckets(
         ...countUnusable(member, infomercialWindow),
       })),
       clips,
-      givesWindow: members.some(({ files }) =>
-        files.some((file) => canAirInWindow(file, infomercialWindow)),
-      ),
+      givesWindow: clipsInWindow.length > 0,
+      clipsInWindow,
     };
   });
 }
