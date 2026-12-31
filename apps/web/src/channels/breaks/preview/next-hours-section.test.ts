@@ -203,12 +203,12 @@ it("reads the preview again once a setting is saved, and takes back the estimate
 it("never shows what a read begun before a save answers after it", async () => {
   const { api } = await openBreaks(ADS, (api) => api.hold(PREVIEW));
   await waitFor(() => expect(api.requestsTo(PREVIEW)).toHaveLength(1));
-  serveProgrammingPreview(api, [previewProgram("New", EIGHT, 22)]);
+  serveProgrammingPreview(api, [previewProgram("Finale", EIGHT, 22)]);
   chooseOption(
     await screen.findByRole("combobox", { name: "Longest break" }),
     "5 minutes",
   );
-  await screen.findByText(/New/);
+  await screen.findByText(/Finale/);
 
   await act(async () => {
     api.release(PREVIEW, programmingPreview([PILOT]));
@@ -216,7 +216,7 @@ it("never shows what a read begun before a save answers after it", async () => {
   });
 
   expect(api.requestsTo(PREVIEW)).toHaveLength(2);
-  expect(screen.getByText(/New/)).toBeTruthy();
+  expect(screen.getByText(/Finale/)).toBeTruthy();
   expect(screen.queryByText(/Pilot/)).toBeNull();
 });
 
