@@ -8,7 +8,7 @@ import type { DatabaseSchema } from "../../database/schema/database-schema.js";
 import type { ImmediateTransactionHooks } from "../../database/writes/immediate-transaction.js";
 import { PlayoutService } from "../../playout/playout-service.js";
 import { ScheduleService } from "../../schedules/schedule-service.js";
-import { BREAK_CLIPS } from "../../testing/break-inputs.js";
+import { seedBreaks } from "../../testing/break-fixtures.js";
 import {
   FIXTURE_TIME,
   minutesAfterFixtureTime,
@@ -18,7 +18,6 @@ import { manualClock } from "../../testing/manual-clock.js";
 import { sequentialIds } from "../../testing/record-sources.js";
 import { recordingLog } from "../../testing/recording-log.js";
 import {
-  insertCollectionOfItems,
   readScheduleEntries,
   seedScheduleScenario,
 } from "../../testing/schedule-fixtures.js";
@@ -32,20 +31,6 @@ import { ChannelRepository } from "../repository/channel-repository.js";
 import { SignalPlayoutAdapter } from "./signal-playout-adapter.js";
 import { SqliteTransitionCoordinator } from "./sqlite-transition-coordinator.js";
 
-vi.mock(
-  "../../schedules/persistence/programming-inputs.js",
-  async (importOriginal) => {
-    const { withBreaks } = await import("../../testing/break-inputs.js");
-    const original =
-      await importOriginal<
-        typeof import("../../schedules/persistence/programming-inputs.js")
-      >();
-    return {
-      loadProgrammingInputs: withBreaks(original.loadProgrammingInputs),
-    };
-  },
-);
-
 afterEach(cleanUpTestEnvironment);
 
 const MINUTE = 60_000;
@@ -55,12 +40,11 @@ const at = minutesAfterFixtureTime;
 async function setup() {
   const dataDirectory = await createTemporaryDirectory();
   const { db } = await openTestDatabase(dataDirectory);
-  const { channelId } = await seedScheduleScenario(db, {
+  const { channelId, itemIds } = await seedScheduleScenario(db, {
     items: [22, 23, 24].map((minutes) => ({ durationMs: minutes * MINUTE })),
     source: "chronological",
   });
-  await insertCollectionOfItems(db, "ads", BREAK_CLIPS.ads);
-  await insertCollectionOfItems(db, "promos", BREAK_CLIPS.promos);
+  await seedBreaks(db, itemIds);
   const clock = manualClock(FIXTURE_TIME);
   const schedules = new ScheduleService(db, {
     now: clock.now,

@@ -33,6 +33,14 @@ stale only when its item is gone, was replaced, or ends elsewhere. See the
 2026-12-29 amendment of
 [ADR 0008](0008-shared-active-channel-stream-workers.md).
 
+Amended on 2026-12-31: on a channel that airs breaks, which is stored fewer
+entries at a time, it is the first 40 entries that can keep their IDs. They still
+always hold the next program. An input change to many channels commits with the
+regeneration of the first few, and marks the rest, which are regenerated right
+after, or by whatever generates for them next. An interruption waiting that way
+names the entry the user chose to stop, and stops only that one: once another
+program airs, the channel regenerates from its end as after any change.
+
 ## Context
 
 kraziTV's guide, derived playout timeline, channel state, and stream selection must resolve consistently from the same guide-visible programming. These remain distinct domain concepts, but they cannot disagree about which scheduled program applies at a given time. Regenerating schedule windows on demand can make overlapping queries disagree, especially once random playback is supported.

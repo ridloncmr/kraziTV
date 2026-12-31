@@ -293,8 +293,8 @@ export function registerAssignmentRoutes(
   );
 
   // Reads only: the preview explains an assigned collection's order in its
-  // saved or a proposed mode and never generates. Upcoming selections exist
-  // only for the saved mode.
+  // saved or a proposed mode and never generates, but first lets a change just
+  // made finish. Upcoming selections exist only for the saved mode.
   server.get(
     "/channels/:id/programming-assignments/:assignmentId/preview",
     async (request, reply) => {
@@ -304,6 +304,7 @@ export function registerAssignmentRoutes(
         return sendInvalidRequest(reply, query.error);
       }
       const { mediaCollectionId } = query.data;
+      await schedules.completeCoverage(id, request.log);
       const preview = await schedulePreview.readCollectionPreview(
         id,
         assignmentId,

@@ -5,9 +5,13 @@ A channel is more than its shows. The **Breaks** tab of a channel's
 the ads, the bumpers, and the rest of what plays around the shows. Every
 channel has its own, so a kids' channel can have promos and no commercials.
 
-**Nothing on this tab airs yet.** You can see what each part holds, but the
-channel plays its shows exactly as before. You can fill the buckets now, ready
-for when it does.
+What you put in a bucket airs from the next show on. The show on the air keeps
+the breaks it has. A channel with nothing in its buckets plays its shows back to
+back. [How programming works](How-Programming-Works#breaks) says where breaks go
+and what fills them.
+
+**Infomercials don't air yet.** You can fill that bucket now, ready for when they
+do.
 
 ## The six buckets
 
@@ -95,7 +99,8 @@ When a row gives fewer files than you expect, it may say why:
 | **None of its 12 files can be played right now**         | The files are missing or could not be read. Check that their drive is connected, then scan it in [Media Library](Media-Library) |
 
 Files that can't be played stay in their collection and count again once they
-can. Files that are too short stay there too, but never air.
+can. A clip shorter than 3 seconds never airs, because what follows it could not
+be ready in time. It stays in its collection too.
 
 ## Hours
 
@@ -135,6 +140,14 @@ background, soonest to air first. Click **Break Finder** there to see
 If you paused finding breaks, it waits until you press **Resume** in Break
 Finder. Take out the last commercial and kraziTV stops choosing this channel's
 shows to check. What it already found is kept.
+
+A show that is already in the schedule doesn't change when kraziTV finds places in
+it. Its ads air after it until then, and the places are used as the schedule grows,
+about three days ahead. To use them sooner, change anything about the channel's
+programming.
+
+You can also [set the places yourself](Break-Finder). A break you put in a file's
+first or last 3 seconds airs 3 seconds in from that end.
 
 ## Bumpers
 

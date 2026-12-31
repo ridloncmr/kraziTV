@@ -7,26 +7,26 @@ import type {
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
+import type { DatabaseSchema } from "../../../database/schema/database-schema.js";
+import { runImmediateTransaction } from "../../../database/writes/immediate-transaction.js";
 import {
   FIXTURE_TIME,
   rootFixture,
   titledItemFixture,
-} from "../../testing/catalog-fixtures.js";
-import { channelFixture } from "../../testing/channel-fixtures.js";
-import { sequentialIds } from "../../testing/record-sources.js";
+} from "../../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../../testing/channel-fixtures.js";
+import { sequentialIds } from "../../../testing/record-sources.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
-} from "../../testing/test-environment.js";
+} from "../../../testing/test-environment.js";
 import {
   insertEntryBreaks,
   readClipProgress,
   readEntryBreaks,
   restoreClipProgress,
 } from "./entry-breaks.js";
-import { insertEntries } from "./schedule-repository.js";
+import { insertEntries } from "../schedule-repository.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -201,6 +201,31 @@ describe("clip progress", () => {
       "3 promo",
     ]);
     await expect(readClipProgress(db, CHANNEL)).resolves.toEqual(third);
+  });
+
+  it("reads what a regeneration from an instant would keep, deleting nothing", async () => {
+    const { db, write } = await setup();
+    const first = {
+      lastBreakMediaItemIds: ["ad-1"],
+      shuffles: { commercial: shuffle(0) },
+    };
+    const second = {
+      lastBreakMediaItemIds: ["ad-2"],
+      shuffles: { commercial: shuffle(1), promo: shuffle(0) },
+    };
+    await write([entry(0, first), entry(1, second)]);
+    const { startsAt } = entry(1);
+
+    await expect(readClipProgress(db, CHANNEL, startsAt)).resolves.toEqual(
+      first,
+    );
+    await expect(readClipProgress(db, CHANNEL, startsAt + 1)).resolves.toEqual(
+      second,
+    );
+    await expect(
+      readClipProgress(db, CHANNEL, entry(0).startsAt),
+    ).resolves.toEqual({ lastBreakMediaItemIds: [], shuffles: {} });
+    await expect(readClipProgress(db, CHANNEL)).resolves.toEqual(second);
   });
 
   it("keeps the shuffles of a channel whose last break named nothing", async () => {

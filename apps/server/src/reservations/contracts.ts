@@ -191,7 +191,7 @@ export type ReservationPreview =
       mediaItemIds?: string[];
       /** Where the previewed programming starts: after what airs now. */
       boundary: number;
-      reservations: Reservation[];
+      reservations: readonly Reservation[];
       /** The block the reservation's programs air in; none when nothing fits. */
       reservationBlockId: string | undefined;
       entries: GeneratedScheduleEntry[];

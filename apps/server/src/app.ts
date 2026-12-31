@@ -173,7 +173,7 @@ async function applyProgrammingTimezone(
           programmingTimezone: schedules.programmingTimezone(),
           channelIds: result.channelIds,
         },
-        "Programming timezone changed; regenerated channels with rules",
+        "Programming timezone changed; regenerated the channels whose rules or breaks read it",
       );
     }
   } catch (err) {
@@ -431,6 +431,7 @@ export function buildServer(
       dependencies.catalogRemovals.shutdown(),
       dependencies.channelStreams.shutdown(),
       dependencies.playout.shutdown(),
+      dependencies.schedules.shutdown(),
       dependencies.videoEncoder.stop(),
     ]);
     for (const result of results) {

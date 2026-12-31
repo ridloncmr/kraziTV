@@ -156,7 +156,7 @@ function takeInTurn<Item extends ShuffleItem>(
   progress: ShuffleProgress,
   judge: (item: Item) => TurnVerdict,
 ): Taken<Item> | "stop" | null {
-  const waiting = heldItems(items, progress);
+  const waiting = heldItems(items, seed, progress);
   for (const [index, item] of waiting.entries()) {
     const verdict = judge(item);
     if (verdict === "stop") return "stop";
@@ -180,10 +180,11 @@ function takeInTurn<Item extends ShuffleItem>(
     const isCurrent = cycle === progress.cycle;
     const early = isCurrent ? progress.earlyMediaItemIds : [];
     const spent = new Set(early);
-    const turns = isCurrent
-      ? remainingTurns(items, seed, progress)
-      : cycleOrder(items, seed, cycle);
-    for (const item of turns) {
+    const order = cycleOrder(items, seed, cycle);
+    const first = isCurrent ? firstTurn(order, seed, progress) : 0;
+    for (let turn = first; turn < order.items.length; turn += 1) {
+      const item = order.items[turn];
+      if (item === undefined) break;
       const { mediaItemId } = item;
       if (held.has(mediaItemId) || spent.has(mediaItemId)) continue;
       const verdict = judge(item);
@@ -214,11 +215,15 @@ function idOf({ mediaItemId }: ShuffleItem): string {
 /** The held items still in the set, longest wait first. */
 function heldItems<Item extends ShuffleItem>(
   items: readonly Item[],
-  { heldMediaItemIds }: ShuffleProgress,
+  seed: number,
+  { cycle, heldMediaItemIds }: ShuffleProgress,
 ): readonly Item[] {
   if (heldMediaItemIds.length === 0) return [];
-  const byId = new Map(items.map((item) => [item.mediaItemId, item]));
-  return heldMediaItemIds.flatMap((id) => byId.get(id) ?? []);
+  // Any cycle's order holds them all, and knows where each is.
+  const order = cycleOrder(items, seed, cycle);
+  return heldMediaItemIds.flatMap(
+    (id) => order.items[order.placeOf.get(id) ?? -1] ?? [],
+  );
 }
 
 /** Whether an item's turn in the current cycle is still to come. */
@@ -235,30 +240,35 @@ function isTurnAhead(
   return comparePlaces(placeOf(mediaItemId), placeOf(placeMediaItemId)) > 0;
 }
 
+/** A set's items in the order one cycle takes them, and each one's place in it. */
+interface CycleOrder<Item> {
+  items: readonly Item[];
+  placeOf: ReadonlyMap<string, number>;
+}
+
 /**
- * The items still to take a turn in the current cycle. An item's place comes
- * from its identity alone, so the last one still marks the place after it has
- * left the set.
+ * Where in the current cycle's order its turns still to come begin. An item's
+ * place comes from its identity alone, so the last one still marks the place
+ * after it has left the set.
  */
-function remainingTurns<Item extends ShuffleItem>(
-  items: readonly Item[],
+function firstTurn(
+  { items, placeOf }: CycleOrder<ShuffleItem>,
   seed: number,
   progress: ShuffleProgress,
-): readonly Item[] {
-  const order = cycleOrder(items, seed, progress.cycle);
-  if (progress.placeMediaItemId === null) return order;
-  const place = order.findIndex(
-    (item) => item.mediaItemId === progress.placeMediaItemId,
+): number {
+  if (progress.placeMediaItemId === null) return 0;
+  const place = placeOf.get(progress.placeMediaItemId);
+  if (place !== undefined) return place + 1;
+  const next = items.findIndex(({ mediaItemId }) =>
+    isTurnAhead(seed, progress, mediaItemId),
   );
-  return place === -1
-    ? order.filter((item) => isTurnAhead(seed, progress, item.mediaItemId))
-    : order.slice(place + 1);
+  return next === -1 ? items.length : next;
 }
 
 // Orders already sorted, by the set they are of. A chunk of generation takes
 // thousands of turns from the same sets, and sorting a large bucket for each
 // would block the server for seconds. An order goes when its set does.
-const sortedOrders = new WeakMap<object, Map<string, readonly unknown[]>>();
+const sortedOrders = new WeakMap<object, Map<string, CycleOrder<unknown>>>();
 
 /**
  * The items sorted by their keys for one cycle, and by ID on a tie. The same
@@ -268,13 +278,13 @@ function cycleOrder<Item extends ShuffleItem>(
   items: readonly Item[],
   seed: number,
   cycle: number,
-): readonly Item[] {
-  const orders = sortedOrders.get(items) ?? new Map<string, readonly Item[]>();
+): CycleOrder<Item> {
+  const orders = sortedOrders.get(items) ?? new Map<string, CycleOrder<Item>>();
   sortedOrders.set(items, orders);
   const cacheKey = `${seed}:${cycle}`;
   const known = orders.get(cacheKey);
-  if (known !== undefined) return known as readonly Item[];
-  const order = items
+  if (known !== undefined) return known as CycleOrder<Item>;
+  const sorted = items
     .map((item) => ({ item, key: orderKey(seed, cycle, item.mediaItemId) }))
     .sort((a, b) =>
       comparePlaces(
@@ -283,6 +293,12 @@ function cycleOrder<Item extends ShuffleItem>(
       ),
     )
     .map(({ item }) => item);
+  const order = {
+    items: sorted,
+    placeOf: new Map(
+      sorted.map(({ mediaItemId }, place) => [mediaItemId, place]),
+    ),
+  };
   orders.set(cacheKey, order);
   return order;
 }

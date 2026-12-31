@@ -41,6 +41,18 @@ export async function readItemBreaks(
   return describeItems(rows, now);
 }
 
+/**
+ * Reads them inside the caller's transaction, for generation, which decides
+ * breaks from the same moment as everything else it reads. Whether a retry is
+ * due is not worked out, so `isRequested` means nothing here.
+ */
+export async function readItemBreaksWithin(
+  trx: Kysely<DatabaseSchema>,
+  mediaItemIds: readonly string[],
+): Promise<Map<string, StoredItemBreaks>> {
+  return describeItems(await findRows(trx, mediaItemIds), ANY_TIME);
+}
+
 /** All that is stored about some items' breaks, and one item's own row of it. */
 type ItemRows = Awaited<ReturnType<typeof findRows>>;
 type ItemRow = ItemRows["items"][number];
@@ -203,7 +215,7 @@ export async function summarizeBreaksWithin(
   trx: Kysely<DatabaseSchema>,
   mediaItemIds: readonly string[],
 ): Promise<Map<string, BreakSummary>> {
-  return summarize(describeItems(await findRows(trx, mediaItemIds), ANY_TIME));
+  return summarize(await readItemBreaksWithin(trx, mediaItemIds));
 }
 
 /** Keeps of each item's breaks what a list or filter needs. */

@@ -8,15 +8,15 @@ import type {
 } from "@krazitv/krazi-brain";
 import type { Insertable, Kysely } from "kysely";
 
-import type { ChannelClipProgressTable } from "../../database/schema/channel-clip-progress-table.js";
-import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import type { ScheduleBreakClipTable } from "../../database/schema/schedule-break-clip-table.js";
-import type { ScheduleEntryBreakTable } from "../../database/schema/schedule-entry-break-table.js";
+import type { ChannelClipProgressTable } from "../../../database/schema/channel-clip-progress-table.js";
+import type { DatabaseSchema } from "../../../database/schema/database-schema.js";
+import type { ScheduleBreakClipTable } from "../../../database/schema/schedule-break-clip-table.js";
+import type { ScheduleEntryBreakTable } from "../../../database/schema/schedule-entry-break-table.js";
 import {
   jsonIdList,
   parameterChunks,
-} from "../../database/writes/parameter-chunks.js";
-import type { DeletedEntry } from "../contracts.js";
+} from "../../../database/writes/parameter-chunks.js";
+import type { DeletedEntry } from "../../contracts.js";
 
 // Every function here takes the caller's executor: an entry's breaks and the
 // clip progress after them are written only inside the schedule transaction
@@ -176,13 +176,27 @@ async function deleteSupersededProgress(
 /**
  * Reads the clip progress the channel's last entry left, which generation
  * continues from: each shuffle from its newest row, and what the last break
- * aired from the entry itself. A channel that has aired no clip has neither,
- * which reads back as the start of both.
+ * aired from the entry itself. With `keptBefore`, it is as a regeneration
+ * deleting every entry from there on would leave it, for a preview, which
+ * deletes nothing. A channel that has aired no clip has neither, which reads
+ * back as the start of both.
  */
 export async function readClipProgress(
   trx: Executor,
   channelId: string,
+  keptBefore = Infinity,
 ): Promise<ClipProgress> {
+  // By number, as `restoreClipProgress` deletes.
+  const deleted =
+    keptBefore === Infinity
+      ? undefined
+      : await trx
+          .selectFrom("schedule_entries")
+          .select((eb) => eb.fn.min("sequence_number").as("first"))
+          .where("channel_id", "=", channelId)
+          .where("starts_at", ">=", keptBefore)
+          .executeTakeFirst();
+  const keptBelow = deleted?.first ?? Number.MAX_SAFE_INTEGER;
   const rows = await trx
     .selectFrom("channel_clip_progress as row")
     .select(["row.cycle_key", "row.progress"])
@@ -194,6 +208,7 @@ export async function readClipProgress(
           inner.fn.max<number>("newest.sequence_number").as("latest"),
         )
         .where("newest.channel_id", "=", channelId)
+        .where("newest.sequence_number", "<", keptBelow)
         .whereRef("newest.cycle_key", "=", "row.cycle_key"),
     )
     .execute();
@@ -201,6 +216,7 @@ export async function readClipProgress(
     .selectFrom("schedule_entries")
     .select("last_break_media_item_ids")
     .where("channel_id", "=", channelId)
+    .where("sequence_number", "<", keptBelow)
     .orderBy("sequence_number", "desc")
     .limit(1)
     .executeTakeFirst();

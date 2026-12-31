@@ -50,6 +50,8 @@ export const scheduleStateFixture: Insertable<ChannelScheduleStateTable> = {
   programming_seed: 654_321,
   rebuild_count: 0,
   last_rebuild_key: null,
+  pending_rebuild: null,
+  pending_interrupt_entry_id: null,
   created_at: FIXTURE_TIME,
   updated_at: FIXTURE_TIME,
 };

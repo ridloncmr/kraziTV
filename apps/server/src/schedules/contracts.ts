@@ -56,9 +56,10 @@ export type ScheduleChangeReason =
  * time, and names the channels whose schedules the write affects.
  * `interruptedChannelIds` names the affected channels whose airing entry
  * the user explicitly chose to interrupt; ADR 0003 allows nothing else to.
- * `afterRegeneration` runs in the same transaction once every affected
- * channel's first chunk is written, for work that needs the regenerated
- * schedule, such as purging media no entry holds any more. It receives the
+ * `afterRegeneration` runs in the same transaction once the affected channel's
+ * first chunk is written, for work that needs the regenerated schedule. Only a
+ * change that affects one channel may have one, since the rest of several
+ * channels are rebuilt after the commit. It receives the
  * channels whose revision this commit already advanced, so it never
  * advances one twice (ADR 0003).
  */
@@ -94,6 +95,15 @@ export interface ScheduleState {
   programmingSeed: number;
   /** Fresh rebuilds so far; each starts new programming decisions. */
   rebuildCount: number;
+  /**
+   * How the schedule must still be rebuilt after an input change that committed
+   * without it, keeping what airs or interrupting it; null when nothing waits.
+   */
+  pendingRebuild:
+    | { kind: "regenerate" }
+    /** Interrupts this entry only, and only while it airs (ADR 0003). */
+    | { kind: "interrupt"; scheduleEntryId: string }
+    | null;
   /** The effective time of the last schedule mutation. */
   updatedAt: number;
 }

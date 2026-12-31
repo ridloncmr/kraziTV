@@ -5,7 +5,6 @@ import {
   deriveChannelSeed,
   deriveProgrammingSeed,
   findRegenerationBoundary,
-  generateProgramming,
   orderFingerprint,
   SCHEDULE_HORIZON_MS,
 } from "@krazitv/krazi-brain";
@@ -47,7 +46,9 @@ import {
 import {
   insertEntryBreaks,
   restoreClipProgress,
-} from "./persistence/entry-breaks.js";
+} from "./persistence/breaks/entry-breaks.js";
+import { generateInTurns } from "./persistence/breaks/generate-in-turns.js";
+import { readProgramBreakPoints } from "./persistence/breaks/program-break-points.js";
 import {
   deleteEmptyBlocks,
   insertBlocks,
@@ -63,23 +64,48 @@ import {
   insertEntries,
   listEnabledChannelIds,
   loadScheduleState,
+  markPendingRebuild,
   updateScheduleState,
 } from "./persistence/schedule-repository.js";
 import {
   findAiringItem,
   readAiringAt,
 } from "../playout/persistence/playout-reads.js";
+import { findEntryStartsAt } from "../playout/persistence/playout-repository.js";
 import { clearUnstartedInterruptions } from "../reservations/persistence/reservation-rows.js";
 import {
   programmingTimezoneChange,
-  recordTimezoneUnlessRulesNeedIt,
+  recordTimezoneUnlessNeeded,
 } from "./timezone-change.js";
+
+/** What a caller may do while an input change is under way. Neither may throw. */
+interface InputChangeListeners<T> {
+  /** Given the committed value, so it can act the moment the change stands. */
+  onCommitted?: (value: T) => void;
+  /**
+   * Told of each channel whose airing program was just replaced, once that has
+   * committed and without waiting for other channels. Never told of one whose
+   * rebuild failed, or whose program had ended by then.
+   */
+  onInterrupted?: (channelId: string) => void;
+}
+
+/** A channel an input change left to rebuild, and the entry to interrupt, if any. */
+interface WaitingChannel {
+  channelId: string;
+  interruptsEntryId: string | null;
+}
 
 interface ScheduleServiceOptions extends RecordSources {
   /** Names generated blocks; separate from entry IDs so tests can name each. */
   createBlockId?: (() => string) | undefined;
-  /** Caps the entries one transaction inserts; defaults to 500. */
+  /** Caps the entries one transaction inserts; defaults to 500, or 40 with breaks. */
   entriesPerTransaction?: number | undefined;
+  /**
+   * How long an input change's own transaction goes on starting channels, in
+   * milliseconds; a test sets it to split a change or keep it whole.
+   */
+  inputChangeMs?: number | undefined;
   /** Passed to every immediate transaction; a test pause point. */
   transactionHooks?: ImmediateTransactionHooks | undefined;
   /**
@@ -100,6 +126,14 @@ interface ScheduleServiceOptions extends RecordSources {
 // under SQLite's bound-variable limit.
 const ENTRIES_PER_TRANSACTION = 500;
 
+// An entry with breaks costs far more to plan and store, and a commit at a
+// boundary waits for a whole transaction. This many keep one well under the
+// quarter of a second a stream can spare (breaks and branding spec 0004).
+const ENTRIES_WITH_BREAKS_PER_TRANSACTION = 40;
+
+// What a stream can spare, less what the last channel started may take.
+const INPUT_CHANGE_MS = 50;
+
 /**
  * The only writer of schedule entries and their breaks, generated programming
  * blocks, schedule state, and collection and clip progress, apart from catalog
@@ -117,9 +151,17 @@ export class ScheduleService {
   readonly #createId: () => string;
   readonly #createBlockId: () => string;
   readonly #entriesPerTransaction: number;
+  readonly #inputChangeMs: number;
   readonly #transactionHooks: ImmediateTransactionHooks | undefined;
   readonly #programmingTimezone: string;
   readonly #onProgrammingChanged: (() => void) | undefined;
+  /** Settles once every transaction asked for so far is over. */
+  #lastTurn: Promise<unknown> = Promise.resolve();
+  /** Settles once the coverage input changes left short is complete. */
+  #completing: Promise<void> = Promise.resolve();
+  /** The channels whose last chunk left their coverage short, until it is complete. */
+  readonly #leftShort = new Set<string>();
+  #closed = false;
 
   // Clock, IDs, chunk size, hooks, and timezone are injectable so tests stay deterministic.
   constructor(
@@ -137,21 +179,23 @@ export class ScheduleService {
       this.#entriesPerTransaction,
       "entriesPerTransaction",
     );
+    this.#inputChangeMs = options.inputChangeMs ?? INPUT_CHANGE_MS;
     this.#transactionHooks = options.transactionHooks;
     this.#programmingTimezone = options.programmingTimezone ?? "UTC";
     this.#onProgrammingChanged = options.onProgrammingChanged;
   }
 
   /**
-   * Applies the programming timezone at startup: records it when no
-   * channel has a rule, and otherwise, when it changed, regenerates the
-   * channels with rules after their airing entries in one input change.
+   * Applies the programming timezone at startup: records it when no channel's
+   * programming reads it, and otherwise, when it changed, regenerates the
+   * channels whose rules or breaks do after their airing entries in one input
+   * change.
    * Returns undefined when nothing needed regenerating.
    */
   async applyProgrammingTimezone(log: ScheduleLog) {
     const timeZone = this.#programmingTimezone;
     const needed = await this.#immediate((trx) =>
-      recordTimezoneUnlessRulesNeedIt(trx, timeZone),
+      recordTimezoneUnlessNeeded(trx, timeZone),
     );
     if (!needed) return undefined;
     return this.applyInputChange(
@@ -192,6 +236,7 @@ export class ScheduleService {
       const chunk = await this.#immediate((trx) =>
         this.#extendChunk(trx, channelId, log, through),
       );
+      this.#noteCoverage(chunk);
       warnIfGapRepaired(chunk, log);
       if (chunk.result.kind !== "extended") return chunk.result;
     }
@@ -250,24 +295,29 @@ export class ScheduleService {
   }
 
   /**
-   * Commits a scheduling input write together with each affected channel's
-   * first chunk in one immediate transaction, because no later check could
-   * detect a schedule generated from stale programming. A channel that
-   * already has a schedule regenerates from its boundary; one without gets
-   * its first chunk, and one the user chose to interrupt is rebuilt from the
-   * effective time instead. The change's `afterRegeneration` step then runs
-   * in the same transaction. Completes coverage after the commit, first
-   * handing the committed value to `onCommitted`, so a caller can act on a
-   * change the moment it stands, and last reporting that programming changed,
-   * if any channel's did. Returns the change's value.
+   * Commits a scheduling input write in one immediate transaction with the
+   * first chunk of each affected channel there is time for, because no later
+   * check could detect a schedule generated from stale programming. Every
+   * stream waits for that transaction, so the channels it has no time for are
+   * marked in it as waiting, and each is rebuilt in one of its own right after;
+   * should that fail, whatever generates for the channel next does it first. A
+   * channel that already has a schedule regenerates from its boundary; one
+   * without gets its first chunk, and one the user chose to interrupt is rebuilt
+   * from the effective time instead, before the others. The change's
+   * `afterRegeneration` step runs in the change's own transaction, so only a
+   * change of one channel may have one. Returns the change's value once every
+   * channel is on its new schedule and reports that programming changed, if any
+   * channel's did. The rest of each one's coverage is generated after that, since
+   * with many channels it takes longer than a browser waits for an answer.
    */
   async applyInputChange<T>(
     log: ScheduleLog,
     reason: ScheduleChangeReason,
     change: ScheduleInputChange<T>,
-    onCommitted?: (value: T) => void,
+    { onCommitted, onInterrupted }: InputChangeListeners<T> = {},
   ): Promise<T> {
-    const { value, chunks } = await this.#immediate(async (trx) => {
+    const { value, chunks, waiting } = await this.#immediate(async (trx) => {
+      const startedAt = performance.now();
       // Computed before the change runs, when its affected channels are still
       // unknown, so it clamps to the latest mutation on any channel and can
       // never fall behind any of their schedules.
@@ -278,9 +328,15 @@ export class ScheduleService {
       );
       const changed = await change(trx, effectiveNow);
       const interrupted = new Set(changed.interruptedChannelIds);
+      // Interrupted first: their viewers wait for the new schedule.
+      const affected = [
+        ...new Set([...interrupted, ...changed.affectedChannelIds]),
+      ];
       const chunks: ChannelChunk[] = [];
       await withSharedReads(trx, async () => {
-        for (const channelId of new Set(changed.affectedChannelIds)) {
+        for (const channelId of affected) {
+          const isLate = performance.now() - startedAt >= this.#inputChangeMs;
+          if (chunks.length > 0 && isLate) break;
           // Generating many channels in one turn would hold up every stream.
           if (chunks.length > 0) await yieldToEventLoop();
           chunks.push(
@@ -308,14 +364,74 @@ export class ScheduleService {
             .map((chunk) => chunk.channelId),
         ),
       );
-      return { value: changed.value, chunks };
+      const waiting: WaitingChannel[] = [];
+      for (const channelId of affected.slice(chunks.length)) {
+        const airing = interrupted.has(channelId)
+          ? await readAiringAt(trx, channelId, effectiveNow)
+          : undefined;
+        const interruptsEntryId =
+          airing?.kind === "program" ? airing.scheduleEntryId : null;
+        await markPendingRebuild(
+          trx,
+          channelId,
+          interruptsEntryId === null
+            ? { kind: "regenerate" }
+            : { kind: "interrupt", scheduleEntryId: interruptsEntryId },
+          effectiveNow,
+        );
+        waiting.push({ channelId, interruptsEntryId });
+      }
+      return { value: changed.value, chunks, waiting };
     });
     onCommitted?.(value);
-
-    // A failure here is logged, not thrown: the change already stands, and
-    // the next ensure resumes from the committed chunk.
     for (const chunk of chunks) {
-      await yieldToEventLoop();
+      const { channelId, regeneration } = chunk;
+      this.#noteCoverage(chunk);
+      if (regeneration?.interruptedFrom !== undefined) {
+        onInterrupted?.(channelId);
+      }
+    }
+    for (const channel of waiting) {
+      const { channelId } = channel;
+      try {
+        const { chunk, wasInterrupted } = await this.#immediate((trx) =>
+          this.#rebuildWaiting(trx, channel, log),
+        );
+        chunks.push(chunk);
+        this.#noteCoverage(chunk);
+        if (wasInterrupted) onInterrupted?.(channelId);
+      } catch (err) {
+        log.warn(
+          { channelId, reason, err },
+          "Schedule input change committed but rebuilding a channel failed; its next extension tries again",
+        );
+      }
+    }
+
+    for (const chunk of chunks) {
+      if (chunk.result.kind === "extended") {
+        this.#completeLater(chunk, reason, log);
+      } else {
+        await this.#finishChunk(chunk, reason, log);
+      }
+    }
+    if (chunks.length > 0) this.#onProgrammingChanged?.();
+    return value;
+  }
+
+  /**
+   * Completes a channel's coverage once what earlier changes left short is
+   * complete. A failure is logged, not thrown: the change already stands, and
+   * the next ensure resumes from the committed chunk, as it does for a channel
+   * shutdown leaves short.
+   */
+  #completeLater(
+    chunk: ChannelChunk,
+    reason: ScheduleChangeReason,
+    log: ScheduleLog,
+  ): void {
+    this.#completing = this.#completing.then(async () => {
+      if (this.#closed) return;
       try {
         await this.#finishChunk(chunk, reason, log);
       } catch (err) {
@@ -324,9 +440,78 @@ export class ScheduleService {
           "Schedule input change committed but completing coverage failed",
         );
       }
+    });
+  }
+
+  /**
+   * Completes one channel's coverage now if an input change left it short, for a
+   * read that must see all of it and may otherwise write nothing. Any other
+   * channel is left as it is, and none waits for the channels ahead of it.
+   */
+  async completeCoverage(channelId: string, log: ScheduleLog): Promise<void> {
+    if (this.#leftShort.has(channelId)) {
+      await this.ensureCoverage(channelId, log);
     }
-    if (chunks.length > 0) this.#onProgrammingChanged?.();
-    return value;
+  }
+
+  /** Remembers whether a committed chunk left its channel's coverage short. */
+  #noteCoverage({ channelId, result }: ChannelChunk): void {
+    if (result.kind === "extended") this.#leftShort.add(channelId);
+    else this.#leftShort.delete(channelId);
+  }
+
+  /** Resolves once the coverage that input changes so far left short is complete. */
+  coverageCompleted(): Promise<void> {
+    return this.#completing;
+  }
+
+  /**
+   * Starts completing no more coverage and lets the channel under way finish, so
+   * the database can close afterwards.
+   */
+  async shutdown(): Promise<void> {
+    this.#closed = true;
+    await this.coverageCompleted();
+  }
+
+  /**
+   * Rebuilds a channel an input change left waiting, and says whether the entry
+   * it was to interrupt is gone. One that something else has rebuilt since, such
+   * as a viewer's lookup, has nothing left to do, but may have been interrupted
+   * by that.
+   */
+  async #rebuildWaiting(
+    trx: Kysely<DatabaseSchema>,
+    { channelId, interruptsEntryId }: WaitingChannel,
+    log: ScheduleLog,
+  ): Promise<{ chunk: ChannelChunk; wasInterrupted: boolean }> {
+    const chunk = await this.#rebuildIfPending(trx, channelId, log);
+    return {
+      chunk,
+      wasInterrupted:
+        interruptsEntryId !== null &&
+        (await findEntryStartsAt(trx, channelId, interruptsEntryId)) ===
+          undefined,
+    };
+  }
+
+  /** Rebuilds a channel whose schedule still waits for it. */
+  async #rebuildIfPending(
+    trx: Kysely<DatabaseSchema>,
+    channelId: string,
+    log: ScheduleLog,
+  ): Promise<ChannelChunk> {
+    const state = await loadScheduleState(trx, channelId);
+    if (state?.pendingRebuild === null) {
+      return { channelId, result: { kind: "extended" } };
+    }
+    const effectiveNow = clampToLastMutation(
+      this.#now(),
+      state?.updatedAt,
+      log,
+      { channelId },
+    );
+    return this.#firstChunkAfterInput(trx, channelId, log, effectiveNow);
   }
 
   /**
@@ -404,6 +589,29 @@ export class ScheduleService {
   }
 
   /**
+   * Rebuilds a scheduled channel as an input change asked for: from its
+   * regeneration boundary, unless one still waiting was to interrupt what airs.
+   * Any later program than the one the owner chose to stop plays to its end.
+   */
+  async #regenerateChunk(
+    trx: Kysely<DatabaseSchema>,
+    state: ScheduleState,
+    effectiveNow: number,
+    target: number,
+  ): Promise<ChannelChunk> {
+    const { channelId, pendingRebuild } = state;
+    const airing =
+      pendingRebuild?.kind === "interrupt"
+        ? await readAiringAt(trx, channelId, effectiveNow)
+        : undefined;
+    return airing?.kind === "program" &&
+      pendingRebuild?.kind === "interrupt" &&
+      airing.scheduleEntryId === pendingRebuild.scheduleEntryId
+      ? this.#interruptChunk(trx, state, effectiveNow, target)
+      : this.#rebuildFromBoundary(trx, state, effectiveNow, target);
+  }
+
+  /**
    * Rebuilds a scheduled channel from the regeneration boundary in the
    * caller's transaction. What airs is never touched (ADR 0003, ADR 0024):
    * entries from the end of the airing program or planned off-air time, or from
@@ -412,7 +620,7 @@ export class ScheduleService {
    * entry starting after now but before the boundary goes too: only a
    * withdrawn cut or a deleted early end leaves one (ADR 0015).
    */
-  async #regenerateChunk(
+  async #rebuildFromBoundary(
     trx: Kysely<DatabaseSchema>,
     state: ScheduleState,
     effectiveNow: number,
@@ -525,12 +733,16 @@ export class ScheduleService {
       nextSequenceNumber: chunk?.nextSequenceNumber ?? state.nextSequenceNumber,
       scheduleRevision: state.scheduleRevision + (changed ? 1 : 0),
       programmingRevision: state.programmingRevision + (changed ? 1 : 0),
+      pendingRebuild: null,
       updatedAt: effectiveNow,
     };
     // With nothing deleted, coverage already ends at or before the boundary,
     // so an untouched schedule keeps its state: a lapsed channel that cannot
     // be scheduled must keep where its coverage truly ended.
     if (changed) await updateScheduleState(trx, next);
+    else if (state.pendingRebuild !== null) {
+      await updateScheduleState(trx, { ...state, pendingRebuild: null });
+    }
 
     return {
       channelId,
@@ -585,8 +797,9 @@ export class ScheduleService {
   }
 
   /**
-   * Extends an admitted channel by one chunk, or repairs it from the
-   * effective time when its coverage already ended. Split from admission so
+   * Extends an admitted channel by one chunk, repairs it from the effective
+   * time when its coverage already ended, or rebuilds it when an input change
+   * left it waiting. Split from admission so
    * `regenerate` can give a channel without state its first chunk without
    * admitting it twice.
    */
@@ -599,7 +812,11 @@ export class ScheduleService {
       channelId,
       result,
     });
-    if (state !== undefined && state.lastGeneratedThrough <= effectiveNow) {
+    if (
+      state !== undefined &&
+      (state.pendingRebuild !== null ||
+        state.lastGeneratedThrough <= effectiveNow)
+    ) {
       return this.#regenerateChunk(trx, state, effectiveNow, target);
     }
     const coverage = checkCoverage(state, target);
@@ -639,6 +856,7 @@ export class ScheduleService {
       programmingRevision: state?.programmingRevision ?? 1,
       programmingSeed,
       rebuildCount,
+      pendingRebuild: null,
       updatedAt: effectiveNow,
     };
     await (state === undefined
@@ -671,18 +889,27 @@ export class ScheduleService {
       channelId,
       start.startsAt,
     );
-    const generated = generateProgramming({
-      channelSeed: start.seed,
-      programmingSeed: start.programmingSeed,
-      rebuildCount: start.rebuildCount,
-      ...inputs,
-      timeZone: this.#programmingTimezone,
-      startsAt: start.startsAt,
-      through: target,
-      nextSequenceNumber: start.nextSequenceNumber,
-      maxEntries: this.#entriesPerTransaction,
-      createBlockId: this.#createBlockId,
-    });
+    const generated = await generateInTurns(
+      {
+        channelSeed: start.seed,
+        programmingSeed: start.programmingSeed,
+        rebuildCount: start.rebuildCount,
+        ...inputs,
+        timeZone: this.#programmingTimezone,
+        startsAt: start.startsAt,
+        through: target,
+        nextSequenceNumber: start.nextSequenceNumber,
+        maxEntries:
+          inputs.breaks === undefined
+            ? this.#entriesPerTransaction
+            : Math.min(
+                this.#entriesPerTransaction,
+                ENTRIES_WITH_BREAKS_PER_TRANSACTION,
+              ),
+        createBlockId: this.#createBlockId,
+      },
+      (mediaItemIds) => readProgramBreakPoints(trx, mediaItemIds),
+    );
     if (generated.kind === "unschedulable") return generated;
 
     await insertBlocks(trx, channelId, generated.blocks, effectiveNow);
@@ -747,10 +974,18 @@ export class ScheduleService {
     return { kind: "admitted", state, effectiveNow, target };
   }
 
-  /** Runs `work` holding write authority, with the hooks every mutation shares. */
+  /**
+   * Runs `work` holding write authority, with the hooks every mutation shares.
+   * One runs at a time, with a turn of the event loop after each, so a stream
+   * that needs the database never waits behind more than one of them.
+   */
   #immediate<T>(work: (trx: Kysely<DatabaseSchema>) => Promise<T>): Promise<T> {
-    return runImmediateTransaction(this.#db, work, {
-      hooks: this.#transactionHooks,
-    });
+    const turn = this.#lastTurn.then(() =>
+      runImmediateTransaction(this.#db, work, {
+        hooks: this.#transactionHooks,
+      }),
+    );
+    this.#lastTurn = turn.catch(() => undefined).then(() => yieldToEventLoop());
+    return turn;
   }
 }

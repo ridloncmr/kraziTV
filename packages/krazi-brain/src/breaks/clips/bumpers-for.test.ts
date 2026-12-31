@@ -128,6 +128,16 @@ describe("the bumpers that can serve a program", () => {
     );
   });
 
+  it("are one list for each side and show, whose sorted orders the shuffle keeps", () => {
+    const bumpers = [...GOING, ...OWNERS, ...own("a"), ...own("b")];
+    const clips = (direction: "out" | "in", key: string | null) =>
+      bumpersFor(bumpers, direction, key).clips;
+
+    expect(clips("in", "a")).toBe(clips("in", "a"));
+    expect(clips("in", "a")).not.toEqual(clips("in", "b"));
+    expect(clips("in", null)).not.toEqual(clips("out", null));
+  });
+
   it("going to a break serve every show when made for none", () => {
     for (const key of ["a", "b", null]) {
       expect(bumpersFor(all, "out", key).clips).toEqual(GOING);
