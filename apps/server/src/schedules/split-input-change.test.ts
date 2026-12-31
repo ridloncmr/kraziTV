@@ -273,6 +273,31 @@ describe("an input change to many channels", () => {
     });
   });
 
+  it("finishes the channel under way at a shutdown, and starts no other", async () => {
+    const { db, service, transactions, log } = await setup(20);
+    await service.applyInputChange(
+      log,
+      "membership_changed",
+      dropSecondEpisode(),
+    );
+
+    await service.shutdown();
+
+    const { count } = transactions;
+    const covered = await db
+      .selectFrom("channel_schedule_states")
+      .select("channel_id")
+      .where(
+        "last_generated_through",
+        ">=",
+        T0 + 10 * MINUTE + SCHEDULE_HORIZON_MS,
+      )
+      .execute();
+    expect(covered.length).toBeLessThanOrEqual(1);
+    await service.coverageCompleted();
+    expect(transactions.count).toBe(count);
+  });
+
   it.each(["a restart", "the next extension"])(
     "never interrupts a later program than the one the owner chose, after %s",
     async (cause) => {
