@@ -11,6 +11,11 @@ Amended on 2026-12-29: an entry's first item and off-air time no longer keep
 the strict revision check either; only a promo does. See the 2026-12-29
 amendment of [ADR 0008](0008-shared-active-channel-stream-workers.md).
 
+Amended on 2026-12-30: a clip whose own loudness is not measured is never
+raised, but in a break inside a show measured quieter than typical it is lowered
+by the difference, as if it were typical, since it may be louder than anyone
+knows. Everywhere else, the break after a show included, it keeps its own volume.
+
 Amends [ADR 0003](0003-materialized-schedule-entries.md)'s entry end and
 transition revalidation,
 [ADR 0008](0008-shared-active-channel-stream-workers.md)'s rule that a new schedule
