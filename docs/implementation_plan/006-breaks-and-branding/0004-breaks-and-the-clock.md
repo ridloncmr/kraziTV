@@ -1205,11 +1205,19 @@ about a third of the time or less, a channel with breaks is stored 40 entries at
 time, and an input change to many channels rebuilds most of them after its own
 transaction, one at a time.
 
-Times on the development machine, with 1,000 members and the clips of the table
-below, while one channel streamed and another agent's work ran: a transaction
-took 198 ms at most and a read waited 161 ms at most, in changes to 20 channels
-and of the timezone. Commits were 101 ms late at most, and an FFmpeg process that
-takes 2.75 s to start was always ready before its boundary.
+Times on the development machine, with 1,000 members and the 2,750 clips of the
+table below, over 72 hours, while one channel streamed and other agents worked. A
+simulated FFmpeg process took 2.75 s to start, and was always ready before its
+boundary. "Busy" is as in the table below.
+
+| Longest of each run                                 | 22-minute programs | 4 minutes, busy |
+| --------------------------------------------------- | ------------------ | --------------- |
+| A transaction, in a change to 20 channels           | 171 ms             | 240 ms          |
+| A transaction, in a change of timezone              | 198 ms             | 209 ms          |
+| A read's wait, in either                            | 161 ms             | 222 ms          |
+| A hold of the event loop, in either or in a preview | 172 ms             | 222 ms          |
+| A commit's lateness                                 | 101 ms             | 123 ms          |
+| The whole change to 20 channels, 72 hours each      | 7.7 s              | 29 s            |
 
 Decided without the owner:
 
@@ -1217,7 +1225,8 @@ Decided without the owner:
   and viewers are about ten seconds behind.
 - Channels a change has not rebuilt yet are marked in migration `058`, so the later
   migrations moved up by one. Until its turn, some seconds at most, a channel
-  still airs and lists its old schedule.
+  still airs and lists its old schedule. The request answers only once every
+  channel has its 72 hours.
 - A new programming timezone lets a channel with breaks but no rule go on with its
   turn, because clips never chose a program.
 
