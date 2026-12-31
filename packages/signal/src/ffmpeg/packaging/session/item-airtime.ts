@@ -58,7 +58,8 @@ export class ItemAirtime {
    * How long after `now` an item whose process ended needs a card. One cut off
    * needs it as what it sent runs out: sooner puts the viewer behind the
    * schedule for good, and later takes time they never get back. One that filled
-   * its airtime needs it only if the boundary is late, after the usual silence.
+   * its airtime needs it only if the boundary is late, after the usual silence,
+   * and no sooner than it runs out, which a late start of its own puts off.
    * Undefined leaves that silence alone, when there is nothing to compare.
    */
   cardDelayMs(
@@ -70,9 +71,12 @@ export class ItemAirtime {
     if (sent === undefined) return undefined;
     const cutOff =
       sent.airtimeEndsAt - Math.max(now, sent.runsOutAt) > SHORTEST_CARD_MS;
+    const beforeRunningOut = sent.runsOutAt - CARD_START_MS;
+    const silentTooLong =
+      Math.max(now, sent.airtimeEndsAt - READ_AHEAD_MS) + this.stallTimeoutMs;
     const cardAt = cutOff
-      ? sent.runsOutAt - CARD_START_MS
-      : Math.max(now, sent.airtimeEndsAt - READ_AHEAD_MS) + this.stallTimeoutMs;
+      ? beforeRunningOut
+      : Math.max(silentTooLong, beforeRunningOut);
     return Math.max(0, cardAt - now);
   }
 

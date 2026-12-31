@@ -392,22 +392,26 @@ describe("when the stand-in for an item whose file ends early starts", () => {
     await stopSession(session, before, card);
   });
 
-  it("counts a cut-off item from its commit when a card covered its late boundary", async () => {
-    const { session, spawner, timers, started, card } = await airEndedEarly(
-      4_500,
-      4_000,
-      true,
-    );
-    const clipCard = new FakeProcess();
-    spawner.enqueue(clipCard);
+  it.each([{ lateMs: 4_000 }, { lateMs: 7_000 }])(
+    "counts a cut-off item from its commit when a card covered its boundary, $lateMs ms late, and the next is late too",
+    async ({ lateMs }) => {
+      // Five seconds of file and its held frame, as a ten-second clip cut in half.
+      const { session, spawner, timers, started, card } = await airEndedEarly(
+        8_500,
+        lateMs,
+        true,
+      );
+      const clipCard = new FakeProcess();
+      spawner.enqueue(clipCard);
 
-    // The viewer still had the card, then gets 4.5 s of the clip.
-    timers.advanceBy(3_499);
-    expect(started()).toEqual(["program", "program", "card"]);
-    timers.advanceBy(1);
-    expect(started()).toEqual(["program", "program", "card", "card"]);
-    await stopSession(session, card, clipCard);
-  });
+      // The viewer had the card until the commit, then gets 8.5 s of the clip.
+      timers.advanceBy(7_499);
+      expect(started()).toEqual(["program", "program", "card"]);
+      timers.advanceBy(1);
+      expect(started()).toEqual(["program", "program", "card", "card"]);
+      await stopSession(session, card, clipCard);
+    },
+  );
 
   it("gives an item committed after its airtime the usual silence, so the next one is not carded with it", async () => {
     const { session, spawner, timers, started, card } = await airEndedEarly(

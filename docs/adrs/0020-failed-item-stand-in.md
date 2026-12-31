@@ -212,7 +212,8 @@ viewer what it was short of, for good.
 - **After a card that covered a late boundary, an item counts from its commit**,
   not from when it was due. The card kept the viewer supplied until then, so
   counting from the due time started the next card too early: two such clips with
-  boundaries 4 s late left the viewer 4.2 s behind.
+  boundaries 4 s late left the viewer 4.2 s behind. Nor does a card for a late
+  boundary start before what the item sent is about to run out.
 - **An item that filled its airtime gets a card only when its boundary is late**,
   about 1.5 s or more. Its silence counts from no sooner than 3.5 s before the
   boundary, when a whole file is all sent, though a cut-off one may have sent
@@ -257,7 +258,9 @@ schedule the viewer was at its end. One run each; a range is two:
 - **Being behind the schedule adds up, and nothing catches it up** until the
   viewer tunes again, because a splice only moves later items forward
   ([ADR 0021](0021-continuous-splice-timestamps.md)). What is left is about
-  0.03 s for each clip, cut off or good.
+  0.03 s for each clip, cut off or good, and up to about half a second once after
+  a run of cut-off clips: a small picture's card starts sooner than the second
+  allowed for it, and only the next cut-off item takes that back.
 - **A file missing between 3.5 and about 3.7 s gets no card**, and costs the
   viewer up to 0.15 s each time. What the items before it ran over counts as sent,
   up to half a second, so after a long run of splices the range reaches about
