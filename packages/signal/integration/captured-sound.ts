@@ -65,6 +65,21 @@ export function longestSoundHoleMs(capture: Buffer): number {
   return Math.max(...holesS) * 1_000;
 }
 
+/** When a recording's tone comes back after each quiet moment of a tenth of a second or more, in seconds. */
+export function toneReturns(recording: Buffer): number[] {
+  const report = runFfmpeg(
+    [
+      ...["-i", "pipe:0", "-vn", "-af", "silencedetect=n=-30dB:d=0.1"],
+      ...["-f", "null", "-"],
+    ],
+    "FFmpeg could not listen for the recording's quiet moments",
+    recording,
+  );
+  return [...report.matchAll(/silence_end: ([\d.]+)/g)].map(([, atS]) =>
+    Number(atS),
+  );
+}
+
 /**
  * How loud a recording is, or a part of it in seconds from its first sound
  * frame: the integrated loudness the break scan measures files by.

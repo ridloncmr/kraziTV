@@ -21,6 +21,9 @@ the balance between its speakers can flatten for a moment. And the first 0.1 s o
 so of a raised clip gets less of the raise. The review worked these two out in a
 model of the filter, not in FFmpeg.
 
+Amended on 2026-12-31: the timeline grows about 33 ms at every join, not 27, and
+between ordinary programs too. See [Consequences](#consequences).
+
 Amends [ADR 0003](0003-materialized-schedule-entries.md)'s entry end and
 transition revalidation,
 [ADR 0008](0008-shared-active-channel-stream-workers.md)'s rule that a new schedule
@@ -194,8 +197,11 @@ The owner agreed to these on 2026-12-27. All are kraziBrain's.
   the timeline by 2.7 s; since 2026-12-30 its last frame and then the card fill
   its airtime. What it can still cost is in
   [ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-file-that-ends-early).
-- The timeline grew about 27 ms at each splice after the first, so a viewer who
-  stays tuned slowly falls further behind the live edge.
+- The timeline grows about 33 ms at every join, between ordinary programs too, so
+  a viewer who stays tuned falls about 24 s behind in a day of 30 joins an hour.
+  The schedule does not move, and tuning again starts afresh.
+  [What it costs and what a cure needs](../knowledge_base/break-splice-spike.md#the-lag-at-each-join)
+  is in the spike's notes.
 - Changing the prepare lead changes how short a clip may be, and how near an end
   a break may air.
 
