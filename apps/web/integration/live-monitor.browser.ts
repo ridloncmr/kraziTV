@@ -62,6 +62,7 @@ const CARTOON = {
   airsAt: 0,
   playDurationMs: 1_200_000,
   blackTailMs: 0,
+  stopsMidMedia: false,
 } satisfies SignalPlayoutItem;
 const PROCESSOR: CurrentEncoder = { hardware: null, because: "none_found" };
 
