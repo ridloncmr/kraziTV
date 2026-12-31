@@ -8,8 +8,8 @@ import {
   createPackagerHarness,
   fail,
   initialItem,
+  opening,
   stopSession,
-  usablePacket,
   VAAPI,
   write,
 } from "../../../testing/packager-harness.js";
@@ -23,26 +23,48 @@ import {
 } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 
 const LEAD_MS = 3_000;
-/** What every item airs for: under the five silent seconds that bring a card. */
+/** What an item airs for: under the five silent seconds that bring a card. */
 const AIRTIME_MS = 4_000;
+/** Long enough to crash and still have enough left to start again. */
+const LONG_MS = 20_000;
 /** What each process sends beyond what it was asked for: AAC's first frame and its rounding. */
 const OVERRUN_MS = 33;
 /** What the fakes' last frame lasts, at 30 fps. */
 const FRAME_TICKS = 3_000;
+/** What a file cut off early is short of, past any held frame. */
+const CUT_OFF_MS = 4_000;
+/** What a small picture's card takes to its first output, and a large one's. */
+const QUICK_CARD_MS = 500;
+const SLOW_CARD_MS = 1_100;
+/** How far into an item its process crashes with time to start again. */
+const CRASH_AT_MS = 5_000;
+/** What a crash too late for a restart leaves to its card. */
+const LATE_CRASH_LEFT_MS = 2_500;
 
 type Kind = "clip" | "show" | "tailed" | "off_air";
+
+/**
+ * What becomes of an item. `crash` is on the air early enough to start again,
+ * and `late_crash` only once the next item is prepared, so a card covers the rest.
+ */
+type Fate =
+  "whole" | "retried" | "unreadable" | "cut_off" | "crash" | "late_crash";
 
 const canvasSource = { sourceFacts: null, sourceHints: null };
 
 /** One item of a kind, airing at `at`. */
-const itemOf = (kind: Kind, at: number): SignalPlayoutItem =>
+const itemOf = (
+  kind: Kind,
+  at: number,
+  airtimeMs: number,
+): SignalPlayoutItem =>
   kind === "off_air"
-    ? offAirSignalItem({ startsAt: at, airtimeMs: AIRTIME_MS })
+    ? offAirSignalItem({ startsAt: at, airtimeMs })
     : initialItem({
         scheduleEntryId: `at-${at}`,
         mediaOffsetMs: 0,
         airsAt: at,
-        playDurationMs: kind === "tailed" ? AIRTIME_MS - 1_000 : AIRTIME_MS,
+        playDurationMs: kind === "tailed" ? airtimeMs - 1_000 : airtimeMs,
         blackTailMs: kind === "tailed" ? 1_000 : 0,
         canvasSource: kind === "clip" ? canvasSource : null,
       });
@@ -51,69 +73,163 @@ const itemOf = (kind: Kind, at: number): SignalPlayoutItem =>
 const askedForMs = (args: readonly string[]): number =>
   Math.round(Number(args[args.lastIndexOf("-t") + 1]) * 1_000);
 
-/** The first and last frames of a process that sends `sentMs`, and its end. */
+/** Output that covers `sentMs` from a keyframe, all of it finished. */
+const output = (sentMs: number): Buffer =>
+  Buffer.concat([
+    opening(),
+    transportPacket({ pid: VIDEO_PID, keyframe: true, pts: 0 }),
+    transportPacket({ pid: VIDEO_PID, pts: sentMs * 90 - FRAME_TICKS }),
+    transportPacket({ pid: VIDEO_PID, pesStart: true }),
+  ]);
+
+/** Has a process send `sentMs` and end, as one does about a lead early. */
 const sendAll = async (process: FakeProcess, sentMs: number): Promise<void> => {
-  await write(
-    process,
-    Buffer.concat([
-      usablePacket("item"),
-      ...[0, sentMs * 90 - FRAME_TICKS].map((pts) =>
-        transportPacket({ pid: VIDEO_PID, pts }),
-      ),
-    ]),
-  );
+  await write(process, output(sentMs));
   process.exit({ code: 0, signal: null });
   await settlePromises(3);
 };
 
-/** Airs items back to back and answers how far behind each one started, against the first of them. */
-const airLag = async (
-  kinds: readonly Kind[],
-  { retried = false }: { retried?: boolean } = {},
-): Promise<number[]> => {
+/** A session on the air, and a way to air one item after another on it. */
+const startChannel = async (options: { hardware?: boolean } = {}) => {
   const { child, spawner, timers, packager } = createPackagerHarness(
     [],
-    retried ? { currentEncoder: () => VAAPI } : {},
+    options.hardware ? { currentEncoder: () => VAAPI } : {},
   );
   const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
-  const startsMs: number[] = [];
-  let frames = 0;
+  let newestTicks = 0;
   session.output.on("data", (chunk: Buffer) => {
     for (let at = 0; at < chunk.byteLength; at += MPEG_TS_PACKET_BYTES) {
       const fields = pesTimestampFields(chunk, at);
       if (fields === undefined) continue;
-      // Every process sends two frames, and its first is where its item starts.
-      if (frames % 2 === 0) {
-        startsMs.push(readTimestamp(chunk, fields.ptsAt) / 90);
-      }
-      frames += 1;
+      newestTicks = Math.max(newestTicks, readTimestamp(chunk, fields.ptsAt));
     }
   });
   await sendAll(child, 10_000);
-  const startAt = timers.now() + LEAD_MS;
-  for (const [index, kind] of kinds.entries()) {
+  let boundaryAt = timers.now() + LEAD_MS;
+  let first: { at: number; ms: number } | undefined;
+
+  const processes: FakeProcess[] = [];
+
+  /** Gives the session its next process. */
+  const nextProcess = (): FakeProcess => {
     const process = new FakeProcess();
+    processes.push(process);
     spawner.enqueue(process);
-    const item = itemOf(kind, startAt + index * AIRTIME_MS);
-    const preparation = await session.prepare(item);
-    let airing = process;
-    if (retried && kind !== "off_air") {
-      airing = new FakeProcess();
-      spawner.enqueue(airing);
-      await fail(process);
+    return process;
+  };
+  const lastAskedForMs = () =>
+    askedForMs(spawner.spawnCalls.at(-1)?.args ?? []);
+
+  /** Crashes a process that is on the air. */
+  const crash = async (process: FakeProcess): Promise<void> => {
+    process.exit({ code: null, signal: "SIGSEGV" });
+    await settlePromises(3);
+  };
+  /** Waits for the airing item's `card` to be started, and plays it until `endsAt`. */
+  const airCard = async (
+    card: FakeProcess,
+    startMs: number,
+    endsAt: number,
+  ): Promise<void> => {
+    // The session's first process is not one of `processes`.
+    while (spawner.spawnCalls.length <= processes.length) {
+      timers.advanceBy(50);
+      await settlePromises();
     }
-    const args = spawner.spawnCalls.at(-1)?.args ?? [];
-    await sendAll(airing, askedForMs(args) + OVERRUN_MS);
-    timers.advanceBy(LEAD_MS);
+    timers.advanceBy(startMs);
+    await write(card, output(endsAt - timers.now()));
+  };
+  /** An airing item that crashes once the next is prepared. */
+  let dying: FakeProcess | undefined;
+
+  /**
+   * Airs one item until the next is due to be prepared. Answers how far behind
+   * the schedule it started, against the first one, and what its process gave up.
+   */
+  const air = async (
+    kind: Kind,
+    fate: Fate = "whole",
+    airtimeMs = AIRTIME_MS,
+  ): Promise<{ behindMs: number; givesUpMs: number }> => {
+    let process = nextProcess();
+    const preparation = await session.prepare(
+      itemOf(kind, boundaryAt, airtimeMs),
+    );
+    const givesUpMs = airtimeMs - lastAskedForMs();
+    if (fate === "retried" || fate === "unreadable") {
+      const failed = process;
+      process = nextProcess();
+      await fail(failed);
+    }
+    if (fate === "crash") {
+      await write(process, output(CRASH_AT_MS));
+    } else if (fate === "late_crash") {
+      await write(process, output(airtimeMs - LATE_CRASH_LEFT_MS));
+    } else {
+      const extraMs = fate === "cut_off" ? -CUT_OFF_MS : OVERRUN_MS;
+      await sendAll(process, lastAskedForMs() + extraMs);
+    }
+    if (dying !== undefined) {
+      const card = nextProcess();
+      await crash(dying);
+      await airCard(card, SLOW_CARD_MS, boundaryAt);
+      dying = undefined;
+    }
+    timers.advanceBy(boundaryAt - timers.now());
+    // Every frame so far belongs to the items before it.
+    const start = { at: boundaryAt, ms: (newestTicks + FRAME_TICKS) / 90 };
+    first ??= start;
     preparation.commit();
     await settlePromises();
-    timers.advanceBy(AIRTIME_MS - LEAD_MS);
-  }
-  await stopSession(session);
-  const [, first = Number.NaN, ...later] = startsMs;
-  return later.map((ms, index) =>
-    Math.round(ms - first - (index + 1) * AIRTIME_MS),
-  );
+    boundaryAt += airtimeMs;
+    if (fate === "crash") {
+      nextProcess();
+      const restart = nextProcess();
+      await crash(process);
+      await sendAll(restart, lastAskedForMs() + OVERRUN_MS);
+    }
+    if (fate === "cut_off") {
+      await airCard(nextProcess(), QUICK_CARD_MS, boundaryAt);
+    }
+    if (fate === "late_crash") {
+      dying = process;
+      // It writes as it plays, or it would count as stalled.
+      while (timers.now() < boundaryAt - LEAD_MS - AIRTIME_MS) {
+        timers.advanceBy(AIRTIME_MS);
+        await write(process, transportPacket({ pid: 0 }));
+      }
+    }
+    timers.advanceBy(boundaryAt - LEAD_MS - timers.now());
+    return {
+      behindMs: Math.round(start.ms - first.ms - (start.at - first.at)),
+      givesUpMs,
+    };
+  };
+
+  return {
+    air,
+    /** Airs several items, and answers how far behind each after the first started. */
+    lagsOver: async (
+      kinds: readonly Kind[],
+      fate?: Fate,
+      airtimeMs?: number,
+    ): Promise<number[]> => {
+      const lagsMs: number[] = [];
+      for (const kind of kinds) {
+        lagsMs.push((await air(kind, fate, airtimeMs)).behindMs);
+      }
+      return lagsMs.slice(1);
+    },
+    /** How many cards start by the end of the airing item. */
+    cardsToItsEnd: async (): Promise<number> => {
+      const before = spawner.spawnCalls.length;
+      nextProcess();
+      timers.advanceBy(boundaryAt - 1 - timers.now());
+      await settlePromises(3);
+      return spawner.spawnCalls.length - before;
+    },
+    stop: () => stopSession(session, ...processes),
+  };
 };
 
 /** The same few kinds over and over. */
@@ -129,17 +245,80 @@ describe("how far behind the schedule many joins leave a viewer", () => {
     { what: "off-air time between clips", kinds: ["clip", "off_air"] },
     { what: "clips retried in software", kinds: ["clip"], retried: true },
   ])("never adds up over $what", async ({ kinds, retried = false }) => {
-    const lagsMs = await airLag(repeat(kinds, 60 / kinds.length), { retried });
+    const { lagsOver, stop } = await startChannel({ hardware: retried });
+
+    const lagsMs = await lagsOver(
+      repeat(kinds, 60 / kinds.length),
+      retried ? "retried" : "whole",
+    );
 
     expect(lagsMs).toHaveLength(59);
     expect(Math.max(...lagsMs)).toBeLessThanOrEqual(3 * OVERRUN_MS);
     expect(Math.min(...lagsMs)).toBeGreaterThanOrEqual(0);
+    await stop();
   });
 
   it("settles over whole programs, which give up their ends only past a fifth of a second", async () => {
-    const lagsMs = await airLag(repeat(["show"], 60));
+    const { lagsOver, stop } = await startChannel();
+
+    const lagsMs = await lagsOver(repeat(["show"], 60));
 
     expect(Math.max(...lagsMs)).toBeLessThanOrEqual(200 + 2 * OVERRUN_MS);
     expect(lagsMs.at(-1)).toBe(lagsMs.at(-10));
+    await stop();
   });
+});
+
+describe("what the item after one that did not air whole gives up", () => {
+  it("is nothing after a restart, which already skipped what the output was behind", async () => {
+    const { air, lagsOver, cardsToItsEnd, stop } = await startChannel();
+    await lagsOver(repeat(["show"], 9));
+    const crashed = await air("show", "crash", LONG_MS);
+    expect(crashed.behindMs).toBeGreaterThan(200);
+
+    const tailed = await air("tailed", "whole", LONG_MS);
+
+    expect(tailed.givesUpMs).toBe(0);
+    expect(tailed.behindMs).toBe(OVERRUN_MS);
+    expect(await cardsToItsEnd()).toBe(0);
+    await stop();
+  });
+
+  it("starts no card when a crash came too late to change it", async () => {
+    const { air, lagsOver, cardsToItsEnd, stop } = await startChannel();
+    await lagsOver(repeat(["show"], 9));
+    await air("show", "late_crash", LONG_MS);
+
+    const tailed = await air("tailed", "whole", LONG_MS);
+
+    // More than was still owed, and past what a file cut off early would get a card for.
+    expect(tailed.givesUpMs - tailed.behindMs).toBeGreaterThan(
+      150 + OVERRUN_MS,
+    );
+    expect(await cardsToItsEnd()).toBe(0);
+    await stop();
+  });
+
+  it.each<{ what: string; fate: Fate }>([
+    { what: "unreadable", fate: "unreadable" },
+    { what: "cut-off", fate: "cut_off" },
+  ])(
+    "is a tenth of a second at most for a show after a run of $what clips, and clips do the rest",
+    async ({ fate }) => {
+      const { air, lagsOver, stop } = await startChannel();
+      await lagsOver(["show"]);
+      await lagsOver(repeat(["clip"], 8), fate, LONG_MS);
+
+      // A clip that had a card leaves it to the item after next.
+      const given = [await air("show"), await air("show")].map(
+        ({ givesUpMs }) => givesUpMs,
+      );
+      expect(Math.max(...given)).toBeGreaterThan(0);
+      expect(Math.max(...given)).toBeLessThanOrEqual(100);
+
+      const lagsMs = await lagsOver(repeat(["clip"], 14));
+      expect(Math.max(...lagsMs.slice(-3))).toBeLessThanOrEqual(3 * OVERRUN_MS);
+      await stop();
+    },
+  );
 });

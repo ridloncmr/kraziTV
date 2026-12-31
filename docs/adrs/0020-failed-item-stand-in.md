@@ -283,7 +283,8 @@ schedule the viewer was at its end. One run each; a range is two:
   viewer up to 0.15 s each time. What the items before it ran over counts as sent,
   up to half a second, so after a long run of splices the range reaches about
   4.2 s and the cost about 0.65 s. Most of that takes back time the viewer had
-  gained.
+  gained. (Since amended: joins no longer add up, so it takes something like a
+  run of cut-off files or an interrupted program to reach half a second.)
 - **A session's first item is not measured**, because it starts with a backlog.
   Its card still waits for five silent seconds, and it can cost up to about a
   second and a half, or leave the viewer about a second behind, once.

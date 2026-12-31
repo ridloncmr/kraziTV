@@ -45,6 +45,8 @@ type PreparedItem = {
   handle: FfmpegSignalPreparation;
   /** Its process, or the software retry or stand-in that took that one's place. */
   binding: ProcessBinding;
+  /** The item as that process was asked for it: shortened, but whole for a stand-in. */
+  sent: SignalPlayoutItem;
 };
 
 /** One started process, what it is to its item, and how it reaches the broadcast. */
@@ -148,11 +150,9 @@ export class FfmpegSignalSession implements SignalSession {
       this.options.logger.warn("signal_media_missing", itemContext(item));
     }
     const plan = this.options.planItem(item, this.active.plan);
+    const sent = present ? this.airtime.shorten(item) : item;
     const started = present
-      ? {
-          process: this.options.startProcess(this.airtime.shorten(item), plan),
-          plan,
-        }
+      ? { process: this.options.startProcess(sent, plan), plan }
       : this.options.startStandIn(item, plan);
     const prepared: PreparedItem = {
       handle: new FfmpegSignalPreparation(this, item),
@@ -163,6 +163,7 @@ export class FfmpegSignalSession implements SignalSession {
         covers: present ? undefined : { code: "media_unavailable" },
         prepared: true,
       }),
+      sent,
     };
     this.preparation = prepared;
     return prepared.handle;
@@ -199,7 +200,7 @@ export class FfmpegSignalSession implements SignalSession {
    */
   commitPreparation(preparation: FfmpegSignalPreparation): void {
     this.assertRunning();
-    const { binding } = this.currentPreparation(preparation);
+    const { binding, sent } = this.currentPreparation(preparation);
     this.preparation = undefined;
 
     // After a card the viewer has waited long enough: a next item that is not
@@ -221,14 +222,14 @@ export class FfmpegSignalSession implements SignalSession {
     const suspended = this.suspended;
     this.suspended = undefined;
     suspended?.retire();
+    const { endMs } = this.packetOutput;
+    this.airtime.start(binding.item, sent, endMs, coveredUntil);
     if (binding.failure === undefined) {
       this.active = binding;
-      this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.packetOutput.splice();
       binding.commit(this.packetOutput, silentMs);
       if (!this.bindings.has(binding.process)) this.watchEndedItem(binding);
     } else {
-      this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.replaceWithStandIn(binding, binding.failure);
     }
     this.options.logger.info("signal_transition_committed", binding.context);
@@ -391,6 +392,7 @@ export class FfmpegSignalSession implements SignalSession {
       preparation.binding = this.startStandIn(failed, error, {
         prepared: true,
       });
+      preparation.sent = failed.item;
     } catch {
       // The FFmpeg process logged why it could not start.
     }
@@ -415,8 +417,7 @@ export class FfmpegSignalSession implements SignalSession {
       return false;
     }
     const prepared = failed.prepared ? this.preparation : undefined;
-    const rest =
-      prepared === undefined ? this.restOf(item) : this.airtime.shorten(item);
+    const rest = prepared?.sent ?? this.restOf(item);
     this.options.logger.warn(
       usesHardware ? "signal_item_retried_in_software" : RESTARTED,
       { ...failed.context, ...failureSummary(error) },
@@ -579,6 +580,7 @@ export class FfmpegSignalSession implements SignalSession {
     if (this.ending) return;
     if (resumable) this.setAside(failed);
     else failed.retire();
+    this.airtime.replaceItem();
     try {
       this.active = this.startStandIn(failed, error, { restartsInARow });
       this.packetOutput.splice();

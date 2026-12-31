@@ -163,8 +163,13 @@ worth behind, however many joins there are.
   give the time back instead. A channel of whole programs alone therefore settles
   up to about a quarter of a second behind, after about seven joins, and stays
   there.
-- **After a run of failed clips** a viewer can start a part of a show more than
-  0.2 s behind. That part then loses up to 0.1 s at its end.
+- **After anything that leaves the viewer well behind**, such as a run of failed
+  clips or an interrupted program, a program or a part of a show can start more
+  than 0.2 s behind. It then loses up to 0.1 s at its end, and so may the next one
+  or two.
+- **After a card or a restart takes an item's place, the next item gives up
+  nothing.** Both are timed from when the item was due, which already gives the
+  time back.
 - **Boundaries do not move.** A shortened process still ends about three seconds
   before its boundary, and the next item still airs on time.
 - **What an item covering for a late boundary adds is not given back**, nor

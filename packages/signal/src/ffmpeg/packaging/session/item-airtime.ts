@@ -28,7 +28,14 @@ export class ItemAirtime {
    * first item, which starts with a backlog. Off-air time, which does not say
    * when it is due, keeps the one from before it.
    */
-  private itemStart: { at: TimestampMs; ms: DurationMs } | undefined;
+  private itemStart:
+    | {
+        at: TimestampMs;
+        ms: DurationMs;
+        /** What its process gives up that the output turned out not to be behind by. */
+        shortMs: DurationMs;
+      }
+    | undefined;
   /**
    * How far behind the schedule the committed item will leave the output, but
    * for what its own process adds, which only its end shows.
@@ -47,15 +54,17 @@ export class ItemAirtime {
    * they ran over then counts as this item's, so a break of cut-off files does
    * not put the viewer further behind the schedule with each. `coveredUntil` is
    * when a card before it gave way: one that covered a late boundary kept the
-   * viewer supplied until then, so the item's own time counts from there.
+   * viewer supplied until then, so the item's own time counts from there. `sent`
+   * is the item as its process was asked for it, shortened or not.
    */
   start(
     item: SignalPlayoutItem,
+    sent: SignalPlayoutItem,
     outputEndMs: DurationMs,
     coveredUntil: TimestampMs | undefined,
   ): void {
     const previous = this.itemStart;
-    const givenUpMs = airtimeMsOf(item) - airtimeMsOf(this.shorten(item));
+    const givenUpMs = airtimeMsOf(item) - airtimeMsOf(sent);
     this.behindMs = 0;
     if (item.kind === "off_air") {
       // A card kept the viewer supplied for a time that cannot be told here.
@@ -69,14 +78,23 @@ export class ItemAirtime {
       outputEndMs,
       Math.max(outputEndMs - MAX_CARRIED_MS, dueMs),
     );
-    this.itemStart = { at, ms };
-    this.behindMs = outputEndMs - ms - givenUpMs;
+    const behindMs = outputEndMs - ms - givenUpMs;
+    this.itemStart = { at, ms, shortMs: Math.max(0, -behindMs) };
+    this.behindMs = behindMs;
+  }
+
+  /**
+   * Marks that something else now airs in the committed item's place. A card and
+   * a restart are both timed from when the item was due, which already gives back
+   * what the output was behind, so the next item must not give it up again.
+   */
+  replaceItem(): void {
+    this.behindMs = 0;
   }
 
   /**
    * The next item as its process should send it: without what the output will be
-   * behind by. It answers the same until that item starts, so a process that
-   * replaces a failed one before the commit is shortened alike.
+   * behind by.
    */
   shorten(item: SignalPlayoutItem): SignalPlayoutItem {
     return shortenedItem(item, this.behindMs);
@@ -160,7 +178,7 @@ export class ItemAirtime {
     if (sentMs <= 0) return undefined;
     return {
       runsOutAt: this.itemStart.at + sentMs,
-      airtimeEndsAt: item.airsAt + item.playDurationMs + item.blackTailMs,
+      airtimeEndsAt: item.airsAt + airtimeMsOf(item) - this.itemStart.shortMs,
     };
   }
 }
