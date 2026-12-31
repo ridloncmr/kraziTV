@@ -47,9 +47,13 @@ const fillFrame = (scaleOptions = ""): string =>
 
 /**
  * Static in blocks of four pixels, as a small picture enlarged. Never near
- * white, so the words stand out, and in gray, so it has no color to shift.
+ * white, so the words stand out, and in gray, so it has no color to shift. Each
+ * block's gray comes from its place and frame, not from FFmpeg's `random`, which
+ * begins again in every part of the picture drawn at once and shows as stripes.
  */
-const STATIC_SOURCE = `nullsrc=s=${WIDTH / 4}x${HEIGHT / 4}:r=${CLIP_FPS},format=gray,geq=lum=16+random(1)*150`;
+const STATIC_GRAY =
+  "16+150*mod(abs(sin(X*12.9898+Y*78.233+N*37.719))*43758.5453\\,1)";
+const STATIC_SOURCE = `nullsrc=s=${WIDTH / 4}x${HEIGHT / 4}:r=${CLIP_FPS},format=gray,geq=lum=${STATIC_GRAY}`;
 
 /** The clip's picture before anything is drawn on it: an input, and its filters. */
 export function clipBackground(background: GeneratedClip["background"]): {

@@ -91,7 +91,7 @@ describe("buildClipArguments", () => {
         { kind: "static" },
         [
           ...["-f", "lavfi", "-i"],
-          "nullsrc=s=480x270:r=30,format=gray,geq=lum=16+random(1)*150",
+          "nullsrc=s=480x270:r=30,format=gray,geq=lum=16+150*mod(abs(sin(X*12.9898+Y*78.233+N*37.719))*43758.5453\\,1)",
         ],
         CONVERT,
       ],

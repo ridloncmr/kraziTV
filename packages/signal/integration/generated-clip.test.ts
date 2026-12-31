@@ -34,8 +34,8 @@ const renderer = createClipRenderer({
 /** Pure red in BT.709: its brightness and both color differences. */
 const RED = [63, 102, 240];
 const NO_WORDS = { name: "", lines: [] };
-/** Finds what is bright on a black background, over the whole clip. */
-const WORDS = "cropdetect=limit=40:round=2:skip=0";
+/** Finds every pixel that is not dark, however thin, unlike `cropdetect`. */
+const ANY_LIGHT = "bbox=min_val=60";
 const NO_BOX = { left: NaN, right: NaN, top: NaN, bottom: NaN };
 
 let folder: string;
@@ -93,8 +93,10 @@ const makeRed = (name: string, size: string, matrix: string): string => {
   const path = join(folder, `${name}.mkv`);
   makeTonedClip(
     path,
-    `color=c=red:s=${size}:r=30,format=gbrp,scale=out_color_matrix=${matrix},format=yuv420p,setparams=colorspace=unknown`,
+    `color=c=red:s=${size}:r=30`,
     { seconds: 2 },
+    "-vf",
+    `format=gbrp,scale=out_color_matrix=${matrix},format=yuv420p,setparams=colorspace=unknown`,
   );
   return path;
 };
@@ -190,7 +192,7 @@ describe("a generated clip", () => {
         lines: [words, words],
         lengthMs: 3_000,
       });
-      const box = brightBoxes(bytes, WORDS).at(-1);
+      const box = brightBoxes(bytes, ANY_LIGHT).at(-1);
       const { left, right, top, bottom } = box ?? NO_BOX;
 
       expect(left).toBeGreaterThan(20);
@@ -264,9 +266,9 @@ describe("a generated clip", () => {
         lengthMs: 3_000,
       });
       const { left, right, top, bottom } =
-        brightBoxes(bytes, WORDS).at(-1) ?? NO_BOX;
+        brightBoxes(bytes, ANY_LIGHT).at(-1) ?? NO_BOX;
 
-      // The detector rounds to even, and compression blurs an edge.
+      // Compression blurs an edge.
       expect(Math.abs(right - left - expected.width)).toBeLessThan(9);
       expect(Math.abs(bottom - top - expected.height)).toBeLessThan(9);
       expect(Math.abs(left + right - 1_920)).toBeLessThan(9);
