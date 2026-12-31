@@ -16,6 +16,7 @@ import { useProgrammingTimezone } from "../../../programming-timezone/use-progra
 import { bucketName } from "../breaks-words.js";
 import { useBucketWrite } from "../bucket/use-bucket-write.js";
 import { useOutcomeFocus } from "../bucket/use-outcome-focus.js";
+import { hoursHint } from "./hours-words.js";
 
 /**
  * Sets when one member of a bucket may air. A failed write keeps the dialog
@@ -104,13 +105,7 @@ export function HoursDialog({
             <TimeWindowFields
               startLabel="From"
               endLabel="To"
-              hint={
-                <>
-                  Hours that end before they start run past midnight.
-                  {timezone.data &&
-                    ` Times follow the server's programming timezone, ${timezone.data.programmingTimezone}, not this browser's.`}
-                </>
-              }
+              hint={hoursHint(timezone.data?.programmingTimezone)}
               value={draft}
               onChange={setDraft}
             />

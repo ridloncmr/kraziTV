@@ -7,6 +7,7 @@ import { ApiError } from "../../http/api-error.js";
 import type {
   AdAmount,
   BreakSettings,
+  InfomercialSettings,
 } from "../../http/contracts/break-settings.js";
 import type {
   Bucket,
@@ -106,8 +107,11 @@ export function bucketCountWords({
   bucket,
   clipCount,
   totalDurationMs,
+  givesWindow,
 }: ChannelBucket): string {
-  if (clipCount === 0) return "Nothing here can air right now.";
+  // Infomercials that all are too long for the window air no more than none do.
+  if (clipCount === 0 || givesWindow === false)
+    return "Nothing here can air right now.";
   const total = `${displayDuration(totalDurationMs)} total`;
   if (clipCount === 1) return `1 ${clipNoun(bucket, 1)}, ${total}.`;
   return `About ${displayCount(clipCount)} different ${clipNoun(bucket, clipCount)}, ${total}.`;
@@ -162,6 +166,26 @@ export function leftOutWords({
     ? "Its only file can't be played right now"
     : `None of its ${filesWords(itemCount)} can be played right now`;
 }
+
+/** Says that some of what a member gives Infomercials never airs there, or nothing when all of it can. */
+export function tooLongWords({
+  tooLongForWindowCount = 0,
+}: ListedBucketMember): string | undefined {
+  if (tooLongForWindowCount === 0) return undefined;
+  const are = tooLongForWindowCount === 1 ? "is" : "are";
+  return `${filesWords(tooLongForWindowCount)} ${are} too long to fit between From and To`;
+}
+
+/** Refuses a window that could mean no time at all or all day. */
+export const SAME_WINDOW_TIMES =
+  "From and To are the same time, so this was not saved. Pick two different times.";
+
+/** Names the choice of how the guide lists infomercials. */
+export const HIDE_TITLES = "Hide titles in the guide";
+
+/** What hiding them puts in their place. */
+export const HIDE_TITLES_HINT =
+  "Lists every infomercial as Paid Programming, in Program Guide and in Plex.";
 
 /** What sorting bumpers does, and that it reaches past this channel. */
 export const SORT_BUMPERS_INTRO =
@@ -257,7 +281,9 @@ const AD_AMOUNTS: readonly Choice<AdAmount>[] = [
 
 /** Every choice of each break setting, default first except the minutes, which run in order. */
 export const BREAK_SETTING_CHOICES: {
-  [Setting in keyof BreakSettings]: readonly Choice<BreakSettings[Setting]>[];
+  [
+    Setting in Exclude<keyof BreakSettings, keyof InfomercialSettings>
+  ]: readonly Choice<BreakSettings[Setting]>[];
 } = {
   clockAlignment: [
     { value: "every_couple_of_hours", label: "Every couple of hours" },

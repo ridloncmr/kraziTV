@@ -9,6 +9,7 @@ import {
   forgetToldFailure,
   saveBreakSettings,
   useBreakSettingsSaves,
+  useRefreshAfterSaves,
 } from "./break-settings-saves.js";
 
 /**
@@ -35,14 +36,7 @@ export function useBreakSettings(channelId: string, visible: boolean) {
     setLastAnswer(answer);
     setStored(answer);
   }
-  // Reads again once the saves are done, whichever window began them. It also
-  // drops a read that began before a save and would answer without it.
-  const { refresh } = read;
-  const wasSaving = useRef(saving);
-  useEffect(() => {
-    if (wasSaving.current && !saving) refresh();
-    wasSaving.current = saving;
-  }, [saving, refresh]);
+  useRefreshAfterSaves(saving, read.refresh);
   // A failure is told only once the settings it stands under are in sight. The
   // tab stays mounted behind the others and in a minimized window, where the
   // owner sees nothing of it.
@@ -56,10 +50,14 @@ export function useBreakSettings(channelId: string, visible: boolean) {
   return {
     settings: stored && { ...stored.settings, ...chosen },
     adsPerHourMs: stored?.adsPerHourMs,
-    loading: read.loading || saving,
+    loading: read.loading,
+    saving,
     readError: read.error,
     failure,
     choose: (change: Partial<BreakSettings>) =>
       void saveBreakSettings(path, change),
   };
 }
+
+/** What `useBreakSettings` gives, for the parts of the tab that show some of it. */
+export type BreakSettingsForm = ReturnType<typeof useBreakSettings>;

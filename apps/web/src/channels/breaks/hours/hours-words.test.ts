@@ -4,7 +4,11 @@ import type {
   ListedBucketMember,
 } from "../../../http/contracts/channel-buckets.js";
 import { bucketCollection } from "../../../testing/bucket-api.js";
-import { hoursWords, uncoveredHoursWords } from "./hours-words.js";
+import {
+  hoursWords,
+  uncoveredHoursWords,
+  uncoveredWindowWords,
+} from "./hours-words.js";
 
 // Hours of the day as whole or part hours, so 22.5 is 10:30 PM.
 const hours = (start: number, end: number) => ({
@@ -77,7 +81,6 @@ it.each<[Bucket, string]>([
   ["promo", "there are no promos during"],
   ["bumper", "there are no bumpers during"],
   ["station_id", "there are no station IDs during"],
-  ["infomercial", "there are no infomercials during"],
 ])("names a %s bucket's own kind", (bucket, words) => {
   expect(said([LATE], bucket)).toContain(words);
 });
@@ -90,4 +93,50 @@ it("counts only members that give a clip", () => {
   );
   expect(said([LATE], "commercial", [silent(null)])).toMatch(/from 10 PM/);
   expect(said([], "commercial", [silent(LATE)])).toBeUndefined();
+});
+
+// What Infomercials says when each member has the given hours, in a window.
+const saidInWindow = (
+  window: ReturnType<typeof hours>,
+  ...members: Partial<ListedBucketMember>[]
+) =>
+  uncoveredWindowWords(
+    {
+      bucket: "infomercial",
+      fingerprint: "",
+      clipCount: 1,
+      totalDurationMs: 0,
+      members: members.map((member, index) =>
+        bucketCollection(`c${index}`, "Knives", member),
+      ),
+    },
+    window,
+  );
+
+it("names each part of the infomercial window that no hours reach, from its start on", () => {
+  const night = hours(2, 5);
+  expect(saidInWindow(night, { hours: hours(2, 4) })).toBe(
+    "Nothing here can air from 4 AM to 5 AM.",
+  );
+  expect(
+    saidInWindow(night, { hours: hours(2.5, 3) }, { hours: hours(3, 4) }),
+  ).toBe("Nothing here can air from 2 AM to 2:30 AM or from 4 AM to 5 AM.");
+  expect(saidInWindow(hours(23, 5), { hours: hours(1, 3) })).toBe(
+    "Nothing here can air from 11 PM to 1 AM or from 3 AM to 5 AM.",
+  );
+});
+
+it("says nothing of the infomercial window when it is covered, whatever the rest of the day", () => {
+  const night = hours(2, 5);
+  expect(saidInWindow(night, { hours: night })).toBeUndefined();
+  expect(saidInWindow(night, { hours: LATE }, { hours: null })).toBeUndefined();
+  expect(saidInWindow(night)).toBeUndefined();
+});
+
+it("counts only members with something that fits the infomercial window", () => {
+  const tooLong = { hours: null, tooLongForWindowCount: 12 };
+  expect(saidInWindow(hours(2, 5), tooLong)).toBeUndefined();
+  expect(saidInWindow(hours(2, 5), tooLong, { hours: hours(2, 4) })).toBe(
+    "Nothing here can air from 4 AM to 5 AM.",
+  );
 });
