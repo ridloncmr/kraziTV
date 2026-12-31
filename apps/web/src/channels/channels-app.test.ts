@@ -13,7 +13,9 @@ import { displayClockTime } from "../controls/formatting/display-time.js";
 import { BrowserApi } from "../testing/browser-api.js";
 import {
   adminFixtures,
+  betweenShowsNow,
   favoritesAssignment,
+  midBreakNow,
 } from "../testing/admin-fixtures.js";
 import { ChannelWindows } from "../testing/channel-windows.js";
 import { openChannelTab } from "../testing/channel-tabs.js";
@@ -560,7 +562,8 @@ it("shows what each enabled channel is airing now and next, and asks nothing of 
       endsAt: "2026-10-05T20:00:00.000Z",
       resumeTime: "8:00 PM",
     },
-    nextItem: null,
+    program: null,
+    nextProgram: null,
   });
   vi.stubGlobal("fetch", api.fetch);
   render(createElement(ChannelWindows));
@@ -586,13 +589,36 @@ it("shows what each enabled channel is airing now and next, and asks nothing of 
   expect(api.requestsTo("/channels/three/now")).toEqual([]);
 });
 
+it("names the show and when it returns during a break, and the show coming next between shows", async () => {
+  const api = new BrowserApi();
+  api.reply("/channels", adminFixtures.channels);
+  api.reply("/channels/one/now", midBreakNow);
+  api.reply("/channels/two/now", betweenShowsNow);
+  vi.stubGlobal("fetch", api.fetch);
+  render(createElement(ChannelWindows));
+
+  expect(
+    await screen.findByText(
+      `Alpha — In a break, back at ${displayClockTime("2026-10-05T15:04:00.000Z")}`,
+    ),
+  ).toBeTruthy();
+  expect(await screen.findByText("In a break after Alpha")).toBeTruthy();
+  expect(
+    screen.getAllByText(
+      `Next at ${displayClockTime("2026-10-05T15:10:00.000Z")}: Zulu`,
+    ),
+  ).toHaveLength(2);
+  expect(screen.queryByText(/soda/)).toBeNull();
+});
+
 it("says why a channel has nothing on air, and keeps a row whose read failed quiet", async () => {
   const api = new BrowserApi();
   api.reply("/channels", adminFixtures.channels);
   api.reply("/channels/one/now", {
     evaluatedAt: "2026-10-05T15:00:00.000Z",
     currentItem: null,
-    nextItem: null,
+    program: null,
+    nextProgram: null,
     reason: "schedule_gap",
   });
   api.reply(

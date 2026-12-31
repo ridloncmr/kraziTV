@@ -15,6 +15,10 @@ Amended on 2026-12-30: a splice counts the sound frames in the last packet, so
 an item that ends in near silence no longer leaves a gap. See
 [the amendment](#amendment-2026-12-30-counting-the-last-packets-sound).
 
+Amended on 2026-12-31: what each join adds to the timeline is taken off the end
+of a later item, so it no longer adds up. See
+[the amendment](#amendment-2026-12-31-what-joins-add-is-given-back).
+
 ## Context
 
 A signal session feeds one broadcast signal from successive FFmpeg
@@ -133,3 +137,46 @@ left a gap of 0.14 to 0.26 s after it. Nothing audible was lost, but every such
 gap put viewers that much further behind the schedule, for as long as they stayed
 tuned. FFmpeg shares a packet only while all its frames fit one transport packet,
 so reading that one packet counts them all.
+
+## Amendment 2026-12-31: What Joins Add Is Given Back
+
+Every FFmpeg process sends a little more than its item's airtime: one extra AAC
+frame at its start, and the rest of its last sound and picture frames. The next
+item starts after all of it, so each join put a viewer who stayed tuned about
+33 ms further behind the schedule, about 24 s in a day of 30 joins an hour.
+
+**The session asks a later item's process for that much less.** At each commit it
+compares where the output has got to with where the schedule has. The next process
+it prepares is asked for less by what the output is behind, not counting what the
+airing item adds, which only its end shows. So a viewer stays a few joins' worth
+behind, however many joins there are.
+
+- **An item gives up its end, up to 0.25 s of it**, from its black tail first and
+  then from its media. Usually that is a frame or two. The limit is about the most
+  any two joins add, so one clip a break keeps up with a show that gives up nothing.
+- **A part of a program that stops partway through its media gives up nothing**, so
+  a show loses no frame at a break. It goes on afterwards from exactly there, and
+  its clips give the time back instead. `stopsMidMedia` on the signal item says so.
+  It is also true of a program that a reservation ends early, or whose file was
+  found longer since, and those leave it to the next item.
+- **Off-air time gives up nothing either.** Its silence before a late boundary
+  counts from its end, so a shorter one would bring the offline card sooner. Nor
+  does anything under 2 s.
+- **Only what a process was really asked to leave out counts as given back.** A
+  card held for a file that is missing or cannot be read is asked for the same
+  shortened time as the file would have been.
+- **After a card or a restart takes the place of an item on the air, the next item
+  gives up nothing.** Both are timed from when the item was due, which already
+  gives the time back.
+- **A card that starts on the air can start up to a second sooner than it is
+  needed**, as one for a cut-off file does. That leaves the viewer up to about a
+  second behind. It does not add up, because the next such card waits for what is
+  owed. Good items after it give it back, up to 0.25 s each.
+- **An interrupted program** has already sent up to 3.5 s more, of which a second
+  counts. The four or five items after it that may give anything up each lose up
+  to 0.25 s of their ends.
+- **Boundaries do not move.** A shortened process still ends about three seconds
+  before its boundary, and the next item still airs on time.
+- **What an item covering for a late boundary adds is not given back**, nor
+  anything past a second at once
+  ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-file-that-ends-early)).

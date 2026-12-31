@@ -9,6 +9,7 @@ import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import { escapeFilterValue } from "./escape-filter-value.js";
+import { drawStationBug } from "./station-bug-filter.js";
 import {
   ratioText,
   videoDeviceArguments,
@@ -184,6 +185,7 @@ function programArguments(
     : endsWithFile && item.hasVideo
       ? `${CUT_OFF_TAIL_VIDEO_FILTER},trim=duration=${outputSeconds}`
       : CUT_OFF_TAIL_VIDEO_FILTER;
+  const picture = `${programVideoFilter(item, plan)},${videoTail}`;
   const audioTail = endsWithFile
     ? `${CUT_OFF_TAIL_AUDIO_FILTER},atrim=duration=${outputSeconds}`
     : CUT_OFF_TAIL_AUDIO_FILTER;
@@ -218,7 +220,11 @@ function programArguments(
     ...["-abort_on", "empty_output_stream"],
     ...encodedOutput(plan, {
       zeroLatency,
-      videoFilter: `${programVideoFilter(item, plan)},${videoTail}`,
+      // Over the tail too, which would cover a bug drawn before it.
+      videoFilter:
+        plan.stationBug && item.stationBug
+          ? drawStationBug(picture, plan.stationBug, item.stationBug.logoPath)
+          : picture,
       // `-re` paces input reads only, so the generated tail needs its own
       // wall-clock pacing. Pacing audio alone holds the interleaved video
       // too; a video `realtime` stage stacks with encoder buffering and can

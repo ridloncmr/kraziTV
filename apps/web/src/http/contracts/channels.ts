@@ -1,5 +1,6 @@
 // Wire shapes of channels, their schedule window, and channel state.
 import type { BroadcastState } from "./broadcast.js";
+import type { ClipType } from "./media.js";
 
 export interface Channel {
   id: string;
@@ -48,24 +49,51 @@ export interface ScheduleWindow {
   entries: ScheduleEntry[];
   offAirIntervals: OffAirInterval[];
 }
-type CurrentItem =
+interface ProgramItem {
+  type: "program";
+  title: string;
+  startsAt: string;
+  endsAt: string;
+}
+/** A clip airing in a break. */
+interface ClipItem {
+  type: "clip";
+  clipKind: Exclude<ClipType, "show" | "infomercial">;
+  /** Null for a clip with no file, whose `title` then names nothing. */
+  mediaItemId: string | null;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+}
+type OffAirItem = OffAirInterval & { type: "off_air" };
+/** The program on the air as the guide lists it, from its start through its last break. */
+interface AiringProgram {
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  /** When it comes back from a break; null while it airs and in the break after it. */
+  returnsAt: string | null;
+}
+/** What airs this instant, with the program it belongs to when it has one. */
+type OnAir =
   | {
-      type: "program";
-      title: string;
-      startsAt: string;
-      endsAt: string;
-      offsetMs?: number;
+      program: AiringProgram;
+      currentItem: (ProgramItem | ClipItem) & { offsetMs?: number };
     }
-  | (OffAirInterval & { type: "off_air"; offsetMs?: number });
-export interface ChannelState {
+  | {
+      program: null;
+      currentItem: (OffAirItem & { offsetMs?: number }) | null;
+    };
+export type ChannelState = OnAir & {
   evaluatedAt: string;
-  currentItem: CurrentItem | null;
-  nextItem: CurrentItem | null;
+  /** What follows the program and its breaks, never one of its clips. */
+  nextProgram:
+    Pick<ProgramItem, "type" | "title" | "startsAt"> | OffAirItem | null;
   /** Why nothing is on air, present only when `currentItem` is null. */
   reason?: "schedule_gap" | "media_unavailable";
   /** What kraziTV is sending; null while nobody watches the channel. */
   broadcast: BroadcastState | null;
-}
+};
 /**
  * How one channel's broadcast looks, as its Broadcast tab saves it. The
  * server answers its defaults for a channel that never saved one.

@@ -239,6 +239,7 @@ function toPackagedProgram(
     airsAt,
     playDurationMs,
     blackTailMs: airtimeMs - playDurationMs,
+    stopsMidMedia: mediaOffsetMs + airtimeMs < item.durationMs,
   };
 }
 

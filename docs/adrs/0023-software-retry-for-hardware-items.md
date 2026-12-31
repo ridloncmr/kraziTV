@@ -74,7 +74,9 @@ What ADR 0020 decided and this keeps:
   airs a stand-in** until the next commit, on hardware as in software.
   Restarting an item already on air would need a new media offset and a
   second splice inside the program, which is not worth its complexity. (Since
-  amended: a crash is worth it, and only a crash.)
+  amended: a crash is worth it, and so is an end
+  over a station logo that is gone
+  ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-crashes)).)
 - **A stand-in that fails still fails the session.** Stand-ins always encode
   in software, so the card that covers a failure never depends on the
   graphics chip.
