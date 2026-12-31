@@ -861,6 +861,8 @@ describe("ScheduleService.applyInputChange", () => {
       kind: "created",
       assignment: { createdAt: T0 },
     });
+    await expect(readScheduleEntries(db, channelId)).resolves.toHaveLength(3);
+    await service.coverageCompleted();
     const entries = await readScheduleEntries(db, channelId);
     expect(entries).toHaveLength(8);
     expect(entries[0]?.starts_at).toBe(T0);
@@ -1061,6 +1063,8 @@ describe("ScheduleService.applyInputChange", () => {
       "assignment_created",
       createBlock(db, channelId, collectionId),
     );
+
+    await service.coverageCompleted();
 
     expect(value).toMatchObject({ kind: "created" });
     await expect(readScheduleEntries(db, channelId)).resolves.toHaveLength(3);

@@ -205,7 +205,7 @@ describe("channel bucket routes", () => {
   });
 
   it("refuses a write built on a list the bucket no longer holds, and changes nothing", async () => {
-    const { server, db } = await midEpisode();
+    const { server, db, dependencies } = await midEpisode();
     await putBucket(server, COMMERCIALS_URL, [
       itemMember("ads-1"),
       itemMember("ads-2"),
@@ -214,6 +214,7 @@ describe("channel bucket routes", () => {
     // Another browser takes one out and puts the collection in.
     const saved = [itemMember("ads-1"), collectionMember("ads")];
     await putBucket(server, COMMERCIALS_URL, saved);
+    await dependencies.schedules.coverageCompleted();
     const before = await readRevisions(db);
     const sequence = await entrySequence(db, CHANNEL_ID);
 
@@ -330,12 +331,13 @@ describe("bucket writes and the schedule", () => {
 
   it("logs a regeneration as a bucket's change", async () => {
     const { lines, stream } = captureLogLines();
-    const { server } = await startScheduleScenarioServer(
+    const { server, dependencies } = await startScheduleScenarioServer(
       {},
       { logger: { level: "info", stream } },
     );
 
     await putBucket(server, COMMERCIALS_URL, [itemMember("item-001")]);
+    await dependencies.schedules.coverageCompleted();
 
     expect(
       lines.filter((line) => line.reason === "bucket_changed"),
@@ -343,10 +345,11 @@ describe("bucket writes and the schedule", () => {
   });
 
   it("regenerates after the airing entry when the last member leaves, and not when nothing changes", async () => {
-    const { server, db } = await midEpisode();
+    const { server, db, dependencies } = await midEpisode();
     const put = (members: unknown[]) =>
       putBucket(server, COMMERCIALS_URL, members);
     await put([collectionMember("ads")]);
+    await dependencies.schedules.coverageCompleted();
     const filled = await readRevisions(db);
     const sequence = await entrySequence(db, CHANNEL_ID);
 
@@ -368,7 +371,7 @@ describe("bucket writes and the schedule", () => {
   });
 
   it("holds one collection in the same bucket on two channels, regenerating only the one written", async () => {
-    const { server, db } = await midEpisode();
+    const { server, db, dependencies } = await midEpisode();
     await db
       .insertInto("channels")
       .values({ ...channelFixture, id: "second", number: "70" })
@@ -381,6 +384,7 @@ describe("bucket writes and the schedule", () => {
     await send(server, "POST", "/channels/second/schedule/generate");
     const members = [collectionMember("ads")];
     await putBucket(server, COMMERCIALS_URL, members);
+    await dependencies.schedules.coverageCompleted();
     const first = await entrySequence(db, CHANNEL_ID);
     const second = await entrySequence(db, "second");
     expect(second.length).toBeGreaterThan(1);

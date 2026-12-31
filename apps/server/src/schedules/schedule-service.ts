@@ -437,13 +437,18 @@ export class ScheduleService {
     });
   }
 
+  /** Resolves once the coverage that input changes so far left short is complete. */
+  coverageCompleted(): Promise<void> {
+    return this.#completing;
+  }
+
   /**
    * Starts completing no more coverage and lets the channel under way finish, so
    * the database can close afterwards.
    */
   async shutdown(): Promise<void> {
     this.#closed = true;
-    await this.#completing;
+    await this.coverageCompleted();
   }
 
   /**

@@ -71,7 +71,9 @@ export function registerCatalogRemovalRoutes(
     // the new schedule by itself at the old entry's end. So does the worker of a
     // channel that could not be interrupted, which has no stop.
     const settled = await Promise.all(
-      removal.interruptedChannelIds.map((id) => stops.get(id) ?? false),
+      removal.interruptedChannelIds.map(
+        (id) => stops.get(id) ?? Promise.resolve(false),
+      ),
     );
     const stopFailedChannelIds = removal.interruptedChannelIds.filter(
       (_, index) => !settled[index],

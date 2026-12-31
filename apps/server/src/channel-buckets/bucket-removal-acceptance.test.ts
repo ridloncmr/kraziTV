@@ -29,7 +29,10 @@ import {
   readScheduleEntries,
 } from "../testing/schedule-fixtures.js";
 import { startMidEpisode } from "../testing/schedule-server.js";
-import { cleanUpTestEnvironment } from "../testing/test-environment.js";
+import {
+  cleanUpTestEnvironment,
+  type TestServerDependencies,
+} from "../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -41,10 +44,19 @@ const LATER = "item-003";
 
 type Server = { server: FastifyInstance; db: Kysely<DatabaseSchema> };
 
-/** Puts exactly `members` in the channel's Commercials. */
-async function fill({ server }: Pick<Server, "server">, members: unknown[]) {
+/** Puts exactly `members` in the channel's Commercials, and waits for all its schedule. */
+async function fill(
+  {
+    server,
+    dependencies,
+  }: Pick<Server, "server"> & {
+    dependencies: Pick<TestServerDependencies, "schedules">;
+  },
+  members: unknown[],
+) {
   const { status } = await putBucket(server, COMMERCIALS_URL, members);
   expect(status).toBe(200);
+  await dependencies.schedules.coverageCompleted();
 }
 
 /** Reads what the channel's Commercials hold, as a write names it: without names and counts. */
