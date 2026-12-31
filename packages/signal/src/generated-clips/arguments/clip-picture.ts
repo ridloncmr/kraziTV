@@ -1,6 +1,8 @@
-import { escapeFilterValue } from "../../ffmpeg/packaging/arguments/escape-filter-value.js";
+import { escapeFilterValue } from "../../ffmpeg/packaging/arguments/filters/escape-filter-value.js";
+import { fitLine } from "../../ffmpeg/packaging/arguments/filters/fit-line.js";
+import { drawLogo } from "../../ffmpeg/packaging/arguments/filters/logo-filter.js";
+import { pictureMatrix } from "../../krazi-morph/plan-station-bug.js";
 import type { GeneratedClip } from "../contracts.js";
-import { fitLine } from "./fit-line.js";
 
 const WIDTH = 1_920;
 const HEIGHT = 1_080;
@@ -11,6 +13,8 @@ const CLIP_FPS = 30;
 const MAX_TEXT_WIDTH = WIDTH * 0.9;
 const NAME_SIZES = { fontSize: 150, smallestFontSize: 60 };
 const LINE_SIZES = { fontSize: 88, smallestFontSize: 40 };
+/** The most room a logo gets, which it fills one way or the other. */
+const LOGO_BOX = { width: 960, height: 324 };
 const ROW_GAP = 36;
 
 /**
@@ -34,11 +38,12 @@ const TO_BT709 = `scale=${WIDTH}:${HEIGHT}:flags=neighbor:out_color_matrix=bt709
  * scale, which reads the shape of the pixels too, so a DVD's are made square.
  * Limited range, because a browser may ignore a tag that says full.
  */
-const FILL_FRAME = [
-  `scale=w=max(${WIDTH}\\,2*round(${HEIGHT}*dar/2)):h=max(${HEIGHT}\\,2*round(${WIDTH}/dar/2)):out_range=tv`,
-  `crop=${WIDTH}:${HEIGHT}`,
-  "setsar=1",
-].join(",");
+const fillFrame = (scaleOptions = ""): string =>
+  [
+    `scale=w=max(${WIDTH}\\,2*round(${HEIGHT}*dar/2)):h=max(${HEIGHT}\\,2*round(${WIDTH}/dar/2)):out_range=tv${scaleOptions}`,
+    `crop=${WIDTH}:${HEIGHT}`,
+    "setsar=1",
+  ].join(",");
 
 /**
  * Static in blocks of four pixels, as a small picture enlarged. Never near
@@ -65,6 +70,8 @@ export function clipBackground(background: GeneratedClip["background"]): {
         background.kind === "media"
           ? Math.floor(background.durationMs / 10)
           : 0;
+      const frame = background.kind === "media" ? background.frame : null;
+      const isBt709 = frame === null || pictureMatrix(frame) === "bt709";
       return {
         // Repeats from the file's start if it ends before the clip does.
         input: [
@@ -72,33 +79,65 @@ export function clipBackground(background: GeneratedClip["background"]): {
           ...["-i", background.file],
         ],
         // From the first instant, even where the picture begins a little late.
-        filter: `${TAG_BT709},${FILL_FRAME},fps=${CLIP_FPS}:start_time=0,format=yuv420p`,
+        filter: [
+          // A tag alone converts nothing, and an HD file needs no more.
+          ...(isBt709
+            ? [TAG_BT709, fillFrame()]
+            : [fillFrame(":out_color_matrix=bt709")]),
+          `fps=${CLIP_FPS}:start_time=0`,
+          "format=yuv420p",
+          ...(isBt709 ? [] : [TAG_BT709]),
+        ].join(","),
       };
     }
   }
 }
 
-/** Draws the name over the lines, as one block in the middle of the frame. */
-export function drawClipWords(
-  { name, lines }: Pick<GeneratedClip, "name" | "lines">,
+/**
+ * Draws the logo, or the name where there is none, over the lines, as one block
+ * in the middle of the frame. `picture` is the chain it is all drawn on.
+ */
+export function drawClipFront(
+  picture: string,
+  { logoFile, name, lines }: Pick<GeneratedClip, "logoFile" | "name" | "lines">,
   fontFile: string | undefined,
-): string[] {
+): string {
   const rows = [
-    fitLine(name, { maxWidth: MAX_TEXT_WIDTH, ...NAME_SIZES }),
+    ...(logoFile === null
+      ? [fitLine(name, { maxWidth: MAX_TEXT_WIDTH, ...NAME_SIZES })]
+      : []),
     ...lines.map((line) =>
       fitLine(line, { maxWidth: MAX_TEXT_WIDTH, ...LINE_SIZES }),
     ),
   ].filter(({ text }) => text !== "");
-  const blockHeight = rows.reduce(
-    (total, { fontSize }) => total + fontSize + ROW_GAP,
-    -ROW_GAP,
-  );
+  const heights = [
+    ...(logoFile === null ? [] : [LOGO_BOX.height]),
+    ...rows.map(({ fontSize }) => fontSize),
+  ];
+  const blockHeight =
+    heights.reduce((total, height) => total + height + ROW_GAP, 0) - ROW_GAP;
+
+  let chain = picture;
   let top = (HEIGHT - blockHeight) / 2;
-  return rows.map(({ text, fontSize }) => {
+  if (logoFile !== null) {
+    chain = drawLogo(chain, {
+      logoPath: logoFile,
+      box: LOGO_BOX,
+      opacity: 1,
+      colorMatrix: "bt709",
+      position: {
+        x: "(W-w)/2",
+        y: `${Math.round(top + LOGO_BOX.height / 2)}-h/2`,
+      },
+    });
+    top += LOGO_BOX.height + ROW_GAP;
+  }
+  for (const { text, fontSize } of rows) {
     const middle = Math.round(top + fontSize / 2);
+    chain += `,${drawText(text, { fontSize, middle, fontFile })}`;
     top += fontSize + ROW_GAP;
-    return drawText(text, { fontSize, middle, fontFile });
-  });
+  }
+  return chain;
 }
 
 /** Draws one centered row, edged in black so it reads on any background. */

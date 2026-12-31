@@ -1,7 +1,8 @@
 import { assertPositiveSafeInteger } from "@krazitv/process";
 
+import { gainFilter } from "../../ffmpeg/packaging/arguments/filters/gain-filter.js";
 import type { GeneratedClip } from "../contracts.js";
-import { clipBackground, drawClipWords } from "./clip-picture.js";
+import { clipBackground, drawClipFront } from "./clip-picture.js";
 
 /**
  * Raise this with every change to what a clip looks or sounds like, so clips
@@ -20,13 +21,18 @@ export function buildClipArguments(
   clip: GeneratedClip,
   {
     outputFile,
+    gainDb,
     fontFile,
-  }: { outputFile: string; fontFile?: string | undefined },
+  }: {
+    outputFile: string;
+    /** What levels the music as the clip plays it; 0 leaves it alone. */
+    gainDb: number;
+    fontFile?: string | undefined;
+  },
 ): string[] {
   assertPositiveSafeInteger(clip.lengthMs, "lengthMs");
   const background = clipBackground(clip.background);
-  const picture = [background.filter, ...drawClipWords(clip, fontFile)];
-  const sound = clipSound(clip);
+  const sound = clipSound(clip, gainDb);
   return [
     ...["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"],
     ...background.input,
@@ -36,7 +42,7 @@ export function buildClipArguments(
     ...["-map", "0:V:0", "-map", "1:a:0"],
     ...["-map_metadata", "-1", "-map_chapters", "-1"],
     ...["-abort_on", "empty_output_stream"],
-    ...["-vf", picture.join(",")],
+    ...["-vf", drawClipFront(background.filter, clip, fontFile)],
     ...sound.filter,
     // Not a slower preset: x264's trellis step, which this one leaves out, has
     // crashed FFmpeg. The cap is for static, which barely compresses.
@@ -48,17 +54,42 @@ export function buildClipArguments(
   ];
 }
 
+/**
+ * Builds a run that writes nothing and logs how loud the music is as the clip
+ * plays it, because a quiet opening may be far from the whole piece's loudness.
+ */
+export function buildLoudnessArguments(
+  musicFile: string,
+  lengthMs: number,
+): string[] {
+  const filters = [...playedMusic(lengthMs), "ebur128=framelog=quiet"];
+  return [
+    ...["-hide_banner", "-nostdin", "-nostats", "-loglevel", "info"],
+    ...["-i", musicFile, "-map", "0:a:0", "-af", filters.join(",")],
+    ...["-f", "null", "-"],
+  ];
+}
+
 /** The clip's sound: music from its beginning, or silence as long as the clip. */
-function clipSound({ musicFile, lengthMs }: GeneratedClip): {
-  input: string[];
-  filter: string[];
-} {
+function clipSound(
+  { musicFile, lengthMs }: GeneratedClip,
+  gainDb: number,
+): { input: string[]; filter: string[] } {
   if (musicFile === null) {
     const silence = "anullsrc=channel_layout=stereo:sample_rate=48000";
     return { input: ["-f", "lavfi", "-i", silence], filter: [] };
   }
-  const fadeAtMs = Math.max(0, lengthMs - FADE_OUT_MS);
   const filters = [
+    ...playedMusic(lengthMs),
+    ...(gainDb === 0 ? [] : [gainFilter(gainDb)]),
+  ];
+  return { input: ["-i", musicFile], filter: ["-af", filters.join(",")] };
+}
+
+/** The part of the music a clip plays, in stereo, faded out at its end. */
+function playedMusic(lengthMs: number): string[] {
+  const fadeAtMs = Math.max(0, lengthMs - FADE_OUT_MS);
+  return [
     "aformat=sample_fmts=fltp:channel_layouts=stereo",
     "aresample=48000",
     "asetpts=PTS-STARTPTS",
@@ -67,7 +98,6 @@ function clipSound({ musicFile, lengthMs }: GeneratedClip): {
     `atrim=duration=${seconds(lengthMs)}`,
     `afade=t=out:st=${seconds(fadeAtMs)}:d=${seconds(FADE_OUT_MS)}`,
   ];
-  return { input: ["-i", musicFile], filter: ["-af", filters.join(",")] };
 }
 
 /** Writes whole milliseconds as the seconds FFmpeg takes. */

@@ -1,5 +1,5 @@
 // Proof that a generated clip comes out as described: its length, words, color, and sound.
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,8 +12,9 @@ import {
   createClipRenderer,
 } from "../src/index.js";
 import { generatedClip } from "../src/testing/generated-clip.js";
+import { brightBoxes, makeLogo } from "./aired-bug.js";
 import { decodeCapture } from "./captured-frames.js";
-import { soundSpans } from "./captured-sound.js";
+import { loudnessLufs, soundSpans } from "./captured-sound.js";
 import {
   childrenMatching,
   ffmpegPath,
@@ -33,6 +34,9 @@ const renderer = createClipRenderer({
 /** Pure red in BT.709: its brightness and both color differences. */
 const RED = [63, 102, 240];
 const NO_WORDS = { name: "", lines: [] };
+/** Finds what is bright on a black background, over the whole clip. */
+const WORDS = "cropdetect=limit=40:round=2:skip=0";
+const NO_BOX = { left: NaN, right: NaN, top: NaN, bottom: NaN };
 
 let folder: string;
 let rendered = 0;
@@ -73,21 +77,37 @@ const colorOf = (file: string, part = "64:64:0:0") => {
   };
 };
 
-/** The box around everything bright in a clip on a black background. */
-const wordsBox = (file: string) => {
-  const report = runFfmpeg(
-    [
-      ...["-i", file, "-map", "0:v:0"],
-      ...["-vf", "cropdetect=limit=40:round=2:skip=0", "-f", "null", "-"],
-    ],
-    "FFmpeg could not find the words",
+/** A media file's background, as the server describes one from its source facts. */
+const mediaBackground = (
+  file: string,
+  frame: { width: number; height: number } | null,
+): GeneratedClip["background"] => ({
+  kind: "media",
+  file,
+  durationMs: 2_000,
+  frame,
+});
+
+/** Makes a two-second red file in the matrix its size is read in, with no tag. */
+const makeRed = (name: string, size: string, matrix: string): string => {
+  const path = join(folder, `${name}.mkv`);
+  makeTonedClip(
+    path,
+    `color=c=red:s=${size}:r=30,format=gbrp,scale=out_color_matrix=${matrix},format=yuv420p,setparams=colorspace=unknown`,
+    { seconds: 2 },
   );
-  const [left = NaN, right = NaN, top = NaN, bottom = NaN] = (
-    [...report.matchAll(/x1:(-?\d+) x2:(-?\d+) y1:(-?\d+) y2:(-?\d+)/g)]
-      .at(-1)
-      ?.slice(1) ?? []
-  ).map(Number);
-  return { left, right, top, bottom };
+  return path;
+};
+
+const expectRed = (file: string, part?: string): void => {
+  const { mean, tag } = colorOf(file, part);
+  expect(tag).toBe("bt709");
+  RED.forEach((expected, plane) =>
+    expect(
+      Math.abs((mean[plane] ?? NaN) - expected),
+      `${file}: ${mean.join(" ")}`,
+    ).toBeLessThan(4),
+  );
 };
 
 describe("a generated clip", () => {
@@ -113,7 +133,12 @@ describe("a generated clip", () => {
     const source = join(folder, "short.mkv");
     makeTonedClip(source, "testsrc=s=640x480:r=25", { seconds: 2 });
     const { bytes } = await render({
-      background: { kind: "media", file: source, durationMs: 2_000 },
+      background: {
+        kind: "media",
+        file: source,
+        durationMs: 2_000,
+        frame: { width: 640, height: 480 },
+      },
       lengthMs: 5_000,
     });
 
@@ -125,12 +150,13 @@ describe("a generated clip", () => {
   }, 60_000);
 
   it.each(BUILT_IN_MUSIC)(
-    "plays $name to its end, fading out",
+    "plays $name at the typical loudness, whatever part of it a clip holds",
     async ({ file: musicFile }) => {
-      const { bytes } = await render({ musicFile, lengthMs: 15_000 });
+      for (const lengthMs of [3_000, 15_000]) {
+        const { bytes } = await render({ musicFile, lengthMs });
 
-      const { analysis } = decodeCapture(bytes);
-      expect(analysis).not.toMatch(/silence_start: [0-9]\b/);
+        expect(Math.abs(loudnessLufs(bytes) + 24)).toBeLessThan(1);
+      }
     },
     60_000,
   );
@@ -158,13 +184,14 @@ describe("a generated clip", () => {
   ])(
     "keeps %s inside the frame",
     async (_label, words) => {
-      const { file } = await render({
+      const { bytes } = await render({
         background: { kind: "color", color: "black" },
         name: words,
         lines: [words, words],
         lengthMs: 3_000,
       });
-      const { left, right, top, bottom } = wordsBox(file);
+      const box = brightBoxes(bytes, WORDS).at(-1);
+      const { left, right, top, bottom } = box ?? NO_BOX;
 
       expect(left).toBeGreaterThan(20);
       expect(right).toBeLessThan(1_900);
@@ -176,16 +203,14 @@ describe("a generated clip", () => {
     60_000,
   );
 
-  it("keeps a red background red", async () => {
-    const source = join(folder, "red-hd.mkv");
-    makeTonedClip(
-      source,
-      "color=c=red:s=1280x720:r=30,format=gbrp,scale=out_color_matrix=bt709,format=yuv420p",
-      { seconds: 2 },
-    );
+  it("keeps a red background red, whatever matrix its file is in", async () => {
+    const hd = makeRed("red-hd", "1280x720", "bt709");
+    const sd = makeRed("red-sd", "640x480", "smpte170m");
     const backgrounds: GeneratedClip["background"][] = [
       { kind: "color", color: "#ff0000" },
-      { kind: "media", file: source, durationMs: 2_000 },
+      mediaBackground(hd, { width: 1_280, height: 720 }),
+      mediaBackground(hd, null),
+      mediaBackground(sd, { width: 640, height: 480 }),
     ];
     for (const background of backgrounds) {
       const { file } = await render({
@@ -193,14 +218,62 @@ describe("a generated clip", () => {
         background,
         lengthMs: 3_000,
       });
-      const { mean, tag } = colorOf(file);
-
-      expect(tag).toBe("bt709");
-      RED.forEach((expected, plane) =>
-        expect(Math.abs((mean[plane] ?? NaN) - expected)).toBeLessThan(4),
-      );
+      expectRed(file);
     }
-  }, 60_000);
+  }, 120_000);
+
+  it("draws a red logo red over every kind of background, from a folder named like a number", async () => {
+    const logoFolder = join(folder, "100%d");
+    await mkdir(logoFolder);
+    const logoFile = join(logoFolder, "it's, a [logo].png");
+    makeLogo(logoFile, { color: "red" });
+    const green = (name: string, size: string): string => {
+      const path = join(folder, `${name}.mkv`);
+      makeTonedClip(path, `color=c=green:s=${size}:r=30`, { seconds: 2 });
+      return path;
+    };
+    const backgrounds: GeneratedClip["background"][] = [
+      { kind: "static" },
+      { kind: "color", color: "#1a2b3c" },
+      mediaBackground(green("hd", "1280x720"), { width: 1_280, height: 720 }),
+      mediaBackground(green("sd", "640x480"), { width: 640, height: 480 }),
+    ];
+    for (const background of backgrounds) {
+      const { file } = await render({
+        background,
+        logoFile,
+        lines: [],
+        lengthMs: 3_000,
+      });
+      expectRed(file, "64:64:928:508");
+    }
+  }, 120_000);
+
+  it.each([
+    ["4096x1", { width: 960, height: 2 }],
+    ["1x4096", { width: 2, height: 324 }],
+  ])(
+    "draws a logo of %s in the middle",
+    async (size, expected) => {
+      const logoFile = join(folder, `logo-${size}.png`);
+      makeLogo(logoFile, { color: "white", size });
+      const { bytes } = await render({
+        background: { kind: "color", color: "black" },
+        logoFile,
+        lines: [],
+        lengthMs: 3_000,
+      });
+      const { left, right, top, bottom } =
+        brightBoxes(bytes, WORDS).at(-1) ?? NO_BOX;
+
+      // The detector rounds to even, and compression blurs an edge.
+      expect(Math.abs(right - left - expected.width)).toBeLessThan(9);
+      expect(Math.abs(bottom - top - expected.height)).toBeLessThan(9);
+      expect(Math.abs(left + right - 1_920)).toBeLessThan(9);
+      expect(Math.abs(top + bottom - 1_080)).toBeLessThan(9);
+    },
+    60_000,
+  );
 
   it("leaves nothing behind when it is cancelled", async () => {
     const cancelled = join(folder, "cancelled");

@@ -21,7 +21,7 @@ import {
 } from "../../testing/packager-harness.js";
 import type { RecordingLogger } from "../../testing/recording-logger.js";
 import { settlePromises } from "../../testing/settle-promises.js";
-import { escapeFilterValue } from "./arguments/escape-filter-value.js";
+import { escapeFilterValue } from "./arguments/filters/escape-filter-value.js";
 
 const BUG: StationBug = {
   logoPath: "C:/private/branding/the owner's logo.png",

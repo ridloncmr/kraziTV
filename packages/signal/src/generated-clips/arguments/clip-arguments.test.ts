@@ -2,18 +2,22 @@ import { describe, expect, it } from "vitest";
 
 import { generatedClip } from "../../testing/generated-clip.js";
 import type { GeneratedClip } from "../contracts.js";
-import { buildClipArguments } from "./clip-arguments.js";
+import {
+  buildClipArguments,
+  buildLoudnessArguments,
+} from "./clip-arguments.js";
 import { MAX_LINE_CHARACTERS } from "./clip-picture.js";
 
 const OUTPUT = "/data/branding/clip.mp4.partial";
 
 const argumentsOf = (
   overrides: Partial<GeneratedClip> = {},
-  fontFile?: string,
+  options: { fontFile?: string; gainDb?: number } = {},
 ): string[] =>
   buildClipArguments(generatedClip(overrides), {
     outputFile: OUTPUT,
-    fontFile,
+    gainDb: 0,
+    ...options,
   });
 
 /** Every value given to an option, in order. */
@@ -67,7 +71,12 @@ describe("buildClipArguments", () => {
       ],
       [
         "starts a media file a tenth of the way in",
-        { kind: "media", file: "/media/Show, [1].mkv", durationMs: 1_234_567 },
+        {
+          kind: "media",
+          file: "/media/Show, [1].mkv",
+          durationMs: 1_234_567,
+          frame: null,
+        },
         ["-stream_loop", "-1", "-ss", "123.456", "-i", "/media/Show, [1].mkv"],
         FILL,
       ],
@@ -92,6 +101,26 @@ describe("buildClipArguments", () => {
 
       expect(args.slice(start, start + input.length)).toEqual(input);
       expect(valuesOf(args, "-vf")[0]?.startsWith(filter)).toBe(true);
+    });
+
+    it("converts a small media file's color, which is BT.601", () => {
+      const filterFor = (width: number, height: number) =>
+        valuesOf(
+          argumentsOf({
+            background: {
+              kind: "media",
+              file: "/media/a.mkv",
+              durationMs: 60_000,
+              frame: { width, height },
+            },
+          }),
+          "-vf",
+        )[0];
+
+      expect(filterFor(720, 576)).toMatch(
+        /^scale=[^,]*\\,.*:out_range=tv:out_color_matrix=bt709,crop=.*,format=yuv420p,setparams=colorspace=bt709,drawtext=/,
+      );
+      expect(filterFor(1_280, 536)?.startsWith(FILL)).toBe(true);
     });
 
     it("reads a color as text, never as more filters", () => {
@@ -120,6 +149,52 @@ describe("buildClipArguments", () => {
       expect(valuesOf(args, "-af")).toEqual([
         "aformat=sample_fmts=fltp:channel_layouts=stereo,aresample=48000," +
           "asetpts=PTS-STARTPTS,apad,atrim=duration=5,afade=t=out:st=4.5:d=0.5",
+      ]);
+    });
+  });
+
+  describe("loudness", () => {
+    it("levels the music last, as every clip on the air is", () => {
+      const filters = valuesOf(
+        argumentsOf({ musicFile: "/music/bed.m4a" }, { gainDb: -6.5 }),
+        "-af",
+      )[0];
+
+      expect(filters?.endsWith(":d=0.5,volume=-6.5dB")).toBe(true);
+    });
+
+    it("measures exactly what the clip plays", () => {
+      const played = valuesOf(
+        argumentsOf({ musicFile: "/music/bed.m4a" }),
+        "-af",
+      )[0];
+      const args = buildLoudnessArguments("/music/bed.m4a", 5_000);
+
+      expect(valuesOf(args, "-i")).toEqual(["/music/bed.m4a"]);
+      expect(valuesOf(args, "-af")).toEqual([
+        `${played},ebur128=framelog=quiet`,
+      ]);
+      expect(args.slice(-3)).toEqual(["-f", "null", "-"]);
+    });
+  });
+
+  describe("logo", () => {
+    it("is drawn in the place of the name, over the background and under the lines", () => {
+      const args = argumentsOf({ logoFile: "/data/100%d/a:b.png" });
+      const filter = valuesOf(args, "-vf")[0] ?? "";
+
+      expect(filter).toMatch(
+        /^\[in\]scale=1920:1080:.*\[picture\];movie=.*\[picture\]\[logo\]overlay=x=\(W-w\)\/2:y=478-h\/2,drawtext=/,
+      );
+      expect(filter).toContain(
+        "movie=/data/100%d/a\\\\:b.png:format_name=png_pipe,",
+      );
+      expect(drawn(args)).toEqual([
+        {
+          text: expect.stringContaining("right back"),
+          fontSize: 88,
+          middle: 720,
+        },
       ]);
     });
   });
@@ -166,7 +241,10 @@ describe("buildClipArguments", () => {
     });
 
     it("uses the font it is given, and else names none", () => {
-      const filter = valuesOf(argumentsOf({}, "C:/Fonts/arial.ttf"), "-vf")[0];
+      const filter = valuesOf(
+        argumentsOf({}, { fontFile: "C:/Fonts/arial.ttf" }),
+        "-vf",
+      )[0];
 
       expect(filter).toContain(":fontfile=C\\\\:/Fonts/arial.ttf:");
       expect(valuesOf(argumentsOf(), "-vf")[0]).not.toContain("fontfile");

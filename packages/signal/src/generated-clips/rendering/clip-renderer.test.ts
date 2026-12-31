@@ -189,6 +189,62 @@ describe("ClipRenderer", () => {
     expect(await readdir(folder)).toEqual([]);
   });
 
+  describe("with music", () => {
+    /** Renders a clip with music that FFmpeg measures as told, up to the second run. */
+    const measured = async (report: string) => {
+      const harness = setup(2);
+      const { spawner, processes } = harness;
+      const { render } = harness.ask({ musicFile: "/music/bed.m4a" });
+      await started(spawner);
+      processes[0]?.writeStderr(report);
+      processes[0]?.exit(CLEAN_EXIT);
+      return { ...harness, render };
+    };
+    const soundFilter = (spawner: FakeProcessSpawner): string => {
+      const args = spawner.spawnCalls[1]?.args ?? [];
+      return args[args.indexOf("-af") + 1] ?? "";
+    };
+
+    it.each([
+      ["lowers loud music", "-14.0", /,volume=-10dB$/],
+      ["raises quiet music", "-30.0", /,compand=.*-12\.0\/-6\|/],
+      [
+        "raises very quiet music no further than any clip",
+        "-50.0",
+        /-18\.0\/-6\|/,
+      ],
+      ["leaves silence alone", "-70.0", /afade=[^,]*$/],
+    ])("%s", async (_label, lufs, filter) => {
+      const { spawner, processes, render } = await measured(
+        `Summary:\n  Integrated loudness:\n    I:         ${lufs} LUFS\n`,
+      );
+      await started(spawner, 2);
+      await writeOutput(spawner);
+      processes[1]?.exit(CLEAN_EXIT);
+      await render;
+
+      expect(soundFilter(spawner)).toMatch(filter);
+    });
+
+    it("does not blame the clip when FFmpeg ends without measuring", async () => {
+      const { spawner, render } = await measured("");
+
+      await expect(render).rejects.toMatchObject({ isClipAtFault: false });
+      expect(spawner.spawnCalls).toHaveLength(1);
+    });
+
+    it("starts no render when cancelled while it measures", async () => {
+      const { spawner, processes, ask } = setup(2);
+      const { cancel, render } = ask({ musicFile: "/music/bed.m4a" });
+      await started(spawner);
+      cancel.abort(new Error("cancelled"));
+      processes[0]?.exit(CLEAN_EXIT);
+
+      await expect(render).rejects.toThrow("cancelled");
+      expect(spawner.spawnCalls).toHaveLength(1);
+    });
+  });
+
   it("makes one clip at a time, and goes on after one that failed", async () => {
     const { spawner, processes, ask } = setup(2);
     const first = ask();

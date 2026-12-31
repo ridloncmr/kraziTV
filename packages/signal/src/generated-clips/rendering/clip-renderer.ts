@@ -2,10 +2,11 @@ import { rename, rm } from "node:fs/promises";
 
 import { withinBudget } from "@krazitv/process";
 
-import { escapeFilterValue } from "../../ffmpeg/packaging/arguments/escape-filter-value.js";
+import { escapeFilterValue } from "../../ffmpeg/packaging/arguments/filters/escape-filter-value.js";
 import { buildClipArguments } from "../arguments/clip-arguments.js";
 import type { GeneratedClip } from "../contracts.js";
 import { ClipRenderError } from "./clip-render-error.js";
+import { findMusicGain } from "./music-gain.js";
 import { runClipFfmpeg, type ClipRenderTools } from "./run-clip-ffmpeg.js";
 
 /**
@@ -63,17 +64,18 @@ async function renderClip(
 ): Promise<void> {
   signal.throwIfAborted();
   const partialFile = `${file}.partial`;
-  const args = buildClipArguments(clip, { outputFile: partialFile, fontFile });
+  const redactions = filesOf(clip, partialFile);
   try {
     await withinBudget(RENDER_TIMEOUT_MS, signal, async (stop) => {
-      await runClipFfmpeg(args, tools, stop, filesOf(clip, partialFile));
-      signal.throwIfAborted();
-      if (stop.signal.aborted) {
-        throw new ClipRenderError(
-          false,
-          `FFmpeg was stopped: ${stop.signal.reason}`,
-        );
-      }
+      const gainDb = await findMusicGain(clip, tools, stop, redactions);
+      assertRunning(stop.signal);
+      const args = buildClipArguments(clip, {
+        outputFile: partialFile,
+        gainDb,
+        fontFile,
+      });
+      await runClipFfmpeg(args, tools, stop, redactions);
+      assertRunning(stop.signal);
     });
     await rename(partialFile, file);
   } catch (error) {
@@ -84,16 +86,23 @@ async function renderClip(
   }
 }
 
+/** Rejects a run that was stopped, since its FFmpeg may still have ended cleanly. */
+function assertRunning(stopped: AbortSignal): void {
+  if (!stopped.aborted) return;
+  throw new ClipRenderError(false, `FFmpeg was stopped: ${stopped.reason}`);
+}
+
 /**
  * Every path FFmpeg may quote in a message, which no log should show, both as
  * it is and as the filter syntax writes it. The longest go first, so one that
  * begins another never leaves its end behind.
  */
 function filesOf(clip: GeneratedClip, partialFile: string): string[] {
-  const { background, musicFile } = clip;
+  const { background, musicFile, logoFile } = clip;
   return [
     partialFile,
     ...(musicFile === null ? [] : [musicFile]),
+    ...(logoFile === null ? [] : [logoFile]),
     ...("file" in background ? [background.file] : []),
   ]
     .flatMap((path) => [path, escapeFilterValue(path)])

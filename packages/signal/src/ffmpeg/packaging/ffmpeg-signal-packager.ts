@@ -6,7 +6,7 @@ import {
 } from "@krazitv/process";
 
 import { buildFfmpegArguments } from "./arguments/ffmpeg-arguments.js";
-import { escapeFilterValue } from "./arguments/escape-filter-value.js";
+import { escapeFilterValue } from "./arguments/filters/escape-filter-value.js";
 import { standInCard } from "./arguments/stand-in-card.js";
 import { FfmpegProcess } from "../process/ffmpeg-process.js";
 import type { PlannedProcess, ReadinessTimeout } from "./session/contracts.js";

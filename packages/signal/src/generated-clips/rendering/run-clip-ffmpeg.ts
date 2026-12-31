@@ -4,9 +4,11 @@ import {
   doesProgramWork,
   isNotStartedExit,
   runChildProcess,
+  type ChildProcessOptions,
   type ProcessSpawner,
 } from "@krazitv/process";
 
+import { explainNoAnswer } from "../../ffmpeg/process/run-ffmpeg-check.js";
 import { ClipRenderError } from "./clip-render-error.js";
 
 /** The FFmpeg a clip is made with. */
@@ -30,16 +32,19 @@ export async function runClipFfmpeg(
   { ffmpegPath, spawner, versionSpawner }: ClipRenderTools,
   stop: AbortController,
   redactions: readonly string[],
+  options?: ChildProcessOptions,
 ): Promise<void> {
   const { exit, stderrTail } = await runChildProcess(
     spawner,
     { command: ffmpegPath, args },
     stop,
+    options,
   ).catch((cause: unknown) => {
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    throw new ClipRenderError(false, `FFmpeg could not be started: ${detail}`, {
-      cause,
-    });
+    throw new ClipRenderError(
+      false,
+      explainNoAnswer({ kind: "spawn_failed", cause }),
+      { cause },
+    );
   });
   const failure = describeFailedExit("FFmpeg", exit, stderrTail, redactions);
   if (failure === undefined || stop.signal.aborted) return;

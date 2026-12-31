@@ -1,4 +1,4 @@
-import type { PlannedBug } from "../../../krazi-morph/contracts.js";
+import type { PlannedBug } from "../../../../krazi-morph/contracts.js";
 import { drawLogo } from "./logo-filter.js";
 
 /**
