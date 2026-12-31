@@ -5,7 +5,7 @@ import type {
   PreviewProgram,
 } from "../../../http/contracts/programming.js";
 
-const MINUTE_MS = 60_000;
+const QUARTER_HOUR_MS = 15 * 60_000;
 
 /** Names the list of programs and their breaks. */
 export const NEXT_HOURS = "Next few hours";
@@ -23,9 +23,23 @@ export const ON_THE_HALF_HOUR = "On the half hour";
 /** What a show with no break reads. */
 export const NO_BREAKS = "No breaks";
 
-/** Leads a show with when it starts. */
-export function programWords({ startsAt, title }: PreviewProgram): string {
-  return `${nearestMinute(startsAt)} · ${title}`;
+/**
+ * Leads a show with when it starts, to the minute My Channels gives it. Only one
+ * marked as on the half hour reads as that half hour, since it can start up to
+ * 30 seconds before it and would read 7:59 beside the mark. Every timezone's
+ * half hours are quarter hours here, so the closest one is the one it is on.
+ */
+export function programWords({
+  startsAt,
+  startsOnHalfHour,
+  title,
+}: PreviewProgram): string {
+  const shown = startsOnHalfHour
+    ? new Date(
+        Math.round(Date.parse(startsAt) / QUARTER_HOUR_MS) * QUARTER_HOUR_MS,
+      ).toISOString()
+    : startsAt;
+  return `${displayClockTime(shown)} · ${title}`;
 }
 
 /** Says when a break starts, how long it is, and whether the show is over by then. */
@@ -35,22 +49,10 @@ export function breakWords({
   durationMs,
 }: PreviewBreak): string {
   const place = isAfterProgram ? "After the show" : "Break";
-  return `${place} at ${nearestMinute(startsAt)}, ${displayDuration(durationMs)} long`;
+  return `${place} at ${displayClockTime(startsAt)}, ${displayDuration(durationMs)} long`;
 }
 
 /** Accounts for time the preview lists no show in, which only a Special leaves. */
 export function unlistedWords(startsAt: string): string {
-  return `${nearestMinute(startsAt)} · A Special, or off the air. No breaks.`;
-}
-
-/**
- * Reads an instant to the closest minute. A start counts as on the half hour
- * from up to 30 seconds before it, and would otherwise read 7:59.
- */
-function nearestMinute(instant: string): string {
-  return displayClockTime(
-    new Date(
-      Math.round(Date.parse(instant) / MINUTE_MS) * MINUTE_MS,
-    ).toISOString(),
-  );
+  return `${displayClockTime(startsAt)} · A Special, or off the air. No breaks.`;
 }

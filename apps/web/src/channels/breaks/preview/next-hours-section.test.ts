@@ -97,8 +97,8 @@ it("lists each show with its breaks, and marks a start on the half hour", async 
     [
       `${clock(0)} · Pilot On the half hour`,
       `Break at ${clock(7)}, 2:30 long`,
-      // After the first break's two and a half minutes, to the closest minute.
-      `Break at ${clock(18)}, 2:30 long`,
+      // Half a minute past, after the first break's two and a half minutes.
+      `Break at ${clock(17)}, 2:30 long`,
       `After the show at ${clock(27)}, 3:00 long`,
     ],
     [`${clock(30)} · Second On the half hour`, "No breaks"],
@@ -106,19 +106,24 @@ it("lists each show with its breaks, and marks a start on the half hour", async 
   ]);
 });
 
-it("reads a start just before the half hour as the half hour it is on time for", async () => {
+it("reads a start on the half hour as that half hour, and any other to the minute My Channels gives it", async () => {
+  const onTime = (title: string, minutes: number) => ({
+    ...previewProgram(title, at(minutes), 22),
+    startsOnHalfHour: true,
+  });
   await openBreaks(ADS, (api) =>
     serveProgrammingPreview(api, [
-      {
-        ...previewProgram("Early", at(-0.25), 22),
-        startsOnHalfHour: true,
-      },
+      // As far from the half hour as one on time can start, on either side.
+      onTime("Early", -0.5),
+      onTime("Late", 30.5),
+      previewProgram("Between", at(71.7), 22),
     ]),
   );
 
-  expect(lines(await list())[0]?.[0]).toBe(
-    `${clock(0)} · Early On the half hour`,
-  );
+  const titles = lines(await list()).map(([first]) => first);
+  expect(titles).toContain(`${clock(0)} · Early On the half hour`);
+  expect(titles).toContain(`${clock(30)} · Late On the half hour`);
+  expect(titles).toContain(`${clock(71)} · Between`);
 });
 
 it("lists only the next few hours, and says where a Special leaves time out", async () => {

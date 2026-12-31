@@ -207,8 +207,9 @@
 .empty-state p {
   margin: 0 0 8px;
 }
-/* The Breaks tab's upcoming shows, each with its breaks under it. */
+/* The Breaks tab's upcoming shows, each with its breaks under it. An unmatched file's title may have no space to wrap at. */
 .next-hours {
+  overflow-wrap: anywhere;
   list-style: none;
   margin: 0;
   padding: 0;

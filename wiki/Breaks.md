@@ -228,8 +228,9 @@ may still choose others. A [Special](Specials) has no breaks, so its shows aren'
 listed. Where one comes before, between, or right after the shows, the list reads
 **A Special, or off the air**.
 
-Times here are to the closest minute. The Preview tab and the Program Guide leave
-the seconds off, so they can say 7:59 for a show that reads 8:00 here.
+A show marked **On the half hour** reads as that half hour even when it starts a few
+seconds before it. The Preview tab and the Program Guide say 7:59 for a show that
+starts 15 seconds before 8:00. Every other time is the same on all three.
 
 **Commercials** also says how often you would see the same ad: "About 60 different
 ads, 30:00 total. Each would air about 4 times a day." That is an estimate from
