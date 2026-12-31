@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CurrentPlayoutResult, FollowingPlayoutResult } from "../index.js";
 import { DEFAULT_BROADCAST_PROFILE } from "../krazi-morph/contracts.js";
 import { FakePlayoutProvider } from "./fake-playout-provider.js";
+import { selectedProgram } from "./selected-program.js";
 
 const currentResult: CurrentPlayoutResult = {
   status: "current",
@@ -11,23 +12,15 @@ const currentResult: CurrentPlayoutResult = {
   scheduleRevision: 4,
   evaluatedAt: 1_000,
   mediaOffsetMs: 250,
-  item: {
-    kind: "program",
+  item: selectedProgram({
     channelId: "comedy",
-    scheduleEntryId: "entry-1",
     scheduleRevision: 4,
-    mediaItemId: "media-1",
     mediaPath: "/media/1.mkv",
-    hasAudio: true,
-    hasVideo: true,
-    sourceFacts: null,
-    sourceHints: null,
     title: "Pilot",
     startsAt: 750,
     endsAt: 30_750,
     durationMs: 30_000,
-    startOffsetMs: 0,
-  },
+  }),
 };
 
 const followingResult: FollowingPlayoutResult = {
@@ -49,7 +42,7 @@ describe("FakePlayoutProvider", () => {
     await expect(
       provider.getFollowing(
         "comedy",
-        { kind: "program", scheduleEntryId: "entry-1" },
+        { kind: "program", scheduleEntryId: "entry-1", position: 0 },
         2,
       ),
     ).resolves.toBe(followingResult);
@@ -60,7 +53,7 @@ describe("FakePlayoutProvider", () => {
     expect(provider.followingCalls).toEqual([
       {
         channelId: "comedy",
-        after: { kind: "program", scheduleEntryId: "entry-1" },
+        after: { kind: "program", scheduleEntryId: "entry-1", position: 0 },
         count: 2,
       },
     ]);
@@ -97,5 +90,43 @@ describe("FakePlayoutProvider", () => {
     await expect(provider.getCurrent("comedy", 1_000)).rejects.toThrow(
       /no current playout result/i,
     );
+  });
+
+  it("answers from a timeline by the clock and by the cursor's position", async () => {
+    const provider = new FakePlayoutProvider();
+    const opening = selectedProgram();
+    const clip = selectedProgram({
+      position: 1,
+      mediaItemId: "ad-1",
+      startsAt: 10_000,
+    });
+    const resumed = selectedProgram({
+      position: 2,
+      startsAt: 20_000,
+      durationMs: 20_000,
+      startOffsetMs: 10_000,
+    });
+    provider.setTimeline([opening, clip, resumed]);
+    const after = (position: number, count: number) =>
+      provider.getFollowing(
+        "channel-1",
+        { kind: "program", scheduleEntryId: "entry-1", position },
+        count,
+      );
+
+    await expect(
+      provider.getCurrent("channel-1", 21_000),
+    ).resolves.toMatchObject({ item: resumed, mediaOffsetMs: 11_000 });
+    await expect(after(0, 1)).resolves.toMatchObject({ items: [clip] });
+    await expect(after(0, 5)).resolves.toMatchObject({
+      items: [clip, resumed],
+    });
+    await expect(after(2, 1)).resolves.toMatchObject({
+      status: "selected",
+      items: [],
+    });
+    await expect(after(3, 1)).resolves.toMatchObject({
+      status: "stale_entry",
+    });
   });
 });

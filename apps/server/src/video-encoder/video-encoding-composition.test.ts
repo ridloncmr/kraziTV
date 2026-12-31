@@ -33,6 +33,7 @@ async function airOneItem(packager: SignalPackager): Promise<void> {
       sourceFacts: null,
       sourceHints: null,
       startsAt: 0,
+      startOffsetMs: 0,
       mediaOffsetMs: 0,
       airsAt: Date.now(),
       playDurationMs: 60_000,

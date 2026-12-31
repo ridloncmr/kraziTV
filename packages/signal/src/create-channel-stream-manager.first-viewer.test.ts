@@ -21,6 +21,7 @@ import { RecordingLogger } from "./testing/recording-logger.js";
 import { ScriptedAuthorization } from "./testing/scripted-authorization.js";
 import { settlePromises } from "./testing/settle-promises.js";
 import { transportPacket } from "./testing/transport-packet.js";
+import { selectedProgram } from "./testing/selected-program.js";
 
 // The real manager, worker, broadcaster, packager, and join point run together
 // over one scripted FFmpeg process, because how much of the backlog a first
@@ -37,23 +38,13 @@ const joined: CurrentPlayoutResult = {
   scheduleRevision: 7,
   evaluatedAt: NOW,
   mediaOffsetMs: 15_000,
-  item: {
-    kind: "program",
+  item: selectedProgram({
     channelId: CHANNEL,
-    scheduleEntryId: "entry-1",
-    scheduleRevision: 7,
-    mediaItemId: "media-1",
     mediaPath: "/media/movie.mkv",
-    hasAudio: true,
-    hasVideo: true,
-    sourceFacts: null,
-    sourceHints: null,
-    title: "Movie",
     startsAt: NOW - 15_000,
     endsAt: NOW + 85_000,
     durationMs: 100_000,
-    startOffsetMs: 0,
-  },
+  }),
 };
 
 /** One second of output, tables first, each packet tagged with its second. */

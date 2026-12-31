@@ -115,8 +115,8 @@ describe("real FFmpeg native canvas", () => {
       },
     );
     expect(commits.map((commit) => commit.cursor)).toEqual([
-      { kind: "program", scheduleEntryId: "sitcom" },
-      { kind: "program", scheduleEntryId: "dvd" },
+      { kind: "program", scheduleEntryId: "sitcom", position: 0 },
+      { kind: "program", scheduleEntryId: "dvd", position: 0 },
     ]);
     expectNoDeliveryPause(arrivals, startsAt + ITEM_MS);
     expectNoDeliveryPause(arrivals, startsAt + 2 * ITEM_MS);

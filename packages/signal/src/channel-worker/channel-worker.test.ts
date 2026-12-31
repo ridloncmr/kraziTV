@@ -16,6 +16,7 @@ import { DefaultChannelWorkerFactory } from "./default-channel-worker-factory.js
 import { WorkerCreationCleanupError } from "./channel-worker-errors.js";
 import { expectSignalError } from "../testing/expect-signal-error.js";
 import { settlePromises } from "../testing/settle-promises.js";
+import { selectedProgram } from "../testing/selected-program.js";
 
 // A current result airing a program, so tests can spread and vary its item.
 type CurrentProgram = Extract<CurrentPlayoutResult, { status: "current" }> & {
@@ -32,23 +33,11 @@ const currentItem = (
   scheduleRevision: 7,
   evaluatedAt,
   mediaOffsetMs: evaluatedAt + 500,
-  item: {
-    kind: "program",
-    channelId: "channel-1",
-    scheduleEntryId: "entry-1",
-    scheduleRevision: 7,
-    mediaItemId: "media-1",
-    mediaPath: "C:/media/movie.mkv",
-    hasAudio: true,
-    hasVideo: true,
-    sourceFacts: null,
-    sourceHints: null,
-    title: "Movie",
-    startsAt: 0,
+  item: selectedProgram({
     endsAt: 10_000,
     durationMs: 10_500,
     startOffsetMs: 500,
-  },
+  }),
   ...overrides,
 });
 
@@ -131,6 +120,7 @@ describe("ChannelWorker startup", () => {
         sourceFacts: null,
         sourceHints: null,
         startsAt: 0,
+        startOffsetMs: 500,
         mediaOffsetMs: 1_750,
         airsAt: 1_250,
         playDurationMs: 8_750,

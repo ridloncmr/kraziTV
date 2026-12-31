@@ -69,8 +69,8 @@ describe("real FFmpeg boundary", () => {
       );
 
     expect(commits.map((commit) => commit.cursor)).toEqual([
-      { kind: "program", scheduleEntryId: "second" },
-      { kind: "program", scheduleEntryId: "last" },
+      { kind: "program", scheduleEntryId: "second", position: 0 },
+      { kind: "program", scheduleEntryId: "last", position: 0 },
     ]);
     for (const [index, { atMs }] of commits.entries()) {
       const boundaryAt = startsAt + (index + 1) * AIRTIME_MS;

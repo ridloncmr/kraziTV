@@ -5,6 +5,7 @@ import {
   cutAtReservations,
   deriveChannelState,
   findAiringAt,
+  findPlayoutItemAt,
   type FollowingPlayout,
   type PlayoutCursor,
   type PlayoutEntry,
@@ -24,7 +25,7 @@ import {
 } from "../../schedules/persistence/schedule-repository.js";
 import {
   findInterruptionStart,
-  findPlayoutEntryById,
+  findEntryStartsAt,
   hasEntriesAfter,
   listPlayoutEntriesAround,
   listPlayoutEntriesInWindow,
@@ -139,12 +140,7 @@ async function findCursorInstant(
   cursor: PlayoutCursor,
 ): Promise<number | undefined> {
   if (cursor.kind === "off_air") return cursor.endsAt - 1;
-  const entry = await findPlayoutEntryById(
-    trx,
-    channelId,
-    cursor.scheduleEntryId,
-  );
-  return entry?.startsAt;
+  return findEntryStartsAt(trx, channelId, cursor.scheduleEntryId);
 }
 
 /**
@@ -195,8 +191,8 @@ export async function readGuideEntries(
 }
 
 /**
- * Finds what holds the airtime at `at`, a program or planned off-air time, with
- * its cut: what transition revalidation and an interruption read. Undefined
+ * Finds what holds the airtime at `at`, a program with its breaks or planned
+ * off-air time, with its cut: what an interruption reads. Undefined
  * in an unexplained gap or on a channel with no schedule. A write that
  * replaces a reservation passes its ID as `excludeReservationId`, so neither
  * its range nor its stored programs hide what airs without it.
@@ -212,6 +208,21 @@ export async function readAiringAt(
   return findAiringSpan(trx, state, at, excludeReservationId);
 }
 
+/**
+ * Finds the one item airing at `at`, a program's segment, a clip, or planned
+ * off-air time, with its cut: what transition revalidation reads. Undefined as
+ * `readAiringAt` is.
+ */
+export async function readPlayoutItemAt(
+  trx: Executor,
+  channelId: string,
+  at: number,
+): Promise<PlayoutItem | undefined> {
+  const state = await loadScheduleState(trx, channelId);
+  if (state === undefined) return undefined;
+  return findPlayoutItemAt(await loadAiringInputs(trx, state, at));
+}
+
 /** Finds what holds the airtime at `at` under a channel's loaded state, with its cut. */
 async function findAiringSpan(
   trx: Executor,
@@ -219,6 +230,18 @@ async function findAiringSpan(
   at: number,
   excludeReservationId?: string,
 ): Promise<AiringSpan | undefined> {
+  return findAiringAt(
+    await loadAiringInputs(trx, state, at, excludeReservationId),
+  );
+}
+
+/** Loads what kraziBrain finds the airtime at `at` from. */
+async function loadAiringInputs(
+  trx: Executor,
+  state: ScheduleState,
+  at: number,
+  excludeReservationId?: string,
+): Promise<Parameters<typeof findAiringAt>[0]> {
   const { channelId } = state;
   const entries = await listPlayoutEntriesAround(
     trx,
@@ -227,7 +250,7 @@ async function findAiringSpan(
     1,
     excludeReservationId,
   );
-  return findAiringAt({
+  return {
     channelId,
     scheduleRevision: state.scheduleRevision,
     anchorTime: state.anchorTime,
@@ -240,7 +263,7 @@ async function findAiringSpan(
     ),
     at,
     entries,
-  });
+  };
 }
 
 /**

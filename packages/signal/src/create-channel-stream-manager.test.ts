@@ -13,6 +13,7 @@ import { FakeProcess, FakeProcessSpawner } from "./testing/fake-process.js";
 import { RecordingLogger } from "./testing/recording-logger.js";
 import { ScriptedAuthorization } from "./testing/scripted-authorization.js";
 import { settlePromises } from "./testing/settle-promises.js";
+import { selectedProgram } from "./testing/selected-program.js";
 
 const currentItem = (evaluatedAt: number): CurrentPlayoutResult => ({
   status: "current",
@@ -21,23 +22,11 @@ const currentItem = (evaluatedAt: number): CurrentPlayoutResult => ({
   scheduleRevision: 1,
   evaluatedAt,
   mediaOffsetMs: evaluatedAt,
-  item: {
-    kind: "program",
-    channelId: "channel-1",
-    scheduleEntryId: "entry-1",
+  item: selectedProgram({
     scheduleRevision: 1,
-    mediaItemId: "media-1",
-    mediaPath: "C:/media/movie.mkv",
-    hasAudio: true,
-    hasVideo: true,
-    sourceFacts: null,
-    sourceHints: null,
-    title: "Movie",
-    startsAt: 0,
     endsAt: 60_000,
     durationMs: 60_000,
-    startOffsetMs: 0,
-  },
+  }),
 });
 
 /** Supplies one retained transport packet carrying both test readiness markers. */

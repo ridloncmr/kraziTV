@@ -1,7 +1,12 @@
 import type { PlayoutEntry } from "@krazitv/krazi-brain";
+import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
+import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import {
+  FIXTURE_TIME,
+  titledItemFixture,
+} from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import {
@@ -14,7 +19,7 @@ import {
 } from "../../testing/test-environment.js";
 import type { SourceHints } from "../../source-hints/contracts.js";
 import {
-  findPlayoutEntryById,
+  findEntryStartsAt,
   listPlayoutEntriesAround,
   listPlayoutEntriesInWindow,
   listReservedTimeRanges,
@@ -106,11 +111,26 @@ function ids(entries: readonly PlayoutEntry[]): string[] {
   return entries.map((entry) => entry.id);
 }
 
+/** Reads one of a channel's entries whole, wherever it airs. */
+async function readEntry(
+  db: Kysely<DatabaseSchema>,
+  channelId: string,
+  id: string,
+) {
+  const entries = await listPlayoutEntriesInWindow(
+    db,
+    channelId,
+    T0,
+    T0 + 1_000 * MINUTE,
+  );
+  return entries.find((entry) => entry.id === id);
+}
+
 describe("playout queries", () => {
   it("projects an entry with its media facts as stored", async () => {
     const { db, channelId } = await setup();
 
-    const entry = await findPlayoutEntryById(db, channelId, "entry-0");
+    const entry = await readEntry(db, channelId, "entry-0");
 
     expect(entry).toEqual({
       id: "entry-0",
@@ -130,6 +150,7 @@ describe("playout queries", () => {
         hasVideo: true,
         sourceFacts: SOURCE_FACTS,
         sourceHints: SOURCE_HINTS,
+        loudnessLufs: null,
       },
     });
   });
@@ -137,7 +158,7 @@ describe("playout queries", () => {
   it("projects null source facts and hints for media with neither", async () => {
     const { db, channelId } = await setup();
 
-    const entry = await findPlayoutEntryById(db, channelId, "entry-1");
+    const entry = await readEntry(db, channelId, "entry-1");
 
     expect(entry?.media).toMatchObject({
       sourceFacts: null,
@@ -148,22 +169,22 @@ describe("playout queries", () => {
   it("projects an audio-only item's missing video stream", async () => {
     const { db, channelId } = await setup();
 
-    const entry = await findPlayoutEntryById(db, channelId, "entry-2");
+    const entry = await readEntry(db, channelId, "entry-2");
 
     expect(entry?.media).toMatchObject({ hasVideo: false });
   });
 
-  it("finds an entry by ID, only on its own channel", async () => {
+  it("finds when an entry starts, only on its own channel", async () => {
     const { db, channelId } = await setup();
 
-    const found = await findPlayoutEntryById(db, channelId, "entry-2");
-
-    expect(found).toMatchObject({ id: "entry-2", startsAt: T0 + 45 * MINUTE });
+    await expect(findEntryStartsAt(db, channelId, "entry-2")).resolves.toBe(
+      T0 + 45 * MINUTE,
+    );
     await expect(
-      findPlayoutEntryById(db, channelId, "entry-gone"),
+      findEntryStartsAt(db, channelId, "entry-gone"),
     ).resolves.toBeUndefined();
     await expect(
-      findPlayoutEntryById(db, OTHER_CHANNEL_ID, "entry-2"),
+      findEntryStartsAt(db, OTHER_CHANNEL_ID, "entry-2"),
     ).resolves.toBeUndefined();
   });
 
@@ -172,7 +193,7 @@ describe("playout queries", () => {
     const otherEntryId = `${OTHER_CHANNEL_ID}-entry-3`;
 
     await expect(
-      findPlayoutEntryById(db, channelId, otherEntryId),
+      findEntryStartsAt(db, channelId, otherEntryId),
     ).resolves.toBeUndefined();
     await expect(
       listPlayoutEntriesAround(db, channelId, T0 + 103 * MINUTE, 5).then(ids),
@@ -290,5 +311,143 @@ describe("playout queries", () => {
         T0 + 80 * MINUTE,
       ),
     ).resolves.toEqual([]);
+  });
+
+  describe("an entry with breaks", () => {
+    // Entry 0 with a break ten minutes in and one after it. It ends two minutes
+    // after its media does, inside entry 1, which no test here reads.
+    async function setupBreaks() {
+      const context = await setup();
+      const { db } = context;
+      await db
+        .insertInto("media_items")
+        .values([
+          titledItemFixture("ad", { duration_ms: 60_000 }),
+          titledItemFixture("bumper", { duration_ms: 5_000 }),
+        ])
+        .execute();
+      await db
+        .insertInto("schedule_entry_breaks")
+        .values([
+          {
+            schedule_entry_id: "entry-0",
+            position: 0,
+            offset_ms: 10 * MINUTE,
+          },
+          { schedule_entry_id: "entry-0", position: 1, offset_ms: null },
+        ])
+        .execute();
+      const clip = {
+        schedule_entry_id: "entry-0",
+        source_kind: "media_item" as const,
+      };
+      await db
+        .insertInto("schedule_break_clips")
+        .values([
+          {
+            ...clip,
+            break_position: 0,
+            position: 0,
+            media_item_id: "bumper",
+            kind: "bumper",
+            duration_ms: 5_000,
+          },
+          {
+            ...clip,
+            break_position: 0,
+            position: 1,
+            media_item_id: "ad",
+            kind: "commercial",
+            duration_ms: 60_000,
+          },
+          {
+            ...clip,
+            break_position: 1,
+            position: 0,
+            media_item_id: "ad",
+            kind: "commercial",
+            duration_ms: 60_000,
+          },
+        ])
+        .execute();
+      return context;
+    }
+
+    it("projects its clips in airing order, each with its own media and loudness", async () => {
+      const { db, channelId } = await setupBreaks();
+      await db
+        .updateTable("media_items")
+        .set({ loudness_lufs: -14, loudness_measured_at: T0 })
+        .where("id", "=", "ad")
+        .execute();
+      await db
+        .updateTable("media_items")
+        .set({ loudness_lufs: -27, loudness_measured_at: T0 })
+        .where("id", "=", "item-001")
+        .execute();
+
+      const entry = await readEntry(db, channelId, "entry-0");
+
+      const ad = {
+        mediaItemId: "ad",
+        kind: "commercial",
+        durationMs: 60_000,
+        media: { durationMs: 60_000, loudnessLufs: -14 },
+      };
+      expect(entry).toMatchObject({
+        media: { loudnessLufs: -27 },
+        breaks: [
+          {
+            offsetMs: 10 * MINUTE,
+            clips: [
+              { mediaItemId: "bumper", media: { loudnessLufs: null } },
+              ad,
+            ],
+          },
+          { offsetMs: null, clips: [ad] },
+        ],
+      });
+      await expect(readEntry(db, channelId, "entry-1")).resolves.toMatchObject({
+        breaks: [],
+      });
+    });
+
+    it("leaves out the loudness of an earlier version of a file", async () => {
+      const { db, channelId } = await setupBreaks();
+      await db
+        .updateTable("media_items")
+        .set({
+          probed_file_size: 900,
+          probed_file_modified_at: 2_000,
+          loudness_lufs: -14,
+          loudness_measured_at: T0,
+          loudness_file_size: 800,
+          loudness_file_modified_at: 1_000,
+        })
+        .where("id", "=", "ad")
+        .execute();
+
+      const entry = await readEntry(db, channelId, "entry-0");
+
+      expect(entry?.breaks[1]?.clips).toMatchObject([
+        { media: { loudnessLufs: null } },
+      ]);
+    });
+
+    it("keeps the place and length of a clip whose file a purge deleted", async () => {
+      const { db, channelId } = await setupBreaks();
+      await db
+        .updateTable("schedule_break_clips")
+        .set({ media_item_id: null })
+        .where("media_item_id", "=", "bumper")
+        .execute();
+
+      const entry = await readEntry(db, channelId, "entry-0");
+
+      expect(entry?.breaks[0]?.clips).toMatchObject([
+        { mediaItemId: null, kind: "bumper", durationMs: 5_000, promo: null },
+        { mediaItemId: "ad" },
+      ]);
+    });
   });
 });

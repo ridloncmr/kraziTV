@@ -2,9 +2,10 @@ import type {
   ChannelState,
   OffAirPlayoutItem,
   PlayoutEntry,
+  PlayoutItem,
 } from "./contracts.js";
 import { cutAtReservations } from "./cuts.js";
-import { expandEntry, findEntryAt } from "./expand-entry.js";
+import { expandEntry, findCovering, listEntryItems } from "./expand-entry.js";
 import { findOffAirAt, type OffAirInputs } from "./off-air.js";
 import { itemStartingAt } from "./playout-item.js";
 
@@ -26,8 +27,8 @@ export type AiringSpan =
  * whose entry covers it, playable or not, because an unplayable entry still
  * owns its airtime, or planned off-air time. The span is the whole entry, a
  * break included, so an airing show keeps its remaining breaks. Undefined in an
- * unexplained gap. The regeneration boundary and transition revalidation read
- * this, so neither ever mistakes a cut entry's stored end for its airtime.
+ * unexplained gap. The regeneration boundary reads this, so it never mistakes a
+ * cut entry's stored end for its airtime.
  *
  * `entries` must be in start order and hold the entry covering `at`, or
  * else the last one before it, and the entries starting after it up to the
@@ -60,6 +61,34 @@ export function findAiringAt({
     startsAt: airing.startsAt,
     endsAt: airing.endsAt,
   };
+}
+
+/**
+ * Finds the one item airing at `at`, with its cut: what transition revalidation
+ * compares a prepared item with. Unlike channel state it still names the program
+ * of an entry with no breaks whose media stopped being playable after it was
+ * prepared, because its FFmpeg process may have opened the file already.
+ *
+ * `entries` are as `findAiringAt` takes them.
+ */
+export function findPlayoutItemAt({
+  at,
+  entries,
+  ...offAir
+}: OffAirInputs & {
+  at: number;
+  entries: readonly PlayoutEntry[];
+}): PlayoutItem | undefined {
+  const airing = findAiring(
+    at,
+    cutAtReservations(entries, offAir.reservations),
+    offAir,
+  );
+  if (airing === undefined || "type" in airing) return airing;
+  return findCovering(
+    at,
+    listEntryItems(airing, offAir.channelId, offAir.scheduleRevision),
+  );
 }
 
 /**
@@ -111,8 +140,9 @@ export function deriveChannelState({
     reason: "media_unavailable",
     scheduleEntryId: airing.id,
   };
-  const item = expandEntry(airing, channelId, scheduleRevision).find(
-    ({ startsAt, endsAt }) => startsAt <= evaluatedAt && evaluatedAt < endsAt,
+  const item = findCovering(
+    evaluatedAt,
+    expandEntry(airing, channelId, scheduleRevision),
   );
   if (!item) {
     return mediaUnavailable;
@@ -140,5 +170,5 @@ function findAiring(
   entries: readonly PlayoutEntry[],
   offAir: OffAirInputs,
 ): PlayoutEntry | OffAirPlayoutItem | undefined {
-  return findEntryAt(at, entries) ?? findOffAirAt(at, entries, offAir);
+  return findCovering(at, entries) ?? findOffAirAt(at, entries, offAir);
 }

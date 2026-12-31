@@ -21,8 +21,10 @@ import { ChannelWorker, type ChannelWorkerOptions } from "./channel-worker.js";
 import type { TransitionCoordinator } from "./contracts.js";
 import { expectSignalError } from "../testing/expect-signal-error.js";
 import { settlePromises } from "../testing/settle-promises.js";
-
-type SelectedProgram = Extract<SelectedPlayoutItem, { kind: "program" }>;
+import {
+  selectedProgram,
+  type SelectedProgram,
+} from "../testing/selected-program.js";
 
 const CHANNEL = "channel-1";
 const PREPARE_LEAD_MS = 2_000;
@@ -32,24 +34,16 @@ const entry = (
   scheduleEntryId: string,
   startsAt: number,
   overrides: Partial<SelectedProgram> = {},
-): SelectedProgram => ({
-  kind: "program",
-  channelId: CHANNEL,
-  scheduleEntryId,
-  scheduleRevision: 7,
-  mediaItemId: `media-${scheduleEntryId}`,
-  mediaPath: `C:/media/${scheduleEntryId}.mkv`,
-  hasAudio: true,
-  hasVideo: true,
-  sourceFacts: null,
-  sourceHints: null,
-  title: scheduleEntryId,
-  startsAt,
-  endsAt: startsAt + 10_000,
-  durationMs: 10_000,
-  startOffsetMs: 0,
-  ...overrides,
-});
+): SelectedProgram =>
+  selectedProgram({
+    channelId: CHANNEL,
+    scheduleEntryId,
+    mediaItemId: `media-${scheduleEntryId}`,
+    mediaPath: `C:/media/${scheduleEntryId}.mkv`,
+    title: scheduleEntryId,
+    startsAt,
+    ...overrides,
+  });
 
 const current = (
   item: SelectedProgram,
@@ -162,7 +156,7 @@ describe("ChannelWorker following-item transitions", () => {
     expect(setup.provider.followingCalls).toEqual([
       {
         channelId: CHANNEL,
-        after: { kind: "program", scheduleEntryId: "entry-1" },
+        after: { kind: "program", scheduleEntryId: "entry-1", position: 0 },
         count: 1,
       },
     ]);
@@ -178,6 +172,7 @@ describe("ChannelWorker following-item transitions", () => {
         sourceFacts: null,
         sourceHints: null,
         startsAt: 10_000,
+        startOffsetMs: 0,
         mediaOffsetMs: 0,
         airsAt: 10_000,
         playDurationMs: 10_000,
@@ -204,8 +199,10 @@ describe("ChannelWorker following-item transitions", () => {
       {
         candidate: {
           channelId: CHANNEL,
-          cursor: { kind: "program", scheduleEntryId: "entry-2" },
+          cursor: { kind: "program", scheduleEntryId: "entry-2", position: 0 },
+          startsAt: 10_000,
           endsAt: 20_000,
+          content: { mediaItemId: "media-entry-2", startOffsetMs: 0 },
         },
         atMs: 10_000,
       },
@@ -227,8 +224,8 @@ describe("ChannelWorker following-item transitions", () => {
     await advanceTo(setup.clock, 20_000);
 
     expect(setup.provider.followingCalls.map((call) => call.after)).toEqual([
-      { kind: "program", scheduleEntryId: "entry-1" },
-      { kind: "program", scheduleEntryId: "entry-2" },
+      { kind: "program", scheduleEntryId: "entry-1", position: 0 },
+      { kind: "program", scheduleEntryId: "entry-2", position: 0 },
     ]);
     expect(committedEntries(session)).toEqual([
       "entry-1",
@@ -259,6 +256,7 @@ describe("ChannelWorker following-item transitions", () => {
     });
     expect(session.prepareCalls.at(-1)).toMatchObject({
       scheduleEntryId: "entry-2b",
+      startOffsetMs: 0,
       mediaOffsetMs: 0,
       playDurationMs: 10_000,
     });
@@ -858,6 +856,211 @@ describe("ChannelWorker following-item transitions", () => {
   });
 });
 
+describe("ChannelWorker following an entry with breaks", () => {
+  const show = (position: number, overrides: Partial<SelectedProgram>) =>
+    entry("show", 0, { position, durationMs: 20_000, ...overrides });
+  const clip = (
+    position: number,
+    mediaItemId: string,
+    startsAt: number,
+    endsAt: number,
+  ) =>
+    entry("show", startsAt, {
+      position,
+      mediaItemId,
+      endsAt,
+      durationMs: endsAt - startsAt,
+      clip: {
+        kind: "commercial",
+        canvasSource: { sourceFacts: null, sourceHints: null },
+        programLoudnessLufs: null,
+      },
+    });
+  const next = entry("next", 35_000);
+  // Two clips ten seconds into a 20-second show, one after it, then the next
+  // entry.
+  const SHOW: readonly SelectedProgram[] = [
+    show(0, { mediaItemId: "show" }),
+    clip(1, "ad-1", 10_000, 13_000),
+    clip(2, "ad-2", 13_000, 20_000),
+    show(3, {
+      mediaItemId: "show",
+      startsAt: 20_000,
+      endsAt: 30_000,
+      startOffsetMs: 10_000,
+    }),
+    clip(4, "ad-3", 30_000, 35_000),
+  ];
+
+  /** Publishes the items to both ports, as one schedule snapshot would be. */
+  const publish = (setup: Harness, items: readonly SelectedProgram[]): void => {
+    setup.provider.setTimeline(items);
+    setup.coordinator.setSchedule(CHANNEL, items);
+  };
+
+  /** Starts a worker one second into the show, asking only the timeline. */
+  const startShow = async () => {
+    const clock = new FakeClock(1_000);
+    const setup: Harness = {
+      clock,
+      provider: new FakePlayoutProvider(),
+      packager: new FakeSignalPackager(),
+      coordinator: new InMemoryTransitionCoordinator(clock),
+    };
+    publish(setup, [...SHOW, next]);
+    return { setup, ...(await startWorker(setup)) };
+  };
+
+  /** What aired: each item's file, from where in it, and for how long. */
+  const aired = (session: FakeSignalSession) =>
+    session.committedItems.map((item) =>
+      item.kind === "program"
+        ? [item.mediaItemId, item.mediaOffsetMs, item.playDurationMs]
+        : item.kind,
+    );
+
+  it("airs every segment and clip once, in order, and goes on into the next entry", async () => {
+    const { setup, worker, session } = await startShow();
+
+    // Stops at each prepare lead and boundary, as a running clock passes them.
+    for (let atMs = 2_000; atMs <= 35_000; atMs += 1_000) {
+      await advanceTo(setup.clock, atMs);
+    }
+
+    expect(aired(session)).toEqual([
+      ["show", 1_000, 9_000],
+      ["ad-1", 0, 3_000],
+      ["ad-2", 0, 7_000],
+      ["show", 10_000, 10_000],
+      ["ad-3", 0, 5_000],
+      ["media-next", 0, 10_000],
+    ]);
+    expect(setup.coordinator.calls.map(({ atMs }) => atMs)).toEqual([
+      10_000, 13_000, 20_000, 30_000, 35_000,
+    ]);
+    expect(session.discardedItems).toEqual([]);
+    expect(setup.packager.sessions).toHaveLength(1);
+
+    await worker.stop();
+  });
+
+  it("keeps a prepared program whose entry kept its ID and changed only its clips, then airs the new clips", async () => {
+    const { setup, worker, session } = await startShow();
+    const segment = { ...next, endsAt: 40_000 };
+    const nextWith = (adId: string) => [
+      ...SHOW,
+      segment,
+      { ...clip(1, adId, 40_000, 45_000), scheduleEntryId: "next" },
+    ];
+    publish(setup, nextWith("old-ad"));
+    await advanceTo(setup.clock, 10_000);
+    await advanceTo(setup.clock, 13_000);
+    await advanceTo(setup.clock, 20_000);
+    await advanceTo(setup.clock, 30_000);
+    await advanceTo(setup.clock, 33_000);
+    expect(session.prepareCalls.at(-1)).toMatchObject({
+      scheduleEntryId: "next",
+    });
+
+    publish(setup, nextWith("new-ad"));
+    worker.scheduleChanged();
+    await advanceTo(setup.clock, 35_000);
+    await advanceTo(setup.clock, 40_000);
+
+    expect(session.discardedItems).toEqual([]);
+    expect(aired(session).slice(-2)).toEqual([
+      ["media-next", 0, 5_000],
+      ["new-ad", 0, 5_000],
+    ]);
+
+    await worker.stop();
+  });
+
+  it("prepares again when the entry kept its ID and its first break moved", async () => {
+    const { setup, worker, session } = await startShow();
+    await advanceTo(setup.clock, 10_000);
+    await advanceTo(setup.clock, 13_000);
+    await advanceTo(setup.clock, 20_000);
+    await advanceTo(setup.clock, 30_000);
+    await advanceTo(setup.clock, 33_000);
+
+    const moved = { ...next, endsAt: 41_000 };
+    publish(setup, [
+      ...SHOW,
+      moved,
+      { ...clip(1, "ad-4", 41_000, 45_000), scheduleEntryId: "next" },
+    ]);
+    worker.scheduleChanged();
+    await advanceTo(setup.clock, 35_000);
+    await advanceTo(setup.clock, 41_000);
+
+    expect(session.discardedItems.map(signalItemLabel)).toEqual(["next"]);
+    expect(aired(session).slice(-2)).toEqual([
+      ["media-next", 0, 6_000],
+      ["ad-4", 0, 4_000],
+    ]);
+
+    await worker.stop();
+  });
+
+  it("joins what airs now when its position in the entry names another clip", async () => {
+    const { setup, worker, session } = await startShow();
+    await advanceTo(setup.clock, 10_000);
+    await advanceTo(setup.clock, 11_000);
+
+    // The same entry, position, start, and end, with another file.
+    const [opening, , ...rest] = SHOW as [
+      SelectedProgram,
+      ...SelectedProgram[],
+    ];
+    publish(setup, [
+      opening,
+      clip(1, "other-ad", 10_000, 13_000),
+      ...rest,
+      next,
+    ]);
+    worker.scheduleChanged();
+    await settlePromises(5);
+
+    expect(aired(session)).toEqual([
+      ["show", 1_000, 9_000],
+      ["ad-1", 0, 3_000],
+      ["other-ad", 1_000, 2_000],
+    ]);
+
+    await worker.stop();
+  });
+
+  it("ends the clip airing at a cut and drops the rest of the break", async () => {
+    const { setup, worker, session } = await startShow();
+    await advanceTo(setup.clock, 10_000);
+    await advanceTo(setup.clock, 13_000);
+    await advanceTo(setup.clock, 14_000);
+
+    const [opening, first, second] = SHOW as [
+      SelectedProgram,
+      SelectedProgram,
+      SelectedProgram,
+    ];
+    publish(setup, [
+      opening,
+      first,
+      { ...second, endsAt: 16_000 },
+      entry("special", 16_000),
+    ]);
+    worker.scheduleChanged();
+    await advanceTo(setup.clock, 16_000);
+
+    expect(aired(session).slice(1)).toEqual([
+      ["ad-1", 0, 3_000],
+      ["ad-2", 0, 7_000],
+      ["media-special", 0, 10_000],
+    ]);
+
+    await worker.stop();
+  });
+});
+
 describe("ChannelWorker planned off-air time", () => {
   const MESSAGE = "Programming resumes at 8:00 PM";
 
@@ -899,14 +1102,14 @@ describe("ChannelWorker planned off-air time", () => {
     // The off-air interval is asked for by its end, the reserved program by its
     // entry.
     expect(setup.provider.followingCalls.map((call) => call.after)).toEqual([
-      { kind: "program", scheduleEntryId: "entry-1" },
+      { kind: "program", scheduleEntryId: "entry-1", position: 0 },
       { kind: "off_air", endsAt: 15_000 },
     ]);
     expect(
       setup.coordinator.calls.map((call) => call.candidate.cursor),
     ).toEqual([
       { kind: "off_air", endsAt: 15_000 },
-      { kind: "program", scheduleEntryId: "reserved" },
+      { kind: "program", scheduleEntryId: "reserved", position: 0 },
     ]);
 
     await worker.stop();
@@ -1020,7 +1223,7 @@ describe("ChannelWorker schedule-change notices", () => {
 
     await advanceTo(setup.clock, 4_000);
     expect(setup.provider.followingCalls.map((call) => call.after)).toEqual([
-      { kind: "program", scheduleEntryId: "entry-1" },
+      { kind: "program", scheduleEntryId: "entry-1", position: 0 },
     ]);
     await advanceTo(setup.clock, 5_999);
     expect(committedEntries(session)).toEqual(["entry-1"]);

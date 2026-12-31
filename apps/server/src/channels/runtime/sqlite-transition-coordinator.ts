@@ -10,8 +10,9 @@ import {
   type ImmediateTransactionHooks,
   runImmediateTransaction,
 } from "../../database/writes/immediate-transaction.js";
-import { readAiringAt } from "../../playout/persistence/playout-reads.js";
+import { readPlayoutItemAt } from "../../playout/persistence/playout-reads.js";
 import { findChannelEnabled } from "../../schedules/persistence/schedule-repository.js";
+import { toSignalMediaItemId } from "./signal-playout-mapping.js";
 
 interface SqliteTransitionCoordinatorOptions {
   /**
@@ -96,24 +97,32 @@ export class SqliteTransitionCoordinator implements TransitionCoordinator {
 
 /**
  * Whether the candidate is still what should air at `boundaryTime`: its channel
- * still exists and is enabled, and its program's entry, or the planned off-air
- * interval its cursor names, covers `boundaryTime` and ends where it was
- * prepared to (ADR 0024). Both are read with their cuts, so a preparation made
- * before a cut, or before one was withdrawn, is stale (ADR 0015). A new schedule
- * revision alone is not: changes that follow each other quickly would make a
- * worker prepare the same program until its viewers are cut off (ADR 0008).
+ * still exists and is enabled, and the item airing then is the one its cursor
+ * names, ending where it was prepared to. Off-air time is known by that end
+ * (ADR 0024). An entry's item must also have the same start and content, because
+ * an entry can keep its ID while its breaks change (ADR 0025). All are read with
+ * their cuts, so a preparation made before a cut, or before one was withdrawn,
+ * is stale (ADR 0015). A new schedule revision alone is not: changes that follow
+ * each other quickly would make a worker prepare the same program until its
+ * viewers are cut off (ADR 0008).
  */
 async function isStillCurrent(
   trx: Kysely<DatabaseSchema>,
   candidate: TransitionCandidate,
   boundaryTime: number,
 ): Promise<boolean> {
-  const { channelId, cursor, endsAt } = candidate;
+  const { channelId, cursor, startsAt, endsAt, content } = candidate;
   if ((await findChannelEnabled(trx, channelId)) !== true) return false;
-  const airing = await readAiringAt(trx, channelId, boundaryTime);
-  if (airing?.endsAt !== endsAt) return false;
-  return cursor.kind === "program"
-    ? airing.kind === "program" &&
-        airing.scheduleEntryId === cursor.scheduleEntryId
-    : airing.kind === "off_air";
+  const item = await readPlayoutItemAt(trx, channelId, boundaryTime);
+  if (item?.endsAt !== endsAt) return false;
+  if (cursor.kind === "off_air" || item.type === "off_air") {
+    return cursor.kind === item.type;
+  }
+  return (
+    item.scheduleEntryId === cursor.scheduleEntryId &&
+    item.position === cursor.position &&
+    item.startsAt === startsAt &&
+    toSignalMediaItemId(item) === content?.mediaItemId &&
+    item.startOffsetMs === content.startOffsetMs
+  );
 }

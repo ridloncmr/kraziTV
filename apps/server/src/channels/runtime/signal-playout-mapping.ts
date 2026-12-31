@@ -104,6 +104,18 @@ export function playoutFailureError(
 }
 
 /**
+ * The media item an item airs, as the signal port names it. A clip with no file
+ * has none, and nothing there tells one from another but its place.
+ */
+export function toSignalMediaItemId({
+  mediaItemId,
+}: {
+  mediaItemId: string | null;
+}): string {
+  return mediaItemId ?? "";
+}
+
+/**
  * Keeps only the fields the signal port carries, dropping record
  * timestamps. Off-air time gains its on-screen message here, so SignalPackager
  * never sees a timezone.
@@ -126,15 +138,28 @@ function toSelectedPlayoutItem(
     kind: "program",
     channelId: item.channelId,
     scheduleEntryId: item.scheduleEntryId,
+    position: item.position,
     scheduleRevision: item.scheduleRevision,
-    // A held promo has no file. No path is ever readable at "", so the stand-in
-    // airs over it.
-    mediaItemId: item.mediaItemId ?? "",
+    mediaItemId: toSignalMediaItemId(item),
+    // A clip with no file, such as a held promo. No path is ever readable at "",
+    // so the stand-in airs over it.
     mediaPath: item.mediaPath ?? "",
     hasAudio: item.hasAudio,
     hasVideo: item.hasVideo,
     sourceFacts: item.sourceFacts,
     sourceHints: item.sourceHints,
+    loudnessLufs: item.loudnessLufs,
+    clip:
+      item.type === "clip"
+        ? {
+            kind: item.clipKind,
+            canvasSource: {
+              sourceFacts: item.show.sourceFacts,
+              sourceHints: item.show.sourceHints,
+            },
+            programLoudnessLufs: item.show.loudnessLufs,
+          }
+        : null,
     title: item.title,
     startsAt: item.startsAt,
     endsAt: item.endsAt,

@@ -25,6 +25,10 @@ import {
 } from "../testing/reservation-fixtures.js";
 import { startScheduleScenarioServer } from "../testing/schedule-server.js";
 import { cleanUpTestEnvironment } from "../testing/test-environment.js";
+import {
+  entryCandidate,
+  offAirCandidate,
+} from "../testing/transition-candidates.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -198,27 +202,13 @@ describe("edits while the channel is off air", () => {
     clock.set(at(50));
     await expect(
       coordinator.commitPreparedTransition(
-        {
-          channelId: CHANNEL_ID,
-          cursor: { kind: "off_air", endsAt: at(60) },
-          endsAt: at(60),
-        },
+        offAirCandidate(CHANNEL_ID, at(45), at(60)),
         commit,
       ),
     ).resolves.toBe("committed");
     clock.set(at(60));
     await expect(
-      coordinator.commitPreparedTransition(
-        {
-          channelId: CHANNEL_ID,
-          cursor: {
-            kind: "program",
-            scheduleEntryId: movieEntry?.id ?? "",
-          },
-          endsAt: movieEntry?.ends_at ?? 0,
-        },
-        commit,
-      ),
+      coordinator.commitPreparedTransition(entryCandidate(movieEntry), commit),
     ).resolves.toBe("committed");
     expect(commit).toHaveBeenCalledTimes(2);
   });

@@ -14,7 +14,7 @@ import {
   openTestDatabase,
 } from "../../testing/test-environment.js";
 import type { CoverageRequirement } from "../contracts.js";
-import { findPlayoutEntryById } from "./playout-repository.js";
+import { listPlayoutEntriesInWindow } from "./playout-repository.js";
 import { readPlayoutSnapshot } from "./playout-snapshot.js";
 
 afterEach(cleanUpTestEnvironment);
@@ -294,17 +294,18 @@ describe("readPlayoutSnapshot", () => {
           statementsAtHook = counter.count();
         },
       },
-      (trx) => findPlayoutEntryById(trx, channelId, "entry-0"),
+      (trx) => listPlayoutEntriesInWindow(trx, channelId, T0, T0 + 1),
     );
 
     expect(snapshot).toMatchObject({
       kind: "ok",
       scheduleRevision: 4,
-      value: { id: "entry-0" },
+      value: [{ id: "entry-0" }],
     });
     // The hook runs after the revision read and before the channel read.
     expect(statementsAtHook).toBe(1);
-    // Revision, channel, and the one playout query.
-    expect(counter.count()).toBe(3);
+    // Revision, channel, and then the entry, its breaks, and the media of both,
+    // however many clips those hold.
+    expect(counter.count()).toBe(5);
   });
 });

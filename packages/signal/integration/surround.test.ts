@@ -87,9 +87,9 @@ describe("real FFmpeg surround", () => {
       },
     );
     expect(commits.map((commit) => commit.cursor)).toEqual([
-      { kind: "program", scheduleEntryId: "surround" },
+      { kind: "program", scheduleEntryId: "surround", position: 0 },
       { kind: "off_air", endsAt: startsAt + 3 * ITEM_MS },
-      { kind: "program", scheduleEntryId: "missing" },
+      { kind: "program", scheduleEntryId: "missing", position: 0 },
     ]);
     for (const boundary of [1, 2, 3]) {
       expectNoDeliveryPause(arrivals, startsAt + boundary * ITEM_MS);

@@ -25,8 +25,8 @@ import {
 import type { AiringItem, TransitionCoordinator } from "./contracts.js";
 import {
   requireCurrent,
+  toAiringItem,
   toSignalItem,
-  cursorOf,
 } from "./playout-projection.js";
 import {
   awaitControlled,
@@ -130,10 +130,7 @@ export class ChannelWorker {
               channelId,
               session,
               broadcaster,
-              {
-                cursor: cursorOf(current.item),
-                endsAt: current.item.endsAt,
-              },
+              toAiringItem(current.item),
               options,
             );
           }

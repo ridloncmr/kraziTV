@@ -27,6 +27,7 @@ import { settleWithin } from "../../testing/settle-within.js";
 import { createBarrier } from "../../testing/test-barrier.js";
 import { cleanUpTestEnvironment } from "../../testing/test-environment.js";
 import { SqliteTransitionCoordinator } from "./sqlite-transition-coordinator.js";
+import { entryCandidate } from "../../testing/transition-candidates.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -55,11 +56,9 @@ async function setup() {
       transactionHooks,
     });
   // The worker's prepared transition into the second entry.
-  const candidate: TransitionCandidate = {
-    channelId,
-    cursor: { kind: "program", scheduleEntryId: "original-002" },
-    endsAt: BOUNDARY + RACING_EPISODE_MS,
-  };
+  const candidate = entryCandidate(
+    (await readScheduleEntries(writer, channelId))[1],
+  );
   return {
     writer,
     other,
@@ -106,7 +105,11 @@ describe("SqliteTransitionCoordinator", () => {
       name: "an entry that does not cover the boundary",
       change: (c: TransitionCandidate) => ({
         ...c,
-        cursor: { kind: "program" as const, scheduleEntryId: "original-003" },
+        cursor: {
+          kind: "program" as const,
+          scheduleEntryId: "original-003",
+          position: 0,
+        },
       }),
     },
     {

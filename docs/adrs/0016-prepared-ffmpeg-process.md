@@ -170,8 +170,9 @@ first bytes. With 1080p at 23.976 fps, x264 and an ordinary bitrate:
 | First, tuned into a program with a black tail            | 0             | 0.4 s, before the boundary |
 
 - **The first viewer has little in hand wherever the channel has no backlog to
-  give**: at a program's start, and anywhere in off-air time or a program with a
-  black tail. A later viewer gets only what the channel has sent so far, so a
+  give**: at a program's start, just after a break when the program comes back
+  ([ADR 0018](0018-join-backlog.md#amendment-2026-12-30-no-backlog-from-before-a-break)),
+  and anywhere in off-air time or a program with a black tail. A later viewer gets only what the channel has sent so far, so a
   second viewer soon after the first has little too.
 - **A later viewer gets ten keyframes, not ten seconds.** Tuning as the pause
   begins leaves the least at the boundary, and clips of 3.1 s each carry four

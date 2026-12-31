@@ -271,7 +271,7 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     await channel.until(LONG_ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
-      { kind: "program", scheduleEntryId: "next" },
+      { kind: "program", scheduleEntryId: "next", position: 0 },
     ]);
     // The next commit replaced the stand-in, so it no longer runs.
     expect(childrenMatching(STAND_IN_MARKER)).toEqual([]);
@@ -310,15 +310,15 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     await channel.until(ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
-      { kind: "program", scheduleEntryId: "next" },
+      { kind: "program", scheduleEntryId: "next", position: 0 },
     ]);
     expect(childrenMatching(STAND_IN_MARKER)).toHaveLength(1);
 
     await channel.until(2 * ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
-      { kind: "program", scheduleEntryId: "next" },
-      { kind: "program", scheduleEntryId: "after" },
+      { kind: "program", scheduleEntryId: "next", position: 0 },
+      { kind: "program", scheduleEntryId: "after", position: 0 },
     ]);
     const boundaryAt = channel.startsAt + ITEM_MS;
     // Counted from the boundary: the episode was read ahead of its airtime, so
@@ -361,8 +361,8 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     await channel.until(2 * ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
-      { kind: "program", scheduleEntryId: "next" },
-      { kind: "program", scheduleEntryId: "after" },
+      { kind: "program", scheduleEntryId: "next", position: 0 },
+      { kind: "program", scheduleEntryId: "after", position: 0 },
     ]);
     const recoveryGapMs = longestGapMs(
       channel.arrivals,
@@ -409,7 +409,7 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     await channel.until(LONG_ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
-      { kind: "program", scheduleEntryId: "next" },
+      { kind: "program", scheduleEntryId: "next", position: 0 },
     ]);
     expect(
       longestGapMs(
@@ -454,7 +454,7 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     await channel.until(LONG_ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
-      { kind: "program", scheduleEntryId: "next" },
+      { kind: "program", scheduleEntryId: "next", position: 0 },
     ]);
     const boundaryAt = channel.startsAt + LONG_ITEM_MS;
     expect(
@@ -487,7 +487,7 @@ describe("real FFmpeg killed, hung, or short mid-broadcast", () => {
     await channel.until(LONG_ITEM_MS + 3_000);
     expect(channel.viewer.closed).toBe(false);
     expect(channel.committed()).toEqual([
-      { kind: "program", scheduleEntryId: "next" },
+      { kind: "program", scheduleEntryId: "next", position: 0 },
     ]);
     expect(
       longestGapMs(

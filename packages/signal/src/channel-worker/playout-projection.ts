@@ -53,15 +53,51 @@ export function requireCurrent(
 }
 
 /** Names the selected item the way the provider and coordinator identify it. */
-export function cursorOf(item: SelectedPlayoutItem): PlayoutCursor {
-  return item.kind === "program"
-    ? { kind: "program", scheduleEntryId: item.scheduleEntryId }
-    : { kind: "off_air", endsAt: item.endsAt };
+export function toAiringItem(item: SelectedPlayoutItem): AiringItem {
+  const { startsAt, endsAt } = item;
+  if (item.kind === "off_air") {
+    return {
+      cursor: { kind: "off_air", endsAt },
+      startsAt,
+      endsAt,
+      content: null,
+    };
+  }
+  const { scheduleEntryId, position, mediaItemId, startOffsetMs } = item;
+  return {
+    cursor: { kind: "program", scheduleEntryId, position },
+    startsAt,
+    endsAt,
+    content: { mediaItemId, startOffsetMs },
+  };
+}
+
+/** Whether two cursors name the same item of an entry, or the same off-air time. */
+export function isSameCursor(a: PlayoutCursor, b: PlayoutCursor): boolean {
+  return a.kind === "program"
+    ? b.kind === "program" &&
+        a.scheduleEntryId === b.scheduleEntryId &&
+        a.position === b.position
+    : b.kind === "off_air" && a.endsAt === b.endsAt;
+}
+
+/**
+ * Whether two items are one and the same, wherever each ends. Off-air time is
+ * named by its cursor alone, since a purge may move its start.
+ */
+export function isSameItem(a: AiringItem, b: AiringItem): boolean {
+  if (!isSameCursor(a.cursor, b.cursor)) return false;
+  return (
+    a.content === null ||
+    (a.startsAt === b.startsAt &&
+      a.content.mediaItemId === b.content?.mediaItemId &&
+      a.content.startOffsetMs === b.content.startOffsetMs)
+  );
 }
 
 /**
  * Reads where the airing item now ends from what airs at `at` (ADR 0015). The
- * same program with another end moves the boundary there, earlier for a cut or
+ * same item with another end moves the boundary there, earlier for a cut or
  * back for a withdrawn one, but never past `playsUntil`, the end its FFmpeg
  * process was started for. Anything else airing means the cut already passed,
  * so the boundary is `at`; an off-air interval counts as something else once
@@ -84,21 +120,11 @@ export function findMovedEnd(
   ) {
     return undefined;
   }
-  const { item } = result;
-  const { cursor } = airing;
-  if (item.kind === "off_air") {
-    const same = cursor.kind === "off_air" && cursor.endsAt === item.endsAt;
-    return same ? undefined : { cursor, endsAt: at };
-  }
-  if (
-    cursor.kind !== "program" ||
-    cursor.scheduleEntryId !== item.scheduleEntryId
-  ) {
-    return { cursor, endsAt: at };
-  }
-  return item.endsAt === airing.endsAt || item.endsAt > playsUntil
+  const now = toAiringItem(result.item);
+  if (!isSameItem(airing, now)) return { ...airing, endsAt: at };
+  return now.endsAt === airing.endsAt || now.endsAt > playsUntil
     ? undefined
-    : { cursor, endsAt: item.endsAt };
+    : now;
 }
 
 /** Preserves the absolute end while translating selected playout for packaging. */
@@ -117,13 +143,16 @@ export function toSignalItem(
         )
       : toPackagedOffAir(current.item, airtimeMs);
   // An off-air interval joined before its start, or with nothing to say, would
-  // air time or text kraziBrain never chose; a program's offset checks the
-  // same.
+  // air time or text kraziBrain never chose; an offset before a program's own
+  // start would do the same.
   const offsetValid =
     current.item.kind === "off_air"
       ? current.evaluatedAt >= current.item.startsAt &&
         current.item.message !== ""
-      : isNonNegativeSafeInteger(current.mediaOffsetMs);
+      : isNonNegativeSafeInteger(current.item.startOffsetMs) &&
+        isNonNegativeSafeInteger(
+          current.mediaOffsetMs - current.item.startOffsetMs,
+        );
   if (
     !Number.isSafeInteger(current.evaluatedAt) ||
     !Number.isSafeInteger(current.item.endsAt) ||
@@ -200,6 +229,7 @@ function toPackagedProgram(
     sourceFacts: item.sourceFacts,
     sourceHints: item.sourceHints,
     startsAt: item.startsAt,
+    startOffsetMs: item.startOffsetMs,
     mediaOffsetMs,
     airsAt,
     playDurationMs,

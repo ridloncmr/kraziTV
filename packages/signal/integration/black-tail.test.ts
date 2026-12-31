@@ -100,6 +100,7 @@ describe("real FFmpeg black tail", () => {
           sourceFacts: null,
           sourceHints: null,
           startsAt: 0,
+          startOffsetMs: 0,
           mediaOffsetMs: 0,
           airsAt: Date.now(),
           playDurationMs: MEDIA_MS,
@@ -171,6 +172,7 @@ describe("real FFmpeg black video", () => {
         sourceFacts: null,
         sourceHints: null,
         startsAt: 0,
+        startOffsetMs: 0,
         mediaOffsetMs: 0,
         // A full lead ahead, so nothing is read early and the end shows pacing.
         airsAt: Date.now() + 3_000,

@@ -102,13 +102,14 @@ export function buildFfmpegArguments(
 /**
  * How much media before its offset a session's first process bursts, so its
  * first viewer joins with the backlog later viewers replay (ADR 0018): up to
- * the join backlog, never before the media's start. Off-air time and black
+ * the join backlog, never before the item's own start, so a viewer who joins
+ * just after a break never sees the scene before it. Off-air time and black
  * tails are paced by real-time filters from their first frame, which would undo
  * a burst, so they start with none.
  */
 export function sessionBacklogMs(item: SignalPlayoutItem): number {
   if (item.kind === "off_air" || item.blackTailMs > 0) return 0;
-  return Math.min(JOIN_BACKLOG_MS, item.mediaOffsetMs);
+  return Math.min(JOIN_BACKLOG_MS, item.mediaOffsetMs - item.startOffsetMs);
 }
 
 /**

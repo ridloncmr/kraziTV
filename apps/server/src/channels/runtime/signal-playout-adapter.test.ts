@@ -75,6 +75,7 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
         kind: "program",
         channelId,
         scheduleEntryId: "entry-002",
+        position: 0,
         scheduleRevision: schedule_revision,
         mediaItemId: itemIds[1],
         mediaPath: expect.any(String),
@@ -82,6 +83,8 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
         hasVideo: true,
         sourceFacts: null,
         sourceHints: null,
+        loudnessLufs: null,
+        clip: null,
         title: expect.any(String),
         startsAt: T0 + 22 * MINUTE,
         endsAt: T0 + 45 * MINUTE,
@@ -102,7 +105,7 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
     const current = await adapter.getCurrent(channelId, MID_SECOND);
     const following = await adapter.getFollowing(
       channelId,
-      { kind: "program", scheduleEntryId: "entry-002" },
+      { kind: "program", scheduleEntryId: "entry-002", position: 0 },
       1,
     );
 
@@ -139,7 +142,7 @@ describe("SignalPlayoutAdapter.getCurrent", () => {
     const current = await adapter.getCurrent(channelId, MID_SECOND);
     const following = await adapter.getFollowing(
       channelId,
-      { kind: "program", scheduleEntryId: "entry-002" },
+      { kind: "program", scheduleEntryId: "entry-002", position: 0 },
       1,
     );
 
@@ -236,7 +239,7 @@ describe("SignalPlayoutAdapter.getFollowing", () => {
 
     const result = await adapter.getFollowing(
       channelId,
-      { kind: "program", scheduleEntryId: "entry-001" },
+      { kind: "program", scheduleEntryId: "entry-001", position: 0 },
       2,
     );
 
@@ -258,7 +261,7 @@ describe("SignalPlayoutAdapter.getFollowing", () => {
     await expect(
       adapter.getFollowing(
         channelId,
-        { kind: "program", scheduleEntryId: "entry-gone" },
+        { kind: "program", scheduleEntryId: "entry-gone", position: 0 },
         1,
       ),
     ).resolves.toMatchObject({ status: "stale_entry", items: [] });
@@ -270,7 +273,7 @@ describe("SignalPlayoutAdapter.getFollowing", () => {
     await expect(
       adapter.getFollowing(
         channelId,
-        { kind: "program", scheduleEntryId: "entry-001" },
+        { kind: "program", scheduleEntryId: "entry-001", position: 0 },
         1,
       ),
     ).rejects.toThrow(expect.objectContaining({ code: "channel_disabled" }));

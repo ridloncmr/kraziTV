@@ -109,7 +109,7 @@ describe("real FFmpeg cut", () => {
     await wait(startsAt + CAPTURE_MS - runtime.now());
     expect(closed).toBe(false);
     expect(coordinator.calls.map((call) => call.candidate.cursor)).toEqual([
-      { kind: "program", scheduleEntryId: "special" },
+      { kind: "program", scheduleEntryId: "special", position: 0 },
     ]);
     const committedAt = coordinator.calls[0]?.atMs ?? Number.NaN;
     expect(Math.abs(committedAt - cutAt)).toBeLessThan(1_000);

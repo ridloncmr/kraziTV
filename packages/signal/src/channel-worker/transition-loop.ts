@@ -26,10 +26,10 @@ import type {
   TransitionStep,
 } from "./contracts.js";
 import {
-  cursorOf,
   findMovedEnd,
   requireCurrent,
   selectContiguousFollowing,
+  toAiringItem,
   toFollowingSignalItem,
   toSignalItem,
 } from "./playout-projection.js";
@@ -164,8 +164,7 @@ export class TransitionLoop {
         {
           candidate: {
             channelId: this.options.channelId,
-            cursor: cursorOf(following),
-            endsAt: following.endsAt,
+            ...toAiringItem(following),
           },
           item: toFollowingSignalItem(following),
         },
@@ -202,8 +201,7 @@ export class TransitionLoop {
         {
           candidate: {
             channelId: this.options.channelId,
-            cursor: cursorOf(current.item),
-            endsAt: current.item.endsAt,
+            ...toAiringItem(current.item),
           },
           item: toSignalItem(current, this.options.channelId),
         },
@@ -276,9 +274,9 @@ export class TransitionLoop {
       if (this.preparation === preparation) {
         throw committedWithoutCommit(this.options.channelId);
       }
-      const { cursor, endsAt } = planned.candidate;
-      this.airing = { cursor, endsAt };
-      this.playsUntil = endsAt;
+      const { channelId: _, ...airing } = planned.candidate;
+      this.airing = airing;
+      this.playsUntil = airing.endsAt;
       return "committed";
     }
     await this.releasePreparation(deadlineAt);

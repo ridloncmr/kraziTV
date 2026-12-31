@@ -28,10 +28,13 @@ import {
   programSignalItem,
   type ProgramSignalItem,
 } from "../src/testing/program-signal-item.js";
+import {
+  selectedProgram,
+  type SelectedProgram,
+} from "../src/testing/selected-program.js";
 import { ScriptedAuthorization } from "../src/testing/scripted-authorization.js";
 import { SOFTWARE_ENCODER } from "../src/video-encoder/contracts.js";
 
-type SelectedProgram = Extract<SelectedPlayoutItem, { kind: "program" }>;
 type VideoFacts = NonNullable<SourceFacts["video"]>;
 
 /** The FFmpeg the suites run: `FFMPEG_PATH`, else the one on PATH. */
@@ -227,24 +230,17 @@ export function program(
   durationMs: number,
   overrides: Partial<SelectedProgram> = {},
 ): SelectedProgram {
-  return {
-    kind: "program",
+  return selectedProgram({
     channelId: CHANNEL,
     scheduleEntryId,
-    scheduleRevision: 7,
     mediaItemId: `media-${scheduleEntryId}`,
     mediaPath,
-    hasAudio: true,
-    hasVideo: true,
-    sourceFacts: null,
-    sourceHints: null,
     title: scheduleEntryId,
     startsAt,
     endsAt: startsAt + durationMs,
     durationMs,
-    startOffsetMs: 0,
     ...overrides,
-  };
+  });
 }
 
 /** What airs at `evaluatedAt`, joined at its offset. */
@@ -259,7 +255,7 @@ export function current(
     channelId: CHANNEL,
     scheduleRevision: item.scheduleRevision,
     evaluatedAt,
-    mediaOffsetMs: evaluatedAt - item.startsAt,
+    mediaOffsetMs: item.startOffsetMs + evaluatedAt - item.startsAt,
     item,
   };
 }
@@ -340,14 +336,7 @@ export async function captureBroadcast(
   const provider = new FakePlayoutProvider();
   provider.enqueueCurrent(current(first, tunedAt, options.profile));
   provider.enqueueCurrent(current(first, tunedAt, options.profile));
-  for (const item of following) {
-    provider.enqueueFollowing({
-      status: "selected",
-      channelId: CHANNEL,
-      scheduleRevision: 7,
-      items: [item],
-    });
-  }
+  provider.setTimeline([first, ...following]);
   const coordinator = new InMemoryTransitionCoordinator(runtime);
   coordinator.setSchedule(CHANNEL, [first, ...following]);
   const manager = startManager(runtime, {

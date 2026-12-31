@@ -57,6 +57,7 @@ describe("buildPlayoutTimeline", () => {
         hasVideo: true,
         sourceFacts: null,
         sourceHints: null,
+        loudnessLufs: null,
         title: entry.title,
         startsAt: entry.startsAt,
         endsAt: entry.endsAt,

@@ -5,38 +5,33 @@ import {
 } from "@krazitv/krazi-brain";
 import type { Kysely } from "kysely";
 
-import { fromNullableSqliteBoolean } from "../../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import {
-  SOURCE_FACT_COLUMNS,
-  toSourceFacts,
-} from "../../media-items/persistence/source-fact-columns.js";
-import {
-  SOURCE_HINT_COLUMNS,
-  toSourceHints,
-} from "../../source-hints/source-hint-columns.js";
+import { readEntryBreaks } from "../../schedules/persistence/entry-breaks.js";
+import { readPlayoutMedia } from "./playout-media.js";
 
 // Every query takes the caller's executor, so the snapshot read and the
-// transition coordinator's immediate transaction run the same SQL. The inner
-// join is safe: an entry's media item is a non-null foreign key, and catalog
-// purge deletes an item only after deleting every entry that points at it,
-// once all of them have ended.
+// transition coordinator's immediate transaction run the same SQL. An entry's
+// breaks and media are read by further queries, so a caller must hold a
+// transaction for them to belong together.
 
 type Executor = Kysely<DatabaseSchema>;
 
 /**
- * Finds a program cursor's entry on its channel, where following selection
- * reads from. Undefined means the cursor is stale.
+ * Finds when a program cursor's entry starts on its channel, where following
+ * selection reads from. Undefined means the cursor is stale.
  */
-export async function findPlayoutEntryById(
+export async function findEntryStartsAt(
   trx: Executor,
   channelId: string,
   entryId: string,
-): Promise<PlayoutEntry | undefined> {
-  const row = await selectPlayoutEntries(trx, channelId)
-    .where("schedule_entries.id", "=", entryId)
+): Promise<number | undefined> {
+  const row = await trx
+    .selectFrom("schedule_entries")
+    .select("starts_at")
+    .where("channel_id", "=", channelId)
+    .where("id", "=", entryId)
     .executeTakeFirst();
-  return row === undefined ? undefined : toPlayoutEntry(row);
+  return row?.starts_at;
 }
 
 /**
@@ -54,7 +49,7 @@ export async function listPlayoutEntriesInWindow(
     .where("schedule_entries.ends_at", ">", start)
     .orderBy("schedule_entries.sequence_number")
     .execute();
-  return rows.map(toPlayoutEntry);
+  return toPlayoutEntries(trx, rows);
 }
 
 /**
@@ -88,7 +83,7 @@ export async function listPlayoutEntriesAround(
     .orderBy("schedule_entries.starts_at")
     .limit(after)
     .execute();
-  return [...latest, ...later].map(toPlayoutEntry);
+  return toPlayoutEntries(trx, [...latest, ...later]);
 }
 
 /** Whether the channel's schedule holds at least `count` entries starting after `at`. */
@@ -162,8 +157,8 @@ export async function findInterruptionStart(
   return row?.starts_at;
 }
 
-// The channel's entries joined to the media columns a playout entry carries,
-// without the entries of `excludeReservationId`'s blocks when one is given.
+// The channel's entries with the columns a playout entry carries, without the
+// entries of `excludeReservationId`'s blocks when one is given.
 function selectPlayoutEntries(
   trx: Executor,
   channelId: string,
@@ -171,33 +166,16 @@ function selectPlayoutEntries(
 ) {
   return trx
     .selectFrom("schedule_entries")
-    .innerJoin(
-      "media_items",
-      "media_items.id",
-      "schedule_entries.media_item_id",
-    )
-    .leftJoin(
-      "media_item_source_hints",
-      "media_item_source_hints.media_item_id",
-      "schedule_entries.media_item_id",
-    )
     .select([
       "schedule_entries.id",
       "schedule_entries.media_item_id",
       "schedule_entries.title",
       "schedule_entries.starts_at",
       "schedule_entries.ends_at",
-      "schedule_entries.duration_ms as entry_duration_ms",
+      "schedule_entries.duration_ms",
       "schedule_entries.sequence_number",
       "schedule_entries.created_at",
       "schedule_entries.updated_at",
-      "media_items.path",
-      "media_items.status",
-      "media_items.duration_ms",
-      "media_items.has_audio",
-      "media_items.has_video",
-      ...SOURCE_FACT_COLUMNS,
-      ...SOURCE_HINT_COLUMNS,
     ])
     .where("schedule_entries.channel_id", "=", channelId)
     .$if(excludeReservationId !== undefined, (query) =>
@@ -221,27 +199,61 @@ type PlayoutRow = Awaited<
   ReturnType<ReturnType<typeof selectPlayoutEntries>["executeTakeFirstOrThrow"]>
 >;
 
-// Keeps the joined row shape inside this module.
-function toPlayoutEntry(row: PlayoutRow): PlayoutEntry {
-  return {
+/**
+ * Adds each entry's stored breaks and the media its program and clips air, and
+ * keeps the row shapes inside this module.
+ *
+ * An ended entry may have lost some of that to a purge: a clip its file, which
+ * leaves the clip's place and length, or every break, when its removed program
+ * still airs in another entry.
+ */
+async function toPlayoutEntries(
+  trx: Executor,
+  rows: readonly PlayoutRow[],
+): Promise<PlayoutEntry[]> {
+  const stored = await readEntryBreaks(
+    trx,
+    rows.map(({ id }) => id),
+  );
+  const clipItemIds = [...stored.values()]
+    .flat()
+    .flatMap(({ clips }) => clips.flatMap((clip) => clip.mediaItemId ?? []));
+  const media = await readPlayoutMedia(trx, [
+    ...rows.map((row) => row.media_item_id),
+    ...clipItemIds,
+  ]);
+  return rows.map((row) => ({
     id: row.id,
     mediaItemId: row.media_item_id,
     title: row.title,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
-    durationMs: row.entry_duration_ms,
-    // Breaks are not read yet, so an entry is one item.
-    breaks: [],
+    durationMs: row.duration_ms,
+    breaks: (stored.get(row.id) ?? []).map(({ offsetMs, clips }) => ({
+      offsetMs,
+      clips: clips.map(({ mediaItemId, ...clip }) =>
+        mediaItemId === null
+          ? { ...clip, mediaItemId, promo: null }
+          : { ...clip, mediaItemId, ...storedMedia(media, mediaItemId) },
+      ),
+    })),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    media: {
-      path: row.path,
-      status: row.status,
-      durationMs: row.duration_ms,
-      hasAudio: fromNullableSqliteBoolean(row.has_audio),
-      hasVideo: fromNullableSqliteBoolean(row.has_video),
-      sourceFacts: toSourceFacts(row),
-      sourceHints: toSourceHints(row),
-    },
-  };
+    media: storedMedia(media, row.media_item_id).media,
+  }));
+}
+
+/**
+ * The media read for an ID an entry or clip names. Its foreign key and the
+ * shared snapshot keep the row there, so a missing one is a defect.
+ */
+function storedMedia<Media>(
+  media: ReadonlyMap<string, Media>,
+  mediaItemId: string,
+): Media {
+  const found = media.get(mediaItemId);
+  if (found === undefined) {
+    throw new Error(`media item ${mediaItemId} of an entry was not read`);
+  }
+  return found;
 }

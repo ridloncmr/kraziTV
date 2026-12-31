@@ -158,7 +158,7 @@ describe("catalog removal with airing interrupt", () => {
     await expect(
       adapter.getFollowing(
         CHANNEL_ID,
-        { kind: "program", scheduleEntryId: airing.id },
+        { kind: "program", scheduleEntryId: airing.id, position: 0 },
         1,
       ),
     ).resolves.toMatchObject({ status: "stale_entry", items: [] });

@@ -153,6 +153,7 @@ function toApiPlayoutItem(item: PlayoutItem, timeZone: string) {
   return {
     type: item.type,
     scheduleEntryId: item.scheduleEntryId,
+    ...(item.type === "clip" ? { clipKind: item.clipKind } : {}),
     mediaItemId: item.mediaItemId,
     title: item.title,
     startsAt: toApiTimestamp(item.startsAt),

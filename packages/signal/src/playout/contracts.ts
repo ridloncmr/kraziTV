@@ -6,11 +6,12 @@ export type ScheduleEntryId = string;
 export type MediaItemId = string;
 
 /**
- * Where a worker continues from: a program by its schedule entry, or
- * planned off-air time by its end, which stays fixed while it airs (ADR 0024).
+ * Where a worker continues from: one of a schedule entry's items by its
+ * position among them, from 0 (ADR 0025), or planned off-air time by its end,
+ * which stays fixed while it airs (ADR 0024).
  */
 export type PlayoutCursor =
-  | { kind: "program"; scheduleEntryId: ScheduleEntryId }
+  | { kind: "program"; scheduleEntryId: ScheduleEntryId; position: number }
   | { kind: "off_air"; endsAt: TimestampMs };
 
 /** Two positive integers kept apart, so 24000/1001 stays exact. */
@@ -49,11 +50,29 @@ export type SourceHints = {
   playSafe: boolean;
 };
 
-/** A program to transmit from its media. */
+/** What a clip in a program's break is, and what it is fitted to. */
+type SelectedClip = {
+  /** Only named in logs and reports; packaging never decides by it. */
+  kind: "commercial" | "filler" | "promo" | "bumper" | "station_id";
+  /** The program its break belongs to, whose canvas it airs on. */
+  canvasSource: {
+    sourceFacts: SourceFacts | null;
+    sourceHints: SourceHints | null;
+  };
+  /**
+   * The loudness of the program around it, in LUFS. Null in the break after a
+   * program, and when not measured, where a typical loudness takes its place.
+   */
+  programLoudnessLufs: number | null;
+};
+
+/** A program, one segment of it, or a clip, to transmit from its media. */
 type SelectedProgram = {
   kind: "program";
   channelId: ChannelId;
   scheduleEntryId: ScheduleEntryId;
+  /** Its index among its entry's items, from 0. */
+  position: number;
   scheduleRevision: number;
   mediaItemId: MediaItemId;
   mediaPath: string;
@@ -64,10 +83,16 @@ type SelectedProgram = {
   sourceFacts: SourceFacts | null;
   /** Null when the owner has given none. */
   sourceHints: SourceHints | null;
+  /** How loud the media is, in LUFS. Null when not measured. */
+  loudnessLufs: number | null;
+  /** Null for a program. */
+  clip: SelectedClip | null;
   title: string;
   startsAt: TimestampMs;
   endsAt: TimestampMs;
+  /** Where in the media there is nothing left of the item to play. */
   durationMs: DurationMs;
+  /** Where in the media the item starts. */
   startOffsetMs: DurationMs;
 };
 

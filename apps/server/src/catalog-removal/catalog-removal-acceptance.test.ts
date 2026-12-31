@@ -168,7 +168,8 @@ describe("catalog removal of media items", () => {
         if (state.kind !== "current" || state.currentItem.type !== "program") {
           throw new Error(`no program at ${at}`);
         }
-        const { scheduleEntryId, mediaItemId, endsAt } = state.currentItem;
+        const { scheduleEntryId, position, mediaItemId, startsAt, endsAt } =
+          state.currentItem;
         const commit = vi.fn();
         return {
           mediaItemId,
@@ -176,8 +177,10 @@ describe("catalog removal of media items", () => {
             coordinator.commitPreparedTransition(
               {
                 channelId: CHANNEL_ID,
-                cursor: { kind: "program", scheduleEntryId },
+                cursor: { kind: "program", scheduleEntryId, position },
+                startsAt,
                 endsAt,
+                content: { mediaItemId, startOffsetMs: 0 },
               },
               commit,
             ),

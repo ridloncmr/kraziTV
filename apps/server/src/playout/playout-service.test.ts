@@ -460,8 +460,10 @@ describe("PlayoutService lookups of a channel short of its horizon", () => {
     }).commitPreparedTransition(
       {
         channelId,
-        cursor: { kind: "program", scheduleEntryId: "entry-002" },
+        cursor: { kind: "program", scheduleEntryId: "entry-002", position: 0 },
+        startsAt: next!.startsAt,
         endsAt: next!.endsAt,
+        content: { mediaItemId: "item-002", startOffsetMs: 0 },
       },
       commit,
     );

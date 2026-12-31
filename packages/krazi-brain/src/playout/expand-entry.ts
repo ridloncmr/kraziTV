@@ -28,16 +28,13 @@ export function isPlayableMedia<
   );
 }
 
+type EntryItem = Exclude<PlayoutItem, { type: "off_air" }>;
+
 /**
- * Expands an entry into the items it airs, in order and with no gap: the
- * program's segments, each starting where the last one stopped, and the clips
- * between and after them (ADR 0025). The one expansion every playout read uses.
- * The entry is read with its cut, which ends the item it falls in and drops
- * those after it.
+ * Expands an entry into the items a viewer can tune to or a worker can prepare.
  *
- * An entry with breaks keeps every item, playable or not, and works its
- * segments out from its stored length: dropping or moving one because the
- * catalog changed would end the broadcast for everyone watching, while the
+ * An entry with breaks keeps every item, playable or not: dropping one because
+ * the catalog changed would end the broadcast for everyone watching, while the
  * stand-in can air over what cannot play. An entry with no breaks is one item,
  * or none when its media is not playable.
  */
@@ -45,7 +42,28 @@ export function expandEntry(
   entry: PlayoutEntry,
   channelId: string,
   scheduleRevision: number,
-): Exclude<PlayoutItem, { type: "off_air" }>[] {
+): EntryItem[] {
+  return entry.breaks.length === 0 && !isPlayableMedia(entry.media)
+    ? []
+    : listEntryItems(entry, channelId, scheduleRevision);
+}
+
+/**
+ * Lists what an entry airs, playable or not, in order and with no gap: the
+ * program's segments, each starting where the last one stopped, and the clips
+ * between and after them (ADR 0025). The one expansion every playout read uses.
+ * The entry is read with its cut, which ends the item it falls in and drops
+ * those after it. Segments are worked out from the entry's stored length, so
+ * none moves when the catalog changes.
+ *
+ * Read directly only for an item already airing or prepared, which an entry
+ * with no breaks keeps when its media stops being playable.
+ */
+export function listEntryItems(
+  entry: PlayoutEntry,
+  channelId: string,
+  scheduleRevision: number,
+): EntryItem[] {
   const base = {
     channelId,
     scheduleRevision,
@@ -54,7 +72,6 @@ export function expandEntry(
     updatedAt: entry.updatedAt,
   };
   if (entry.breaks.length === 0) {
-    if (!isPlayableMedia(entry.media)) return [];
     return [
       {
         ...base,
@@ -63,7 +80,7 @@ export function expandEntry(
         position: 0,
         startsAt: entry.startsAt,
         endsAt: entry.endsAt,
-        durationMs: entry.media.durationMs,
+        durationMs: entry.media.durationMs ?? entry.durationMs,
         startOffsetMs: 0,
       },
     ];
@@ -98,23 +115,24 @@ export function expandEntry(
       show: {
         sourceFacts: entry.media.sourceFacts,
         sourceHints: entry.media.sourceHints,
+        loudnessLufs: part.isAfterProgram ? null : entry.media.loudnessLufs,
       },
     };
   });
 }
 
-/** Finds the entry holding the airtime at `at`, playable or not. */
-export function findEntryAt(
+/** Finds the entry, or the entry's item, holding the airtime at `at`. */
+export function findCovering<Span extends { startsAt: number; endsAt: number }>(
   at: number,
-  entries: readonly PlayoutEntry[],
-): PlayoutEntry | undefined {
-  return entries.find((entry) => entry.startsAt <= at && at < entry.endsAt);
+  spans: readonly Span[],
+): Span | undefined {
+  return spans.find(({ startsAt, endsAt }) => startsAt <= at && at < endsAt);
 }
 
 /** One stretch of an entry's airtime: a clip, or a segment of its program. */
 type EntryPart =
   | { clip: null; airtimeMs: number; startOffsetMs: number }
-  | { clip: PlayoutClip; airtimeMs: number };
+  | { clip: PlayoutClip; airtimeMs: number; isAfterProgram: boolean };
 
 /** Lists an entry's segments and clips in airing order, as if nothing cut it. */
 function listParts({ breaks, durationMs }: PlayoutEntry): EntryPart[] {
@@ -136,19 +154,23 @@ function listParts({ breaks, durationMs }: PlayoutEntry): EntryPart[] {
       playedMs = stopsAtMs;
     }
     for (const clip of clips) {
-      parts.push({ clip, airtimeMs: clip.durationMs });
+      parts.push({
+        clip,
+        airtimeMs: clip.durationMs,
+        isAfterProgram: offsetMs === null,
+      });
     }
   }
   return parts;
 }
 
-/** What a held promo is called, having no show to name. */
+/** What a clip with no file is called, having no title to give. */
+const EMPTY_CLIP_TITLE = "Clip";
 const HELD_PROMO_TITLE = "Promo";
 
 /**
  * What a clip airs: its whole file, or a promo's excerpt of the show it
- * advertises. A held promo has no file, so the stand-in airs over it, as over a
- * clip whose file is gone.
+ * advertises. The stand-in airs over a clip with no file.
  */
 function toClipFields(clip: PlayoutClip, entryEndsAt: number) {
   if (clip.mediaItemId !== null) {
@@ -162,12 +184,13 @@ function toClipFields(clip: PlayoutClip, entryEndsAt: number) {
   if (clip.promo === null) {
     return {
       mediaItemId: null,
-      title: HELD_PROMO_TITLE,
+      title: clip.kind === "promo" ? HELD_PROMO_TITLE : EMPTY_CLIP_TITLE,
       mediaPath: null,
       hasAudio: true,
       hasVideo: true,
       sourceFacts: null,
       sourceHints: null,
+      loudnessLufs: null,
       durationMs: clip.durationMs,
       startOffsetMs: 0,
       promo: null,
@@ -208,5 +231,6 @@ function toMediaFields({
     hasVideo: media.hasVideo ?? true,
     sourceFacts: media.sourceFacts,
     sourceHints: media.sourceHints,
+    loudnessLufs: media.loudnessLufs,
   };
 }

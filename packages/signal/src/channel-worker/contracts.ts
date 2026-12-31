@@ -1,12 +1,26 @@
 import type { ChannelBroadcastSubscription } from "../channel-broadcast/channel-broadcast-subscription.js";
-import type { ChannelId, PlayoutCursor } from "../playout/contracts.js";
-import type { TimestampMs } from "../runtime/clock.js";
+import type {
+  ChannelId,
+  MediaItemId,
+  PlayoutCursor,
+} from "../playout/contracts.js";
+import type { DurationMs, TimestampMs } from "../runtime/clock.js";
 import type { RunningBroadcast } from "../signal-packager/contracts.js";
 
-/** The item a worker's session is transmitting, and when its boundary falls. */
+/**
+ * What tells one item from another. A cursor alone does not: a schedule entry
+ * may keep its ID when only its clips change, so its position can come to name
+ * another item (ADR 0025).
+ */
 export type AiringItem = {
   cursor: PlayoutCursor;
+  startsAt: TimestampMs;
   endsAt: TimestampMs;
+  /**
+   * The file and where in it the item starts, never where a viewer joined it.
+   * Null for off-air time.
+   */
+  content: { mediaItemId: MediaItemId; startOffsetMs: DurationMs } | null;
 };
 
 /** The dependency call a transition was waiting on; named in deadline failures. */
@@ -29,13 +43,12 @@ export interface ChannelAuthorization {
   ): Promise<ChannelAuthorizationResult>;
 }
 
-/** A prepared item the coordinator must find still airing at its boundary. */
-export type TransitionCandidate = {
-  channelId: ChannelId;
-  cursor: PlayoutCursor;
-  /** The end it was prepared to; an item that ends elsewhere now is stale. */
-  endsAt: TimestampMs;
-};
+/**
+ * A prepared item the coordinator must find airing at its boundary with the same
+ * content, start, and end. Off-air time is compared by its end alone, because a
+ * purge may move its start.
+ */
+export type TransitionCandidate = AiringItem & { channelId: ChannelId };
 
 export interface TransitionCoordinator {
   commitPreparedTransition(
