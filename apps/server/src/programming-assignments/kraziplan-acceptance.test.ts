@@ -116,12 +116,13 @@ function pendingInRound(blocks: Blocks, now: number) {
 
 describe("kraziPlan acceptance", () => {
   it("programs four collections for weeks, the same in any chunk size, across a restart, and after regeneration", async () => {
-    const { server, db, clock, dataDirectory } =
+    const { server, db, clock, dataDirectory, dependencies } =
       await startScheduleScenarioServer(
         { source: null },
         { entriesPerTransaction: 7 },
       );
     const ids = await configureFourSources(server, db);
+    await dependencies.schedules.coverageCompleted();
 
     // Days pass and coverage follows, in chunks of seven, restarting halfway
     // into a server that writes whole days in one transaction. Nobody edits

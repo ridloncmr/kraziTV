@@ -20,6 +20,13 @@ export interface ChannelScheduleStateTable {
   rebuild_count: number;
   /** The idempotency key of the last fresh rebuild, so a retry repeats nothing. */
   last_rebuild_key: string | null;
+  /**
+   * How the schedule must still be rebuilt after a committed input change, or
+   * null when nothing waits.
+   */
+  pending_rebuild: "regenerate" | "interrupt" | null;
+  /** The entry the owner chose to interrupt; set exactly when that waits. */
+  pending_interrupt_entry_id: string | null;
   created_at: number;
   /** The effective time of the last schedule mutation; never moves backward. */
   updated_at: number;

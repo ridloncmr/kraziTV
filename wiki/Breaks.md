@@ -5,9 +5,13 @@ A channel is more than its shows. The **Breaks** tab of a channel's
 the ads, the bumpers, and the rest of what plays around the shows. Every
 channel has its own, so a kids' channel can have promos and no commercials.
 
-**Nothing on this tab airs yet.** You can see what each part holds, but the
-channel plays its shows exactly as before. You can fill the buckets now, ready
-for when it does.
+What you put in a bucket airs from the next show on. The show on the air keeps
+the breaks it has. A channel with nothing in its buckets plays its shows back to
+back. [How programming works](How-Programming-Works#breaks) says where breaks go
+and what fills them.
+
+**Infomercials don't air yet.** You can fill that bucket now, ready for when they
+do.
 
 ## The six buckets
 
@@ -95,7 +99,8 @@ When a row gives fewer files than you expect, it may say why:
 | **None of its 12 files can be played right now**         | The files are missing or could not be read. Check that their drive is connected, then scan it in [Media Library](Media-Library) |
 
 Files that can't be played stay in their collection and count again once they
-can. Files that are too short stay there too, but never air.
+can. A clip shorter than 3 seconds never airs, because what follows it could not
+be ready in time. It stays in its collection too.
 
 ## Hours
 
@@ -135,6 +140,14 @@ background, soonest to air first. Click **Break Finder** there to see
 If you paused finding breaks, it waits until you press **Resume** in Break
 Finder. Take out the last commercial and kraziTV stops choosing this channel's
 shows to check. What it already found is kept.
+
+A show that is already in the schedule doesn't change when kraziTV finds places in
+it. Its ads air after it until then, and the places are used as the schedule grows,
+about three days ahead. To use them sooner, change anything about the channel's
+programming.
+
+You can also [set the places yourself](Break-Finder). A break you put in a file's
+first or last 3 seconds airs 3 seconds in from that end.
 
 ## Bumpers
 
@@ -199,6 +212,34 @@ the time to the next half hour. Add commercials or filler to line up.
 
 If a choice can't be saved, the tab says why and shows what is stored. If you had
 already closed the window, it says so the next time you open the tab.
+
+## What you'll see
+
+Once something in your buckets can air, **Next few hours** at the bottom of the
+tab shows what the buckets and settings do to your own channel. It lists the shows
+after the one that is on now. Under each are its breaks: when each one starts and
+how long it is, and whether it comes inside the show or after it. A show with none
+reads **No breaks**. A show that starts within half a minute of the hour or half
+hour is marked **On the half hour**.
+
+The list is worked out again after every change you make on the tab. It is dimmed
+until the new one is ready. It doesn't say which clips will air, because kraziTV
+may still choose others. A [Special](Specials) has no breaks, so its shows aren't
+listed. Where one comes before, between, or right after the shows, the list reads
+**A Special, or off the air**.
+
+A show marked **On the half hour** reads as that half hour even when it starts a few
+seconds before it. The Preview tab and the Program Guide say 7:59 for a show that
+starts 15 seconds before 8:00. Every other time is the same on all three.
+
+**Commercials** also says how often you would see the same ad: "About 60 different
+ads, 30:00 total. Each would air about 4 times a day." That is an estimate from
+the ads in the channel's coming shows, and not a limit. Add more ads if it is more
+often than you like. You don't see it when no ads would air in those shows, or
+when some ads have [hours](#hours) and kraziTV can't look a whole day ahead.
+
+The [Preview tab](My-Channels#the-preview-tab) lists the channel's next turns
+instead, with any rule that chose each and when it ends, breaks included.
 
 ## Taking something out
 

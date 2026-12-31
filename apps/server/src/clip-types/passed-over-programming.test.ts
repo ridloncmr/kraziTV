@@ -301,6 +301,7 @@ describe("what regenerates nothing", () => {
       [collectionMember(id)],
     );
     expect(filled.status).toBe(200);
+    await context.dependencies.schedules.coverageCompleted();
     const before = await revision(context);
 
     await typeFiles(server, [TWO], "commercial");

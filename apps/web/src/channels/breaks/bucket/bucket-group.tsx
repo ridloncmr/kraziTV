@@ -13,6 +13,7 @@ import {
   bucketName,
   CHECK_THE_LIST,
   EMPTY_BUCKET,
+  repetitionWords,
 } from "../breaks-words.js";
 import { HoursDialog } from "../hours/hours-dialog.js";
 import { uncoveredHoursWords } from "../hours/hours-words.js";
@@ -30,6 +31,7 @@ export function BucketGroup({
   path,
   contents,
   stale,
+  airingsPerDay,
   visible,
   changed,
   onDirtyChange,
@@ -41,6 +43,8 @@ export function BucketGroup({
   contents: ChannelBucket;
   /** Whether `contents` may be out of date, when nothing may be written from it. */
   stale: boolean;
+  /** About how often each clip would air in a day, when that can be told. */
+  airingsPerDay?: number | undefined;
   visible: boolean;
   /** Reads the buckets again after a write, whatever came of it. */
   changed: () => void;
@@ -99,7 +103,11 @@ export function BucketGroup({
                 </tbody>
               </table>
             </div>
-            <p className="secondary">{bucketCountWords(contents)}</p>
+            <p className="secondary">
+              {bucketCountWords(contents)}
+              {airingsPerDay !== undefined &&
+                ` ${repetitionWords(contents.clipCount, airingsPerDay)}`}
+            </p>
             {uncovered && <p className="warning-label">{uncovered}</p>}
           </>
         )}

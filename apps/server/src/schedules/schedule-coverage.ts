@@ -33,14 +33,17 @@ export function resolveTarget(
 /**
  * Settles a channel whose existing coverage needs no write because it
  * already reaches the target. Returns undefined when a chunk must be
- * generated.
+ * generated, as it must on a channel still waiting to be rebuilt, however far
+ * its old schedule reaches.
  */
 export function checkCoverage(
   state: ScheduleState | undefined,
   target: number,
 ): EnsureCoverageResult | undefined {
   if (state === undefined) return undefined;
-  return state.lastGeneratedThrough >= target ? covered(state) : undefined;
+  return state.pendingRebuild === null && state.lastGeneratedThrough >= target
+    ? covered(state)
+    : undefined;
 }
 
 /**

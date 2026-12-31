@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { displayClockTime } from "../../controls/formatting/display-time.js";
 import {
   adminFixtures,
   channelUnschedulable,
@@ -17,6 +18,11 @@ import {
 import { BrowserApi } from "../../testing/browser-api.js";
 import { openChannelTab } from "../../testing/channel-tabs.js";
 import { ChannelWindows } from "../../testing/channel-windows.js";
+import {
+  minutesAfter,
+  previewProgram,
+  serveProgrammingPreview,
+} from "../../testing/programming-preview-api.js";
 
 afterEach(() => {
   cleanup();
@@ -33,12 +39,8 @@ it("lists upcoming turns in owner words: the time or when a turn continues, the 
     ordinaryStretch: { kind: "programs", count: 3 },
     contentKind: "episodes",
   });
-  const program = (title: string) => ({
-    mediaItemId: title,
-    title,
-    startsAt: "2026-10-14T20:00:00.000Z",
-    endsAt: "2026-10-14T20:22:00.000Z",
-  });
+  const program = (title: string) =>
+    previewProgram(title, "2026-10-14T20:00:00.000Z", 22);
   const turn = {
     assignmentId: "assignment",
     member: {
@@ -97,7 +99,7 @@ it("lists upcoming turns in owner words: the time or when a turn continues, the 
   // has named the content kind.
   await waitFor(() =>
     expect(within(turns).getAllByRole("listitem")[0]?.textContent).toMatch(
-      /^continues at [^·]*\d:\d\d[^·]* · Evening Favorites · 1 more episode \(22 min\)$/,
+      /^continues at [^·]*\d:\d\d[^·]* · Evening Favorites · 1 more episode \(22 min\) · ends at [^·]*:06[^·]*$/,
     ),
   );
   const lines = within(turns)
@@ -106,16 +108,38 @@ it("lists upcoming turns in owner words: the time or when a turn continues, the 
   // A turn yet to start leads with its time alone.
   expect(lines[1]).not.toMatch(/continues|more/);
   expect(lines[1]).toMatch(
-    /3 episodes \(1 hr 6 min\) · 6 min over its 1 hr target, since whole programs air$/,
+    /3 episodes \(1 hr 6 min\) · ends at [^·]*:06[^·]* · 6 min over its 1 hr target, since whole programs air$/,
   );
   expect(lines[2]).toMatch(
-    /Evening Favorites · marathon, 3 episodes \(1 hr 6 min\)$/,
+    /Evening Favorites · marathon, 3 episodes \(1 hr 6 min\) · ends at [^·]*:06[^·]*$/,
   );
   expect(screen.getByRole("list", { name: "Skipped shows" }).textContent).toBe(
     "Evening Favorites is skipped: its collection is empty.",
   );
   const preview = screen.getByRole("region", { name: "Upcoming programming" });
   expect(preview.textContent).not.toMatch(/assignment|round|%|rotation/i);
+});
+
+it("ends a show when its last break does, as the guide does", async () => {
+  const api = new BrowserApi();
+  api.reply("/channels/one/programming-assignments", [
+    favoritesAssignment("chronological", { name: "Evening Favorites" }),
+  ]);
+  api.reply("/media-collections", adminFixtures.collections);
+  const startsAt = "2026-10-14T20:00:00.000Z";
+  serveProgrammingPreview(api, [
+    previewProgram("Pilot", startsAt, 22, [
+      [7, 4],
+      [null, 4],
+    ]),
+  ]);
+  vi.stubGlobal("fetch", api.fetch);
+  await openChannelTab(api, "Preview");
+
+  const turns = await screen.findByRole("list", { name: "Upcoming shows" });
+  expect(turns.textContent).toContain(
+    `ends at ${displayClockTime(minutesAfter(startsAt, 30))} with its breaks`,
+  );
 });
 
 it("lets the airing program finish by default when rebuilding", async () => {
@@ -242,14 +266,7 @@ it("explains which rule chose each turn, the rules it passed over, and where its
     marathonChancePercent: null,
     airtimeMinutes: 90,
     overrunMinutes: null,
-    programs: [
-      {
-        mediaItemId: "a",
-        title: "A",
-        startsAt: "2026-10-16T22:00:00.000Z",
-        endsAt: "2026-10-16T23:30:00.000Z",
-      },
-    ],
+    programs: [previewProgram("A", "2026-10-16T22:00:00.000Z", 90)],
   };
   api.reply("/channels/one/programming-preview", {
     configurationRevision: 4,
@@ -282,7 +299,7 @@ it("explains which rule chose each turn, the rules it passed over, and where its
   expect(ruled).toMatch(/length set by the rule · no marathons under the rule/);
   // A default turn says so only because a rule is in play beside it.
   expect(defaulted).toMatch(
-    /Favorites · 1 program \(1 hr 30 min\) · normal rotation$/,
+    /Favorites · 1 program \(1 hr 30 min\) · ends at [^·]*:30[^·]* · normal rotation$/,
   );
   expect(screen.getByText(/checked at program boundaries/).textContent).toMatch(
     /never promises a program starts exactly when a window opens/,

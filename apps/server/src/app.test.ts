@@ -104,6 +104,7 @@ function createDependencies(
     reservations: {} as ReservationRepository,
     schedules: {
       ensureAllEnabled: async () => undefined,
+      shutdown: async () => undefined,
     } as Partial<ScheduleService> as ScheduleService,
     schedulePreview: {} as SchedulePreview,
     playout: { shutdown: async () => {} } as PlayoutService,
@@ -393,6 +394,29 @@ describe("buildServer", () => {
     await server.close();
 
     expect(events).toEqual(["purge stopped", "database closed"]);
+  });
+
+  it("lets the schedule being completed finish before closing the database", async () => {
+    const events: string[] = [];
+    const dependencies = createDependencies({
+      close: async () => void events.push("database closed"),
+    });
+    dependencies.schedules = {
+      ensureAllEnabled: async () => undefined,
+      shutdown: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        events.push("schedule completed");
+      },
+    } as Partial<ScheduleService> as ScheduleService;
+    const server = buildServer(dependencies, {
+      logger: false,
+      plex: plexSettingsFixture,
+    });
+
+    await server.ready();
+    await server.close();
+
+    expect(events).toEqual(["schedule completed", "database closed"]);
   });
 
   it("waits for scans and logs the failure when channel streams fail to shut down", async () => {

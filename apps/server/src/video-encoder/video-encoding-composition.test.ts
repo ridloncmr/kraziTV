@@ -40,6 +40,7 @@ async function airOneItem(packager: SignalPackager): Promise<void> {
       airsAt: Date.now(),
       playDurationMs: 60_000,
       blackTailMs: 0,
+      stopsMidMedia: false,
     },
     DEFAULT_BROADCAST_PROFILE,
   );

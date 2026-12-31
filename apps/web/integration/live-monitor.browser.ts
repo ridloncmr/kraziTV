@@ -62,6 +62,7 @@ const CARTOON = {
   airsAt: 0,
   playDurationMs: 1_200_000,
   blackTailMs: 0,
+  stopsMidMedia: false,
 } satisfies SignalPlayoutItem;
 const PROCESSOR: CurrentEncoder = { hardware: null, because: "none_found" };
 
@@ -178,7 +179,7 @@ test("Live Monitor explains the broadcast in the owner's words", async ({
     panel.getByText("Showing the Programming offline card", { exact: true }),
   ).toBeVisible();
   await expect(reasons).toHaveText([
-    "The program's file is missing or can't be opened. Check the Media Library.",
+    "The file is missing or can't be opened. Check the Media Library.",
     "The graphics chip stopped encoding after repeated errors, so the processor is doing it. Test it again in Account Settings.",
   ]);
 });

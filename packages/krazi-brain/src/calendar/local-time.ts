@@ -76,12 +76,28 @@ function readOffset(minute: number, timeZone: string): number {
  */
 export function toLocalTime(instant: number, timeZone: string): LocalTime {
   const wall = instant + offsetAt(instant, timeZone);
-  const day = new Date(wall);
   return {
-    date: day.toISOString().slice(0, 10),
-    weekday: day.getUTCDay(),
+    ...readDay(Math.floor(wall / DAY_MS)),
     minute: Math.floor((wall % DAY_MS) / MINUTE_MS),
   };
+}
+
+// The last day read. Generation asks about the same day thousands of times
+// before it moves on, and writing out its date took much of its time.
+let lastDay = { number: NaN, date: "", weekday: 0 };
+
+/** Reads the date and weekday of a day counted from 1970. */
+function readDay(number: number): Pick<LocalTime, "date" | "weekday"> {
+  if (lastDay.number !== number) {
+    const day = new Date(number * DAY_MS);
+    lastDay = {
+      number,
+      date: day.toISOString().slice(0, 10),
+      weekday: day.getUTCDay(),
+    };
+  }
+  const { date, weekday } = lastDay;
+  return { date, weekday };
 }
 
 /**

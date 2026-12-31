@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { apiRequest } from "../../../http/api-client.js";
+import { apiRequest, resourcePath } from "../../../http/api-client.js";
 import type {
   BreakSettings,
   ChannelBreakSettings,
@@ -40,6 +40,11 @@ function subscribe(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
   };
+}
+
+/** Where a channel's break settings are read and saved, which also names its saves. */
+export function breakSettingsPath(channelId: string): string {
+  return `${resourcePath("channels", channelId)}/break-settings`;
 }
 
 /** Follows the saves of the break settings at `path`, whichever window began them. */

@@ -16,7 +16,7 @@ import {
 import {
   deleteBreaksFrom,
   readEntryBreaks,
-} from "../../schedules/persistence/entry-breaks.js";
+} from "../../schedules/persistence/breaks/entry-breaks.js";
 import type {
   FromBeginningSource,
   ReservationSourceSettings,

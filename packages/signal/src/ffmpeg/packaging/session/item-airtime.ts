@@ -4,6 +4,7 @@ import {
   READ_AHEAD_MS,
   sessionBacklogMs,
 } from "../arguments/ffmpeg-arguments.js";
+import { airtimeMsOf, shortenedItem } from "./shortened-item.js";
 
 /** About what a card's FFmpeg takes to its first output: 0.7 to 1.2 s measured. */
 const CARD_START_MS = 1_000;
@@ -12,20 +13,36 @@ const SHORTEST_CARD_MS = 150;
 /**
  * The most a card may hold back for items before it that ran over their
  * boundary. Bounded, because a viewer who tuned in since never got that time.
+ * As much as a card that started at once would run over by: with less, a break
+ * of cut-off files whose cards start fast would add up without limit.
  */
-const MAX_CARRIED_MS = 500;
+const MAX_CARRIED_MS = CARD_START_MS;
 
 /**
- * Compares what the committed item has sent with its airtime, so a file cut off
- * before its cataloged length still ends at its boundary (ADR 0020). Output
- * positions are milliseconds along the broadcast's own timeline.
+ * Compares what the committed items have sent with their airtime, so a file cut
+ * off before its cataloged length still ends at its boundary (ADR 0020), and so
+ * what every item runs over by is taken off a later one instead of adding up
+ * (ADR 0021). Output positions are milliseconds along the broadcast's own timeline.
  */
 export class ItemAirtime {
   /**
    * Where the committed item should start in the output. None for a session's
-   * first item, which starts with a backlog, and for off-air time.
+   * first item, which starts with a backlog. Off-air time, which does not say
+   * when it is due, keeps this and `behindMs` from before it.
    */
-  private itemStart: { at: TimestampMs; ms: DurationMs } | undefined;
+  private itemStart:
+    | {
+        at: TimestampMs;
+        ms: DurationMs;
+        /** What its process gives up that the output turned out not to be behind by. */
+        shortMs: DurationMs;
+      }
+    | undefined;
+  /**
+   * How far behind the schedule the committed item will leave the output, but
+   * for what its own process adds, which only its end shows.
+   */
+  private behindMs: DurationMs = 0;
 
   /** Where the session's first item began in the output. */
   private firstItemMs: DurationMs = 0;
@@ -39,25 +56,49 @@ export class ItemAirtime {
    * they ran over then counts as this item's, so a break of cut-off files does
    * not put the viewer further behind the schedule with each. `coveredUntil` is
    * when a card before it gave way: one that covered a late boundary kept the
-   * viewer supplied until then, so the item's own time counts from there.
+   * viewer supplied until then, so the item's own time counts from there. `sent`
+   * is the item as its process was asked for it, shortened or not.
    */
   start(
     item: SignalPlayoutItem,
+    sent: SignalPlayoutItem,
     outputEndMs: DurationMs,
     coveredUntil: TimestampMs | undefined,
   ): void {
     const previous = this.itemStart;
     if (item.kind === "off_air") {
-      this.itemStart = undefined;
+      // A card kept the viewer supplied for a time that cannot be told here.
+      if (coveredUntil !== undefined) this.itemStart = undefined;
       return;
     }
     const at = Math.max(item.airsAt, coveredUntil ?? item.airsAt);
     const dueMs =
       previous === undefined ? outputEndMs : previous.ms + at - previous.at;
-    this.itemStart = {
-      at,
-      ms: Math.min(outputEndMs, Math.max(outputEndMs - MAX_CARRIED_MS, dueMs)),
-    };
+    const ms = Math.min(
+      outputEndMs,
+      Math.max(outputEndMs - MAX_CARRIED_MS, dueMs),
+    );
+    const givenUpMs = airtimeMsOf(item) - airtimeMsOf(sent);
+    const behindMs = outputEndMs - ms - givenUpMs;
+    this.itemStart = { at, ms, shortMs: Math.max(0, -behindMs) };
+    this.behindMs = behindMs;
+  }
+
+  /**
+   * Marks that something else now airs in the committed item's place. A card and
+   * a restart are both timed from when the item was due, which already gives back
+   * what the output was behind, so the next item must not give it up again.
+   */
+  replaceItem(): void {
+    this.behindMs = 0;
+  }
+
+  /**
+   * The next item as its process should send it: without what the output will be
+   * behind by.
+   */
+  shorten(item: SignalPlayoutItem): SignalPlayoutItem {
+    return shortenedItem(item, this.behindMs);
   }
 
   /**
@@ -138,7 +179,7 @@ export class ItemAirtime {
     if (sentMs <= 0) return undefined;
     return {
       runsOutAt: this.itemStart.at + sentMs,
-      airtimeEndsAt: item.airsAt + item.playDurationMs + item.blackTailMs,
+      airtimeEndsAt: item.airsAt + airtimeMsOf(item) - this.itemStart.shortMs,
     };
   }
 }

@@ -3,13 +3,12 @@ import type { SignalPlayoutItem } from "@krazitv/signal";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { iso, send } from "../testing/api-requests.js";
-import { BREAK_CLIPS } from "../testing/break-inputs.js";
+import { seedBreaks } from "../testing/break-fixtures.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { ManualTimers } from "../testing/manual-timers.js";
 import { recordingLog } from "../testing/recording-log.js";
 import { saveReservation } from "../testing/reservation-fixtures.js";
-import { insertCollectionOfItems } from "../testing/schedule-fixtures.js";
 import {
   listenOnLoopback,
   openStreamRequest,
@@ -20,20 +19,6 @@ import {
   startStreamingServer,
 } from "../testing/streaming-server.js";
 import { PREPARE_LEAD_MS } from "./runtime/prepare-lead.js";
-
-vi.mock(
-  "../schedules/persistence/programming-inputs.js",
-  async (importOriginal) => {
-    const { withBreaks } = await import("../testing/break-inputs.js");
-    const original =
-      await importOriginal<
-        typeof import("../schedules/persistence/programming-inputs.js")
-      >();
-    return {
-      loadProgrammingInputs: withBreaks(original.loadProgrammingInputs),
-    };
-  },
-);
 
 afterEach(cleanUpStreamingServers);
 
@@ -51,10 +36,7 @@ async function watchChannelWithBreaks() {
     {
       timers,
       startAt: TUNED_AT,
-      seed: async (db) => {
-        await insertCollectionOfItems(db, "ads", BREAK_CLIPS.ads);
-        await insertCollectionOfItems(db, "promos", BREAK_CLIPS.promos);
-      },
+      seed: (db) => seedBreaks(db, ["item-001", "item-002", "item-003"]),
     },
   );
   const { server, recording, clock, dependencies } = context;
@@ -214,9 +196,16 @@ describe("a worker on a channel with breaks", () => {
     expect(viewer.response.closed).toBe(false);
   });
 
-  it("reports the clip on the air with the entry it belongs to, and no media path", async () => {
+  it("reports the clip on the air with the show it belongs to, and no media path", async () => {
     const { server, listItems } = await watchChannelWithBreaks();
-    const [show, clip, next] = await listItems(FIXTURE_TIME + 40 * MINUTE);
+    const items = await listItems(FIXTURE_TIME + 40 * MINUTE);
+    const [show, clip, next] = items;
+    const back = items.find(
+      ({ type }, index) => index > 1 && type === "program",
+    );
+    const following = items.find(
+      (item) => item.scheduleEntryId !== show?.scheduleEntryId,
+    );
 
     const now = await send(
       server,
@@ -242,11 +231,43 @@ describe("a worker on a channel with breaks", () => {
       scheduleEntryId: show?.scheduleEntryId,
       startsAt: iso(next?.startsAt ?? 0),
     });
+    expect(now.body.program).toEqual({
+      title: show?.title,
+      startsAt: iso(FIXTURE_TIME),
+      endsAt: iso(following?.startsAt ?? 0),
+      returnsAt: iso(back?.startsAt ?? 0),
+    });
+    expect(now.body.nextProgram).toMatchObject({
+      type: "program",
+      scheduleEntryId: following?.scheduleEntryId,
+      startsAt: iso(following?.startsAt ?? 0),
+    });
     expect(window.body.items.slice(0, 2)).toMatchObject([
       { type: "program", scheduleEntryId: show?.scheduleEntryId },
       { type: "clip", scheduleEntryId: show?.scheduleEntryId },
     ]);
     expect(window.body.items[0]).not.toHaveProperty("clipKind");
     expect(JSON.stringify([now.body, window.body])).not.toContain("/media/");
+  });
+
+  it("lists each show in the guide through its last break, and no clip", async () => {
+    const { server, listItems } = await watchChannelWithBreaks();
+    const end = FIXTURE_TIME + 40 * MINUTE;
+    const items = await listItems(end);
+
+    const guide = await send(
+      server,
+      "GET",
+      `${CHANNEL_URL}/schedule?start=${iso(TUNED_AT)}&end=${iso(end)}`,
+    );
+
+    const [show, following] = guide.body.entries;
+    const own = items.filter((item) => item.scheduleEntryId === show.id);
+    expect(own.at(-1)?.type).toBe("clip");
+    expect(show.endsAt).toBe(iso(own.at(-1)?.endsAt ?? 0));
+    expect(following.startsAt).toBe(show.endsAt);
+    expect(guide.body.entries.map(({ id }: { id: string }) => id)).toEqual([
+      ...new Set(items.map((item) => item.scheduleEntryId)),
+    ]);
   });
 });

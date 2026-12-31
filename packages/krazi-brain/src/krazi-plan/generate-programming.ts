@@ -84,7 +84,7 @@ export interface GenerateProgrammingOptions extends DecisionSeed {
   infomercials?: InfomercialInputs | undefined;
 }
 
-type ProgrammingResult =
+export type ProgrammingResult =
   | { kind: "unschedulable"; reason: ProgrammingUnschedulableReason }
   | {
       kind: "generated";
@@ -134,11 +134,36 @@ export function generateProgramming(
   return runProgramming(options, breakTiming(options, runProgramming));
 }
 
+/**
+ * Generates as `generateProgramming` does, pausing before it plans each
+ * program's breaks and naming the media item. Hours of breaks take long enough
+ * to hold up everything else a server does, so the caller may let that go first
+ * at any pause, and may add the item's break points if it has not yet. Pausing
+ * changes nothing in the result. A channel that airs no breaks never pauses.
+ */
+export function programmingSteps(
+  options: GenerateProgrammingOptions,
+): Generator<string, ProgrammingResult, void> {
+  return stepProgramming(options, breakTiming(options, runProgramming));
+}
+
 /** Generates as `generateProgramming` says, with each entry timed by `timing`. */
 export function runProgramming(
   options: GenerateProgrammingOptions,
   timing: EntryTiming | undefined,
 ): ProgrammingResult {
+  const steps = stepProgramming(options, timing);
+  for (;;) {
+    const step = steps.next();
+    if (step.done === true) return step.value;
+  }
+}
+
+/** Generates as `programmingSteps` says, with each entry timed by `timing`. */
+function* stepProgramming(
+  options: GenerateProgrammingOptions,
+  timing: EntryTiming | undefined,
+): Generator<string, ProgrammingResult, void> {
   const { assignments, latestTurn, through, maxEntries } = options;
   const reservations = [...options.reservations].sort(
     (a, b) => a.startsAt - b.startsAt,
@@ -308,6 +333,7 @@ export function runProgramming(
       entries.push(infomercial.entry);
       sequenceNumber += 1;
       infomercialProgress = infomercial.progress;
+      if (timing !== undefined) yield infomercial.entry.mediaItemId;
       timeEntryAt(entries.length - 1, {
         startsAt: hardEnd ?? null,
         isEntered: false,
@@ -438,7 +464,9 @@ export function runProgramming(
       }
     }
     startsAt = generated.generatedThrough;
-    if (timing !== undefined && generated.entries.length > 0) {
+    const [program] = generated.entries;
+    if (timing !== undefined && program !== undefined) {
+      yield program.mediaItemId;
       timeEntryAt(entries.length - 1, {
         startsAt: hardEnd ?? null,
         isEntered: false,

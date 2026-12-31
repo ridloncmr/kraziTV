@@ -352,7 +352,7 @@ describe("when the stand-in for an item whose file ends early starts", () => {
 
   it.each([
     { what: "by what the item before it ran over", overMs: 200, laterMs: 200 },
-    { what: "by half a second at most", overMs: 2_000, laterMs: 500 },
+    { what: "by a second at most", overMs: 2_000, laterMs: 1_000 },
   ])("comes later $what", async ({ overMs, laterMs }) => {
     const [before, clip, card] = [
       new FakeProcess(),

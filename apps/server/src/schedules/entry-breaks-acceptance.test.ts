@@ -2,13 +2,15 @@
 // regeneration, and are shortened by a cut written into their entry.
 import { buildPlayoutTimeline } from "@krazitv/krazi-brain";
 import type { Kysely } from "kysely";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
 import { listPlayoutEntriesInWindow } from "../playout/persistence/playout-repository.js";
 import { settleAiredCuts } from "../reservations/persistence/reservation-rows.js";
-import { BREAK_CLIPS } from "../testing/break-inputs.js";
+import { seedBreaks } from "../testing/break-fixtures.js";
+import { collectionMember, replaceBucket } from "../testing/bucket-fixtures.js";
+import { channelFixture } from "../testing/channel-fixtures.js";
 import {
   FIXTURE_TIME,
   minutesAfterFixtureTime,
@@ -28,34 +30,27 @@ import {
 import {
   readClipProgress,
   readEntryBreaks,
-} from "./persistence/entry-breaks.js";
+} from "./persistence/breaks/entry-breaks.js";
 import { ScheduleService } from "./schedule-service.js";
-
-vi.mock("./persistence/programming-inputs.js", async (importOriginal) => {
-  const { withBreaks } = await import("../testing/break-inputs.js");
-  const original =
-    await importOriginal<
-      typeof import("./persistence/programming-inputs.js")
-    >();
-  return {
-    loadProgrammingInputs: withBreaks(original.loadProgrammingInputs),
-  };
-});
 
 afterEach(cleanUpTestEnvironment);
 
+const CHANNEL_ID = channelFixture.id;
 const MINUTE = 60_000;
 const at = minutesAfterFixtureTime;
 
 /** Generates a channel's schedule of 22, 23 and 24-minute episodes with breaks. */
-async function setup(entriesPerTransaction?: number) {
+async function setup(
+  entriesPerTransaction?: number,
+  fillMore: (db: Kysely<DatabaseSchema>) => Promise<void> = async () => {},
+) {
   const { db } = await openTestDatabase();
-  const { channelId } = await seedScheduleScenario(db, {
+  const { channelId, itemIds } = await seedScheduleScenario(db, {
     items: [22, 23, 24].map((minutes) => ({ durationMs: minutes * MINUTE })),
     source: "chronological",
   });
-  await insertCollectionOfItems(db, "ads", BREAK_CLIPS.ads);
-  await insertCollectionOfItems(db, "promos", BREAK_CLIPS.promos);
+  await seedBreaks(db, itemIds);
+  await fillMore(db);
   const clock = manualClock(FIXTURE_TIME);
   const service = new ScheduleService(db, {
     now: clock.now,
@@ -114,9 +109,20 @@ describe("entries generated with breaks", () => {
     }
   });
 
-  it("are the same in small chunks as in one", async () => {
-    const whole = await setup();
-    const chunked = await setup(7);
+  it("are the same in small chunks as in one, whatever the last one left", async () => {
+    // Which break is nearest an hour depends on when the last program ended.
+    const fillMore = async (db: Kysely<DatabaseSchema>) => {
+      await insertCollectionOfItems(db, "ids", [8_000, 9_000, 10_000]);
+      await insertCollectionOfItems(db, "bumpers", [5_000, 6_000]);
+      await replaceBucket(db, CHANNEL_ID, "station_id", [
+        collectionMember("ids"),
+      ]);
+      await replaceBucket(db, CHANNEL_ID, "bumper", [
+        collectionMember("bumpers"),
+      ]);
+    };
+    const whole = await setup(undefined, fillMore);
+    const chunked = await setup(1, fillMore);
 
     await expect(readAirings(chunked.db, chunked.channelId)).resolves.toEqual(
       await readAirings(whole.db, whole.channelId),

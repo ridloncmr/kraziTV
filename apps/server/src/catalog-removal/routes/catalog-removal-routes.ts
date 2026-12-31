@@ -31,8 +31,8 @@ const removalBody = z.strictObject({
 
 /**
  * Registers the catalog removal routes; validation and status mapping live
- * only here. After a removal commits, each interrupted channel's worker is
- * stopped so its viewers tune in to the rebuilt schedule.
+ * only here. Each interrupted channel's worker is stopped as soon as that
+ * channel's new schedule commits, so its viewers tune in to it.
  */
 export function registerCatalogRemovalRoutes(
   server: FastifyInstance,
@@ -56,15 +56,23 @@ export function registerCatalogRemovalRoutes(
       return sendInvalidRequest(reply, body.error);
     }
 
-    const outcome = await removals.remove(body.data, request.log);
+    const stops = new Map<string, Promise<boolean>>();
+    const outcome = await removals.remove(
+      body.data,
+      request.log,
+      (channelId) => {
+        stops.set(channelId, stopInterrupted(channelId, request.log));
+      },
+    );
     if (outcome.kind !== "removed") return sendRefusal(reply, outcome);
     const { removal } = outcome;
-    // Different channels never wait on each other, so all stops run at once.
-    // A failed stop rolls nothing back: it is logged and reported, and the
-    // worker moves to the new schedule by itself at the old entry's end.
+    // Different channels never wait on each other, so stops overlap. A failed
+    // one rolls nothing back: it is logged and reported, and the worker moves to
+    // the new schedule by itself at the old entry's end. So does the worker of a
+    // channel that could not be interrupted, which has no stop.
     const settled = await Promise.all(
-      removal.interruptedChannelIds.map((id) =>
-        stopInterrupted(id, request.log),
+      removal.interruptedChannelIds.map(
+        (id) => stops.get(id) ?? Promise.resolve(false),
       ),
     );
     const stopFailedChannelIds = removal.interruptedChannelIds.filter(

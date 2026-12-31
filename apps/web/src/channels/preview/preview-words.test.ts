@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PreviewTurn } from "../../http/contracts/programming.js";
+import { previewProgram } from "../../testing/programming-preview-api.js";
 import {
   type TurnContext,
   rulesInPlay,
@@ -7,12 +8,8 @@ import {
   turnWords,
 } from "./preview-words.js";
 
-const program = (title: string) => ({
-  mediaItemId: title,
-  title,
-  startsAt: "2026-10-14T20:00:00.000Z",
-  endsAt: "2026-10-14T20:07:00.000Z",
-});
+const EIGHT = "2026-10-14T20:00:00.000Z";
+const program = (title: string) => previewProgram(title, EIGHT, 7);
 
 const turn: PreviewTurn = {
   assignmentId: "bluey",
@@ -42,6 +39,7 @@ const context: TurnContext = {
   show: "Bluey",
   kind: "episodes",
   time: null,
+  end: null,
   rulesInPlay: false,
   ruleName: (id) => (id === "fridays" ? "Friday movies" : "a rule"),
 };
@@ -67,6 +65,21 @@ describe("turn words", () => {
   it("leads with the time a turn starts", () => {
     expect(turnWords(turn, { ...context, time: "7:35 AM" })).toBe(
       "7:35 AM · Bluey · 1 episode (7 min)",
+    );
+  });
+
+  it("says when a turn ends, and that its breaks are part of it when it has any", () => {
+    const ending = { ...context, time: "7:35 AM", end: "7:42 AM" };
+    expect(turnWords(turn, ending)).toBe(
+      "7:35 AM · Bluey · 1 episode (7 min) · ends at 7:42 AM",
+    );
+    expect(
+      turnWords(
+        { ...turn, programs: [previewProgram("A", EIGHT, 7, [[null, 3]])] },
+        { ...ending, end: "7:45 AM" },
+      ),
+    ).toBe(
+      "7:35 AM · Bluey · 1 episode (7 min) · ends at 7:45 AM with its breaks",
     );
   });
 

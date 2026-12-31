@@ -83,13 +83,14 @@ async function readDirections(db: Kysely<DatabaseSchema>) {
   return rows.map((row) => row.bumper_direction);
 }
 
+/** Reads what one regeneration advances once, however many parts it is stored in. */
 async function readRevision(db: Kysely<DatabaseSchema>, channelId: string) {
   const state = await db
     .selectFrom("channel_schedule_states")
-    .select("schedule_revision")
+    .select("programming_revision")
     .where("channel_id", "=", channelId)
     .executeTakeFirstOrThrow();
-  return state.schedule_revision;
+  return state.programming_revision;
 }
 
 describe("POST /media-items/bumper-directions/batch", () => {

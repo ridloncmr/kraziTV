@@ -277,10 +277,8 @@ describe("rule edits and the started turn", () => {
 
   it("writes the same programming after a rule edit in any chunk size", async () => {
     const run = async (entriesPerTransaction: number) => {
-      const { server, db, clock } = await startScheduleScenarioServer(
-        {},
-        { entriesPerTransaction },
-      );
+      const { server, db, clock, dependencies } =
+        await startScheduleScenarioServer({}, { entriesPerTransaction });
       const created = await send(server, "POST", RULES_URL, resizeRule(3));
       clock.set(T0 + 10 * MINUTE);
       await send(
@@ -289,6 +287,7 @@ describe("rule edits and the started turn", () => {
         `${RULES_URL}/${created.body.id as string}`,
         resizeRule(2),
       );
+      await dependencies.schedules.coverageCompleted();
       return (await readScheduleEntries(db, CHANNEL_ID)).map((entry) => [
         entry.media_item_id,
         entry.starts_at,

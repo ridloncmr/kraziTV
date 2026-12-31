@@ -30,7 +30,12 @@ export type {
 
 // kraziPlan: continuous programming from a channel's source assignments,
 // generated turn by turn into blocks and the entries they air.
-export { generateProgramming } from "./krazi-plan/generate-programming.js";
+export {
+  generateProgramming,
+  type GenerateProgrammingOptions,
+  type ProgrammingResult,
+  programmingSteps,
+} from "./krazi-plan/generate-programming.js";
 export { canProgramByDefault } from "./krazi-plan/rotation/rotation.js";
 export { findStretchProblem } from "./krazi-plan/stretches/stretch-settings.js";
 export { findRuleSourceProblem } from "./krazi-plan/rules/rule-settings.js";
@@ -66,12 +71,16 @@ export type {
 // stores, with what each amount of ads means.
 export type {
   BreakClip,
+  BreakInputs,
+  BreakPoint,
   BreakSettings,
   BumperClip,
+  ChannelBuckets,
   ClipProgress,
   FilledBreak,
 } from "./breaks/contracts.js";
 export { ADS_PER_HOUR_MS } from "./breaks/ad-amounts.js";
+export { isOnHalfHour } from "./breaks/ad-time.js";
 export { DEFAULT_BREAK_SETTINGS } from "./breaks/default-break-settings.js";
 
 // Calendar conditions programming rules are evaluated by, in the
