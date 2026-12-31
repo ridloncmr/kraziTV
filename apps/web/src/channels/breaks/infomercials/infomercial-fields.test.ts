@@ -334,9 +334,14 @@ it("names the hours of the saved window, and not of a time still being typed", a
   );
 });
 
-it("follows a rule deleted on the Rules tab", async () => {
+const isDimmed = (group: Group) =>
+  group
+    .getAllByText(/^This replaces your/)
+    .map((each) => each.classList.contains("out-of-date"));
+
+it("follows a rule deleted on the Rules tab, dimmed until the rules are read again", async () => {
   const { api, group } = await openWindow([KNIVES], {}, [HORROR, HOLIDAYS]);
-  await waitFor(() => expect(replaced(group)).toHaveLength(2));
+  await waitFor(() => expect(isDimmed(group)).toEqual([false, false]));
   fireEvent.click(screen.getByRole("tab", { name: "Rules" }));
   fireEvent.click(
     await screen.findByRole("button", { name: "Actions for Horror" }),
@@ -345,7 +350,7 @@ it("follows a rule deleted on the Rules tab", async () => {
   api.handle(
     `${RULES}/horror`,
     () => {
-      api.reply(RULES, [HOLIDAYS]);
+      api.hold(RULES);
       return api.response(null, 204);
     },
     "DELETE",
@@ -353,11 +358,24 @@ it("follows a rule deleted on the Rules tab", async () => {
   fireEvent.click(
     within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }),
   );
+  await waitFor(() => expect(isDimmed(group)).toEqual([true, true]));
+  await waitFor(() => expect(api.readAfterLastWrite(RULES)).toBe(true));
+  api.release(RULES, [HOLIDAYS]);
   await waitFor(() =>
     expect(replaced(group)).toEqual([
       "This replaces your Holidays rule from 2 AM to 5 AM.",
     ]),
   );
+  await waitFor(() => expect(isDimmed(group)).toEqual([false]));
+});
+
+it("dims what it names when the rules could not be read again", async () => {
+  const { api, group } = await openWindow([KNIVES], {}, [HORROR]);
+  await waitFor(() => expect(isDimmed(group)).toEqual([false]));
+  api.reply(RULES, BUSY, "GET", 503);
+  fireEvent.focus(window);
+  await group.findByText(RULES_UNREAD);
+  expect(isDimmed(group)).toEqual([true]);
 });
 
 it("names no rule while the bucket gives no window", async () => {
