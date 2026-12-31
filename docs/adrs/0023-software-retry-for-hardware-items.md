@@ -6,10 +6,24 @@ Accepted on 2026-12-23. Amends
 [ADR 0020](0020-failed-item-stand-in.md), under which a signal session never
 retries an item whose FFmpeg process failed.
 
-Amended on 2026-12-30: an item already on the air is started again once when its
-process crashed, on the encoder it had. That restart is not a software retry and
-never counts against the graphics chip. See
-[ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-crashes).
+Amended on 2026-12-30: an item already on the air is started again when its
+process crashed, on the encoder it had. A software retry that crashes before its
+item airs is started over once, in software. Neither restart is a software retry or
+counts against the graphics chip. See
+[ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-keeps-crashing).
+
+Amended on 2026-12-31: a first item's retry goes on where the failed process's
+output ended, instead of at the same media offset, when that output holds a
+picture. It is then already the viewer's, who saw it twice before. A viewer cannot
+start on sound alone, so after a process that made no picture, as a failing chip
+may leave, the retry still starts at the same offset.
+
+A hardware process that ends itself in an orderly way sends its sound about 0.4 s
+further than its picture, and one that is killed keeps them within 0.02 s. The
+retry goes on from the end of the longer, so the first kind loses that 0.4 s of
+picture and none of its sound. Going on from the end of the picture would leave the
+same pause in it, and also repeat that sound and put the viewer 0.4 s behind the
+schedule until they tune again.
 
 ## Context
 
@@ -35,14 +49,16 @@ driver and version, so reading them would be guesswork.
   the session is ready. The failure may be an exit with an error, an exit
   before usable output, or a missed readiness timeout.
 - **The retry takes the failed process's place and changes nothing else.** It
-  starts at the same media offset. A prepared item's retry holds its output
+  starts at the same media offset. (Since amended: a first item's goes on from what
+  was already sent, if a viewer can start on that.) A prepared item's retry holds its output
   under the same preparation, so there is still at most one prepared item
   ([ADR 0016](0016-prepared-ffmpeg-process.md)); a commit that arrives before
   the retry is ready goes ahead and waits for its output, as any early commit
   does. A first item's retry keeps the session unready until it produces
   usable output.
 - **One retry per item, from hardware to software only.** When the retry
-  fails, ADR 0020 applies as written. A software process, a stand-in, and
+  fails, ADR 0020 applies as written. (Since amended: one that crashed is
+  started over once first.) A software process, a stand-in, and
   filler are never retried, and neither is a program whose media check found
   the file missing.
 - **A discarded preparation or a stopping session never starts a retry**, and
@@ -51,13 +67,16 @@ driver and version, so reading them would be guesswork.
 What ADR 0020 decided and this keeps:
 
 - **The session never picks another item.** The retry is the same item at the
-  same offset with another encoder, which is packaging. What airs, and when,
+  same offset with another encoder, which is packaging. (Since amended: or, for a
+  first item, from what was already sent.) What airs, and when,
   stays with kraziBrain.
 - **A failure after the commit, or after the first item's readiness, still
   airs a stand-in** until the next commit, on hardware as in software.
   Restarting an item already on air would need a new media offset and a
   second splice inside the program, which is not worth its complexity. (Since
-  amended: a crash is worth it, and only a crash.)
+  amended: a crash is worth it, and so is an end
+  over a station logo that is gone
+  ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-crashes)).)
 - **A stand-in that fails still fails the session.** Stand-ins always encode
   in software, so the card that covers a failure never depends on the
   graphics chip.
