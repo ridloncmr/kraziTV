@@ -43,6 +43,7 @@ const CARD_MARKER = "Programming offline";
 let fixtureDirectory: string;
 let showPath: string;
 let filmPath: string;
+let fullPath: string;
 let nextPath: string;
 
 beforeAll(async () => {
@@ -52,6 +53,8 @@ beforeAll(async () => {
   makeBrighteningClip(showPath, SHOW_MS, LUMA_PER_SECOND);
   filmPath = join(fixtureDirectory, "film.mkv");
   makeBrighteningClip(filmPath, FILM_MS, FILM_LUMA_PER_SECOND);
+  fullPath = join(fixtureDirectory, "full.mkv");
+  makeBrighteningClip(fullPath, FILM_MS, FILM_LUMA_PER_SECOND, "1920x1080");
   nextPath = join(fixtureDirectory, "next.mkv");
   makeTonedClip(nextPath, "testsrc=s=320x240:r=30", { seconds: 10 });
 }, 120_000);
@@ -84,12 +87,15 @@ function makeBrighteningClip(
   path: string,
   durationMs: number,
   lumaPerSecond: number,
+  size = "640x360",
 ): void {
+  // Brightened small, because that filter is slow, and then scaled.
   makeTonedClip(
     path,
-    "color=c=black:s=640x360:r=30",
+    "color=c=black:s=64x36:r=30",
     { seconds: durationMs / 1_000 },
-    ...["-vf", `geq=lum='16+${lumaPerSecond}*T':cb=128:cr=128`],
+    "-vf",
+    `geq=lum='16+${lumaPerSecond}*T':cb=128:cr=128,scale=${size}`,
   );
 }
 
@@ -335,6 +341,67 @@ describe("real FFmpeg crashed while held for its boundary", () => {
         LUMA_PER_SECOND,
       );
       expect(airedS).toBeGreaterThan(8);
+    },
+    60_000,
+  );
+});
+
+describe("real FFmpeg crashed while a tune waits for it", () => {
+  it.each([
+    { height: 360, crashAfterMs: 450 },
+    { height: 1080, crashAfterMs: 1_200 },
+  ])(
+    "airs each moment of the program once at $height lines, and none of it late",
+    async ({ height, crashAfterMs }) => {
+      const width = (height * 16) / 9;
+      const path = height === 360 ? filmPath : fullPath;
+      const tuneOffsetMs = 15_000;
+      const leftMs = 10_000;
+      const backlogMs = 10_000;
+      const capturing = captureBroadcast(
+        (at) => [
+          program("film", path, at, tuneOffsetMs + leftMs, {
+            sourceFacts: videoFacts(width, height),
+          }),
+          program("next", nextPath, at + tuneOffsetMs + leftMs, 10_000, {
+            sourceFacts: videoFacts(320, 240),
+          }),
+        ],
+        {
+          tuneOffsetMs,
+          captureMs: tuneOffsetMs + leftMs + 3_000,
+          prepareLeadMs: 3_000,
+        },
+      );
+      // Counted from its start, which a busy test process may see late.
+      while (childrenMatching(path).length === 0) await wait(10);
+      await wait(crashAfterMs);
+      const crashedAt = await crashNext(path);
+      const { startsAt, capture, arrivals } = await capturing;
+
+      const { frames } = decodeCapture(capture);
+      const [film] = groupBySize(frames);
+      const shown = film?.frames ?? [];
+      const airedMs = (shown.length / 30) * 1_000;
+      const steps = shown
+        .slice(1)
+        .map(
+          ({ brightness }, index) =>
+            brightness - (shown[index]?.brightness ?? 0),
+        );
+      console.info("[tune crash]", {
+        ...{ height, airedMs, framesLost: mostFramesLost(shown) },
+        answeredMs: (arrivals[0] ?? 0) - (startsAt + tuneOffsetMs),
+        soundLostMs: longestSoundHoleMs(capture),
+      });
+
+      // The tune was still waiting, or this would be a crash on the air.
+      expect(arrivals[0]).toBeGreaterThan(crashedAt);
+      expect(film?.size).toBe(`${width}x${height}`);
+      expect(Math.min(...steps)).toBeGreaterThanOrEqual(-1);
+      expect(Math.max(...steps)).toBeLessThanOrEqual(FILM_LUMA_PER_SECOND / 2);
+      expect(Math.abs(airedMs - backlogMs - leftMs)).toBeLessThan(500);
+      expectReadyAt(arrivals, startsAt + tuneOffsetMs + leftMs);
     },
     60_000,
   );

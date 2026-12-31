@@ -37,7 +37,7 @@ import {
   type ProcessRole,
 } from "./process-binding.js";
 import { readinessTimeoutFor } from "./readiness-timeout.js";
-import { restartedItem } from "./restarted-item.js";
+import { isWorthRestarting, restartedItem } from "./restarted-item.js";
 import { SessionOutput } from "./session-output.js";
 
 /** The next item, held from its prepare until its commit or discard. */
@@ -116,7 +116,7 @@ export class FfmpegSignalSession implements SignalSession {
       plan: initialPlan,
       item: initialItem,
       role: "item",
-      inspector: options.createInitialReadinessInspector(initialPlan),
+      inspector: options.createInitialReadinessInspector(initialPlan, 0),
     });
   }
 
@@ -351,7 +351,7 @@ export class FfmpegSignalSession implements SignalSession {
   private airingFailed(binding: ProcessBinding, error: unknown): void {
     // Its finished packets go out first, so every position below counts them.
     binding.retire();
-    binding.airedMs = this.packetOutput.sinceSpliceMs;
+    binding.airedMs += this.packetOutput.sinceSpliceMs;
     if (binding.role === "stand_in") {
       const restartsInARow = nextRestart(binding, error);
       if (restartsInARow === undefined) this.fail(error);
@@ -393,8 +393,10 @@ export class FfmpegSignalSession implements SignalSession {
   /**
    * Starts an item over that failed before it aired: in software when it failed
    * on hardware (ADR 0023), or as it was, once, when it crashed (ADR 0020). It
-   * takes the failed process's place under the same preparation, or as the first
-   * process of a session not ready yet. A held one never waits to see whether
+   * takes the failed process's place under the same preparation, from the item's
+   * beginning, since nothing held was sent. In a session not ready yet it goes on
+   * where the failed one's output ended, which its first viewer still gets, and
+   * sends the rest of the backlog. A held one never waits to see whether
    * time is left: one not open at its commit is only late, and is watched like
    * any other. Answers false when the failure stands: the item was on air, may
    * not or could not start again, or the session is ending.
@@ -407,6 +409,7 @@ export class FfmpegSignalSession implements SignalSession {
       return false;
     }
     const prepared = failed.prepared ? this.preparation : undefined;
+    const rest = prepared === undefined ? this.restOf(item) : item;
     this.options.logger.warn(
       usesHardware ? "signal_item_retried_in_software" : RESTARTED,
       { ...failed.context, ...failureSummary(error) },
@@ -414,14 +417,10 @@ export class FfmpegSignalSession implements SignalSession {
     let started: PlannedProcess;
     try {
       started = usesHardware
-        ? this.options.startRetry(item, prepared && this.active.plan)
+        ? this.options.startRetry(item, rest, prepared && this.active.plan)
         : {
             plan,
-            process: this.options.startProcess(
-              item,
-              plan,
-              prepared === undefined,
-            ),
+            process: this.options.startProcess(rest, plan),
           };
     } catch {
       // The FFmpeg process logged why; the item's own failure still stands.
@@ -437,12 +436,13 @@ export class FfmpegSignalSession implements SignalSession {
       prepared.binding = this.attach({ ...attached, prepared: true });
       return true;
     }
-    failed.retire();
-    this.airtime.startFirstItemOver(this.packetOutput.endMs);
     this.packetOutput.splice();
     this.active = this.attach({
       ...attached,
-      inspector: this.options.createInitialReadinessInspector(started.plan),
+      inspector: this.options.createInitialReadinessInspector(
+        started.plan,
+        this.packetOutput.endMs,
+      ),
     });
     return true;
   }
@@ -467,11 +467,16 @@ export class FfmpegSignalSession implements SignalSession {
     if (!this.readiness.isSettled) return undefined;
     const restartsInARow = nextRestart(crashed, error);
     if (restartsInARow === undefined) return undefined;
-    const rest = restartedItem(
-      crashed.item,
-      this.airtime.reachedMs(crashed.item, this.packetOutput.endMs),
+    const rest = this.restOf(crashed.item);
+    return isWorthRestarting(rest) ? { rest, restartsInARow } : undefined;
+  }
+
+  /** What is left of the item on the air from where the broadcast has got to. */
+  private restOf(item: SignalPlayoutItem): SignalPlayoutItem {
+    return restartedItem(
+      item,
+      this.airtime.reachedMs(item, this.packetOutput.endMs),
     );
-    return rest && { rest, restartsInARow };
   }
 
   /** Runs a restart behind its item's card, to air like a stalled item that recovers. */
@@ -535,7 +540,8 @@ export class FfmpegSignalSession implements SignalSession {
       this.fail(outputStalled());
       return;
     }
-    binding.airedMs = this.packetOutput.sinceSpliceMs;
+    // Added up, because it may come back and leave again.
+    if (running) binding.airedMs += this.packetOutput.sinceSpliceMs;
     const silent = binding.usableOutputSeen
       ? outputStalled()
       : itemReadinessTimeout();

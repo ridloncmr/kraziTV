@@ -364,8 +364,11 @@ to its end. A crash before an item aired cost the whole program.
 
 - **An item is restarted after every crash, as long as each process airs ten
   seconds.** Of processes that do not, two in a row are allowed; after a third
-  crash the card stays until the next commit. So there is no limit on random
-  crashes, and a film survives any number of them. A file that always crashes at
+  crash the card stays until the next commit. What a process aired before and
+  after it fell silent counts together. So a film survives any number of crashes
+  spaced ten seconds of airtime or more apart, and loses its rest to three that
+  follow each other sooner, wherever in it they are: three within 9.2 s cost one
+  the last 114 s of its airtime. A file that always crashes at
   one spot is stopped, however far into it the spot is: a restart begins where the
   crashed process's output ended, so one that crashes at the same spot airs next to
   nothing. Such a file costs the viewer two short returns at most before the card.
@@ -380,9 +383,12 @@ to its end. A crash before an item aired cost the whole program.
 - **Each restart continues where the broadcast has got to**, cards included, so
   it takes back the time a card before it took, by skipping that much. Being late
   does not add up over a program's crashes.
-- **An item that crashes before it airs is started over, once, from its
-  beginning.** That covers a held item and a session's first one, whose tune then
-  waits for the second try. On hardware the software retry of
+- **An item that crashes before it airs is started over, once.** A held item starts
+  from its beginning, since nothing of it was sent. A session's first item has sent
+  part of its backlog when it crashes, and the viewer whose tune is waiting gets
+  that. So it goes on where that ended, and the tune is answered once the rest of
+  the backlog is sent. Started from the beginning, it aired up to 8.6 s twice and
+  left the viewer that much behind. On hardware the software retry of
   [ADR 0023](0023-software-retry-for-hardware-items.md) still comes first, and the
   restart follows only if that crashes. It is once because a lead is about three
   seconds, and a second try would take the time its card needs. It is tried
@@ -414,8 +420,8 @@ each. No card aired in any but the last:
   gone, and the restart begins where the longer of picture and sound had got to,
   so the other has a hole. A second measurement the same day, of the version
   before this one, found 0.09 to 0.39 s of sound and 1 to 6 frames lost.
-- A held program's restart takes longer to its first output at 1080p, which was not
-  measured.
+- At 1080p, a held program that crashed 0.2 s before its boundary aired 0.6 s late,
+  without a card.
 
 Not covered:
 

@@ -1,5 +1,9 @@
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
-import type { Clock, TimerScheduler } from "../../../runtime/clock.js";
+import type {
+  Clock,
+  DurationMs,
+  TimerScheduler,
+} from "../../../runtime/clock.js";
 import type { SignalLogger } from "../../../runtime/signal-logger.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 import type { EncoderEvidence } from "../../../video-encoder/contracts.js";
@@ -19,9 +23,13 @@ export type PlannedProcess = { process: FfmpegProcess; plan: PackagingPlan };
 
 /** What a session needs from its packager to start and judge each item's FFmpeg process. */
 export type FfmpegSignalSessionOptions = {
-  /** Decides when the first process, or its retry, makes the session ready for its first viewer. */
+  /**
+   * Decides when the first process, or what replaces it, makes the session ready
+   * for its first viewer, given how much of the item was sent before it.
+   */
   createInitialReadinessInspector: (
     plan: PackagingPlan,
+    sentMs: DurationMs,
   ) => OutputReadinessInspector;
   /** Decides when each prepared process is ready for its commit. */
   createReadinessInspector: () => OutputReadinessInspector;
@@ -29,18 +37,15 @@ export type FfmpegSignalSessionOptions = {
   createPictureInspector: () => OutputReadinessInspector;
   /** Decides how an item is encoded, given the plan of the one it follows. */
   planItem: (item: SignalPlayoutItem, previous: PackagingPlan) => PackagingPlan;
+  /** Validates an item by building its argv, then starts its FFmpeg process. */
+  startProcess: (item: SignalPlayoutItem, plan: PackagingPlan) => FfmpegProcess;
   /**
-   * Validates an item by building its argv, then starts its FFmpeg process: as
-   * the session's first, with its join backlog, when `startsSession`.
+   * Plans an item again in software and starts the `rest` of it; without a
+   * `previous` plan it is still planned as its session's first, for speed.
    */
-  startProcess: (
-    item: SignalPlayoutItem,
-    plan: PackagingPlan,
-    startsSession?: boolean,
-  ) => FfmpegProcess;
-  /** Plans an item again in software and starts it; without a `previous` plan it starts the session. */
   startRetry: (
     item: SignalPlayoutItem,
+    rest: SignalPlayoutItem,
     previous: PackagingPlan | undefined,
   ) => PlannedProcess;
   /** Plans the offline card for an item that cannot air on that item's picture, and starts it. */

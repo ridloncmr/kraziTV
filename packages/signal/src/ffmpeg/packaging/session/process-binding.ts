@@ -98,7 +98,7 @@ export class ProcessBinding {
   discarded = false;
   /** Why the process failed before its commit, or before its card is due; the card reports it. */
   failure: unknown;
-  /** How much of the broadcast it carried before it last left the air. */
+  /** How much of the broadcast it has carried, each time it was on the air. */
   airedMs: DurationMs = 0;
   /** Whether it ever produced usable output, which tells a stall from a slow start. */
   usableOutputSeen = false;

@@ -157,7 +157,7 @@ describe("an item whose FFmpeg crashes on the air", () => {
     await stopSession(session, card, restart);
   });
 
-  it("leaves out what a failed hardware process sent before the software retry that crashed", async () => {
+  it("counts what a failed hardware process sent before the software retry that went on from there and crashed", async () => {
     const [retry, card, restart] = [
       new FakeProcess(),
       new FakeProcess(),
@@ -175,8 +175,9 @@ describe("an item whose FFmpeg crashes on the air", () => {
     // Eight seconds of its burst, and not ready yet.
     await write(child, frames(8_000));
     await crash(child);
-    // The retry starts the burst again, ten seconds before the viewer's offset.
-    await write(retry, output("retry", 15_000));
+    // The retry sends the last two seconds of the burst, not all of it again.
+    expect(argument(spawner.spawnCalls[1]?.args ?? [], "-ss")).toBe("58.000");
+    await write(retry, output("retry", 7_000));
 
     await crash(retry);
 
@@ -387,6 +388,51 @@ describe("an item whose FFmpeg crashes on the air", () => {
     expect(started()).toHaveLength(7);
     expect(started().at(-1)).toBe("item");
     await stopSession(session, card, secondCard, lastCard, third);
+  });
+
+  it("counts all a restart aired, before and after it fell silent and came back", async () => {
+    const [card, restart, secondCard, again, thirdCard, fourthCard, last] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { child, session, timers, started } = await startAiring(
+      [card, restart, secondCard, again, thirdCard, fourthCard, last],
+      {
+        item: initialItem({
+          mediaOffsetMs: 60_000,
+          startOffsetMs: 60_000,
+          playDurationMs: 7_200_000,
+        }),
+      },
+    );
+    await crash(child);
+    await write(restart, Buffer.concat([opening(), output("on", 5_000)]));
+    await crash(restart);
+    await write(again, Buffer.concat([opening(), output("on", 600_000)]));
+    await write(again, frameAt(600_000));
+    timers.advanceBy(5_000);
+    expect(started().at(-1)).toBe("card");
+    // Back on the air, and gone again within ten seconds.
+    await write(
+      again,
+      Buffer.concat([
+        opening(),
+        frameAt(601_000),
+        frameAt(603_000),
+        frameAt(603_033),
+      ]),
+    );
+    expect(session.describe().standIn).toBeNull();
+    await crash(again);
+
+    expect(started().slice(-2)).toEqual(["card", "item"]);
+    expect(started()).toHaveLength(8);
+    await stopSession(session, card, secondCard, thirdCard, fourthCard, last);
   });
 
   it("tries again behind the same card when a restart crashes before it airs", async () => {
@@ -743,24 +789,72 @@ describe("an item whose FFmpeg crashes before it airs", () => {
     await stopSession(session, child);
   });
 
-  it("starts a session's first item over, backlog included, when it crashes before the tune is answered", async () => {
-    const [restart, card] = [new FakeProcess(), new FakeProcess()];
-    const { child, packager, spawner } = createPackagerHarness([restart, card]);
+  it.each([
+    { encoder: "software", options: {} },
+    { encoder: "hardware", options: { currentEncoder: () => VAAPI } },
+  ])(
+    "goes on where a session's first item had got to when it crashes in $encoder before the tune is answered",
+    async ({ options }) => {
+      const restart = new FakeProcess();
+      const { child, packager, spawner } = createPackagerHarness(
+        [restart],
+        options,
+      );
+      const session = packager.start(
+        initialItem({ mediaOffsetMs: 60_000 }),
+        DEFAULT_BROADCAST_PROFILE,
+      );
+      const ready = trackSettlement(session.ready);
+      session.output.resume();
+      // Four of the ten seconds of backlog, which begin at 50 s, reach the viewer.
+      await write(child, frames(4_000));
+
+      await crash(child);
+
+      const args = spawner.spawnCalls[1]?.args ?? [];
+      expect(argument(args, "-ss")).toBe("54.000");
+      // The six seconds of backlog left, and the program's own thirty.
+      expect(argument(args, "-t")).toBe("36.000");
+      expect(argument(args, "-preset")).toBe("veryfast");
+      expect(ready.settled).toBe(false);
+      await write(restart, output("restarted", 6_000));
+      await session.ready;
+      expect(session.describe().standIn).toBeNull();
+      await stopSession(session, restart);
+    },
+  );
+
+  it("answers the tune once the rest of the backlog is sent, not all of it again", async () => {
+    const restart = new FakeProcess();
+    const { child, packager } = createPackagerHarness([restart], {
+      createReadinessInspector: undefined,
+    });
     const session = packager.start(
       initialItem({ mediaOffsetMs: 60_000 }),
       DEFAULT_BROADCAST_PROFILE,
     );
     const ready = trackSettlement(session.ready);
     session.output.resume();
-    await write(child, frames(4_000));
-
+    const keyframes = (count: number) =>
+      Buffer.concat(
+        Array.from({ length: count }, (_, second) =>
+          transportPacket({
+            pid: VIDEO_PID,
+            keyframe: true,
+            pts: second * 90_000,
+          }),
+        ),
+      );
+    await write(child, Buffer.concat([keyframes(8), frameAt(7_967)]));
     await crash(child);
 
-    expect(spawner.spawnCalls[1]?.args).toEqual(spawner.spawnCalls[0]?.args);
+    // Two seconds are left: a keyframe for each, and the one they start on.
+    await write(restart, keyframes(2));
     expect(ready.settled).toBe(false);
-    await write(restart, output("restarted", 10_000));
-    await session.ready;
-    expect(session.describe().standIn).toBeNull();
+    await write(restart, keyframes(1));
+
+    await settlePromises();
+    expect(ready.settled).toBe(true);
     await stopSession(session, restart);
   });
 });

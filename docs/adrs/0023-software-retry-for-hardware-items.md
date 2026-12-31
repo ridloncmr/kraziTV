@@ -12,6 +12,10 @@ item airs is started over once, in software. Neither restart is a software retry
 counts against the graphics chip. See
 [ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-keeps-crashing).
 
+Amended on 2026-12-31: a first item's retry goes on where the failed process's
+output ended, instead of at the same media offset. What that process sent is
+already the viewer's, who saw it twice before.
+
 ## Context
 
 [Broadcast profiles spec 0004](../specs/features/005-broadcast-profiles/specs/0004-hardware-encoding.md)
@@ -36,7 +40,8 @@ driver and version, so reading them would be guesswork.
   the session is ready. The failure may be an exit with an error, an exit
   before usable output, or a missed readiness timeout.
 - **The retry takes the failed process's place and changes nothing else.** It
-  starts at the same media offset. A prepared item's retry holds its output
+  starts at the same media offset. (Since amended: a first item's goes on from what
+  was already sent.) A prepared item's retry holds its output
   under the same preparation, so there is still at most one prepared item
   ([ADR 0016](0016-prepared-ffmpeg-process.md)); a commit that arrives before
   the retry is ready goes ahead and waits for its output, as any early commit
