@@ -18,6 +18,7 @@ import {
   type CurrentPlayoutResult,
   type PlayoutCursor,
   type SelectedPlayoutItem,
+  type SignalLogger,
 } from "../src/index.js";
 import { buildFfmpegArguments } from "../src/ffmpeg/packaging/arguments/ffmpeg-arguments.js";
 import { planPackaging } from "../src/krazi-morph/plan-packaging.js";
@@ -33,7 +34,10 @@ import {
   type SelectedProgram,
 } from "../src/testing/selected-program.js";
 import { ScriptedAuthorization } from "../src/testing/scripted-authorization.js";
-import { SOFTWARE_ENCODER } from "../src/video-encoder/contracts.js";
+import {
+  SOFTWARE_ENCODER,
+  type CurrentEncoder,
+} from "../src/video-encoder/contracts.js";
 
 type VideoFacts = NonNullable<SourceFacts["video"]>;
 
@@ -307,20 +311,25 @@ export function startManager(
     provider: FakePlayoutProvider;
     coordinator: InMemoryTransitionCoordinator;
     prepareLeadMs: number;
+    /** What programs encode on; unset is software. */
+    encoder?: CurrentEncoder | undefined;
+    logger?: SignalLogger | undefined;
   },
 ): ChannelStreamManagerContract {
+  const { encoder, logger = silentLogger } = options;
   return createChannelStreamManager({
     authorization: new ScriptedAuthorization(),
     playoutProvider: options.provider,
     packager: createFfmpegSignalPackager({
       ffmpegPath,
       hasCatchUpRate,
-      logger: silentLogger,
+      logger,
       timers: runtime,
       clock: runtime,
       terminationGraceMs: 5_000,
       itemReadinessTimeoutMs: 15_000,
       offAirFontFile: fontFile,
+      ...(encoder && { currentEncoder: () => encoder }),
     }),
     clock: runtime,
     timers: runtime,
@@ -332,7 +341,7 @@ export function startManager(
     // The server's own limit, which holds the whole join backlog (ADR 0018).
     retentionLimitBytes: 16 * 1024 * 1024,
     idleGraceMs: 1_000,
-    logger: silentLogger,
+    logger,
   });
 }
 
@@ -365,6 +374,8 @@ export async function captureBroadcast(
     prepareLeadMs: number;
     tuneOffsetMs?: number;
     profile?: BroadcastProfile;
+    encoder?: CurrentEncoder;
+    logger?: SignalLogger;
   },
 ): Promise<BroadcastCapture> {
   const runtime = new SystemRuntime();
@@ -381,6 +392,8 @@ export async function captureBroadcast(
     provider,
     coordinator,
     prepareLeadMs: options.prepareLeadMs,
+    encoder: options.encoder,
+    logger: options.logger,
   });
 
   const subscription = await manager.subscribe(CHANNEL);
