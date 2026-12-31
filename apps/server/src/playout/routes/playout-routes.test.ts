@@ -109,6 +109,18 @@ describe("GET /channels/:id/now", () => {
         createdAt: iso(T0),
         updatedAt: iso(T0),
       },
+      program: {
+        title: "Item 2",
+        startsAt: iso(T0 + 22 * MINUTE),
+        endsAt: iso(T0 + 45 * MINUTE),
+        returnsAt: null,
+      },
+      nextProgram: {
+        type: "program",
+        scheduleEntryId: "entry-003",
+        title: "Item 3",
+        startsAt: iso(T0 + 45 * MINUTE),
+      },
       broadcast: null,
     });
   });
@@ -159,6 +171,8 @@ describe("GET /channels/:id/now", () => {
         evaluatedAt: iso(T0),
         currentItem: null,
         nextItem: null,
+        program: null,
+        nextProgram: null,
         reason: "schedule_gap",
         broadcast: null,
       },
@@ -200,6 +214,8 @@ describe("GET /channels/:id/now", () => {
       evaluatedAt: iso(MID_SECOND),
       currentItem: null,
       nextItem: null,
+      program: null,
+      nextProgram: null,
       reason: "media_unavailable",
       scheduleEntryId: "entry-002",
       broadcast: null,

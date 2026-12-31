@@ -21,8 +21,9 @@ the balance between its speakers can flatten for a moment. And the first 0.1 s o
 so of a raised clip gets less of the raise. The review worked these two out in a
 model of the filter, not in FFmpeg.
 
-Amended on 2026-12-31: the timeline grows about 33 ms at every join, not 27, and
-between ordinary programs too. See [Consequences](#consequences).
+Amended on 2026-12-31: joins no longer put a viewer further and further behind.
+Each adds about 33 ms, and a later clip gives it back from its end. See
+[Consequences](#consequences).
 
 Amends [ADR 0003](0003-materialized-schedule-entries.md)'s entry end and
 transition revalidation,
@@ -197,11 +198,19 @@ The owner agreed to these on 2026-12-27. All are kraziBrain's.
   the timeline by 2.7 s; since 2026-12-30 its last frame and then the card fill
   its airtime. What it can still cost is in
   [ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-file-that-ends-early).
-- The timeline grows about 33 ms at every join, between ordinary programs too, so
-  a viewer who stays tuned falls about 24 s behind in a day of 30 joins an hour.
-  The schedule does not move, and tuning again starts afresh.
-  [What it costs and what a cure needs](../knowledge_base/break-splice-spike.md#the-lag-at-each-join)
-  is in the spike's notes.
+- Every join adds about 33 ms to the timeline, between ordinary programs too, but
+  it does not add up. A later item ends that much sooner, usually a frame or two
+  and never more than 0.25 s. A show in breaks keeps every frame, because its clips
+  give the time back. A viewer stays within about a quarter of a second of the
+  schedule, or a second where clips are cut-off files. How it works is in
+  [ADR 0021](0021-continuous-splice-timestamps.md#amendment-2026-12-31-what-joins-add-is-given-back),
+  and [the measurements](../knowledge_base/break-splice-spike.md#the-lag-at-each-join)
+  are in the spike's notes.
+- **What clips lose at their ends can be heard only after a broken one.** In a
+  healthy break each clip lost under 0.14 s, which nobody should notice. After a
+  long clip whose file is cut off, the next three good clips each lost about
+  0.25 s, about a syllable, which can be heard if a clip talks or sings right up
+  to its end. A lower limit would let slow shows fall behind without end again.
 - Changing the prepare lead changes how short a clip may be, and how near an end
   a break may air.
 
