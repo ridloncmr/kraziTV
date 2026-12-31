@@ -228,6 +228,7 @@ function toPackagedProgram(
     hasVideo: item.hasVideo,
     sourceFacts: item.sourceFacts,
     sourceHints: item.sourceHints,
+    canvasSource: item.clip?.canvasSource ?? null,
     startsAt: item.startsAt,
     startOffsetMs: item.startOffsetMs,
     mediaOffsetMs,

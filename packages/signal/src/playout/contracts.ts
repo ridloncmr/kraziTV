@@ -50,15 +50,21 @@ export type SourceHints = {
   playSafe: boolean;
 };
 
+/**
+ * What is known of the program a clip's break belongs to, which decides the
+ * canvas and frame rate the clip airs on (ADR 0025).
+ */
+export type CanvasSource = {
+  sourceFacts: SourceFacts | null;
+  sourceHints: SourceHints | null;
+};
+
 /** What a clip in a program's break is, and what it is fitted to. */
 type SelectedClip = {
   /** Only named in logs and reports; packaging never decides by it. */
   kind: "commercial" | "filler" | "promo" | "bumper" | "station_id";
   /** The program its break belongs to, whose canvas it airs on. */
-  canvasSource: {
-    sourceFacts: SourceFacts | null;
-    sourceHints: SourceHints | null;
-  };
+  canvasSource: CanvasSource;
   /**
    * The loudness of the program around it, in LUFS. Null in the break after a
    * program, and when not measured, where a typical loudness takes its place.

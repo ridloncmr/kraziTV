@@ -71,6 +71,28 @@ describe("playout projection stream layout", () => {
   });
 });
 
+describe("playout projection of a clip", () => {
+  it("tells packaging which show's canvas it airs on, and that a program has its own", () => {
+    const canvasSource = {
+      sourceFacts: null,
+      sourceHints: { interlaced: null, shape: "4:3", playSafe: false },
+    } as const;
+    const clip: Partial<SelectedProgram> = {
+      clip: { kind: "commercial", canvasSource, programLoudnessLufs: null },
+    };
+
+    expect(
+      toSignalItem(current(4_000, 4_000, clip), "channel-1"),
+    ).toMatchObject({ canvasSource, sourceHints: null });
+    expect(
+      toFollowingSignalItem(item(1, { startsAt: 0, ...clip })),
+    ).toMatchObject({ canvasSource, sourceHints: null });
+    expect(toFollowingSignalItem(item(1, { startsAt: 0 }))).toMatchObject({
+      canvasSource: null,
+    });
+  });
+});
+
 describe("current playout projection timing", () => {
   it("plays the remaining airtime with no black tail when media covers it", () => {
     expect(

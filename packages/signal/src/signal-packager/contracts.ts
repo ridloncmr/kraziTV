@@ -6,6 +6,7 @@ import type {
   PackagingPlan,
 } from "../krazi-morph/contracts.js";
 import type {
+  CanvasSource,
   ChannelId,
   MediaItemId,
   ScheduleEntryId,
@@ -14,7 +15,7 @@ import type {
 } from "../playout/contracts.js";
 import type { DurationMs, TimestampMs } from "../runtime/clock.js";
 
-/** One program a session transmits from its media. */
+/** One program, segment, or clip a session transmits from its media. */
 type ProgramSignalItem = {
   kind: "program";
   channelId: ChannelId;
@@ -29,6 +30,11 @@ type ProgramSignalItem = {
   sourceFacts: SourceFacts | null;
   /** The owner's corrections to those facts; null when there are none. */
   sourceHints: SourceHints | null;
+  /**
+   * What to take the canvas and frame rate from instead of this file. Null for
+   * a program, which airs on its own.
+   */
+  canvasSource: CanvasSource | null;
   /** When the schedule starts it. Only reported; packaging never times by it. */
   startsAt: TimestampMs;
   /**
