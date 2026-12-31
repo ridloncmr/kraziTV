@@ -213,6 +213,29 @@ the time to the next half hour. Add commercials or filler to line up.
 If a choice can't be saved, the tab says why and shows what is stored. If you had
 already closed the window, it says so the next time you open the tab.
 
+## What you'll see
+
+Once something in your buckets can air, **Next few hours** at the bottom of the
+tab shows what the buckets and settings do to your own channel. It lists the shows
+after the one that is on now. Under each are its breaks: when each one starts and
+how long it is, and whether it comes inside the show or after it. A show with none
+reads **No breaks**. A show that starts within half a minute of the hour or half
+hour is marked **On the half hour**.
+
+The list is worked out again after every change you make on the tab. It is dimmed
+until the new one is ready. It doesn't say which clips will air, because kraziTV
+may still choose others. A [Special](Specials) has no breaks, so its shows aren't
+listed; the list says where it leaves time out.
+
+**Commercials** also says how often you would see the same ad: "About 60 different
+ads, 30:00 total. Each would air about 4 times a day." That is an estimate from
+the ads in the channel's coming shows, and not a limit. Add more ads if it is more
+often than you like. You don't see it when no ads would air in those shows, or
+when some ads have [hours](#hours) and kraziTV can't look a whole day ahead.
+
+The [Preview tab](My-Channels#the-preview-tab) lists more of what is coming. Each
+line there says when it ends, breaks included.
+
 ## Taking something out
 
 Open the row's **…** menu and click **Remove**. It is saved at once. The

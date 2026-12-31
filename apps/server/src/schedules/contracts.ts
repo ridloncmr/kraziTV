@@ -269,6 +269,8 @@ export type ProgrammingPreview =
       ruleSkips: (RuleSkip & { blockId: string })[];
       /** The configuration the preview was generated from. */
       configurationRevision: number;
+      /** The programming timezone its programs lined up in. */
+      timeZone: string;
     };
 
 /**

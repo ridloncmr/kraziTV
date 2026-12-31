@@ -80,6 +80,7 @@ export type {
   FilledBreak,
 } from "./breaks/contracts.js";
 export { ADS_PER_HOUR_MS } from "./breaks/ad-amounts.js";
+export { isOnHalfHour } from "./breaks/ad-time.js";
 export { DEFAULT_BREAK_SETTINGS } from "./breaks/default-break-settings.js";
 
 // Calendar conditions programming rules are evaluated by, in the

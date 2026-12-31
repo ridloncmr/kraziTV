@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { expectRefusal } from "../../testing/refusal-details.js";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
+import { readEntryBreaks } from "../../schedules/persistence/breaks/entry-breaks.js";
 import { iso, send } from "../../testing/api-requests.js";
 import { collectionAssignment } from "../../testing/assignment-bodies.js";
 import {
@@ -10,7 +11,11 @@ import {
   FIXTURE_TIME,
 } from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
-import { insertCollectionOfItems } from "../../testing/schedule-fixtures.js";
+import { seedBreaks } from "../../testing/break-fixtures.js";
+import {
+  insertCollectionOfItems,
+  readScheduleEntries,
+} from "../../testing/schedule-fixtures.js";
 import { startScheduleScenarioServer } from "../../testing/schedule-server.js";
 import { cleanUpTestEnvironment } from "../../testing/test-environment.js";
 
@@ -375,5 +380,103 @@ describe("GET /channels/:id/programming-preview: rule decisions", () => {
     await send(server, "DELETE", `${RULES_URL}/${joinedId}`);
 
     expect(await revision()).toBe(before + 1);
+  });
+});
+
+describe("GET /channels/:id/programming-preview: breaks", () => {
+  interface ApiProgram {
+    startsAt: string;
+    endsAt: string;
+    startsOnHalfHour: boolean;
+    breaks: Record<string, unknown>[];
+  }
+
+  // Previews three 22-minute episodes with ads and promos, once the first airs.
+  async function previewedPrograms(programmingTimezone?: string) {
+    const context = await startScheduleScenarioServer(
+      { items: Array(3).fill({ durationMs: 22 * MINUTE }) },
+      { programmingTimezone },
+    );
+    await seedBreaks(context.db, ["item-001", "item-002", "item-003"]);
+    context.clock.set(T0 + MINUTE);
+    const { body } = await send(context.server, "GET", PREVIEW_URL);
+    const programs = (body.turns as { programs: ApiProgram[] }[]).flatMap(
+      (turn) => turn.programs,
+    );
+    expect(programs.length).toBeGreaterThan(5);
+    return { ...context, programs };
+  }
+
+  it("says where each break falls and how long it is as generation then stores it, and names no clip", async () => {
+    const { server, db, programs } = await previewedPrograms();
+
+    await send(server, "POST", `/channels/${CHANNEL_ID}/schedule/generate`, {
+      regenerate: true,
+    });
+
+    const entries = (await readScheduleEntries(db, CHANNEL_ID)).filter(
+      (entry) => entry.starts_at >= Date.parse(programs[0]?.startsAt ?? ""),
+    );
+    const stored = await readEntryBreaks(
+      db,
+      entries.map(({ id }) => id),
+    );
+    // A program with two breaks before its last one proves each adds up.
+    expect(
+      entries
+        .slice(0, programs.length)
+        .map(({ id }) => stored.get(id)?.map(({ offsetMs }) => offsetMs)),
+    ).toContainEqual([7 * MINUTE, 15 * MINUTE, null]);
+    const lengthOf = (clips: readonly { durationMs: number }[]) =>
+      clips.reduce((total, clip) => total + clip.durationMs, 0);
+    expect(
+      programs.map(({ startsAt, endsAt, breaks }) => ({
+        startsAt,
+        endsAt,
+        breaks,
+      })),
+    ).toEqual(
+      entries.slice(0, programs.length).map((entry) => {
+        const breaks = stored.get(entry.id) ?? [];
+        return {
+          startsAt: iso(entry.starts_at),
+          endsAt: iso(entry.ends_at),
+          breaks: breaks.map(({ offsetMs, clips }, index) => ({
+            startsAt: iso(
+              entry.starts_at +
+                (offsetMs ?? 22 * MINUTE) +
+                lengthOf(breaks.slice(0, index).flatMap((each) => each.clips)),
+            ),
+            isAfterProgram: offsetMs === null,
+            durationMs: lengthOf(clips),
+            // The rest of each is a promo.
+            commercialMs: lengthOf(clips) - 15_000,
+          })),
+        };
+      }),
+    );
+  });
+
+  it("marks the programs that start on the half hour in the programming timezone", async () => {
+    const isOnTime = (instant: string, quarterHours: number) =>
+      (Date.parse(instant) + quarterHours * 15 * MINUTE + 30_000) %
+        (30 * MINUTE) <=
+      60_000;
+    const utc = await previewedPrograms();
+    expect(
+      utc.programs.map(({ startsOnHalfHour }) => startsOnHalfHour),
+    ).toEqual(utc.programs.map(({ startsAt }) => isOnTime(startsAt, 0)));
+    expect(utc.programs.some(({ startsOnHalfHour }) => startsOnHalfHour)).toBe(
+      true,
+    );
+
+    // 5:45 ahead, so its half hours are UTC's quarter hours.
+    const nepal = await previewedPrograms("Asia/Kathmandu");
+    expect(
+      nepal.programs.map(({ startsOnHalfHour }) => startsOnHalfHour),
+    ).toEqual(nepal.programs.map(({ startsAt }) => isOnTime(startsAt, 1)));
+    expect(
+      nepal.programs.some(({ startsOnHalfHour }) => startsOnHalfHour),
+    ).toBe(true);
   });
 });

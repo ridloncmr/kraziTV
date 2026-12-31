@@ -27,6 +27,8 @@ export interface TurnContext {
   kind: ContentKind;
   /** When the turn's next program starts, formatted for the list; null when the preview gives no time. */
   time: string | null;
+  /** When the turn's last program ends, its breaks included, formatted for the list; null when the preview gives no time. */
+  end: string | null;
   /** Whether any rule shapes the preview, so a default turn says it is normal rotation. */
   rulesInPlay: boolean;
   ruleName: (id: string) => string;
@@ -34,7 +36,7 @@ export interface TurnContext {
 
 /**
  * Words one upcoming turn as a listing line: its time, the show, then what
- * plays, then only what needs explaining: an overrun past its target, the
+ * plays, when it ends, then only what needs explaining: an overrun past its target, the
  * rule that chose it or normal rotation while a rule is in play, the rules
  * passed over, and the settings a rule set. A turn already on the air
  * leads with "continues at" and counts what is left as more, because its
@@ -55,6 +57,11 @@ export function turnWords(turn: PreviewTurn, context: TurnContext): string {
     );
   } else if (context.time !== null) {
     parts.unshift(context.time);
+  }
+  if (context.end !== null) {
+    // The size counts the programs alone, so an end their breaks put off says so.
+    const hasBreaks = turn.programs.some(({ breaks }) => breaks.length > 0);
+    parts.push(`ends at ${context.end}${hasBreaks ? " with its breaks" : ""}`);
   }
   if (turn.overrunMinutes !== null && turn.size !== null) {
     parts.push(

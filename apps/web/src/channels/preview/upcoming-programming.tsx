@@ -94,6 +94,13 @@ export function UpcomingProgramming({
                           turn.startsAt,
                           turns[index - 1]?.startsAt ?? undefined,
                         ),
+                  end:
+                    turn.endsAt === null
+                      ? null
+                      : displayListTime(
+                          turn.endsAt,
+                          turn.startsAt ?? undefined,
+                        ),
                   rulesInPlay: inPlay,
                   ruleName,
                 })}

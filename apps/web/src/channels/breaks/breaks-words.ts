@@ -113,6 +113,25 @@ export function bucketCountWords({
   return `About ${displayCount(clipCount)} different ${clipNoun(bucket, clipCount)}, ${total}.`;
 }
 
+/**
+ * Follows the count of Commercials with how often each ad would come round, so
+ * the owner can tell whether that is variety enough. It is information, not a
+ * limit, and an estimate.
+ */
+export function repetitionWords(
+  clipCount: number,
+  airingsPerDay: number,
+): string {
+  const times = Math.round(airingsPerDay);
+  const often =
+    times < 1
+      ? "less than once a day"
+      : times === 1
+        ? "about once a day"
+        : `about ${displayCount(times)} times a day`;
+  return `${clipCount === 1 ? "It" : "Each"} would air ${often}.`;
+}
+
 /** Says what a member is, which its name alone may not. */
 export function memberKindWords({ source }: ListedBucketMember): string {
   return source.kind === "collection" ? "Collection" : "File";

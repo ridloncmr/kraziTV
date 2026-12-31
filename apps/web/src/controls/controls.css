@@ -207,6 +207,19 @@
 .empty-state p {
   margin: 0 0 8px;
 }
+/* The Breaks tab's upcoming shows, each with its breaks under it. */
+.next-hours {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.next-hours > li {
+  margin: 6px 0;
+}
+/* What an earlier read answered, while a newer one is on its way. */
+.out-of-date {
+  opacity: 0.55;
+}
 .info-strip {
   padding: 8px;
   background: var(--xp-info);

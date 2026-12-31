@@ -1,7 +1,8 @@
-import type {
-  GeneratedBlock,
-  GeneratedScheduleEntry,
-  RuleSkip,
+import {
+  type GeneratedBlock,
+  type GeneratedScheduleEntry,
+  isOnHalfHour,
+  type RuleSkip,
 } from "@krazitv/krazi-brain";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -75,6 +76,7 @@ export function registerProgrammingPreviewRoutes(
             : preview.ruleSkips
                 .filter((skip) => skip.blockId === block.id)
                 .map(({ ruleId, reason }) => ({ ruleId, reason })),
+          preview.timeZone,
         ),
       )
       .filter((turn) => turn.programs.length > 0)
@@ -95,7 +97,8 @@ export function registerProgrammingPreviewRoutes(
  * starts, by how much whole programs ran over it. A marathon names the
  * channel chance that drew it. The first active rule naming the turn's
  * source when it was decided, and the rules dropped as unusable, say why
- * its source was eligible.
+ * its source was eligible. Each program says whether it starts on the half
+ * hour in the programming timezone, which a browser in another cannot tell.
  */
 function toApiTurn(
   block: GeneratedBlock,
@@ -103,6 +106,7 @@ function toApiTurn(
   continues: boolean,
   marathonChancePercent: number,
   skippedRules: RuleSkip[] | null,
+  timeZone: string,
 ) {
   const airedMs = entries.reduce((total, entry) => total + entry.durationMs, 0);
   const first = entries[0];
@@ -133,6 +137,36 @@ function toApiTurn(
       title: entry.title,
       startsAt: toApiTimestamp(entry.startsAt),
       endsAt: toApiTimestamp(entry.endsAt),
+      startsOnHalfHour: isOnHalfHour(entry.startsAt, timeZone),
+      breaks: toApiBreaks(entry),
     })),
   };
+}
+
+/**
+ * Says where each of a program's breaks falls and how long it is, but never
+ * what airs in it: clips are chosen again whenever the schedule is. Its
+ * commercials are told apart by length alone, for estimating how often each ad
+ * repeats.
+ */
+function toApiBreaks({ startsAt, durationMs, breaks }: GeneratedScheduleEntry) {
+  let earlierBreaksMs = 0;
+  return (breaks ?? []).map(({ offsetMs, clips }) => {
+    const breakStartsAt = startsAt + (offsetMs ?? durationMs) + earlierBreaksMs;
+    const lengthMs = totalLength(clips);
+    earlierBreaksMs += lengthMs;
+    return {
+      startsAt: toApiTimestamp(breakStartsAt),
+      isAfterProgram: offsetMs === null,
+      durationMs: lengthMs,
+      commercialMs: totalLength(
+        clips.filter(({ kind }) => kind === "commercial"),
+      ),
+    };
+  });
+}
+
+/** Adds up how long clips run back to back. */
+function totalLength(clips: readonly { durationMs: number }[]): number {
+  return clips.reduce((total, { durationMs }) => total + durationMs, 0);
 }
