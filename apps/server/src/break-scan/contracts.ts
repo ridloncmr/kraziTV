@@ -50,6 +50,12 @@ export type BreakCheckOutcome<Found = BreakDetection> = {
 
 /** What is stored about one media item's breaks, with trust worked out as it is read. */
 export interface StoredItemBreaks {
+  mediaRootId: string;
+  /**
+   * Whether the last media scan could find and read the file. Until another one
+   * does, no check looks for it and none can be asked for.
+   */
+  isAvailable: boolean;
   state: "unchecked" | "checked" | "failed";
   /** When the last check ended, whether or not it failed. */
   finishedAt: number | null;
@@ -98,13 +104,22 @@ export interface BreakSummary extends Pick<
 }
 
 /** One media item's breaks, and whether a check of it is due or under way. */
-export interface ItemBreaks extends Omit<StoredItemBreaks, "isRequested"> {
+export interface ItemBreaks extends Omit<
+  StoredItemBreaks,
+  "mediaRootId" | "isRequested"
+> {
   request: "waiting" | "checking" | null;
   /**
    * Whether FFmpeg is what keeps it waiting, as `BreakScanProgress` says. False
    * during a media scan, which holds it up either way, and nothing tries FFmpeg.
    */
   cannotUseFfmpeg: boolean;
+  /**
+   * Whether a check last found the file not on the disk, or its media root
+   * unreadable, so it waits until a check by itself or one asked for finds it. False during a media scan, as `cannotUseFfmpeg` is:
+   * a drive may be back by then, and nothing looks before the scan ends.
+   */
+  isOutOfReach: boolean;
 }
 
 /** The files a media scan of one root read, by when it cataloged them. */

@@ -125,6 +125,8 @@ function describeItems(
       const { noBreaks } = evidence.edits;
       const hasEdits = rows.edits.has(item.id);
       const stored = {
+        mediaRootId: item.media_root_id,
+        isAvailable: item.status === "available",
         state: item.state ?? "unchecked",
         finishedAt: item.finished_at,
         failureReason: currentFailure(item),
@@ -239,6 +241,8 @@ function findItems(trx: Kysely<DatabaseSchema>, ids: readonly string[]) {
       )
       .select([
         "items.id",
+        "items.media_root_id",
+        "items.status",
         "items.duration_ms",
         "items.probed_file_size",
         "items.probed_file_modified_at",

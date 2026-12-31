@@ -4,7 +4,13 @@ import type {
   BreakPoint,
   ItemBreaks,
 } from "../../http/contracts/break-scan.js";
-import { checkedWords, failureWords } from "../break-finder-words.js";
+import {
+  CANNOT_BE_REACHED,
+  CANNOT_USE_FFMPEG,
+  checkedWords,
+  failureWords,
+  NOTHING_CAN_BE_CHECKED,
+} from "../break-finder-words.js";
 import { breakTime } from "./break-time.js";
 
 // Every word the Breaks… dialog shows that Break Finder does not. "Scan" on
@@ -87,6 +93,36 @@ export function requestWords(
   if (isLooking)
     return "It starts as soon as kraziTV has room for it and no media scan is running. You can close this; it goes on by itself.";
   if (request === "waiting") return "This file is in line to be checked.";
+  return undefined;
+}
+
+/**
+ * Says what a waiting file waits for beside its turn, or nothing when that is
+ * all. The file itself comes first, since FFmpeg is not tried on one that is not
+ * there. One the last media scan did not find comes back only through another,
+ * and asking for it is refused; asking again tries any other at once.
+ */
+export function heldUpWords({
+  request,
+  isAvailable,
+  isOutOfReach,
+  cannotUseFfmpeg,
+}: ItemBreaks): { title: string; detail: string } | undefined {
+  if (request !== "waiting") return undefined;
+  if (!isAvailable)
+    return {
+      title: "The last media scan couldn't find or read this file",
+      detail:
+        "Once it's there and can be read, choose Scan on its media root in Media Library. It can be checked after that.",
+    };
+  if (isOutOfReach)
+    return {
+      title: `This file ${CANNOT_BE_REACHED}`,
+      detail:
+        "It waits until it's back. If its drive is unplugged, plug it back in.",
+    };
+  if (cannotUseFfmpeg)
+    return { title: NOTHING_CAN_BE_CHECKED, detail: CANNOT_USE_FFMPEG };
   return undefined;
 }
 

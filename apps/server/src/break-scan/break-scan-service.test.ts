@@ -67,6 +67,8 @@ describe("BreakScanService", () => {
       failureReason: null,
       request: null,
       cannotUseFfmpeg: false,
+      isAvailable: true,
+      isOutOfReach: false,
       noBreaks: false,
       isEdited: false,
       isFileChanged: false,
