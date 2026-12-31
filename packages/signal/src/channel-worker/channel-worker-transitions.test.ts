@@ -200,7 +200,9 @@ describe("ChannelWorker following-item transitions", () => {
         candidate: {
           channelId: CHANNEL,
           cursor: { kind: "program", scheduleEntryId: "entry-2", position: 0 },
+          startsAt: 10_000,
           endsAt: 20_000,
+          content: { mediaItemId: "media-entry-2", startOffsetMs: 0 },
         },
         atMs: 10_000,
       },

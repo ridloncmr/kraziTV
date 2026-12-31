@@ -1,12 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import {
-  DEFAULT_BROADCAST_PROFILE,
-  SystemRuntime,
-  type ChannelStreamManagerContract,
-  type TimerScheduler,
-} from "@krazitv/signal";
-import type { Kysely } from "kysely";
+import { DEFAULT_BROADCAST_PROFILE, SystemRuntime } from "@krazitv/signal";
 import { pino } from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectRefusal } from "../testing/refusal-details.js";
@@ -18,18 +12,10 @@ import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { writeFailingHardwareFfmpeg } from "../testing/failing-hardware-ffmpeg.js";
 import { holdWriteAuthority } from "../testing/hold-write-authority.js";
-import { manualClock } from "../testing/manual-clock.js";
 import { ManualTimers } from "../testing/manual-timers.js";
-import { sequentialIds } from "../testing/record-sources.js";
-import { RecordingSignalPackager } from "../testing/recording-signal-packager.js";
 import { saveReservation } from "../testing/reservation-fixtures.js";
 import {
-  seedScheduleScenario,
-  type ScheduleScenarioOptions,
-} from "../testing/schedule-fixtures.js";
-import {
   JOINABLE_OUTPUT,
-  ScriptedSignalPackager,
   transportPacket,
 } from "../testing/scripted-signal-packager.js";
 import { settleWithin } from "../testing/settle-within.js";
@@ -40,107 +26,23 @@ import {
   responseFinished,
 } from "../testing/stream-client.js";
 import {
-  cleanUpTestEnvironment,
   createTemporaryDirectory,
   openTestDatabase,
-  startTestServer,
 } from "../testing/test-environment.js";
-import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { composeVideoEncoding } from "../video-encoder/video-encoding-composition.js";
-import { PlayoutService } from "../playout/playout-service.js";
-import { ScheduleService } from "../schedules/schedule-service.js";
-import { composeChannelStreamManager } from "./runtime/channel-stream-composition.js";
+import {
+  cleanUpStreamingServers,
+  MID_SECOND,
+  startStreamingServer,
+} from "../testing/streaming-server.js";
 
 const MINUTE = 60_000;
-// Eight minutes into the second of three chronological episodes.
-const MID_SECOND = FIXTURE_TIME + 30 * MINUTE;
 const SECOND_ENDS_AT = FIXTURE_TIME + 45 * MINUTE;
 const CHANNEL_ID = channelFixture.id;
 const CHANNEL_URL = `/channels/${CHANNEL_ID}`;
 const STREAM_URL = `${CHANNEL_URL}/stream`;
-const EPISODES: ScheduleScenarioOptions = {
-  items: [22, 23, 24].map((minutes) => ({ durationMs: minutes * MINUTE })),
-  source: "chronological",
-};
 
-const managers: ChannelStreamManagerContract[] = [];
-
-// Managers settle before the database closes, because a worker reads playout.
-afterEach(async () => {
-  await Promise.all(managers.splice(0).map((manager) => manager.shutdown()));
-  await cleanUpTestEnvironment();
-});
-
-// Composes the real manager over the scenario, by default with a scripted
-// packager in place of FFmpeg, serving both tunes and administrative stops. The
-// schedule anchors at FIXTURE_TIME on startup; the clock then moves eight
-// minutes into the second episode.
-async function startStreamingServer(
-  scenario: Partial<ScheduleScenarioOptions> = {},
-  {
-    composeEncoding,
-    timers = new SystemRuntime(),
-    dataDirectory,
-    ...options
-  }: {
-    startupTimeoutMs?: number;
-    /** Runs the workers' sleeps and deadlines; real timers unless given. */
-    timers?: TimerScheduler;
-    /** Where the database lives, for a test that opens it a second time. */
-    dataDirectory?: string;
-    /** Encodes with the real packager and its encoder setting instead. */
-    composeEncoding?: (
-      db: Kysely<DatabaseSchema>,
-    ) => ReturnType<typeof composeVideoEncoding>;
-  } = {},
-) {
-  const clock = manualClock(FIXTURE_TIME);
-  const packager = new ScriptedSignalPackager();
-  let recording = new RecordingSignalPackager(packager);
-  const { server, db } = await startTestServer({
-    dataDirectory,
-    seed: async (db) => {
-      await seedScheduleScenario(db, { ...EPISODES, ...scenario });
-    },
-    overrides: (db, defaults) => {
-      const schedules = new ScheduleService(db, {
-        now: clock.now,
-        createId: sequentialIds("entry"),
-      });
-      const playout = new PlayoutService(db, schedules);
-      const encoding = composeEncoding?.(db);
-      if (encoding !== undefined) {
-        recording = new RecordingSignalPackager(encoding.packager);
-      }
-      const manager = composeChannelStreamManager({
-        db,
-        playout,
-        channels: defaults.channels,
-        log: pino({ level: "silent" }),
-        programmingTimezone: "UTC",
-        packager: recording,
-        runtime: {
-          now: clock.now,
-          setTimeout: (callback, delayMs) =>
-            timers.setTimeout(callback, delayMs),
-        },
-        ...options,
-      });
-      managers.push(manager);
-      // One manager serves tunes and administrative stops, as in index.ts.
-      return {
-        schedules,
-        playout,
-        channelStreams: manager,
-        channelRuntime: manager,
-        ...(encoding && { videoEncoder: encoding.videoEncoder }),
-      };
-    },
-  });
-  await server.ready();
-  clock.set(MID_SECOND);
-  return { server, db, packager, recording, clock };
-}
+afterEach(cleanUpStreamingServers);
 
 describe("channel stream acceptance", () => {
   it("joins two viewers to one worker at the current item's offset", async () => {

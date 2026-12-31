@@ -1,8 +1,26 @@
 // Test-only prepared items for the transition coordinator; production code must never import this module.
-import type { TransitionCandidate } from "@krazitv/signal";
+import type { SelectedPlayoutItem, TransitionCandidate } from "@krazitv/signal";
 import type { Selectable } from "kysely";
 
 import type { ScheduleEntryTable } from "../database/schema/schedule-entry-table.js";
+
+/** A program, segment, or clip the signal port selected, as a worker prepares it. */
+export function itemCandidate(
+  item: SelectedPlayoutItem | undefined,
+): TransitionCandidate {
+  if (item?.kind !== "program") throw new Error("no program or clip selected");
+  const { channelId, scheduleEntryId, position, startsAt, endsAt } = item;
+  return {
+    channelId,
+    cursor: { kind: "program", scheduleEntryId, position },
+    startsAt,
+    endsAt,
+    content: {
+      mediaItemId: item.mediaItemId,
+      startOffsetMs: item.startOffsetMs,
+    },
+  };
+}
 
 /** The whole of a stored entry with no breaks, as a worker prepares it. */
 export function entryCandidate(

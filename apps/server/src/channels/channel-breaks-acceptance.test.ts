@@ -1,0 +1,252 @@
+// CLOCK-011: one worker follows an entry's segments and clips from stored rows.
+import type { SignalPlayoutItem } from "@krazitv/signal";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { iso, send } from "../testing/api-requests.js";
+import { BREAK_CLIPS } from "../testing/break-inputs.js";
+import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
+import { channelFixture } from "../testing/channel-fixtures.js";
+import { ManualTimers } from "../testing/manual-timers.js";
+import { recordingLog } from "../testing/recording-log.js";
+import { saveReservation } from "../testing/reservation-fixtures.js";
+import { insertCollectionOfItems } from "../testing/schedule-fixtures.js";
+import {
+  listenOnLoopback,
+  openStreamRequest,
+  readChunk,
+} from "../testing/stream-client.js";
+import {
+  cleanUpStreamingServers,
+  startStreamingServer,
+} from "../testing/streaming-server.js";
+import { PREPARE_LEAD_MS } from "./runtime/prepare-lead.js";
+
+vi.mock(
+  "../schedules/persistence/programming-inputs.js",
+  async (importOriginal) => {
+    const { withBreaks } = await import("../testing/break-inputs.js");
+    const original =
+      await importOriginal<
+        typeof import("../schedules/persistence/programming-inputs.js")
+      >();
+    return {
+      loadProgrammingInputs: withBreaks(original.loadProgrammingInputs),
+    };
+  },
+);
+
+afterEach(cleanUpStreamingServers);
+
+const MINUTE = 60_000;
+const CHANNEL_ID = channelFixture.id;
+const CHANNEL_URL = `/channels/${CHANNEL_ID}`;
+// A minute before the first episode's first break, at 7 minutes in.
+const TUNED_AT = FIXTURE_TIME + 6 * MINUTE;
+
+/** Watches a channel whose 22-minute first episode has breaks, a minute before the first. */
+async function watchChannelWithBreaks() {
+  const timers = new ManualTimers();
+  const context = await startStreamingServer(
+    {},
+    {
+      timers,
+      startAt: TUNED_AT,
+      seed: async (db) => {
+        await insertCollectionOfItems(db, "ads", BREAK_CLIPS.ads);
+        await insertCollectionOfItems(db, "promos", BREAK_CLIPS.promos);
+      },
+    },
+  );
+  const { server, recording, clock, dependencies } = context;
+  const viewer = await openStreamRequest(
+    `${await listenOnLoopback(server)}${CHANNEL_URL}/stream`,
+  );
+  await readChunk(viewer.response);
+  const [session] = recording.sessions;
+  if (session === undefined) throw new Error("no session started");
+
+  /** Lists what the stored schedule airs from the tune to `end`. */
+  const listItems = async (end: number) => {
+    const timeline = await dependencies.playout.getTimeline(
+      CHANNEL_ID,
+      TUNED_AT,
+      end,
+      recordingLog(),
+    );
+    if (timeline.kind !== "timeline") throw new Error(timeline.kind);
+    return timeline.items.flatMap((item) =>
+      item.type === "off_air" ? [] : [item],
+    );
+  };
+
+  /** Runs the clock to a wait of the worker's that is due at `at`. */
+  const passWait = async (at: number) => {
+    const delayMs = at - clock.now();
+    if (delayMs <= 0) return;
+    await vi.waitFor(() => expect(timers.delays).toContain(delayMs));
+    clock.set(at);
+    timers.fire(delayMs);
+  };
+
+  /** Runs the clock over the lead before a boundary, until its item is held. */
+  const prepareFor = async (boundary: number) => {
+    const { length } = session.prepared;
+    await passWait(boundary - PREPARE_LEAD_MS);
+    await vi.waitFor(() => expect(session.prepared).toHaveLength(length + 1));
+  };
+
+  /** Runs the clock over a boundary, until its item is on the air. */
+  const cross = async (boundary: number) => {
+    const { length } = session.commits;
+    await passWait(boundary);
+    await vi.waitFor(() => expect(session.commits).toHaveLength(length + 1));
+  };
+
+  return { ...context, viewer, session, listItems, prepareFor, cross };
+}
+
+/** What a session was given of a program or clip: its file, where in it, and how long. */
+function aired(item: SignalPlayoutItem) {
+  if (item.kind !== "program") throw new Error("off-air time aired");
+  const { mediaItemId, startsAt, mediaOffsetMs, playDurationMs } = item;
+  return { mediaItemId, startsAt, mediaOffsetMs, playDurationMs };
+}
+
+describe("a worker on a channel with breaks", () => {
+  it("airs every segment and clip once, in order and with no gap, and goes on into the next entry", async () => {
+    const { session, listItems, prepareFor, cross, viewer } =
+      await watchChannelWithBreaks();
+    const items = await listItems(FIXTURE_TIME + 40 * MINUTE);
+    const [, ...following] = items;
+    expect(new Set(items.map((item) => item.scheduleEntryId)).size).toBe(2);
+    expect(items.filter(({ type }) => type === "clip").length).toBeGreaterThan(
+      5,
+    );
+
+    for (const { startsAt } of following) {
+      await prepareFor(startsAt);
+      await cross(startsAt);
+    }
+
+    expect(session.commits.map(({ item }) => aired(item))).toEqual(
+      following.map((item) => ({
+        mediaItemId: item.mediaItemId,
+        startsAt: item.startsAt,
+        mediaOffsetMs: item.startOffsetMs,
+        playDurationMs: item.endsAt - item.startsAt,
+      })),
+    );
+    for (const [index, { startsAt }] of following.entries()) {
+      expect(startsAt).toBe(items[index]?.endsAt);
+    }
+    // Nothing was prepared twice, and the same viewer saw all of it.
+    expect(session.prepared).toHaveLength(following.length);
+    expect(viewer.response.closed).toBe(false);
+  });
+
+  it("airs the rest of an entry whose show goes missing during its own break", async () => {
+    const context = await watchChannelWithBreaks();
+    const { db, recording, session, listItems, prepareFor, cross } = context;
+    const [, ...following] = await listItems(FIXTURE_TIME + 40 * MINUTE);
+    const [opening] = following;
+    const rest = following.filter(
+      (item) => item.scheduleEntryId === opening?.scheduleEntryId,
+    );
+    await prepareFor(rest[0]?.startsAt ?? 0);
+    await cross(rest[0]?.startsAt ?? 0);
+
+    // As a scan's commit does: the row, then the schedule.
+    await db
+      .updateTable("media_items")
+      .set({ status: "missing" })
+      .where("id", "=", "item-001")
+      .execute();
+    await context.dependencies.schedules.regenerate(CHANNEL_ID, recordingLog());
+    for (const { startsAt } of rest.slice(1)) {
+      await prepareFor(startsAt);
+      await cross(startsAt);
+    }
+
+    const committed = session.commits.map(({ item }) => aired(item));
+    expect(committed.map(({ mediaItemId }) => mediaItemId)).toEqual(
+      rest.map((item) => item.mediaItemId),
+    );
+    // Each later segment of the show was prepared where the last one stopped.
+    expect(
+      committed.filter(({ mediaItemId }) => mediaItemId === "item-001"),
+    ).toMatchObject([
+      { mediaOffsetMs: 7 * MINUTE, playDurationMs: 8 * MINUTE },
+      { mediaOffsetMs: 15 * MINUTE, playDurationMs: 7 * MINUTE },
+    ]);
+    expect(recording.sessions).toHaveLength(1);
+    expect(context.viewer.response.closed).toBe(false);
+  });
+
+  it("cuts a clip where an interruption starts, and drops the rest of the break", async () => {
+    const { server, session, listItems, prepareFor, cross, clock, viewer } =
+      await watchChannelWithBreaks();
+    const [, clip] = await listItems(FIXTURE_TIME + 40 * MINUTE);
+    const clipAt = clip?.startsAt ?? 0;
+    await prepareFor(clipAt);
+    await cross(clipAt);
+    clock.set(clipAt + 5_000);
+    const cutAt = clipAt + 10_000;
+
+    const special = await saveReservation(
+      server,
+      "POST",
+      `${CHANNEL_URL}/reservations`,
+      {
+        startsAt: iso(cutAt),
+        interrupts: true,
+        source: { kind: "media_items", mediaItemIds: ["item-003"] },
+      },
+    );
+    expect(special.status).toBe(201);
+    await prepareFor(cutAt);
+    expect(session.commits).toHaveLength(1);
+    await cross(cutAt);
+
+    expect(session.commits.map(({ item }) => aired(item))).toMatchObject([
+      { mediaItemId: clip?.mediaItemId, startsAt: clipAt },
+      { mediaItemId: "item-003", startsAt: cutAt, mediaOffsetMs: 0 },
+    ]);
+    expect(viewer.response.closed).toBe(false);
+  });
+
+  it("reports the clip on the air with the entry it belongs to, and no media path", async () => {
+    const { server, listItems } = await watchChannelWithBreaks();
+    const [show, clip, next] = await listItems(FIXTURE_TIME + 40 * MINUTE);
+
+    const now = await send(
+      server,
+      "GET",
+      `${CHANNEL_URL}/now?at=${iso((clip?.startsAt ?? 0) + 4_000)}`,
+    );
+    const window = await send(
+      server,
+      "GET",
+      `${CHANNEL_URL}/playout?start=${iso(TUNED_AT)}&end=${iso(TUNED_AT + 5 * MINUTE)}`,
+    );
+
+    expect(now.body.currentItem).toMatchObject({
+      type: "clip",
+      clipKind: "commercial",
+      scheduleEntryId: show?.scheduleEntryId,
+      mediaItemId: clip?.mediaItemId,
+      startsAt: iso(clip?.startsAt ?? 0),
+      endsAt: iso(clip?.endsAt ?? 0),
+      offsetMs: 4_000,
+    });
+    expect(now.body.nextItem).toMatchObject({
+      scheduleEntryId: show?.scheduleEntryId,
+      startsAt: iso(next?.startsAt ?? 0),
+    });
+    expect(window.body.items.slice(0, 2)).toMatchObject([
+      { type: "program", scheduleEntryId: show?.scheduleEntryId },
+      { type: "clip", scheduleEntryId: show?.scheduleEntryId },
+    ]);
+    expect(window.body.items[0]).not.toHaveProperty("clipKind");
+    expect(JSON.stringify([now.body, window.body])).not.toContain("/media/");
+  });
+});

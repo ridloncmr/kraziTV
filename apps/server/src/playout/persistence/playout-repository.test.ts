@@ -1,7 +1,10 @@
 import type { PlayoutEntry } from "@krazitv/krazi-brain";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { FIXTURE_TIME } from "../../testing/catalog-fixtures.js";
+import {
+  FIXTURE_TIME,
+  titledItemFixture,
+} from "../../testing/catalog-fixtures.js";
 import { channelFixture } from "../../testing/channel-fixtures.js";
 import { PROBE_RESULT } from "../../testing/discovery-fixtures.js";
 import {
@@ -291,5 +294,143 @@ describe("playout queries", () => {
         T0 + 80 * MINUTE,
       ),
     ).resolves.toEqual([]);
+  });
+
+  describe("an entry with breaks", () => {
+    // Entry 0 with a break ten minutes in and one after it. It ends two minutes
+    // after its media does, inside entry 1, which no test here reads.
+    async function setupBreaks() {
+      const context = await setup();
+      const { db } = context;
+      await db
+        .insertInto("media_items")
+        .values([
+          titledItemFixture("ad", { duration_ms: 60_000 }),
+          titledItemFixture("bumper", { duration_ms: 5_000 }),
+        ])
+        .execute();
+      await db
+        .insertInto("schedule_entry_breaks")
+        .values([
+          {
+            schedule_entry_id: "entry-0",
+            position: 0,
+            offset_ms: 10 * MINUTE,
+          },
+          { schedule_entry_id: "entry-0", position: 1, offset_ms: null },
+        ])
+        .execute();
+      const clip = {
+        schedule_entry_id: "entry-0",
+        source_kind: "media_item" as const,
+      };
+      await db
+        .insertInto("schedule_break_clips")
+        .values([
+          {
+            ...clip,
+            break_position: 0,
+            position: 0,
+            media_item_id: "bumper",
+            kind: "bumper",
+            duration_ms: 5_000,
+          },
+          {
+            ...clip,
+            break_position: 0,
+            position: 1,
+            media_item_id: "ad",
+            kind: "commercial",
+            duration_ms: 60_000,
+          },
+          {
+            ...clip,
+            break_position: 1,
+            position: 0,
+            media_item_id: "ad",
+            kind: "commercial",
+            duration_ms: 60_000,
+          },
+        ])
+        .execute();
+      return context;
+    }
+
+    it("projects its clips in airing order, each with its own media and loudness", async () => {
+      const { db, channelId } = await setupBreaks();
+      await db
+        .updateTable("media_items")
+        .set({ loudness_lufs: -14, loudness_measured_at: T0 })
+        .where("id", "=", "ad")
+        .execute();
+      await db
+        .updateTable("media_items")
+        .set({ loudness_lufs: -27, loudness_measured_at: T0 })
+        .where("id", "=", "item-001")
+        .execute();
+
+      const entry = await findPlayoutEntryById(db, channelId, "entry-0");
+
+      const ad = {
+        mediaItemId: "ad",
+        kind: "commercial",
+        durationMs: 60_000,
+        media: { durationMs: 60_000, loudnessLufs: -14 },
+      };
+      expect(entry).toMatchObject({
+        media: { loudnessLufs: -27 },
+        breaks: [
+          {
+            offsetMs: 10 * MINUTE,
+            clips: [
+              { mediaItemId: "bumper", media: { loudnessLufs: null } },
+              ad,
+            ],
+          },
+          { offsetMs: null, clips: [ad] },
+        ],
+      });
+      await expect(
+        findPlayoutEntryById(db, channelId, "entry-1"),
+      ).resolves.toMatchObject({ breaks: [] });
+    });
+
+    it("leaves out the loudness of an earlier version of a file", async () => {
+      const { db, channelId } = await setupBreaks();
+      await db
+        .updateTable("media_items")
+        .set({
+          probed_file_size: 900,
+          probed_file_modified_at: 2_000,
+          loudness_lufs: -14,
+          loudness_measured_at: T0,
+          loudness_file_size: 800,
+          loudness_file_modified_at: 1_000,
+        })
+        .where("id", "=", "ad")
+        .execute();
+
+      const entry = await findPlayoutEntryById(db, channelId, "entry-0");
+
+      expect(entry?.breaks[1]?.clips).toMatchObject([
+        { media: { loudnessLufs: null } },
+      ]);
+    });
+
+    it("keeps the place and length of a clip whose file a purge deleted", async () => {
+      const { db, channelId } = await setupBreaks();
+      await db
+        .updateTable("schedule_break_clips")
+        .set({ media_item_id: null })
+        .where("media_item_id", "=", "bumper")
+        .execute();
+
+      const entry = await findPlayoutEntryById(db, channelId, "entry-0");
+
+      expect(entry?.breaks[0]?.clips).toMatchObject([
+        { mediaItemId: null, kind: "bumper", durationMs: 5_000, promo: null },
+        { mediaItemId: "ad" },
+      ]);
+    });
   });
 });

@@ -336,14 +336,7 @@ export async function captureBroadcast(
   const provider = new FakePlayoutProvider();
   provider.enqueueCurrent(current(first, tunedAt, options.profile));
   provider.enqueueCurrent(current(first, tunedAt, options.profile));
-  for (const item of following) {
-    provider.enqueueFollowing({
-      status: "selected",
-      channelId: CHANNEL,
-      scheduleRevision: 7,
-      items: [item],
-    });
-  }
+  provider.setTimeline([first, ...following]);
   const coordinator = new InMemoryTransitionCoordinator(runtime);
   coordinator.setSchedule(CHANNEL, [first, ...following]);
   const manager = startManager(runtime, {

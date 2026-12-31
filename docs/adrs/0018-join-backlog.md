@@ -29,6 +29,9 @@ start at its beginning, not at the tenth-newest keyframe. See
 [that amendment](#amendment-2026-12-29-a-first-viewer-starts-at-the-beginning).
 A third sets how fast FFmpeg 8 makes up lost time. See
 [that amendment](#amendment-2026-12-29-letting-ffmpeg-8-catch-up).
+Amended on 2026-12-30: the backlog a first process bursts stops where the item
+it starts in begins, not only where its file does. See
+[the amendment](#amendment-2026-12-30-no-backlog-from-before-a-break).
 
 [ADR 0023](0023-software-retry-for-hardware-items.md) shortens the ten-second
 limit on holding a first tune when the graphics chip encodes the item.
@@ -453,3 +456,18 @@ the pause stands in for a read that stalls:
   an FFmpeg 8 that was slow to answer goes without the option until then. An
   FFmpeg replaced while the server runs is noticed at its next start; until
   then, going back from 8 to 7 would stop every program from starting.
+
+## Amendment 2026-12-30: No Backlog From Before A Break
+
+**A session's first process never reads media from before the item it starts in.**
+A program with breaks airs as segments, each starting in the file where the last
+one stopped, and a promo airs an excerpt from inside a file
+([ADR 0025](0025-breaks-inside-a-schedule-entry.md)). Ten seconds back in such a
+file is not what aired ten seconds ago. A viewer who opened a channel just after a
+break would have watched the scene before the break again, and one who opened it in
+a promo would have seen 8 s from before the excerpt.
+
+A first viewer who tunes in up to ten seconds into such an item therefore has only
+that much in hand, as one who tunes in near the start of any item or clip already
+does. A program with no breaks starts where its file does, so nothing changes for
+it. Later viewers replay the broadcast signal itself, breaks included.
