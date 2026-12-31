@@ -38,9 +38,10 @@ export type ProcessBindingEvents = {
 
 /**
  * What a process is to its item: the first try, the one software retry of a
- * hardware try that never aired (ADR 0023), or the card that covers for it.
+ * hardware try that never aired (ADR 0023), the one restart after a crash on
+ * the air (ADR 0020), or the card that covers for it.
  */
-export type ProcessRole = "item" | "retry" | "stand_in";
+export type ProcessRole = "item" | "retry" | "restart" | "stand_in";
 
 /** What a binding needs to forward, judge, and time one FFmpeg process. */
 type ProcessBindingOptions = {
@@ -213,20 +214,28 @@ export class ProcessBinding {
 
   /**
    * Takes the process off the broadcast: its timers stop, its finished
-   * packets go out, what it held is dropped, and it is stopped.
-   * `onStopFailure` is the caller's policy for a stop that fails: ignore it,
-   * end the session, or rethrow it to a caller that retries. A prepared process
-   * that was never committed is killed, because a cut waits for its stop before
-   * the next item can start, and on a busy machine FFmpeg's own ending took
-   * over a second of the viewer's time.
+   * packets go out, what it held is dropped, and it is stopped. Rejects when
+   * the stop fails, for a caller that retries it. A prepared process that was
+   * never committed is killed, because a cut waits for its stop before the next
+   * item can start, and on a busy machine FFmpeg's own ending took over a second
+   * of the viewer's time.
    */
-  release(onStopFailure: (error: unknown) => void): Promise<void> {
+  release(): Promise<void> {
     this.cancelReadiness();
     this.cancelStallWatch();
     this.pictureInspector = undefined;
     this.forwarder.detach();
     this.held?.discard();
-    return this.process.stop({ force: !this.committed }).catch(onStopFailure);
+    return this.process.stop({ force: !this.committed });
+  }
+
+  /**
+   * Releases it for good, whether or not it stops. It may be stuck in a read not
+   * even a kill ends, and that must not end a broadcast something else now feeds.
+   * The process logs the failure, and the session's `stop` tries again (ADR 0020).
+   */
+  retire(): void {
+    void this.release().catch(() => undefined);
   }
 
   /** Stops judging readiness, once the process's readiness no longer matters. */

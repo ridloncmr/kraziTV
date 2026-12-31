@@ -1,6 +1,6 @@
 import { PassThrough, type Readable } from "node:stream";
 
-import { packagingStoppedError, toSignalError } from "../../../errors.js";
+import { packagingStoppedError } from "../../../errors.js";
 import type {
   ItemFailure,
   RunningBroadcast,
@@ -27,6 +27,7 @@ import { failureSummary, itemContext } from "./item-log-context.js";
 import { ItemAirtime } from "./item-airtime.js";
 import { isItemMediaPresent } from "./media-check.js";
 import {
+  isCrash,
   itemReadinessTimeout,
   outputStalled,
   preparedOutputOverflow,
@@ -37,6 +38,7 @@ import {
   type ProcessRole,
 } from "./process-binding.js";
 import { readinessTimeoutFor } from "./readiness-timeout.js";
+import { restartedItem } from "./restarted-item.js";
 
 /** The next item, held from its prepare until its commit or discard. */
 type PreparedItem = {
@@ -92,7 +94,7 @@ export class FfmpegSignalSession implements SignalSession {
   private preparation: PreparedItem | undefined;
   /** Set while a prepare waits on its media check, which counts as outstanding. */
   private checkingMedia = false;
-  /** A stalled item set aside behind its stand-in, in case it writes again. */
+  /** A stalled or restarted item behind its stand-in, which airs once it writes. */
   private suspended: ProcessBinding | undefined;
   /** How the session hears from every process it binds. */
   private readonly bindingEvents: ProcessBindingEvents = {
@@ -196,9 +198,9 @@ export class FfmpegSignalSession implements SignalSession {
    * Makes the prepared process the broadcast's source: the previous process's
    * finished packets go out, then everything the prepared one held, then its
    * live output (ADR 0016). One that already failed is normally a held stand-in
-   * by now; if that could not start, another is tried here (ADR 0020), so the
-   * boundary still lands. A stalled item still set aside has lost its airtime
-   * and is stopped.
+   * by now; if that could not start, or failed too, another is tried here
+   * (ADR 0020), so the boundary still lands. An item still set aside has lost
+   * its airtime and is stopped.
    */
   commitPreparation(preparation: FfmpegSignalPreparation): void {
     this.assertRunning();
@@ -220,27 +222,16 @@ export class FfmpegSignalSession implements SignalSession {
     // The set-aside item is forgotten before it is retired, because retiring
     // flushes its finished packets into its rejoin gate, which must not
     // bring it back now that its airtime is over.
-    this.retire(this.active);
+    this.active.retire();
     const suspended = this.suspended;
     this.suspended = undefined;
-    // It is off the air already, and may be stuck in a read not even a kill
-    // ends, so failing to stop it must not end the broadcast. `stop` retries.
-    void suspended?.release(() => undefined);
+    suspended?.retire();
     if (binding.failure === undefined) {
       this.active = binding;
       this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.packetOutput.splice();
       binding.commit(this.packetOutput, silentMs);
       if (!this.bindings.has(binding.process)) this.watchEndedItem(binding);
-    } else if (binding.role === "stand_in") {
-      const failure = toSignalError(
-        binding.failure,
-        "packaging_failed",
-        "Prepared stand-in failed before its commit",
-        binding.context,
-      );
-      this.fail(failure);
-      throw failure;
     } else {
       this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.replaceWithStandIn(binding, binding.failure);
@@ -258,9 +249,7 @@ export class FfmpegSignalSession implements SignalSession {
   ): Promise<void> {
     const prepared = this.currentPreparation(preparation);
     prepared.binding.discarded = true;
-    await prepared.binding.release((error) => {
-      throw error;
-    });
+    await prepared.binding.release();
     if (this.preparation === prepared) this.preparation = undefined;
   }
 
@@ -339,25 +328,26 @@ export class FfmpegSignalSession implements SignalSession {
   /**
    * A failure while the process feeds the broadcast brings in a stand-in,
    * and one of the stand-in itself ends the session; a process already
-   * replaced no longer matters, nor does any failure once the session is
-   * ending. Before its commit the failed process is stopped and a stand-in is
-   * held in its place at once, while the airing item plays on, so the card has
-   * the time left to the boundary to start; a discarded preparation reports
-   * nothing (ADR 0020). A hardware process that has not aired gets a software
-   * retry first (ADR 0023).
+   * replaced matters only when it crashed and its item can be restarted, and no
+   * failure does once the session is ending. Before its commit the failed
+   * process is stopped and a stand-in is held in its place at once, while the
+   * airing item plays on, so the card has the time left to the boundary to
+   * start; a discarded preparation reports nothing (ADR 0020). A hardware
+   * process that has not aired gets a software retry first (ADR 0023).
    */
   private itemFailed(binding: ProcessBinding, error: unknown): void {
     if (binding.committed) {
-      if (binding !== this.active) return;
-      if (binding.role === "stand_in") this.fail(error);
-      else if (!this.retryInSoftware(binding, error)) {
+      if (binding === this.active) {
+        if (binding.role === "stand_in") return this.fail(error);
+        if (this.retryInSoftware(binding, error)) return;
         this.replaceWithStandIn(binding, error);
       }
+      this.restartCrashed(binding, error);
       return;
     }
     if (binding.discarded || binding.failure !== undefined) return;
     binding.failure = error;
-    void binding.release(() => undefined);
+    binding.retire();
     if (!this.retryInSoftware(binding, error)) {
       this.holdStandIn(binding, error);
     }
@@ -366,8 +356,8 @@ export class FfmpegSignalSession implements SignalSession {
   /**
    * Puts a held stand-in where a prepared item failed, under the same
    * preparation, so its start is over by the commit whenever the failure left
-   * time for it. A failed stand-in gets none, and one that cannot start leaves
-   * the failure for the commit, which tries once more.
+   * time for it. A stand-in that fails or cannot start is left for the commit,
+   * which tries once more.
    */
   private holdStandIn(failed: ProcessBinding, error: unknown): void {
     const { preparation } = this;
@@ -410,13 +400,43 @@ export class FfmpegSignalSession implements SignalSession {
       prepared.binding = this.attach({ ...attached, prepared: true });
       return true;
     }
-    void failed.release(() => undefined);
+    failed.retire();
+    this.airtime.startFirstItemOver(this.packetOutput.endMs);
     this.packetOutput.splice();
     this.active = this.attach({
       ...attached,
       inspector: this.options.createInitialReadinessInspector(retry.plan),
     });
     return true;
+  }
+
+  /**
+   * Starts an item again behind the card that now covers it, when its process
+   * crashed on the air, or fell silent there and then crashed. It continues
+   * where the broadcast has got to and airs like a stalled item that recovers.
+   * Once per item: a restart that crashes too leaves the card (ADR 0020).
+   */
+  private restartCrashed(crashed: ProcessBinding, error: unknown): void {
+    const { active } = this;
+    const covered = active.role === "stand_in" && active.item === crashed.item;
+    if (!covered || !isCrash(error) || crashed.role === "restart") return;
+    if (!this.readiness.isSettled || this.ending) return;
+    const reachedMs = this.airtime.reachedMs(
+      crashed.item,
+      this.packetOutput.endMs,
+    );
+    const item = restartedItem(crashed.item, reachedMs);
+    if (item === undefined) return;
+    const { plan } = crashed;
+    this.options.logger.warn("signal_item_restarted", crashed.context);
+    let process: FfmpegProcess;
+    try {
+      process = this.options.startProcess(item, plan);
+    } catch {
+      // The FFmpeg process logged why; the card airs on.
+      return;
+    }
+    this.setAside(this.attach({ process, plan, item, role: "restart" }));
   }
 
   /** How long the airing item has left the viewer without output, never below none. */
@@ -442,10 +462,10 @@ export class FfmpegSignalSession implements SignalSession {
   /**
    * A stand-in that hangs ends the session, but one that finished gives way to
    * another: a card held since before its item ends that much before the
-   * boundary, which may itself be up to 8 s late (ADR 0018). A silent item airs one, hung, finished
-   * early, or still opening after its boundary, since only the next commit may
-   * end an item's airtime; one whose process still runs is set aside rather
-   * than stopped, since a slow read may recover (ADR 0020).
+   * boundary, which may itself be up to 8 s late (ADR 0018). A silent item airs
+   * one, hung, finished early, or still opening after its boundary, since only
+   * the next commit may end an item's airtime; one whose process still runs is
+   * set aside rather than stopped, since a slow read may recover (ADR 0020).
    */
   private itemStalled(binding: ProcessBinding): void {
     if (binding !== this.active) return;
@@ -474,20 +494,22 @@ export class FfmpegSignalSession implements SignalSession {
     resumable = false,
   ): void {
     if (this.ending) return;
-    if (resumable) {
-      this.suspended = failed;
-      failed.setAside(
-        new MpegTsRejoinGate((packets) => this.resume(failed, packets)),
-      );
-    } else {
-      void failed.release(() => undefined);
-    }
+    if (resumable) this.setAside(failed);
+    else failed.retire();
     try {
       this.active = this.startStandIn(failed, error, false);
       this.packetOutput.splice();
     } catch (cause) {
       this.fail(cause);
     }
+  }
+
+  /** Keeps an item's process behind its stand-in until it can cut in cleanly. */
+  private setAside(binding: ProcessBinding): void {
+    this.suspended = binding;
+    binding.setAside(
+      new MpegTsRejoinGate((packets) => this.resume(binding, packets)),
+    );
   }
 
   /**
@@ -517,27 +539,19 @@ export class FfmpegSignalSession implements SignalSession {
   /**
    * Returns a set-aside item to the broadcast at the clean entry point its
    * gate found, ending the stand-in that covered for it. The item resumes
-   * where it froze, or begins if it had not opened, so the next commit, still
-   * on time, cuts its last seconds instead of the viewer losing the rest of it
-   * (ADR 0020).
+   * where it froze or was restarted, or begins if it had not opened, so the
+   * next commit, still on time, cuts its last seconds at most instead of the
+   * viewer losing the rest of it (ADR 0020).
    */
   private resume(binding: ProcessBinding, packets: Buffer): void {
     if (this.suspended !== binding || this.ending) return;
     this.suspended = undefined;
-    this.retire(this.active);
+    this.active.retire();
     this.packetOutput.splice();
     this.packetOutput.write(packets);
     binding.rejoin(this.packetOutput);
     this.active = binding;
     this.options.logger.info("signal_item_resumed", binding.context);
-  }
-
-  /**
-   * Takes a process off the broadcast for good; a failure to stop it ends
-   * the session like any cleanup failure.
-   */
-  private retire(binding: ProcessBinding): void {
-    void binding.release((error) => this.fail(error));
   }
 
   /** Retries process cleanup as a unit while preserving failed handles. */
@@ -566,9 +580,7 @@ export class FfmpegSignalSession implements SignalSession {
     if (this.ending) return;
     this.readiness.reject(error);
     this.outcome.reject(error);
-    for (const binding of this.bindings.values()) {
-      void binding.release(() => undefined);
-    }
+    for (const binding of this.bindings.values()) binding.retire();
     this.sessionOutput.end();
     this.options.logger.info("signal_session_failed", this.active.context);
   }

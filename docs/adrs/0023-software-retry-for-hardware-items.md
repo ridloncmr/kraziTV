@@ -6,6 +6,11 @@ Accepted on 2026-12-23. Amends
 [ADR 0020](0020-failed-item-stand-in.md), under which a signal session never
 retries an item whose FFmpeg process failed.
 
+Amended on 2026-12-30: an item already on the air is started again once when its
+process crashed, on the encoder it had. That restart is not a software retry and
+never counts against the graphics chip. See
+[ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-crashes).
+
 ## Context
 
 [Broadcast profiles spec 0004](../specs/features/005-broadcast-profiles/specs/0004-hardware-encoding.md)
@@ -51,7 +56,8 @@ What ADR 0020 decided and this keeps:
 - **A failure after the commit, or after the first item's readiness, still
   airs a stand-in** until the next commit, on hardware as in software.
   Restarting an item already on air would need a new media offset and a
-  second splice inside the program, which is not worth its complexity.
+  second splice inside the program, which is not worth its complexity. (Since
+  amended: a crash is worth it, and only a crash.)
 - **A stand-in that fails still fails the session.** Stand-ins always encode
   in software, so the card that covers a failure never depends on the
   graphics chip.
@@ -81,5 +87,7 @@ What ADR 0020 decided and this keeps:
 - A retry that becomes ready and has written a picture shows the file was fine,
   which is evidence against the encoder that needs no reading of FFmpeg's
   messages. Sound alone shows nothing: a file cut off before the item's part of
-  it still sends silence before it fails (2026-12-30). Spec 0004's
+  it still sends silence before it fails (2026-12-30). A restart after a crash
+  on the air says nothing against the encoder either, whichever encoder it runs
+  on: the item had aired, and a processor fault crashes both. Spec 0004's
   **Fallback** section owns how many such retries turn hardware off.

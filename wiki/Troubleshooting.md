@@ -108,7 +108,8 @@ have stopped or crashed partway:
 - More rarely, the computer's processor is the cause. Some first-generation
   AMD Ryzen processors, such as the Ryzen 5 1600X, make programs crash at
   random when they are busy. Other programs crashing now and then is another
-  sign. No kraziTV setting is known to cure it.
+  sign. No kraziTV setting is known to cure it, but kraziTV starts a crashed
+  program again once, so you may see the card for a second or two, or nothing at all.
 
 See [Off air and other screens](Off-Air).
 

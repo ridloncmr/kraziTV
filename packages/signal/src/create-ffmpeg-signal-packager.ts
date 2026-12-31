@@ -35,7 +35,15 @@ export function createFfmpegSignalPackager(
   options: CreateFfmpegSignalPackagerOptions,
 ): SignalPackager {
   return new FfmpegSignalPackager({
-    spawner: new NodeProcessSpawner(),
+    spawner: new NodeProcessSpawner({
+      // An item whose FFmpeg crashed cannot start again until it exits.
+      skipsCoreFile: {
+        onFailure: (error) =>
+          options.logger.warn("ffmpeg_core_files_not_skipped", {
+            reason: error instanceof Error ? error.message : String(error),
+          }),
+      },
+    }),
     isMediaPresent: isReadableFile,
     timers: options.timers,
     clock: options.clock,

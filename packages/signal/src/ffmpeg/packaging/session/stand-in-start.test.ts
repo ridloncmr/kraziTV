@@ -6,6 +6,7 @@ import {
   createPackagerHarness,
   fail,
   initialItem,
+  opening,
   stopSession,
   usablePacket,
   write,
@@ -53,15 +54,6 @@ const startAiring = async (
       ),
   };
 };
-
-/** What a program writes when its media opens at last: its tables, then a whole keyframe. */
-const opening = (): Buffer =>
-  Buffer.concat([
-    transportPacket({ pid: 0 }),
-    transportPacket({ pid: VIDEO_PID, keyframe: true }),
-    usablePacket("opened"),
-    transportPacket({ pid: VIDEO_PID, pesStart: true }),
-  ]);
 
 describe("when the stand-in for an item that fails before it airs starts", () => {
   it("starts as soon as the held process dies, and airs what it held at the commit", async () => {
@@ -159,15 +151,30 @@ describe("when the stand-in for an item that fails before it airs starts", () =>
     await stopSession(session, card);
   });
 
-  it("fails the session at the commit when the held card failed too", async () => {
-    const [second, card] = [new FakeProcess(), new FakeProcess()];
-    const { session, started } = await startAiring([second, card]);
+  it("airs another card when the held one failed too, and ends the session only if that fails", async () => {
+    const [second, card, another] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { session, broadcast, started } = await startAiring([
+      second,
+      card,
+      another,
+    ]);
+    const completed = trackSettlement(session.completion);
     const preparation = await session.prepare(nextItem);
     await fail(second);
     await fail(card);
+    expect(started()).toEqual(["program", "program", "card"]);
 
-    expect(started()).toHaveLength(3);
-    expect(() => preparation.commit()).toThrow();
+    preparation.commit();
+    expect(started()).toEqual(["program", "program", "card", "card"]);
+    await write(another, usablePacket("another"));
+    expect(broadcast()).toContain("another");
+    expect(completed.settled).toBe(false);
+
+    await fail(another);
     await expect(session.completion).rejects.toThrow();
   });
 
