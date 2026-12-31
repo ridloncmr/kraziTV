@@ -51,6 +51,7 @@ export type {
   AssignmentSkip,
   BlockSource,
   GeneratedBlock,
+  InfomercialInputs,
   LatestTurn,
   MarathonSettings,
   ProgrammingAssignment,
@@ -117,6 +118,7 @@ export {
 export type {
   CollectionProgress,
   GeneratedScheduleEntry,
+  InfomercialProgress,
   OrderedMember,
   PlaybackMode,
   PlaybackProgress,

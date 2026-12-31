@@ -304,11 +304,12 @@ export function registerAssignmentRoutes(
         return sendInvalidRequest(reply, query.error);
       }
       const { mediaCollectionId } = query.data;
-      await schedules.completeCoverage(id, request.log);
-      const preview = await schedulePreview.readCollectionPreview(
-        id,
-        assignmentId,
-        mediaCollectionId,
+      const preview = await schedules.readComplete(id, request.log, () =>
+        schedulePreview.readCollectionPreview(
+          id,
+          assignmentId,
+          mediaCollectionId,
+        ),
       );
       if (preview === undefined) {
         return sendNotAssigned(reply, assignmentId, mediaCollectionId);

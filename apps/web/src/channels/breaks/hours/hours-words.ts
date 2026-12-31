@@ -3,6 +3,7 @@ import type {
   ChannelBucket,
   ListedBucketMember,
 } from "../../../http/contracts/channel-buckets.js";
+import type { ProgrammingRule } from "../../../http/contracts/programming.js";
 import { bucketNameInText } from "../breaks-words.js";
 
 const DAY_MINUTES = 24 * 60;
@@ -76,6 +77,31 @@ export function uncoveredWindowWords(
   return uncovered.length === 0
     ? undefined
     : `Nothing here can air ${EITHER.format(uncovered.map(rangeWords))}.`;
+}
+
+/**
+ * Names the hours a rule loses to infomercials, or nothing when it loses none.
+ * Only hours when something here can air count, since the rule goes on through
+ * the rest. A rule without shows has none to lose. Its days and dates are left
+ * out, as the window is the same every day.
+ */
+export function replacedRuleWords(
+  { name, sources, window: ruleHours }: ProgrammingRule,
+  { givesWindow, members }: ChannelBucket,
+  window: TimeWindow,
+): string | undefined {
+  if (!givesWindow || sources.length === 0) return undefined;
+  const uncovered = uncoveredStretches(members, window);
+  const lost = stretchesOf(
+    (minute) =>
+      isWithinAny([window], minute) &&
+      !isWithinAny(uncovered, minute) &&
+      (ruleHours === null || isWithinAny([ruleHours], minute)),
+    window.startMinute,
+  );
+  return lost.length === 0
+    ? undefined
+    : `This replaces your ${name} rule ${LIST.format(lost.map(rangeWords))}.`;
 }
 
 /**

@@ -5,6 +5,7 @@ import type {
   ClipProgress,
   FilledBreak,
   GeneratedScheduleEntry,
+  InfomercialProgress,
 } from "@krazitv/krazi-brain";
 import type { Insertable, Kysely } from "kysely";
 
@@ -26,6 +27,9 @@ type Executor = Kysely<DatabaseSchema>;
 
 type Shuffles = ClipProgress["shuffles"];
 
+/** The cycle the infomercial window's progress is stored under, beside the clips' own. */
+const INFOMERCIAL_CYCLE = "infomercial";
+
 /**
  * One of an entry's breaks as stored. A generated clip names no media item, nor
  * does one of an ended entry whose file a purge has deleted.
@@ -39,8 +43,9 @@ interface StoredBreak {
 
 /**
  * Writes what one chunk decided about its entries' breaks: the breaks with
- * their clips, and each shuffle those moved. `entryIds` are the IDs the entries
- * were stored under, in the same order.
+ * their clips, each shuffle those moved, and the infomercials' progress after
+ * each one aired. `entryIds` are the IDs the entries were stored under, in the
+ * same order.
  */
 export async function insertEntryBreaks(
   trx: Executor,
@@ -74,7 +79,7 @@ export async function insertEntryBreaks(
   for (const chunk of parameterChunks(clips)) {
     await trx.insertInto("schedule_break_clips").values(chunk).execute();
   }
-  await insertClipProgress(trx, channelId, entries, now);
+  await insertProgress(trx, channelId, entries, now);
 }
 
 /**
@@ -91,20 +96,36 @@ function chosenMediaItemId({
 }
 
 /**
- * Stores each shuffle an entry's breaks moved, and forgets the rows nothing can
- * go back to any more. A series with a bumper of its own has shuffles of its
- * own, so storing them all with every entry would cost megabytes a day.
+ * Stores each shuffle an entry's breaks moved and the infomercials' progress
+ * after each entry that is one, and forgets the rows nothing can go back to any
+ * more. A series with a bumper of its own has shuffles of its own, so storing
+ * them all with every entry would cost megabytes a day.
  */
-async function insertClipProgress(
+async function insertProgress(
   trx: Executor,
   channelId: string,
   entries: readonly GeneratedScheduleEntry[],
   now: number,
 ): Promise<void> {
-  if (entries.every(({ clipProgress }) => clipProgress === undefined)) return;
+  if (
+    entries.every(
+      ({ clipProgress, infomercialProgress }) =>
+        clipProgress === undefined && infomercialProgress === undefined,
+    )
+  ) {
+    return;
+  }
   let { shuffles: before } = await readClipProgress(trx, channelId);
   const rows: Insertable<ChannelClipProgressTable>[] = [];
-  for (const { clipProgress, sequenceNumber } of entries) {
+  for (const { clipProgress, infomercialProgress, sequenceNumber } of entries) {
+    if (infomercialProgress !== undefined) {
+      rows.push({
+        channel_id: channelId,
+        cycle_key: INFOMERCIAL_CYCLE,
+        sequence_number: sequenceNumber,
+        progress: JSON.stringify(infomercialProgress),
+      });
+    }
     const after = clipProgress?.shuffles ?? before;
     for (const cycleKey of movedShuffles(before, after)) {
       rows.push({
@@ -186,31 +207,9 @@ export async function readClipProgress(
   channelId: string,
   keptBefore = Infinity,
 ): Promise<ClipProgress> {
-  // By number, as `restoreClipProgress` deletes.
-  const deleted =
-    keptBefore === Infinity
-      ? undefined
-      : await trx
-          .selectFrom("schedule_entries")
-          .select((eb) => eb.fn.min("sequence_number").as("first"))
-          .where("channel_id", "=", channelId)
-          .where("starts_at", ">=", keptBefore)
-          .executeTakeFirst();
-  const keptBelow = deleted?.first ?? Number.MAX_SAFE_INTEGER;
-  const rows = await trx
-    .selectFrom("channel_clip_progress as row")
-    .select(["row.cycle_key", "row.progress"])
-    .where("row.channel_id", "=", channelId)
-    .where("row.sequence_number", "=", (eb) =>
-      eb
-        .selectFrom("channel_clip_progress as newest")
-        .select((inner) =>
-          inner.fn.max<number>("newest.sequence_number").as("latest"),
-        )
-        .where("newest.channel_id", "=", channelId)
-        .where("newest.sequence_number", "<", keptBelow)
-        .whereRef("newest.cycle_key", "=", "row.cycle_key"),
-    )
+  const keptBelow = await findKeptBelow(trx, channelId, keptBefore);
+  const rows = await selectNewestProgress(trx, channelId, keptBelow)
+    .where("row.cycle_key", "!=", INFOMERCIAL_CYCLE)
     .execute();
   const last = await trx
     .selectFrom("schedule_entries")
@@ -234,8 +233,71 @@ export async function readClipProgress(
 }
 
 /**
- * Puts the channel's clip progress back to where the entries a regeneration
- * kept left it, by deleting what the deleted ones stored. It goes by their
+ * Reads how far the channel has played through its infomercials, or null before
+ * any has aired, as `readClipProgress` reads the clips' progress. The last entry
+ * of all is often a show, so it is read from the last infomercial.
+ */
+export async function readInfomercialProgress(
+  trx: Executor,
+  channelId: string,
+  keptBefore = Infinity,
+): Promise<InfomercialProgress | null> {
+  const keptBelow = await findKeptBelow(trx, channelId, keptBefore);
+  const row = await selectNewestProgress(trx, channelId, keptBelow)
+    .where("row.cycle_key", "=", INFOMERCIAL_CYCLE)
+    .executeTakeFirst();
+  return row === undefined
+    ? null
+    : (JSON.parse(row.progress) as InfomercialProgress);
+}
+
+/**
+ * Finds the number every entry is below that a regeneration deleting from
+ * `keptBefore` on would keep. Progress goes by number, as `restoreClipProgress`
+ * deletes it.
+ */
+async function findKeptBelow(
+  trx: Executor,
+  channelId: string,
+  keptBefore: number,
+): Promise<number> {
+  const deleted =
+    keptBefore === Infinity
+      ? undefined
+      : await trx
+          .selectFrom("schedule_entries")
+          .select((eb) => eb.fn.min("sequence_number").as("first"))
+          .where("channel_id", "=", channelId)
+          .where("starts_at", ">=", keptBefore)
+          .executeTakeFirst();
+  return deleted?.first ?? Number.MAX_SAFE_INTEGER;
+}
+
+/** Starts a read of each cycle's newest row below a number, as `row`. */
+function selectNewestProgress(
+  trx: Executor,
+  channelId: string,
+  keptBelow: number,
+) {
+  return trx
+    .selectFrom("channel_clip_progress as row")
+    .select(["row.cycle_key", "row.progress"])
+    .where("row.channel_id", "=", channelId)
+    .where("row.sequence_number", "=", (eb) =>
+      eb
+        .selectFrom("channel_clip_progress as newest")
+        .select((inner) =>
+          inner.fn.max<number>("newest.sequence_number").as("latest"),
+        )
+        .where("newest.channel_id", "=", channelId)
+        .where("newest.sequence_number", "<", keptBelow)
+        .whereRef("newest.cycle_key", "=", "row.cycle_key"),
+    );
+}
+
+/**
+ * Puts the channel's clip and infomercial progress back to where the entries a
+ * regeneration kept left it, by deleting what the deleted ones stored. It goes by their
  * numbers and not by the last entry left, because a purge may have deleted the
  * entry a kept row belongs to.
  */

@@ -10,8 +10,8 @@ the breaks it has. A channel with nothing in its buckets plays its shows back to
 back. [How programming works](How-Programming-Works#breaks) says where breaks go
 and what fills them.
 
-**Infomercials don't air yet.** You can fill that bucket now, ready for when they
-do.
+**Infomercials** are different: they air in place of your shows, every day at the
+times you choose under [Infomercials](#infomercials).
 
 ## The six buckets
 
@@ -197,6 +197,10 @@ for the time left, your shows start early.
 - **Nothing here can air from 4 AM to 5 AM** means that the [hours](#hours) you gave
   the rows leave out that part. Your shows play then, unless an infomercial that
   started earlier is still on.
+- **This replaces your Horror rule from 2 AM to 4 AM** means that the rule and
+  infomercials want the same hours, and infomercials win. Only the hours are
+  compared, not days, dates, or priority. A [rule](Rules) whose dates are past, or
+  one a higher rule outranks, is named too. A rule without shows isn't.
 - **From** and **To** can't be the same time. Nothing is saved until one of them
   changes.
 

@@ -21,6 +21,8 @@ export interface ProgrammingBlockTable {
    * and the block is still known to have taken no turn.
    */
   reservation_id: string | null;
+  /** Set on a block the infomercial window aired, which took no turn either. */
+  infomercial_window: SqliteBoolean;
   source_kind: ProgrammingBlockSourceKind;
   media_collection_id: string | null;
   media_item_id: string | null;

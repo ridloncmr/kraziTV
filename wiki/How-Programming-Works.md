@@ -61,12 +61,34 @@ it too, at the places kraziTV found or you set in [Break Finder](Break-Finder).
 - **Every clip airs before one repeats**, in a shuffled order, and only in the
   hours you gave it.
 - **A turn counts the shows, not the ads.** Three episodes are still three.
-- **Breaks make room for a [special](Specials).** They get shorter, or go away,
-  when a show would not fit before it otherwise. Programs inside a special have
+- **Breaks make room for a [special](Specials).** In the three hours before one,
+  they get shorter, or go away, when a show would not fit before it otherwise. Programs inside a special have
   no breaks.
 
 Breaks are decided along with the schedule, three days ahead, so the guide has
 the right times. It lists the shows and never a clip.
+
+## Infomercials
+
+Put something in a channel's **Infomercials** bucket and it airs every day between
+**From** and **To**, in place of your shows. That is 2 AM to 5 AM until you
+[change it](Breaks#infomercials).
+
+- **The show on the air at From finishes first.** If that leaves the channel off
+  the half hour, one long block of ads brings it back, and infomercials start on the
+  half hour from then on. Without commercials or filler, or with **Line up with the
+  clock** on **Never**, there is no long block and they start when they start.
+- **Infomercials win over your [rules](Rules).** A rule that covers those hours
+  chooses nothing until they are over.
+- **[Specials](Specials) win over infomercials.** A special airs at its exact time,
+  and infomercials go on after it.
+- **Every infomercial airs before one repeats**, in a shuffled order.
+- **The last one ends by To.** When the next one would not, your shows start
+  early, and that infomercial goes first the next day.
+- **Your shows pick up where they left off**, at the episode they would have played.
+
+A channel with nothing in the bucket, or nothing short enough for the time between
+**From** and **To**, plays its shows straight through.
 
 ## Shows that cannot air
 

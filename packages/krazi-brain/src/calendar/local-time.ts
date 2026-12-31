@@ -28,22 +28,23 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
-// Offsets already read at the start of UTC hours, by timezone. Generation asks
-// for the same few days' offsets thousands of times a run, and reading each from
-// a formatter took up to half its time. A year adds under 9,000 to a timezone.
-const offsetsByHour = new Map<string, Map<number, number>>();
+// Offsets already read, by timezone: at the start of UTC hours, and at the
+// minutes of an hour the clocks change in. Generation asks for the same few days'
+// offsets thousands of times a run, and reading each from a formatter took up to
+// half its time. A year adds under 9,000 to a timezone.
+const knownOffsets = new Map<string, Map<number, number>>();
 
-/** Reads the offset at the start of a UTC hour, from the formatter only once. */
-function offsetAtHour(hour: number, timeZone: string): number {
-  let offsets = offsetsByHour.get(timeZone);
+/** Reads the offset at the start of a minute, from the formatter only once. */
+function offsetAtMinute(minute: number, timeZone: string): number {
+  let offsets = knownOffsets.get(timeZone);
   if (offsets === undefined) {
     offsets = new Map();
-    offsetsByHour.set(timeZone, offsets);
+    knownOffsets.set(timeZone, offsets);
   }
-  let offset = offsets.get(hour);
+  let offset = offsets.get(minute);
   if (offset === undefined) {
-    offset = readOffset(hour, timeZone);
-    offsets.set(hour, offset);
+    offset = readOffset(minute, timeZone);
+    offsets.set(minute, offset);
   }
   return offset;
 }
@@ -108,10 +109,10 @@ function readDay(number: number): Pick<LocalTime, "date" | "weekday"> {
  */
 export function offsetAt(instant: number, timeZone: string): number {
   const hour = Math.floor(instant / HOUR_MS) * HOUR_MS;
-  const offset = offsetAtHour(hour, timeZone);
-  return offset === offsetAtHour(hour + HOUR_MS, timeZone)
+  const offset = offsetAtMinute(hour, timeZone);
+  return offset === offsetAtMinute(hour + HOUR_MS, timeZone)
     ? offset
-    : readOffset(Math.floor(instant / MINUTE_MS) * MINUTE_MS, timeZone);
+    : offsetAtMinute(Math.floor(instant / MINUTE_MS) * MINUTE_MS, timeZone);
 }
 
 /** The `YYYY-MM-DD` calendar date before `date`. */

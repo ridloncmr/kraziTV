@@ -43,7 +43,8 @@ async function startServer(
 ): Promise<Server> {
   // Deterministic sources so responses can be asserted exactly.
   const ids = [...(options.ids ?? ["collection-001", "collection-002"])];
-  const now = scriptedClock(options.times ?? [FIXTURE_TIME]);
+  // Startup reads the clock once itself, to look for infomercials still to come.
+  const now = scriptedClock([FIXTURE_TIME, ...(options.times ?? [])]);
   const { server } = await startTestServer({
     seed: async (db) => {
       await db.insertInto("media_roots").values(rootFixture).execute();
