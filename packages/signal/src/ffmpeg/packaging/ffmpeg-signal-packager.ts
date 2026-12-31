@@ -1,3 +1,5 @@
+import { accessSync, constants } from "node:fs";
+
 import {
   assertPositiveSafeInteger,
   type ProcessSpawner,
@@ -7,6 +9,7 @@ import {
   buildFfmpegArguments,
   sessionBacklogMs,
 } from "./arguments/ffmpeg-arguments.js";
+import { escapeFilterValue } from "./arguments/escape-filter-value.js";
 import { standInCard } from "./arguments/stand-in-card.js";
 import { FfmpegProcess } from "../process/ffmpeg-process.js";
 import type { PlannedProcess, ReadinessTimeout } from "./session/contracts.js";
@@ -45,6 +48,13 @@ type FfmpegSignalPackagerDependencies = {
    * FFmpeg process starts so a missing file prepares a stand-in instead.
    */
   isMediaPresent: (mediaPath: string) => Promise<boolean>;
+  /**
+   * Whether a channel's logo can be read; unset looks on disk. Synchronous,
+   * because a tune's first item has nowhere to wait, and safe because the logo is
+   * one small file in kraziTV's own data folder. Never ask it about media, which
+   * may be on a drive that is asleep.
+   */
+  isLogoPresent?: (logoPath: string) => boolean;
   timers: TimerScheduler;
   /** Times how long a first viewer's tune is held for the burst backlog. */
   clock: Clock;
@@ -218,7 +228,9 @@ export class FfmpegSignalPackager implements SignalPackager {
   /**
    * Plans one item and logs the plan with its reasons before its FFmpeg
    * process, so a log explains every picture aired; a software retry logs a
-   * second one. An item with none before it is its session's first.
+   * second one. An item with none before it is its session's first. A bug whose
+   * logo is gone is left out here, because FFmpeg would end over it and the plan
+   * would say a logo is drawn.
    */
   private planItem(
     item: SignalPlayoutItem,
@@ -226,7 +238,12 @@ export class FfmpegSignalPackager implements SignalPackager {
     previous: PackagingPlan | undefined,
     encoder = this.currentEncoder(),
   ): PackagingPlan {
-    const plan = planPackaging(item, {
+    const logoMissing = this.isLogoMissing(item);
+    if (logoMissing) {
+      this.dependencies.logger.warn("station_logo_missing", itemContext(item));
+    }
+    const planned = logoMissing ? { ...item, stationBug: undefined } : item;
+    const plan = planPackaging(planned, {
       profile,
       encoder,
       startsSession: previous === undefined,
@@ -234,6 +251,13 @@ export class FfmpegSignalPackager implements SignalPackager {
     });
     this.logPlan(item, plan);
     return plan;
+  }
+
+  /** Whether an item carries a bug that cannot be drawn. */
+  private isLogoMissing(item: SignalPlayoutItem): boolean {
+    if (item.kind === "off_air" || item.stationBug === undefined) return false;
+    const isPresent = this.dependencies.isLogoPresent ?? isReadable;
+    return !isPresent(item.stationBug.logoPath);
   }
 
   /** Logs a plan under the item it airs for, never its media path. */
@@ -309,10 +333,31 @@ export class FfmpegSignalPackager implements SignalPackager {
       ffmpegPath: this.dependencies.ffmpegPath,
       terminationGraceMs: this.dependencies.terminationGraceMs,
       diagnosticContext: itemContext(item),
-      // FFmpeg names its input in errors; logs must never carry the path.
-      redactions: item.kind === "program" ? [item.mediaPath] : [],
+      redactions: privatePaths(item),
     });
     this.dependencies.logger.info("ffmpeg_process_started", itemContext(item));
     return process;
+  }
+}
+
+/**
+ * The paths FFmpeg may name in its messages, which logs must never carry. An
+ * error in the filters quotes the logo's as the filters spell it.
+ */
+function privatePaths(item: SignalPlayoutItem): string[] {
+  if (item.kind === "off_air") return [];
+  const logoPath = item.stationBug?.logoPath;
+  return logoPath === undefined
+    ? [item.mediaPath]
+    : [item.mediaPath, logoPath, escapeFilterValue(logoPath)];
+}
+
+/** Any error counts as missing, because a program without its bug still airs. */
+function isReadable(path: string): boolean {
+  try {
+    accessSync(path, constants.R_OK);
+    return true;
+  } catch {
+    return false;
   }
 }

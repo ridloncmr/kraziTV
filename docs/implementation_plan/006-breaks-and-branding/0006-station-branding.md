@@ -602,14 +602,17 @@ software and on a graphics chip.
   [in]<picture>[picture];
   movie=<logo>:format_name=png_pipe,<fit>,format=rgba,
   colorchannelmixer=aa=<opacity>,scale=out_color_matrix=<matrix>,
-  format=yuva420p,scale[bug];
+  format=yuva420p,setparams=colorspace=unknown,
+  scale=in_color_matrix=<matrix>[bug];
   [picture][bug]overlay=<offset>
   ```
 
-- Keep that order and the last, bare `scale`. Without either one, FFmpeg 7.1,
-  which the Docker image ships, converts the show's colors to the logo's matrix.
+- Keep that order and the last two filters. Without any one of them, FFmpeg 7.1,
+  which the Docker image ships, converts some shows' colors to the logo's matrix.
   FFmpeg 6.1 does not, so a run on 6.1 alone does not catch it. Say so in a
-  comment, because the `scale` looks useless.
+  comment, because the end looks useless. BRAND-001 ended with a bare `scale`,
+  which left RGB sources to the logo's matrix; hiding it from FFmpeg covers those
+  too, so nothing needs to know which files are RGB.
 - `<fit>` keeps the logo's shape inside the plan's box and each side even and at
   least 2 pixels. A logo may be 4096 pixels by 1, and FFmpeg 6.1 exits when a side
   rounds to 0. For a box of `W` by `H`:
@@ -835,7 +838,7 @@ both move code in the argument builder. BRAND-002 for the built-in files.
   merges second rebases.
 - Draw the logo with BRAND-007's filter text, not a second copy of it: the
   picture's chain first, `movie` with `format_name=png_pipe` and an escaped path,
-  its fit that keeps each side at least 2 pixels, and its last, bare `scale`. If
+  its fit that keeps each side at least 2 pixels, and its last two filters. If
   BRAND-007 has not merged, put that text in its own file in `arguments/`, where
   BRAND-007 can import it.
 - Every render is BT.709 and tagged so, and `<matrix>` is always `bt709`. A 1080p
