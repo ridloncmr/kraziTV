@@ -62,6 +62,16 @@ export function planStationBug(
   };
 }
 
+/** The same plan with no bug, for an item starting again whose logo is gone. */
+export function withoutStationBug(plan: PackagingPlan): PackagingPlan {
+  const bugless = {
+    ...plan,
+    reasons: plan.reasons.filter(({ rule }) => rule !== "station_bug"),
+  };
+  delete bugless.stationBug;
+  return bugless;
+}
+
 /**
  * Guesses the color matrix the picture is stored in from its size, as players
  * do for a file that does not say. It goes by the stored frame, because scaling
