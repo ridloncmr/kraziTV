@@ -33,15 +33,16 @@ describe("what an item gives up to bring the broadcast back on schedule", () => 
     });
   });
 
-  it("takes it off a black tail first, which it never removes", () => {
+  it("takes all of it off a black tail and not the media, and never removes the tail", () => {
     const tailed = { ...show, blackTailMs: 300 };
-    expect(shortenedItem(tailed, 120)).toEqual({ ...tailed, blackTailMs: 180 });
-    expect(shortenedItem(tailed, 450)).toEqual({ ...tailed, blackTailMs: 1 });
+    const barely = { ...show, blackTailMs: 40 };
+    expect(shortenedItem(tailed, 160)).toEqual({ ...tailed, blackTailMs: 140 });
+    expect(shortenedItem(barely, 60)).toEqual({ ...barely, blackTailMs: 1 });
   });
 
   it("takes all of it off off-air time", () => {
-    expect(shortenedItem(offAirSignalItem(), 450)).toEqual(
-      offAirSignalItem({ airtimeMs: 59_550 }),
+    expect(shortenedItem(offAirSignalItem(), 160)).toEqual(
+      offAirSignalItem({ airtimeMs: 59_840 }),
     );
   });
 

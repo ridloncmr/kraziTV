@@ -32,13 +32,13 @@ const PART_MS = 3_003;
 const SHOW_MS = JOINS * 1_100;
 /** Mean luma every show frame is above and every clip frame below. */
 const SHOW_FLOOR = 180;
-/** The lag of about four joins with nothing to make up for it. */
+/** The lag of about four joins with nothing to give it back. */
 const MAX_LAG_MS = 150;
 /**
- * The same where nothing but whole programs air. They give up their ends only
- * past a fifth of a second, which seven joins of them add up to.
+ * The same for a channel of whole programs, which give up their ends only past a
+ * fifth of a second, and for black and off-air time, which add the most.
  */
-const MAX_PROGRAMS_LAG_MS = 320;
+const MAX_SLOW_LAG_MS = 320;
 
 interface MediaFile {
   path: string;
@@ -118,9 +118,9 @@ function wholeProgram(index: number, at: number, tailMs = 0): SelectedProgram {
   });
 }
 
-/** One clip on the show's canvas. */
-function clip(index: number, at: number): SelectedProgram {
-  const { path, facts, airtimeMs } = fileAt(clips, index);
+/** The `nth` clip, on the show's canvas. */
+function clip(index: number, at: number, nth: number): SelectedProgram {
+  const { path, facts, airtimeMs } = fileAt(clips, nth);
   return program("show", path, at, airtimeMs, {
     position: index,
     mediaItemId: `clip-${index}`,
@@ -174,15 +174,17 @@ function framesPerPart(capture: Buffer): number[] {
 }
 
 describe("real FFmpeg lag", () => {
-  it("leaves a viewer no further behind the schedule after forty joins than after a few", async () => {
+  it("does not add up over forty joins, and costs a show in breaks no frame", async () => {
     const [withBreaks, programsOnly, withBlack] = await Promise.all([
       recordLag((index, at) =>
-        index % 3 === 0 ? showPart(index, at, index / 3) : clip(index, at),
+        index % 3 === 0
+          ? showPart(index, at, index / 3)
+          : clip(index, at, index - Math.ceil(index / 3)),
       ),
       recordLag(wholeProgram),
       recordLag((index, at) => {
-        if (index % 4 === 0) return wholeProgram(index, at, 500);
-        if (index % 4 !== 2) return clip(index, at);
+        if (index % 4 === 1) return wholeProgram(index, at, 500);
+        if (index % 4 !== 3) return clip(index, at, index / 2);
         return {
           kind: "off_air",
           channelId: CHANNEL,
@@ -193,16 +195,17 @@ describe("real FFmpeg lag", () => {
         };
       }),
     ]);
-    const lags = [withBreaks, programsOnly, withBlack].map(({ lagsMs }) =>
-      lagsMs.map(Math.round),
-    );
-    if (process.env.LAG_SAVE) for (const [i, r] of [withBreaks, programsOnly, withBlack].entries()) (await import("node:fs")).writeFileSync(`${process.env.LAG_SAVE}-${i}.ts`, r.capture);
-    console.log(lags.map((ms) => ms.join(" ")).join("\n"));
-
-    expect(Math.max(...(lags[0] ?? []))).toBeLessThan(MAX_LAG_MS);
-    expect(Math.max(...(lags[2] ?? []))).toBeLessThan(MAX_LAG_MS);
-    expect(Math.max(...(lags[1] ?? []))).toBeLessThan(MAX_PROGRAMS_LAG_MS);
-    expect(Math.min(...lags.flat())).toBeGreaterThan(-MAX_LAG_MS);
+    for (const [channel, limitMs] of [
+      [withBreaks, MAX_LAG_MS],
+      [programsOnly, MAX_SLOW_LAG_MS],
+      [withBlack, MAX_SLOW_LAG_MS],
+    ] as const) {
+      console.log(channel.lagsMs.map(Math.round).join(" "));
+      expect(channel.lagsMs).toHaveLength(JOINS - 1);
+      expect(Math.max(...channel.lagsMs)).toBeLessThan(limitMs);
+      // Nor does giving time back ever eat into what the viewer has in hand.
+      expect(Math.min(...channel.lagsMs)).toBeGreaterThan(-MAX_LAG_MS);
+    }
     for (const { capture } of [withBreaks, programsOnly]) {
       expectContinuousCounters(capture);
       expect(longestSoundHoleMs(capture)).toBeLessThan(MAX_SOUND_HOLE_MS);

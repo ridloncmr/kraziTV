@@ -17,21 +17,21 @@ const SHOW_ALLOWANCE_MS = 200;
  * An item cut short at its end so that the broadcast, `behindMs` behind the
  * schedule, is back on it when the item is over. Every FFmpeg process sends a
  * little more than it was asked for, and nothing else gives that back
- * (ADR 0021). Black and off-air time give up all of it, since they lose nothing.
+ * (ADR 0021). Black and off-air time give up all of it, because they lose nothing
+ * and add the most: their near-silent sound leaves up to 0.1 s after each.
  */
 export function shortenedItem(
   item: SignalPlayoutItem,
   behindMs: DurationMs,
 ): SignalPlayoutItem {
-  if (behindMs <= 0) return item;
+  if (behindMs <= 0 || airtimeMsOf(item) < SHORTEST_SHORTENED_MS) return item;
   if (item.kind === "off_air") {
-    return { ...item, airtimeMs: Math.max(1, item.airtimeMs - behindMs) };
+    return { ...item, airtimeMs: item.airtimeMs - behindMs };
   }
   if (item.blackTailMs > 0) {
     // Some of the tail always stays, because having one decides the encoding.
     return { ...item, blackTailMs: Math.max(1, item.blackTailMs - behindMs) };
   }
-  if (item.playDurationMs < SHORTEST_SHORTENED_MS) return item;
   const isClip = item.canvasSource !== null;
   const owedMs = isClip ? behindMs : Math.max(0, behindMs - SHOW_ALLOWANCE_MS);
   return {
