@@ -344,13 +344,14 @@ describe("real FFmpeg break", () => {
     expectWholeAds(frames.slice(breaksOff, returns), files);
     const resumed = frames.slice(returns);
     expect(resumed.length).toBeGreaterThan(4 * FPS);
-    expectInSync(capture, expectFramesFrom(resumed, showLuma, leftAt), leftAt);
-    // Nothing of the ads' gain stays on the show.
+    // As loud as it left. Checked before its sync, which takes a much quieter
+    // tone for a quiet moment.
     const leftS = frames[breaksOff]?.atS ?? Number.NaN;
     const returnedS = resumed[0]?.atS ?? Number.NaN;
     const before = loudnessLufs(capture, { fromS: 0, toS: leftS - 1 });
     const after = loudnessLufs(capture, { fromS: returnedS + 1, toS: 1e6 });
     expect(Math.abs(after - before)).toBeLessThan(1);
+    expectInSync(capture, expectFramesFrom(resumed, showLuma, leftAt), leftAt);
 
     // Delivery pauses for seconds before each splice, while the viewer plays
     // what they hold: never less in the break than as it began, which is the
