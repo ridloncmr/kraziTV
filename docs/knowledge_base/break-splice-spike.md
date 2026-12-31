@@ -228,10 +228,22 @@ Measured on 2026-12-31 for CLOCK-014, at commit `4205a240`: three channels at
 
 What that costs, worked out from the code and not run for a day:
 
-- **A player that reads only as fast as it plays** leaves the extra on the
-  server, whose queue for one viewer holds 32 MiB. At 30 joins an hour that
-  viewer is cut off after about a day at 11 Mbps, or a day and a half at
-  8 Mbps, and must tune again. Whether Plex reads like that is not known.
+- **A player that reads only as fast as it plays is cut off in about 8 hours to
+  a day and a half**, and must tune again. The server's queue for one viewer
+  holds 32 MiB, and the extra is not alone in it: a viewer is always sent ahead,
+  by 13 to 16.3 s in the recorded break. What the player does not keep itself
+  waits in the queue. Worked out at 30 joins an hour, which add 1 s an hour, from
+  the 16.3 s peak and leaving out the network's own buffers, which would help:
+
+  | The player itself keeps | Cut off at 11 Mbps | Cut off at 8 Mbps |
+  | ----------------------- | ------------------ | ----------------- |
+  | Nothing                 | About 8 h          | About 17 h        |
+  | 10 s                    | About 18 h         | About 28 h        |
+  | All 16.3 s              | About 25 h         | About 34 h        |
+
+  A higher bitrate or more joins an hour bring it sooner. Whether Plex reads like
+  that, and how much it keeps, is not known.
+
 - **TV in the browser** reads everything at once, so the extra is in the
   browser's memory.
 - **An item that crashes and is started again** can skip up to half a second,
@@ -243,8 +255,18 @@ enough, because the picture is rounded up to a whole frame too, 21 ms on average
 at 23.976 fps. The session has to know how far the output runs past the schedule
 and, once that reaches a frame, make the next process's output that much shorter.
 It knows that when it prepares an item, but the change is in the session and in
-the arguments, and it takes a frame or two off the end of some items. It needs a
-ticket of its own, checked by the measurement above.
+the arguments, and it takes a frame or two off the end of some items. FIX-051
+is that ticket, checked by the measurement above.
+
+When FIX-051 lands it must also update what describes the lag as present:
+
+- [ADR 0025](../adrs/0025-breaks-inside-a-schedule-entry.md): the 2026-12-31 note
+  under **Status**, and the bullet on the timeline's growth under
+  **Consequences**.
+- This section.
+- The row under **Left For The Owner** in the
+  [run order](../implementation_plan/006-breaks-and-branding/README.md) about
+  leaving a channel playing on Plex for a day.
 
 A boundary that comes 3 to 5 s late is a separate, older cause. Earlier
 checks, not repeated here, found it leaves the viewer 1.1 to 3.2 s behind until

@@ -1139,8 +1139,7 @@ than 0.95 s.
 
 The times are the longest one picture stayed at a splice, one play each. Every
 join also puts a viewer who stays tuned about 33 ms further behind, between
-ordinary programs too. It does not move the schedule. Its cure needs a ticket of
-its own:
+ordinary programs too. It does not move the schedule. FIX-051 is its cure:
 [the lag at each join](../../knowledge_base/break-splice-spike.md#the-lag-at-each-join).
 Left for the owner: Plex. Not tried by anyone: 1080p at 60 fps with breaks, a
 graphics chip with breaks at 1080p in a browser, and a regeneration during a

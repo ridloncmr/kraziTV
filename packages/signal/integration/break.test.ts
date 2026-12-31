@@ -52,8 +52,12 @@ const AT_ONCE_MS = 200;
 const SHOW_FLOOR = 75;
 /** How far encoding may move a frame's mean luma. The show steps by more. */
 const LUMA_TOLERANCE = 2;
-/** The show's frames step through this many brightnesses, so each is told from its neighbours. */
-const SHOW_LUMA = "eq=eval=frame:brightness='mod(n,16)*0.03-0.1'";
+/**
+ * Steps a show through 16 brightnesses, so each frame is told from its
+ * neighbours. Every 40 frames it skips five, so the order repeats only after
+ * 640 frames and a show that returns a whole round out is caught too.
+ */
+const SHOW_LUMA = "eq=eval=frame:brightness='mod(n+5*floor(n/40),16)*0.03-0.1'";
 
 type FrameRate = typeof FILM;
 interface MediaFile {
@@ -81,7 +85,7 @@ beforeAll(async () => {
     dvd: makeAd("dvd", 720, 480, NTSC, 5_000, 0.3),
     small: makeAd("small", 512, 384, FILM, 4_000, 0.4),
     pal: makeAd("pal", 640, 480, PAL, 6_000, 0.2),
-    hd: makeAd("hd", 1280, 720, NTSC, 5_000, 0.35),
+    hd: makeAd("hd", 1280, 720, NTSC, 6_000, 0.35),
     fullHd: makeAd("full-hd", 1920, 1080, NTSC, 4_000, 0.25),
   };
   longAd = makeAd("long", 640, 480, NTSC, 30_000, 0.3);
