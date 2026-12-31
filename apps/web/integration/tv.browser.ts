@@ -183,6 +183,80 @@ for (const { start, leadS } of [
   });
 
 /**
+ * Notes every picture TV shows from here on: when it came, and how bright its
+ * middle is, from 0 to 255.
+ */
+function notePictures(video: Locator) {
+  return video.evaluateHandle((element: HTMLVideoElement) => {
+    const pictures: { atMs: number; brightness: number }[] = [];
+    const canvas = document.createElement("canvas").getContext("2d", {
+      willReadFrequently: true,
+    });
+    const note: VideoFrameRequestCallback = (atMs) => {
+      const { videoWidth, videoHeight } = element;
+      canvas?.drawImage(element, -videoWidth / 2, -videoHeight / 2);
+      const [brightness = Number.NaN] =
+        canvas?.getImageData(0, 0, 1, 1).data ?? [];
+      pictures.push({ atMs, brightness });
+      element.requestVideoFrameCallback(note);
+    };
+    element.requestVideoFrameCallback(note);
+    return pictures;
+  });
+}
+
+/**
+ * Plays a show, a break of two clips of other sizes and frame rates, and the
+ * show again, joined by SignalPackager with one FFmpeg process each, as a break
+ * airs. The show is light, its first clip gray, and its second dark.
+ */
+test("TV plays a show through a break and back without freezing", async ({
+  page,
+}) => {
+  const { server } = await startScheduleScenarioServer();
+  await injectBrowserApi(page, server);
+  await fulfillStream(page, "break.mpegts");
+  await page.goto("/");
+  await page
+    .getByLabel("Desktop programs")
+    .getByRole("button", { name: "TV", exact: true })
+    .click();
+  const tv = page.getByRole("region", { name: "TV", exact: true });
+  const video = tv.getByLabel("69 Example Channel");
+  const noted = await notePictures(video);
+
+  // The recording runs 13.7 s, its last 3.6 s back in the show.
+  await expect
+    .poll(
+      () => video.evaluate((element: HTMLVideoElement) => element.currentTime),
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThan(13);
+
+  const pictures = await noted.jsonValue();
+  const looks = pictures.map(({ brightness }) =>
+    brightness > 180 ? "show" : brightness > 112 ? "first clip" : "second clip",
+  );
+  expect(looks.filter((look, index) => look !== looks[index - 1])).toEqual([
+    "show",
+    "first clip",
+    "second clip",
+    "show",
+  ]);
+  const waits = pictures
+    .slice(1)
+    .map(({ atMs }, index) => atMs - (pictures[index]?.atMs ?? 0));
+  // A splice held a picture 83 ms at most when measured; CI may drop a few.
+  expect(Math.max(...waits)).toBeLessThan(500);
+  // One stretch of picture and sound, so TV had no hole to seek past.
+  expect(
+    await video.evaluate(
+      (element: HTMLVideoElement) => element.buffered.length,
+    ),
+  ).toBe(1);
+});
+
+/**
  * What Web Audio reads from TV while it plays the whole buffer again: the
  * loudest sample in each of the six channels the browser decoded, and in its
  * own fold to stereo, about every 20 ms.

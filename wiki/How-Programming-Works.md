@@ -61,8 +61,8 @@ it too, at the places kraziTV found or you set in [Break Finder](Break-Finder).
 - **Every clip airs before one repeats**, in a shuffled order, and only in the
   hours you gave it.
 - **A turn counts the shows, not the ads.** Three episodes are still three.
-- **Breaks make room for a [special](Specials).** They get shorter, or go away,
-  when a show would not fit before it otherwise. Programs inside a special have
+- **Breaks make room for a [special](Specials).** In the three hours before one,
+  they get shorter, or go away, when a show would not fit before it otherwise. Programs inside a special have
   no breaks.
 
 Breaks are decided along with the schedule, three days ahead, so the guide has
