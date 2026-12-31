@@ -63,10 +63,10 @@ type AttachOptions = PlannedProcess & {
   inspector?: OutputReadinessInspector;
 };
 
-/** The rest of a crashed item, and which restart in a row starts it. */
+/** The rest of an item that crashed or lost its logo, and which restart in a row starts it. */
 type PlannedRestart = { rest: SignalPlayoutItem; restartsInARow: number };
 
-/** Logged when a crashed item starts again, whether or not it had aired. */
+/** Logged when an item that crashed or lost its logo starts again, whether or not it had aired. */
 const RESTARTED = "signal_item_restarted";
 
 /** Owns one stable output while sequential FFmpeg processes serve its items. */
@@ -128,10 +128,10 @@ export class FfmpegSignalSession implements SignalSession {
    * to a process already producing packets. Resolves as soon as the process is
    * started: readiness is observed while the output is held. A hardware
    * process that fails or stays silent before its commit is replaced once by a
-   * software one under the same preparation (ADR 0023), and one that crashes in
-   * software is started again once; after that, a stand-in is held for that
-   * commit instead. A program whose media cannot be read prepares its stand-in
-   * instead of FFmpeg (ADR 0020), so even that boundary is seamless.
+   * software one under the same preparation (ADR 0023), and one that crashes, or
+   * loses its logo, in software is started again once; after that, a stand-in is
+   * held for that commit instead. A program whose media cannot be read prepares
+   * its stand-in instead of FFmpeg (ADR 0020), so even that boundary is seamless.
    */
   async prepare(item: SignalPlayoutItem): Promise<SignalPreparation> {
     this.assertRunning();
