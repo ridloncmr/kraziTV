@@ -179,6 +179,7 @@ describe("ChannelWorker following-item transitions", () => {
         airsAt: 10_000,
         playDurationMs: 10_000,
         blackTailMs: 0,
+        stopsMidMedia: false,
       },
     ]);
     expect(setup.coordinator.calls).toEqual([]);

@@ -75,6 +75,11 @@ type ProgramSignalItem = {
    * its airtime, so the signal stays continuous to the boundary.
    */
   blackTailMs: DurationMs;
+  /**
+   * Whether its media has more after this item ends. A part of a program goes on
+   * after its break from exactly there, so none of its end may be left out.
+   */
+  stopsMidMedia: boolean;
 };
 
 /**

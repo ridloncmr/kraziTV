@@ -183,6 +183,7 @@ export const programmingBlockFixture: Insertable<ProgrammingBlockTable> = {
   ended_by_edit: 0,
   winning_rule_id: null,
   reservation_id: null,
+  infomercial_window: 0,
   context_key: "default",
   setting_origins: JSON.stringify({
     ordinary: "assignment",

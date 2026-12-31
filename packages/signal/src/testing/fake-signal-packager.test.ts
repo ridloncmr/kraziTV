@@ -22,6 +22,7 @@ const item = (scheduleEntryId: string): SignalPlayoutItem => ({
   airsAt: 0,
   playDurationMs: 30_000,
   blackTailMs: 0,
+  stopsMidMedia: false,
 });
 
 describe("FakeSignalPackager", () => {

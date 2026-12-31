@@ -29,6 +29,7 @@ import { programmingRulesMigration } from "./024-programming-rules.js";
 import { reservationsMigration } from "./027-reservations.js";
 import { programmingRevisionMigration } from "./030-programming-revision.js";
 import { pendingRebuildMigration } from "./058-pending-rebuild.js";
+import { infomercialBlocksMigration } from "./059-infomercial-blocks.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -43,7 +44,7 @@ const SPECIAL = "channel-special";
 async function legacyLoops() {
   const { db } = await openTestDatabase();
   const legacy = db as Kysely<unknown>;
-  // Later migrations roll back first; 021 drops what 022 and 023 added.
+  // Later migrations roll back first; 021 drops what 022, 023, and 059 added.
   await pendingRebuildMigration.down?.(legacy);
   await programmingRevisionMigration.down?.(legacy);
   await reservationsMigration.down?.(legacy);
@@ -238,6 +239,7 @@ describe("021_source_assignments", () => {
     await reservationsMigration.up(db as Kysely<unknown>);
     await programmingRevisionMigration.up(db as Kysely<unknown>);
     await pendingRebuildMigration.up(db as Kysely<unknown>);
+    await infomercialBlocksMigration.up(db as Kysely<unknown>);
     const schedules = new ScheduleService(db, {
       now: () => FIXTURE_TIME,
       createId: sequentialIds("next"),

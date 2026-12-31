@@ -56,6 +56,7 @@ function previewTurn(
   const startsAt = programs[0]?.startsAt ?? null;
   return {
     assignmentId: "assignment",
+    isInfomercialWindow: false,
     member: {
       kind: "collection",
       mediaCollectionId: "favorites",
