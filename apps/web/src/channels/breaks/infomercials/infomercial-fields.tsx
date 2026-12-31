@@ -30,10 +30,11 @@ export function toInfomercialWindow({
 
 /**
  * When a channel airs its infomercials and whether the guide names them, below
- * what the bucket holds. A time is saved once its field is left, or on Enter:
- * 10:30 PM is 1 AM on the way, and each save rebuilds the schedule. Then one the
- * same as the other stays in its field, refused, and an empty one goes back to
- * what is saved.
+ * what the bucket holds. The times are saved once the focus leaves both, or on
+ * Enter, because each save rebuilds the schedule: 10:30 PM is 1 AM on the way,
+ * and one end moved past the other makes a window of most of a day. Only then
+ * is one the same as the other refused, staying in its field, and an empty
+ * one put back to what is saved.
  */
 export function InfomercialFields({
   contents,
@@ -83,7 +84,9 @@ export function InfomercialFields({
         {infomercialWindowWords(contents, window)}
       </p>
       <div
-        onBlur={save}
+        onBlur={({ currentTarget, relatedTarget }) => {
+          if (!currentTarget.contains(relatedTarget)) save();
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter") save();
         }}
