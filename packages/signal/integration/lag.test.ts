@@ -27,7 +27,7 @@ const FAST = { num: 60, den: 1 };
 const SLOW = { num: 10, den: 1 };
 /** How far ahead the next FFmpeg process starts; production uses the same. */
 const PREPARE_LEAD_MS = 3_000;
-const JOINS = Number(process.env.LAG_JOINS ?? 40);
+const JOINS = 40;
 /** What a slow show plays between breaks, and what each clip in one airs for. */
 const SLOW_PART_MS = 3_517;
 const NTSC_CLIP_MS = 3_011;
@@ -282,46 +282,50 @@ function framesPerPart(capture: Buffer): number[] {
 }
 
 describe("real FFmpeg lag", () => {
-  it("does not add up over forty joins, and costs a show in breaks no frame", async () => {
-    const [withBreaks, programsOnly, withBlack, slow, changing] =
-      await Promise.all([
-        recordLag(showWithBreaksOf(clips, 2)),
-        recordLag((index, at) => wholeProgram(index, at)),
-        recordLag((index, at) => {
-          if (index % 4 === 1) return wholeProgram(index, at, 500);
-          if (index % 4 !== 3) return clip(index, at, index / 2);
-          return {
-            kind: "off_air",
-            channelId: CHANNEL,
-            scheduleRevision: 7,
-            message: "Programming resumes at 8:00 PM",
-            startsAt: at,
-            endsAt: at + 3_500,
-          };
-        }),
-        recordLag(slowShowItem),
-        recordLag(changingRateItem),
-      ]);
-    for (const [channel, limitMs] of [
-      [withBreaks, MAX_LAG_MS],
-      [programsOnly, MAX_LAG_MS],
-      [withBlack, MAX_SLOW_LAG_MS],
-      [slow, MAX_SLOW_LAG_MS],
-      [changing, MAX_SLOW_LAG_MS],
-    ] as const) {
-      console.log(channel.lagsMs.map(Math.round).join(" "));
-      expect(channel.lagsMs).toHaveLength(JOINS - 1);
-      expect(Math.max(...channel.lagsMs)).toBeLessThan(limitMs);
-      // Nor does giving time back ever eat into what the viewer has in hand.
-      expect(Math.min(...channel.lagsMs)).toBeGreaterThan(-MAX_LAG_MS);
-    }
-    for (const { capture } of [withBreaks, programsOnly]) {
-      expectContinuousCounters(capture);
-      expect(longestSoundHoleMs(capture)).toBeLessThan(MAX_SOUND_HOLE_MS);
-    }
-    // Only clips gave anything up: every part of the show aired whole.
-    expectWholeParts(withBreaks.capture, Math.floor(JOINS / 3) + 1);
-  }, JOINS * 6_000);
+  it(
+    "does not add up over forty joins, and costs a show in breaks no frame",
+    async () => {
+      const [withBreaks, programsOnly, withBlack, slow, changing] =
+        await Promise.all([
+          recordLag(showWithBreaksOf(clips, 2)),
+          recordLag((index, at) => wholeProgram(index, at)),
+          recordLag((index, at) => {
+            if (index % 4 === 1) return wholeProgram(index, at, 500);
+            if (index % 4 !== 3) return clip(index, at, index / 2);
+            return {
+              kind: "off_air",
+              channelId: CHANNEL,
+              scheduleRevision: 7,
+              message: "Programming resumes at 8:00 PM",
+              startsAt: at,
+              endsAt: at + 3_500,
+            };
+          }),
+          recordLag(slowShowItem),
+          recordLag(changingRateItem),
+        ]);
+      for (const [channel, limitMs] of [
+        [withBreaks, MAX_LAG_MS],
+        [programsOnly, MAX_LAG_MS],
+        [withBlack, MAX_SLOW_LAG_MS],
+        [slow, MAX_SLOW_LAG_MS],
+        [changing, MAX_SLOW_LAG_MS],
+      ] as const) {
+        console.log(channel.lagsMs.map(Math.round).join(" "));
+        expect(channel.lagsMs).toHaveLength(JOINS - 1);
+        expect(Math.max(...channel.lagsMs)).toBeLessThan(limitMs);
+        // Nor does giving time back ever eat into what the viewer has in hand.
+        expect(Math.min(...channel.lagsMs)).toBeGreaterThan(-MAX_LAG_MS);
+      }
+      for (const { capture } of [withBreaks, programsOnly]) {
+        expectContinuousCounters(capture);
+        expect(longestSoundHoleMs(capture)).toBeLessThan(MAX_SOUND_HOLE_MS);
+      }
+      // Only clips gave anything up: every part of the show aired whole.
+      expectWholeParts(withBreaks.capture, Math.floor(JOINS / 3) + 1);
+    },
+    JOINS * 6_000,
+  );
 
   it("does not add up, or cost the show a frame, when no clip of its breaks can air", async () => {
     const [missing, cutOff, longCutOff, barelyShort] = await Promise.all([

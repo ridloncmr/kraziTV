@@ -240,16 +240,17 @@ Channels at 320x240 aired side by side, items mostly 3 to 3.5 s long, one run ea
 in software. The figures are how far behind the schedule a viewer was at a join,
 counted from the first:
 
-| What aired                                                         | Joins | Before, at the last join | Now, at worst | Now, at the last join |
-| ------------------------------------------------------------------ | ----- | ------------------------ | ------------- | --------------------- |
-| A 23.976 fps show and two clips a break, of 25, 29.97, and 60 fps  | 40    | 1.37 s                   | 0.11 s        | 0.04 s                |
-| Whole programs of 23.976, 25, 29.97, and 60 fps                    | 40    | 1.65 s                   | 0.07 s        | 0.02 s                |
-| Clips, a program with a black tail, and off-air time, by turns     | 40    | 2.68 s                   | 0.26 s        | 0.26 s                |
-| A silent 10 fps show with one clip a break                         | 40    | Not measured             | 0.18 s        | None                  |
-| A show and four clips a break, all missing                         | 44    | Not measured             | 0.16 s        | 0.08 s                |
-| The same with 3 s clips cut to a quarter, whose last frame is held | 44    | Not measured             | 0.16 s        | 0.06 s                |
-| The same with 7 s clips cut to a quarter, so a card follows        | 24    | Not measured             | 0.71 s        | 0.32 s                |
-| Programs with 20 ms of black tail                                  | 44    | Not measured             | 0.09 s        | 0.07 s                |
+| What aired                                                         | Joins | Before, at the last join    | Now, at worst | Now, at the last join |
+| ------------------------------------------------------------------ | ----- | --------------------------- | ------------- | --------------------- |
+| A 23.976 fps show and two clips a break, of 25, 29.97, and 60 fps  | 40    | 1.37 s                      | 0.11 s        | 0.04 s                |
+| Whole programs of 23.976, 25, 29.97, and 60 fps                    | 40    | 1.65 s                      | 0.07 s        | 0.02 s                |
+| Clips, a program with a black tail, and off-air time, by turns     | 40    | 2.68 s                      | 0.26 s        | 0.26 s                |
+| A 10 fps show with one clip a break                                | 40    | Still growing, 1.5 s at 182 | 0.12 s        | None                  |
+| Whole programs of 25 and 10 fps by turns, a clip after each        | 40    | Still growing, 3.9 s at 253 | 0.24 s        | 0.16 s                |
+| A show and four clips a break, all missing                         | 44    | Not measured                | 0.16 s        | 0.08 s                |
+| The same with 3 s clips cut to a quarter, whose last frame is held | 44    | Not measured                | 0.16 s        | 0.06 s                |
+| The same with 7 s clips cut to a quarter, so a card follows        | 24    | Not measured                | 0.71 s        | 0.32 s                |
+| Programs with 20 ms of black tail                                  | 44    | Not measured                | 0.09 s        | 0.07 s                |
 
 - **Every part of the 23.976 fps show aired whole**, 72 frames of 72, whatever its
   clips did.
@@ -260,6 +261,8 @@ counted from the first:
   change.
 - **Black and off-air time add the most**, up to 0.1 s each, because their
   near-silent sound shares packets. So the third channel swings the most.
+- The 10 fps rows' earlier figures are the challenge's, of a form of the cure that
+  let them add up.
 - A day on air was not run.
 
 A boundary that comes 3 to 5 s late is a separate, older cause. Earlier
