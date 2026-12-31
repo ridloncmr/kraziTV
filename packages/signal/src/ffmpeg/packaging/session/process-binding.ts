@@ -38,9 +38,10 @@ export type ProcessBindingEvents = {
 
 /**
  * What a process is to its item: the first try, the one software retry of a
- * hardware try that never aired (ADR 0023), or the card that covers for it.
+ * hardware try that never aired (ADR 0023), a restart after a crash (ADR 0020),
+ * or the card that covers for it.
  */
-export type ProcessRole = "item" | "retry" | "stand_in";
+export type ProcessRole = "item" | "retry" | "restart" | "stand_in";
 
 /** What a binding needs to forward, judge, and time one FFmpeg process. */
 type ProcessBindingOptions = {
@@ -52,6 +53,8 @@ type ProcessBindingOptions = {
   role: ProcessRole;
   /** Why a stand-in covers its item; none in any other role. */
   covers?: ItemFailure | undefined;
+  /** How many restarts in a row led to it; none for a first process. */
+  restartsInARow?: number | undefined;
   /** Where a prepared process's output waits for its commit; none for a live one. */
   held: HeldOutput | undefined;
   /** Where a live process's packets go: the broadcast. */
@@ -81,6 +84,8 @@ export class ProcessBinding {
   readonly role: ProcessRole;
   /** Why a stand-in covers its item; none in any other role. */
   readonly covers: ItemFailure | undefined;
+  /** How many restarts in a row led to it, none of which aired for long. */
+  readonly restartsInARow: number;
   readonly forwarder: MpegTsPacketForwarder;
   readonly context: LogContext;
   /** Whether it started as a preparation, its output held for a commit. */
@@ -91,8 +96,10 @@ export class ProcessBinding {
   committed: boolean;
   /** Set once the worker discarded the preparation, so a late end means nothing. */
   discarded = false;
-  /** Why the process ended or stayed silent before its commit, which that commit reports. */
+  /** Why the process failed before its commit, or before its card is due; the card reports it. */
   failure: unknown;
+  /** How much of the broadcast it has carried, each time it was on the air. */
+  airedMs: DurationMs = 0;
   /** Whether it ever produced usable output, which tells a stall from a slow start. */
   usableOutputSeen = false;
   /** Whether output still goes through the readiness inspector. */
@@ -127,6 +134,7 @@ export class ProcessBinding {
     this.plan = options.plan;
     this.role = options.role;
     this.covers = options.covers;
+    this.restartsInARow = options.restartsInARow ?? 0;
     this.held = options.held;
     this.prepared = options.held !== undefined;
     this.committed = !this.prepared;
@@ -194,6 +202,16 @@ export class ProcessBinding {
   }
 
   /**
+   * Leaves a failed process on the air for `delayMs`, while what it sent still
+   * plays, and then counts it as stalled, for the reason it failed.
+   */
+  outlast(delayMs: DurationMs, failure: unknown): void {
+    this.failure = failure;
+    this.watching = true;
+    this.stallIn(delayMs);
+  }
+
+  /**
    * Hides a stalled process behind its stand-in, sending what it writes to
    * `gate`. It has the rest of its airtime to recover, so no timer runs, but
    * its output is still judged: one that had not opened yet may be ready later.
@@ -213,20 +231,28 @@ export class ProcessBinding {
 
   /**
    * Takes the process off the broadcast: its timers stop, its finished
-   * packets go out, what it held is dropped, and it is stopped.
-   * `onStopFailure` is the caller's policy for a stop that fails: ignore it,
-   * end the session, or rethrow it to a caller that retries. A prepared process
-   * that was never committed is killed, because a cut waits for its stop before
-   * the next item can start, and on a busy machine FFmpeg's own ending took
-   * over a second of the viewer's time.
+   * packets go out, what it held is dropped, and it is stopped. Rejects when
+   * the stop fails, for a caller that retries it. A prepared process that was
+   * never committed is killed, because a cut waits for its stop before the next
+   * item can start, and on a busy machine FFmpeg's own ending took over a second
+   * of the viewer's time.
    */
-  release(onStopFailure: (error: unknown) => void): Promise<void> {
+  release(): Promise<void> {
     this.cancelReadiness();
     this.cancelStallWatch();
     this.pictureInspector = undefined;
     this.forwarder.detach();
     this.held?.discard();
-    return this.process.stop({ force: !this.committed }).catch(onStopFailure);
+    return this.process.stop({ force: !this.committed });
+  }
+
+  /**
+   * Releases it for good, whether or not it stops. It may be stuck in a read not
+   * even a kill ends, and that must not end a broadcast something else now feeds.
+   * The process logs the failure, and the session's `stop` tries again (ADR 0020).
+   */
+  retire(): void {
+    void this.release().catch(() => undefined);
   }
 
   /** Stops judging readiness, once the process's readiness no longer matters. */

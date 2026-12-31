@@ -1,6 +1,7 @@
 import { FfmpegSignalPackager } from "../ffmpeg/packaging/ffmpeg-signal-packager.js";
 import type { SignalSession } from "../signal-packager/contracts.js";
 import type { CurrentEncoder } from "../video-encoder/contracts.js";
+import { VIDEO_PID } from "../ffmpeg/mpeg-ts/mpeg-ts-packet-run.js";
 import { FakeClock } from "./fake-clock.js";
 import { FakeProcess, FakeProcessSpawner } from "./fake-process.js";
 import { MarkerReadinessInspector } from "./marker-readiness-inspector.js";
@@ -48,6 +49,7 @@ export const createPackagerHarness = (
 
   const packager = new FfmpegSignalPackager({
     isMediaPresent: presentMedia,
+    isLogoPresent: () => true,
     ffmpegPath: "ffmpeg",
     hasCatchUpRate: false,
     spawner,
@@ -67,6 +69,15 @@ export const usablePacket = (writer: string): Buffer => {
   packet.write(`usable-output ${writer}`, 20);
   return packet;
 };
+
+/** What a program writes when its media opens at last: its tables, then a whole keyframe. */
+export const opening = (): Buffer =>
+  Buffer.concat([
+    transportPacket({ pid: 0 }),
+    transportPacket({ pid: VIDEO_PID, keyframe: true }),
+    usablePacket("opened"),
+    transportPacket({ pid: VIDEO_PID, pesStart: true }),
+  ]);
 
 /** Lets a child write, and the session act on it. */
 export const write = async (

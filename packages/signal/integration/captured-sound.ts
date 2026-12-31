@@ -64,3 +64,57 @@ export function longestSoundHoleMs(capture: Buffer): number {
     .map((frame, index) => frame.startsS - (frames[index]?.endsS ?? 0));
   return Math.max(...holesS) * 1_000;
 }
+
+/** When a recording's tone comes back after each quiet moment of a tenth of a second or more, in seconds. */
+export function toneReturns(recording: Buffer): number[] {
+  const report = runFfmpeg(
+    [
+      ...["-i", "pipe:0", "-vn", "-af", "silencedetect=n=-30dB:d=0.1"],
+      ...["-f", "null", "-"],
+    ],
+    "FFmpeg could not listen for the recording's quiet moments",
+    recording,
+  );
+  return [...report.matchAll(/silence_end: ([\d.]+)/g)].map(([, atS]) =>
+    Number(atS),
+  );
+}
+
+/**
+ * How loud a recording is, or a part of it in seconds from its first sound
+ * frame: the integrated loudness the break scan measures files by.
+ */
+export function loudnessLufs(
+  recording: Buffer,
+  { fromS, toS }: { fromS: number; toS: number } = { fromS: 0, toS: 1e6 },
+): number {
+  const report = runFfmpeg(
+    [
+      ...["-i", "pipe:0", "-vn", "-af"],
+      `asetpts=PTS-STARTPTS,aselect=between(t\\,${fromS}\\,${toS}),ebur128=framelog=quiet`,
+      ...["-f", "null", "-"],
+    ],
+    "FFmpeg could not measure the recording's loudness",
+    recording,
+  );
+  const measured = /^\s+I:\s+(\S+) LUFS$/m.exec(report);
+  expect(measured, report).not.toBeNull();
+  return Number(measured?.[1]);
+}
+
+/** The highest sample a recording's sound decodes to, in dB; above 0 it is overloaded. */
+export function peakDb(recording: Buffer): number {
+  const report = runFfmpeg(
+    [
+      ...["-i", "pipe:0", "-vn", "-af"],
+      // The decoder's own float samples, which are not cut off at full scale.
+      "astats=measure_perchannel=none:measure_overall=Peak_level",
+      ...["-f", "null", "-"],
+    ],
+    "FFmpeg could not measure the recording's peaks",
+    recording,
+  );
+  const measured = /Peak level dB: (\S+)/.exec(report);
+  expect(measured, report).not.toBeNull();
+  return Number(measured?.[1]);
+}

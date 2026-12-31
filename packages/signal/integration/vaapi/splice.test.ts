@@ -1,5 +1,5 @@
 // Opt-in check that broadcasts encoded on the graphics chip splice with software cards.
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,6 +26,7 @@ import {
   groupBySize,
 } from "../captured-frames.js";
 import { decodedLayouts, soundSpans } from "../captured-sound.js";
+import { makeChangingRecording } from "../changing-recording.js";
 import {
   ffmpegPath,
   makeTonedClip,
@@ -71,44 +72,6 @@ afterAll(async () => {
 const clipPath = ({ size }: Clip): string =>
   join(directory, `${size.width}.mkv`);
 
-/**
- * Makes a recording as a TV tuner leaves one: MPEG-TS that changes from
- * widescreen to 4:3 after two seconds, then to 10-bit color after four. Its sound never breaks,
- * so the parts' own is replaced: joined, it would overlap at each change.
- */
-async function makeChangingRecording(): Promise<string> {
-  const parts = [
-    { size: "1280x720", pixelFormat: "yuv420p" },
-    { size: "640x480", pixelFormat: "yuv420p" },
-    { size: "640x480", pixelFormat: "yuv420p10le" },
-  ].map(({ size, pixelFormat }, index) => {
-    const path = join(directory, `part-${index}.ts`);
-    makeTonedClip(
-      path,
-      `testsrc2=s=${size}:r=30`,
-      { seconds: 2 },
-      ...["-pix_fmt", pixelFormat],
-    );
-    return path;
-  });
-  const list = join(directory, "parts.txt");
-  await writeFile(
-    list,
-    parts.map((path) => `file '${path}'\nduration 2\n`).join(""),
-  );
-  const recording = join(directory, "recording.ts");
-  runFfmpeg(
-    [
-      ...["-y", "-f", "concat", "-safe", "0", "-i", list],
-      ...["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:d=6"],
-      ...["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac"],
-      recording,
-    ],
-    "FFmpeg could not join the changing recording",
-  );
-  return recording;
-}
-
 /** A program airing a clip at the clip's own size and rate. */
 const programOf = (
   clip: Clip,
@@ -141,6 +104,35 @@ const packagerOn = (
 };
 
 describe("real VAAPI broadcast", () => {
+  it("keeps a wide film's size and rate through a raised clip of another shape and a faster rate", async () => {
+    const film = programOf(FILM_CLIP, { playDurationMs: 6_000 });
+    const { sourceFacts, sourceHints } = film;
+    const logger = new RecordingLogger();
+    const capture = await airItems(packagerOn(logger), [
+      { item: film, airtimeMs: 6_000 },
+      {
+        item: programOf(TV_CLIP, {
+          mediaItemId: "clip",
+          playDurationMs: 4_000,
+          canvasSource: { sourceFacts, sourceHints },
+          clipLoudness: { ownLufs: -30, programLufs: -24 },
+        }),
+        airtimeMs: 4_000,
+      },
+    ]);
+
+    expect(logger.warns).toEqual([]);
+    const { frames } = decodeCapture(capture);
+    expect(groupBySize(frames).map(({ size }) => size)).toEqual(["1920x802"]);
+    // The clip's last three seconds, clear of the splice and of the frames
+    // still encoding at the end.
+    const steps = frames
+      .slice(-80, -8)
+      .map(({ atS }, index, all) => atS - (all[index - 1]?.atS ?? atS));
+    for (const step of steps.slice(1))
+      expect(step).toBeCloseTo(1_001 / 24_000, 2);
+  }, 60_000);
+
   it("splices a program to a software card to a program of another size and rate", async () => {
     const logger = new RecordingLogger();
     const capture = await airItems(packagerOn(logger), [
@@ -314,7 +306,10 @@ describe("real VAAPI broadcast", () => {
   }, 60_000);
 
   it("keeps airing a recording whose picture changes size and pixel format partway", async () => {
-    const recording = await makeChangingRecording();
+    const recording = await makeChangingRecording(
+      directory,
+      (size) => `testsrc2=s=${size}:r=30`,
+    );
     const logger = new RecordingLogger();
     const capture = await airItems(packagerOn(logger), [
       {

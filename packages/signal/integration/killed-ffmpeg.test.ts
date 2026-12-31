@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,11 +10,13 @@ import { InMemoryTransitionCoordinator } from "../src/testing/in-memory-transiti
 import {
   DECODE_CLOCK,
   CHANNEL,
+  childrenMatching,
   current,
   expectCleanDecode,
   longestGapMs,
   program,
   runFfmpeg,
+  signalFfmpegFor,
   STALL_RECOVERY_CEILING_MS,
   STALL_TIMEOUT_MS,
   startManager,
@@ -95,41 +96,6 @@ afterAll(async () => {
     await rm(fixtureDirectory, { recursive: true, force: true });
   }
 });
-
-/**
- * Lists this test process's direct children whose command line contains
- * `marker`. `ps` is the one portable view of another process's arguments on
- * Linux and macOS; the packager exposes no process IDs, by design.
- */
-function childrenMatching(marker: string): number[] {
-  const listing = execFileSync("ps", ["-ww", "-A", "-o", "pid=,ppid=,args="], {
-    encoding: "utf8",
-  });
-  return listing
-    .split("\n")
-    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
-    .filter((match) => match !== null)
-    .filter(
-      ([, , ppid, args]) =>
-        Number(ppid) === process.pid && args?.includes(marker),
-    )
-    .map(([, pid]) => Number(pid));
-}
-
-/**
- * Signals the one FFmpeg child encoding `mediaPath`: SIGKILL ends it as the
- * OOM killer would, and SIGSTOP freezes it alive and silent, as a hang does.
- */
-function signalFfmpegFor(
-  mediaPath: string,
-  signal: "SIGKILL" | "SIGSTOP" = "SIGKILL",
-): number {
-  const pids = childrenMatching(mediaPath);
-  expect(pids, `one FFmpeg process for ${mediaPath}`).toHaveLength(1);
-  const pid = pids[0] ?? Number.NaN;
-  process.kill(pid, signal);
-  return pid;
-}
 
 /** Waits until `condition` holds, failing after `timeoutMs`. */
 async function waitUntil(

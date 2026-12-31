@@ -4,8 +4,10 @@ import type { SignalErrorCode } from "../errors.js";
 import type {
   BroadcastProfile,
   PackagingPlan,
+  StationBug,
 } from "../krazi-morph/contracts.js";
 import type {
+  CanvasSource,
   ChannelId,
   MediaItemId,
   ScheduleEntryId,
@@ -14,7 +16,7 @@ import type {
 } from "../playout/contracts.js";
 import type { DurationMs, TimestampMs } from "../runtime/clock.js";
 
-/** One program a session transmits from its media. */
+/** One program, segment, or clip a session transmits from its media. */
 type ProgramSignalItem = {
   kind: "program";
   channelId: ChannelId;
@@ -29,6 +31,23 @@ type ProgramSignalItem = {
   sourceFacts: SourceFacts | null;
   /** The owner's corrections to those facts; null when there are none. */
   sourceHints: SourceHints | null;
+  /**
+   * What to take the canvas and frame rate from instead of this file. Null for
+   * a program, which airs on its own.
+   */
+  canvasSource: CanvasSource | null;
+  /**
+   * What a clip's volume is matched by: how loud its file is, and the program
+   * around it, in LUFS. `ownLufs` is null when not measured; `programLufs` is
+   * null then too, and in the break after a program. Null for a program, whose
+   * volume is never changed.
+   */
+  clipLoudness: { ownLufs: number | null; programLufs: number | null } | null;
+  /**
+   * The logo to draw over it; absent for none. Whoever builds the item decides
+   * which ones get it.
+   */
+  stationBug?: StationBug;
   /** When the schedule starts it. Only reported; packaging never times by it. */
   startsAt: TimestampMs;
   /**

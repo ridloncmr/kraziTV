@@ -21,6 +21,12 @@ interface NodeProcessSpawnerOptions {
    * that never stops reading they hardly get on, so nobody may be waiting.
    */
   lowPriority?: { onFailure: (error: unknown) => void; yieldsDrive?: boolean };
+  /**
+   * Has the system write no core file when a child crashes, where Linux allows
+   * it, for a caller waiting to start another: a crashed FFmpeg took 32 s to
+   * exit while its core was written. `onFailure` hears why it cannot.
+   */
+  skipsCoreFile?: { onFailure: (error: unknown) => void };
 }
 
 /**
@@ -30,20 +36,29 @@ interface NodeProcessSpawnerOptions {
 const IDLE_DISK = ["ionice", "-c", "3"] as const;
 
 /**
- * Finds the command to put before a child's own, which is none where the system
- * has no such priority. Trying it once finds a system without `ionice`, or one
- * that refuses it, before any child depends on it. Should `ionice` work now and
- * fail later, that child fails with its exit code; no known system does that.
+ * Starts a program that leaves no core file. The limit is one byte and not none:
+ * Linux ignores a limit of none when it hands cores to a program, as systemd
+ * has it do, but takes one as "do not" either way. Only the soft limit moves,
+ * which needs no right a container may lack.
  */
-function findIdleDiskCommand(
+const NO_CORE_FILE = ["prlimit", "--core=1:"] as const;
+
+/**
+ * Finds the command to put before a child's own, which is none where the system
+ * has no such thing. Trying it once finds a system without the command, or one
+ * that refuses it, before any child depends on it. Should it work now and fail
+ * later, that child fails with its exit code; no known system does that.
+ */
+function findPrefix(
+  prefix: typeof IDLE_DISK | typeof NO_CORE_FILE,
   onFailure: (error: unknown) => void,
 ): readonly string[] {
   if (process.platform !== "linux") return [];
-  const [command, ...args] = IDLE_DISK;
+  const [command, ...args] = prefix;
   const { error, status, stderr } = spawnSync(command, [...args, "true"], {
     encoding: "utf8",
   });
-  if (status === 0) return IDLE_DISK;
+  if (status === 0) return prefix;
   onFailure(
     error ??
       new Error(`${command} exited with code ${status}: ${stderr.trim()}`),
@@ -53,15 +68,20 @@ function findIdleDiskCommand(
 
 /** Adapts Node child-process events to the process port. */
 export class NodeProcessSpawner implements ProcessSpawner {
-  /** Goes before every child's own command; empty unless it yields the drive. */
+  /** Goes before every child's own command; empty unless an option needs it. */
   readonly #prefix: readonly string[];
 
   /** Spawns at normal priority with Node's own spawn unless told otherwise. */
   constructor(private readonly options: NodeProcessSpawnerOptions = {}) {
-    const { lowPriority } = options;
-    this.#prefix = lowPriority?.yieldsDrive
-      ? findIdleDiskCommand(lowPriority.onFailure)
-      : [];
+    const { lowPriority, skipsCoreFile } = options;
+    this.#prefix = [
+      ...(lowPriority?.yieldsDrive
+        ? findPrefix(IDLE_DISK, lowPriority.onFailure)
+        : []),
+      ...(skipsCoreFile
+        ? findPrefix(NO_CORE_FILE, skipsCoreFile.onFailure)
+        : []),
+    ];
   }
 
   /** Spawns without a shell and treats stdio closure as verified completion. */

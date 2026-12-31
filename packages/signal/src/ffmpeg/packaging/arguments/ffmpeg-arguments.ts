@@ -8,6 +8,8 @@ import { JOIN_BACKLOG_MS } from "../../join-backlog.js";
 import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
+import { escapeFilterValue } from "./escape-filter-value.js";
+import { drawStationBug } from "./station-bug-filter.js";
 import {
   ratioText,
   videoDeviceArguments,
@@ -51,6 +53,11 @@ const FFMPEG_DEFAULT_BURST_MS = 500;
  * it never limits one. FFmpeg 6 and 7 have no such limit and refuse the option.
  */
 export const CATCH_UP_ARGUMENTS = ["-readrate_catchup", "1000"] as const;
+
+// How high a raise may take a clip's peaks, where 0 dB is full scale. AAC gives
+// sudden sounds higher peaks than it was given, by about 5 dB in a burst of noise
+// on FFmpeg 6.1, and a viewer's player cuts off what passes full scale.
+const RAISED_PEAK_DB = -6;
 
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type OffAirItem = Extract<SignalPlayoutItem, { kind: "off_air" }>;
@@ -178,6 +185,7 @@ function programArguments(
     : endsWithFile && item.hasVideo
       ? `${CUT_OFF_TAIL_VIDEO_FILTER},trim=duration=${outputSeconds}`
       : CUT_OFF_TAIL_VIDEO_FILTER;
+  const picture = `${programVideoFilter(item, plan)},${videoTail}`;
   const audioTail = endsWithFile
     ? `${CUT_OFF_TAIL_AUDIO_FILTER},atrim=duration=${outputSeconds}`
     : CUT_OFF_TAIL_AUDIO_FILTER;
@@ -212,7 +220,11 @@ function programArguments(
     ...["-abort_on", "empty_output_stream"],
     ...encodedOutput(plan, {
       zeroLatency,
-      videoFilter: `${programVideoFilter(item, plan)},${videoTail}`,
+      // Over the tail too, which would cover a bug drawn before it.
+      videoFilter:
+        plan.stationBug && item.stationBug
+          ? drawStationBug(picture, plan.stationBug, item.stationBug.logoPath)
+          : picture,
       // `-re` paces input reads only, so the generated tail needs its own
       // wall-clock pacing. Pacing audio alone holds the interleaved video
       // too; a video `realtime` stage stacks with encoder buffering and can
@@ -290,9 +302,10 @@ function offAirArguments(
  * not mention: it gains bars, and a shape hint may cut the upright picture.
  */
 function programVideoFilter(
-  { sourceFacts }: ProgramItem,
-  { canvas: { width, height }, crop, deinterlace }: PackagingPlan,
+  item: ProgramItem,
+  { canvas: { width, height }, crop, deinterlace, frameRate }: PackagingPlan,
 ): string {
+  const { sourceFacts } = item;
   const pixels = sourceFacts?.video?.sampleAspectRatio ?? null;
   return [
     // Before any scale, which would blend the two fields together.
@@ -311,7 +324,26 @@ function programVideoFilter(
     `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
     `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
     "setsar=1",
+    // Before any tail, which must be made at the rate aired.
+    ...(isOffRateClip(item, frameRate) ? [`fps=${ratioText(frameRate)}`] : []),
   ].join(",");
+}
+
+/**
+ * Whether a clip's picture must be moved to its show's rate by a filter, which
+ * puts each frame at its nearest instant. `-r` alone lets a faster clip's frames
+ * fall more than a whole frame behind its sound before it drops one. A clip
+ * already at the rate is left to `-r`: joined between two frames, the filter
+ * could repeat one and drop the next.
+ */
+function isOffRateClip(
+  { canvasSource, sourceFacts }: ProgramItem,
+  { num, den }: PackagingPlan["frameRate"],
+): boolean {
+  const own = sourceFacts?.video?.frameRate ?? null;
+  return (
+    canvasSource !== null && (own === null || own.num * den !== num * own.den)
+  );
 }
 
 /** The generated picture for an item with none, already at its canvas and rate. */
@@ -321,8 +353,46 @@ function blackVideoSource({ canvas, frameRate }: PackagingPlan): string {
 
 /** The generated sound for an item with none, already in the session's layout. */
 function silentAudioSource({ audio }: PackagingPlan): string {
-  const layout = audio.channels === 6 ? "5.1" : "stereo";
-  return `anullsrc=channel_layout=${layout}:sample_rate=48000`;
+  return `anullsrc=channel_layout=${layoutName(audio)}:sample_rate=48000`;
+}
+
+/** FFmpeg's name for the session's speaker layout. */
+function layoutName({ channels }: PackagingPlan["audio"]): string {
+  return channels === 6 ? "5.1" : "stereo";
+}
+
+/**
+ * Applies a plan's gain. Lowering changes everything alike. Raising stops at
+ * `RAISED_PEAK_DB`: a peak that would pass it is raised only that far, and one
+ * the file already had above it is left as it was. So no moment of a clip comes
+ * out quieter for being raised, and no peak is pushed past full scale.
+ */
+function gainFilter(gainDb: number): string {
+  if (gainDb < 0) return `volume=${gainDb}dB`;
+  const fullRaiseTo = (RAISED_PEAK_DB - gainDb).toFixed(1);
+  const points = [
+    `-90/${(gainDb - 90).toFixed(1)}`,
+    `${fullRaiseTo}/${RAISED_PEAK_DB}`,
+    `${RAISED_PEAK_DB}/${RAISED_PEAK_DB}`,
+    "0/0",
+  ];
+  // No attack, so not even the first peak gets past, and no delay to the sound.
+  return `compand=attacks=0:decays=0.05:points=${points.join("|")}`;
+}
+
+/**
+ * Puts the sound in the layout aired before anything else works on it, or
+ * nothing where `-ac` alone is enough. A raise needs it done first, because
+ * mixing speakers together afterward could raise the peaks again, and done in
+ * float, because FFmpeg mixes whole-number sound such as FLAC down 7.7 dB
+ * quieter.
+ */
+function layoutFilters({ audio, gainDb }: PackagingPlan): string[] {
+  const layout = `channel_layouts=${layoutName(audio)}`;
+  if (gainDb > 0) {
+    return [`aformat=sample_fmts=fltp:${layout}`, "aresample=48000"];
+  }
+  return audio.channels === 6 ? [`aformat=${layout}`] : [];
 }
 
 /**
@@ -332,7 +402,7 @@ function silentAudioSource({ audio }: PackagingPlan): string {
  * session.
  */
 function encodedOutput(
-  { frameRate, video, audio }: PackagingPlan,
+  plan: PackagingPlan,
   {
     zeroLatency,
     videoFilter,
@@ -344,10 +414,12 @@ function encodedOutput(
     audioFilter: string | undefined;
   },
 ): string[] {
+  const { frameRate, video, audio, gainDb } = plan;
   const surround = audio.channels === 6;
-  // The layout comes first, so a black tail pads sound already in it.
+  // In this order, so a black tail pads sound already in its layout.
   const audioFilters = [
-    ...(surround ? ["aformat=channel_layouts=5.1"] : []),
+    ...layoutFilters(plan),
+    ...(gainDb === 0 ? [] : [gainFilter(gainDb)]),
     ...(audioFilter === undefined ? [] : [audioFilter]),
   ];
   return [
@@ -383,18 +455,6 @@ function encodedOutput(
     "mpegts",
     "pipe:1",
   ];
-}
-
-/**
- * Escapes a value placed in a filter option inside a `-vf` filtergraph:
- * first for the option parser (`\`, `'`, `:`), then for the filtergraph
- * parser (`\`, `'`, `[`, `]`, `,`, `;`), so any message or font path is
- * read as text, never as filter syntax. No shell is involved.
- */
-function escapeFilterValue(value: string): string {
-  return value
-    .replace(/[\\':]/g, (character) => `\\${character}`)
-    .replace(/[\\'[\],;]/g, (character) => `\\${character}`);
 }
 
 type PackagingField =

@@ -1,12 +1,12 @@
+import { accessSync, constants } from "node:fs";
+
 import {
   assertPositiveSafeInteger,
   type ProcessSpawner,
 } from "@krazitv/process";
 
-import {
-  buildFfmpegArguments,
-  sessionBacklogMs,
-} from "./arguments/ffmpeg-arguments.js";
+import { buildFfmpegArguments } from "./arguments/ffmpeg-arguments.js";
+import { escapeFilterValue } from "./arguments/escape-filter-value.js";
 import { standInCard } from "./arguments/stand-in-card.js";
 import { FfmpegProcess } from "../process/ffmpeg-process.js";
 import type { PlannedProcess, ReadinessTimeout } from "./session/contracts.js";
@@ -21,8 +21,10 @@ import type {
   PackagingPlan,
 } from "../../krazi-morph/contracts.js";
 import { planPackaging } from "../../krazi-morph/plan-packaging.js";
+import { withoutStationBug } from "../../krazi-morph/plan-station-bug.js";
 import type {
   Clock,
+  DurationMs,
   TimerScheduler,
   TimestampMs,
 } from "../../runtime/clock.js";
@@ -45,6 +47,13 @@ type FfmpegSignalPackagerDependencies = {
    * FFmpeg process starts so a missing file prepares a stand-in instead.
    */
   isMediaPresent: (mediaPath: string) => Promise<boolean>;
+  /**
+   * Whether a channel's logo can be read; unset looks on disk. Synchronous,
+   * because a tune's first item has nowhere to wait, and safe because the logo is
+   * one small file in kraziTV's own data folder. Never ask it about media, which
+   * may be on a drive that is asleep.
+   */
+  isLogoPresent?: (logoPath: string) => boolean;
   timers: TimerScheduler;
   /** Times how long a first viewer's tune is held for the burst backlog. */
   clock: Clock;
@@ -156,9 +165,9 @@ export class FfmpegSignalPackager implements SignalPackager {
       (() => new MpegTsReadinessInspector());
 
     return new FfmpegSignalSession(process, initialItem, initialPlan, {
-      createInitialReadinessInspector: (plan) =>
+      createInitialReadinessInspector: (plan, backlogMs) =>
         this.dependencies.createReadinessInspector?.() ??
-        this.initialReadinessInspector(initialItem, plan, startedAt),
+        this.initialReadinessInspector(backlogMs, plan, startedAt),
       createReadinessInspector,
       // One keyframe, however long it takes.
       createPictureInspector: () =>
@@ -168,12 +177,18 @@ export class FfmpegSignalPackager implements SignalPackager {
         this.planItem(item, broadcastProfile, previous),
       startProcess: (item, plan) =>
         this.spawnFor(item, this.argumentsFor(item, plan, false)),
-      startRetry: (item, previous) => {
+      hasLostLogo: (item, plan) => this.hasLostLogo(item, plan),
+      startRestart: (rest, plan) => {
+        const kept = this.keepDrawableBug(rest, plan);
+        const args = this.argumentsFor(rest, kept, false);
+        return { plan: kept, process: this.spawnFor(rest, args) };
+      },
+      startRetry: (item, rest, previous) => {
         const plan = this.planItem(item, broadcastProfile, previous, {
           hardware: null,
           because: "retry",
         });
-        const args = this.argumentsFor(item, plan, previous === undefined);
+        const args = this.argumentsFor(rest, plan, false);
         return { plan, process: this.spawnFor(item, args) };
       },
       startStandIn: (item, replaced) =>
@@ -191,19 +206,19 @@ export class FfmpegSignalPackager implements SignalPackager {
   }
 
   /**
-   * Holds the first process unready until its burst backlog is written, one
-   * keyframe per second of it plus the one it starts on, so the first
-   * viewer's tune answers with all of it (ADR 0018). Without a burst, the
-   * first complete packets are enough. The hold limit counts from the
-   * session's start, so a software retry never adds a second one.
+   * Holds the first process unready until its burst backlog is written, so the
+   * first viewer's tune answers with all of it (ADR 0018): one keyframe per
+   * second of `backlogMs` plus the one it starts on. A process that goes on from
+   * a failed one has only what that one left unsent. Without a burst, the first
+   * complete packets are enough. The hold limit counts from the session's start,
+   * so a software retry never adds a second one.
    */
   private initialReadinessInspector(
-    item: SignalPlayoutItem,
+    backlogMs: DurationMs,
     plan: PackagingPlan,
     startedAt: TimestampMs,
   ): OutputReadinessInspector {
-    const backlogMs = sessionBacklogMs(item);
-    if (backlogMs === 0) return new MpegTsReadinessInspector();
+    if (backlogMs <= 0) return new MpegTsReadinessInspector();
     const holdLimitMs =
       plan.video.encoder === "libx264"
         ? INITIAL_HOLD_LIMIT_MS
@@ -218,7 +233,9 @@ export class FfmpegSignalPackager implements SignalPackager {
   /**
    * Plans one item and logs the plan with its reasons before its FFmpeg
    * process, so a log explains every picture aired; a software retry logs a
-   * second one. An item with none before it is its session's first.
+   * second one. An item with none before it is its session's first. A bug whose
+   * logo is gone is left out here, because FFmpeg would end over it and the plan
+   * would say a logo is drawn.
    */
   private planItem(
     item: SignalPlayoutItem,
@@ -226,7 +243,10 @@ export class FfmpegSignalPackager implements SignalPackager {
     previous: PackagingPlan | undefined,
     encoder = this.currentEncoder(),
   ): PackagingPlan {
-    const plan = planPackaging(item, {
+    const logoMissing = this.isLogoMissing(item);
+    if (logoMissing) this.logMissingLogo(item);
+    const planned = logoMissing ? { ...item, stationBug: undefined } : item;
+    const plan = planPackaging(planned, {
       profile,
       encoder,
       startsSession: previous === undefined,
@@ -234,6 +254,38 @@ export class FfmpegSignalPackager implements SignalPackager {
     });
     this.logPlan(item, plan);
     return plan;
+  }
+
+  /**
+   * The plan an item starts again on: its own, unless it draws a logo that is gone
+   * since, which would end the new process and cost the rest of the program.
+   */
+  private keepDrawableBug(
+    item: SignalPlayoutItem,
+    plan: PackagingPlan,
+  ): PackagingPlan {
+    if (!this.hasLostLogo(item, plan)) return plan;
+    this.logMissingLogo(item);
+    const bugless = withoutStationBug(plan);
+    this.logPlan(item, bugless);
+    return bugless;
+  }
+
+  /** Whether a plan draws a logo that is gone since it was made. */
+  private hasLostLogo(item: SignalPlayoutItem, plan: PackagingPlan): boolean {
+    return plan.stationBug !== undefined && this.isLogoMissing(item);
+  }
+
+  /** Whether an item carries a bug that cannot be drawn. */
+  private isLogoMissing(item: SignalPlayoutItem): boolean {
+    if (item.kind === "off_air" || item.stationBug === undefined) return false;
+    const isPresent = this.dependencies.isLogoPresent ?? isReadable;
+    return !isPresent(item.stationBug.logoPath);
+  }
+
+  /** Says why a program airs without its bug, never where the logo was. */
+  private logMissingLogo(item: SignalPlayoutItem): void {
+    this.dependencies.logger.warn("station_logo_missing", itemContext(item));
   }
 
   /** Logs a plan under the item it airs for, never its media path. */
@@ -309,10 +361,31 @@ export class FfmpegSignalPackager implements SignalPackager {
       ffmpegPath: this.dependencies.ffmpegPath,
       terminationGraceMs: this.dependencies.terminationGraceMs,
       diagnosticContext: itemContext(item),
-      // FFmpeg names its input in errors; logs must never carry the path.
-      redactions: item.kind === "program" ? [item.mediaPath] : [],
+      redactions: privatePaths(item),
     });
     this.dependencies.logger.info("ffmpeg_process_started", itemContext(item));
     return process;
+  }
+}
+
+/**
+ * The paths FFmpeg may name in its messages, which logs must never carry. An
+ * error in the filters quotes the logo's as the filters spell it.
+ */
+function privatePaths(item: SignalPlayoutItem): string[] {
+  if (item.kind === "off_air") return [];
+  const logoPath = item.stationBug?.logoPath;
+  return logoPath === undefined
+    ? [item.mediaPath]
+    : [item.mediaPath, logoPath, escapeFilterValue(logoPath)];
+}
+
+/** Any error counts as missing, because a program without its bug still airs. */
+function isReadable(path: string): boolean {
+  try {
+    accessSync(path, constants.R_OK);
+    return true;
+  } catch {
+    return false;
   }
 }

@@ -5,7 +5,11 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { decodeCapture, groupBySize } from "./captured-frames.js";
+import {
+  decodeCapture,
+  expectSteadyRate,
+  groupBySize,
+} from "./captured-frames.js";
 import {
   captureBroadcast,
   makeTonedClip,
@@ -22,6 +26,11 @@ const BREAK_AT_MS = 20_000;
 const SHOW_MS = 60_000;
 /** Mean luma no black frame reaches and no white one falls to. */
 const MID_GRAY = 125;
+/** Mean luma the clip's barred picture stays between, unlike white or a card. */
+const PICTURE_LUMA = { min: 30, max: 180 };
+const SHOW_FACTS = videoFacts(640, 480);
+/** Wider than the show and slower, so airing it as itself would show. */
+const CLIP_FACTS = videoFacts(640, 360, { frameRate: { num: 24, den: 1 } });
 
 let fixtureDirectory: string;
 let showPath: string;
@@ -40,7 +49,7 @@ beforeAll(async () => {
     ...["-vf", `drawbox=c=black:t=fill:enable='gte(t,${BREAK_AT_MS / 1_000})'`],
   );
   clipPath = join(fixtureDirectory, "clip.mkv");
-  makeTonedClip(clipPath, "testsrc=s=640x360:r=30", {
+  makeTonedClip(clipPath, "testsrc=s=640x360:r=24", {
     seconds: CLIP_MS / 1_000,
   });
   // Half copied, so it opens and then ends early.
@@ -69,8 +78,28 @@ function segment(
     position,
     durationMs: SHOW_MS,
     startOffsetMs,
-    sourceFacts: videoFacts(640, 480),
+    sourceFacts: SHOW_FACTS,
   });
+}
+
+type Frames = ReturnType<typeof decodeCapture>["frames"];
+
+/** Splits frames wherever the show's white, a clip, and black or a card meet. */
+function groupByLook(frames: Frames): { look: string; frames: Frames }[] {
+  const groups: { look: string; frames: Frames }[] = [];
+  for (const frame of frames) {
+    const { brightness } = frame;
+    const look =
+      brightness > PICTURE_LUMA.max
+        ? "white"
+        : brightness > PICTURE_LUMA.min
+          ? "picture"
+          : "black";
+    const group = groups.at(-1);
+    if (group?.look === look) group.frames.push(frame);
+    else groups.push({ look, frames: [frame] });
+  }
+  return groups;
 }
 
 describe("real FFmpeg entry with breaks", () => {
@@ -90,7 +119,7 @@ describe("real FFmpeg entry with breaks", () => {
     expect(frames.filter((frame) => frame.brightness > MID_GRAY)).toEqual([]);
   }, 45_000);
 
-  it("airs a break with a clip that ends early and one FFmpeg cannot read, then the show from where it stopped", async () => {
+  it("airs a break with a clip that ends early and one FFmpeg cannot read on the show's canvas, then the show from where it stopped", async () => {
     // Joined far enough into the show that its first segment has its backlog.
     const tuneOffsetMs = 12_000;
     const clips = [clipPath, cutOffPath, unreadablePath, clipPath];
@@ -102,7 +131,12 @@ describe("real FFmpeg entry with breaks", () => {
           program("show", path, at + BREAK_AT_MS + index * CLIP_MS, CLIP_MS, {
             position: index + 1,
             mediaItemId: `clip-${index}`,
-            sourceFacts: videoFacts(640, 360),
+            sourceFacts: CLIP_FACTS,
+            clip: {
+              kind: "commercial",
+              canvasSource: { sourceFacts: SHOW_FACTS, sourceHints: null },
+              programLoudnessLufs: null,
+            },
           }),
         ),
         segment(clips.length + 1, at + resumesAt, BREAK_AT_MS, 30_000),
@@ -121,21 +155,20 @@ describe("real FFmpeg entry with breaks", () => {
         position,
       })),
     );
-    const groups = groupBySize(decodeCapture(capture).frames);
-    expect(groups.map(({ size }) => size)).toEqual([
-      "640x480",
-      "640x360",
-      "640x480",
-    ]);
-    const [before, clipped, after] = groups.map(({ frames }) => frames);
+    const { frames } = decodeCapture(capture);
+    expect(groupBySize(frames).map(({ size }) => size)).toEqual(["640x480"]);
     // White to the last frame before the break and black from the first after
     // it: nothing of the show airs twice, and nothing of it airs early.
-    expect(
-      before?.filter((frame) => frame.brightness < MID_GRAY).length,
-    ).toBeLessThanOrEqual(1);
-    expect(
-      after?.filter((frame) => frame.brightness > MID_GRAY).length,
-    ).toBeLessThanOrEqual(1);
+    const looks = groupByLook(frames);
+    expect(looks.map(({ look }) => look)).toEqual([
+      "white",
+      "picture",
+      "black",
+      "picture",
+      "black",
+    ]);
+    const [, clipped, , lastClip, after] = looks.map(({ frames }) => frames);
+    expectSteadyRate(lastClip ?? [], 30);
     // The break lasts as long as its clips were to, whatever became of them.
     const breakS = (after?.[0]?.atS ?? 0) - (clipped?.[0]?.atS ?? 0);
     expect(Math.abs(breakS - (clips.length * CLIP_MS) / 1_000)).toBeLessThan(

@@ -71,6 +71,44 @@ describe("playout projection stream layout", () => {
   });
 });
 
+describe("playout projection of a clip", () => {
+  it("tells packaging how loud a clip and the show around it are, and nothing for a program", () => {
+    const clip = {
+      kind: "commercial",
+      canvasSource: { sourceFacts: null, sourceHints: null },
+      programLoudnessLufs: -27,
+    } as const;
+    const measured = { startsAt: 0, loudnessLufs: -14 };
+
+    expect(toFollowingSignalItem(item(1, { ...measured, clip }))).toMatchObject(
+      { clipLoudness: { ownLufs: -14, programLufs: -27 } },
+    );
+    expect(toFollowingSignalItem(item(1, measured))).toMatchObject({
+      clipLoudness: null,
+    });
+  });
+
+  it("tells packaging which show's canvas it airs on, and that a program has its own", () => {
+    const canvasSource = {
+      sourceFacts: null,
+      sourceHints: { interlaced: null, shape: "4:3", playSafe: false },
+    } as const;
+    const clip: Partial<SelectedProgram> = {
+      clip: { kind: "commercial", canvasSource, programLoudnessLufs: null },
+    };
+
+    expect(
+      toSignalItem(current(4_000, 4_000, clip), "channel-1"),
+    ).toMatchObject({ canvasSource, sourceHints: null });
+    expect(
+      toFollowingSignalItem(item(1, { startsAt: 0, ...clip })),
+    ).toMatchObject({ canvasSource, sourceHints: null });
+    expect(toFollowingSignalItem(item(1, { startsAt: 0 }))).toMatchObject({
+      canvasSource: null,
+    });
+  });
+});
+
 describe("current playout projection timing", () => {
   it("plays the remaining airtime with no black tail when media covers it", () => {
     expect(

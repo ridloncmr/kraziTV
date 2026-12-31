@@ -108,6 +108,12 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
       "The off-air card keeps the size and frame rate of what aired before it.",
     ],
   ],
+  show_canvas: [
+    [
+      { rule: "show_canvas" },
+      "A break follows the shape and frame rate of the show it belongs to.",
+    ],
+  ],
   deinterlace: [
     [
       { rule: "deinterlace", because: "header" },
@@ -124,6 +130,12 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
     [
       { rule: "deinterlace", because: "always" },
       "Interlacing is Always fix, so kraziTV fixes every file.",
+    ],
+  ],
+  station_bug: [
+    [
+      { rule: "station_bug" },
+      "The logo in the corner comes from the channel's Branding tab.",
     ],
   ],
   encoder: [
@@ -166,6 +178,34 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
       "kraziTV starts a channel on Low so it comes on quickly.",
     ],
   ],
+  clip_volume: [
+    [
+      { rule: "clip_volume", follows: "show", gainDb: -12.5 },
+      "A break follows the volume of the show around it, so this airs 12.5 dB quieter.",
+    ],
+    [
+      { rule: "clip_volume", follows: "show", gainDb: 3 },
+      "A break follows the volume of the show around it, so this airs up to 3 dB louder.",
+    ],
+    [
+      { rule: "clip_volume", follows: "typical", gainDb: -6 },
+      "There is no show's volume to follow here, so this follows a typical one and airs 6 dB quieter.",
+    ],
+    [
+      { rule: "clip_volume", follows: "typical", gainDb: 0 },
+      "There is no show's volume to follow here, so this follows a typical one and keeps its own volume.",
+    ],
+  ],
+  unmeasured_clip_volume: [
+    [
+      { rule: "unmeasured_clip_volume", gainDb: 0 },
+      "kraziTV hasn't measured how loud this is, so it keeps its own volume.",
+    ],
+    [
+      { rule: "unmeasured_clip_volume", gainDb: -11 },
+      "kraziTV hasn't measured how loud this is, and the show around it is quiet, so it airs 11 dB quieter.",
+    ],
+  ],
   sound: [
     [
       { rule: "sound", layout: "stereo" },
@@ -200,6 +240,18 @@ it("credits Play it safe, not the channel's setting, for the fixed size it cause
   ).toEqual([
     "You marked this file Play it safe.",
     "Play it safe fits the picture to the channel's full size.",
+  ]);
+});
+
+it("says why a break may air smaller than its show", () => {
+  expect(
+    wordsFor([
+      { rule: "ceiling_unavailable", saved: 1440 },
+      { rule: "show_canvas" },
+    ]),
+  ).toEqual([
+    "The channel's saved Picture size is not available now, so it airs at 1080p at most.",
+    "A break follows the shape and frame rate of the show it belongs to.",
   ]);
 });
 

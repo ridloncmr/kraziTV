@@ -1,6 +1,9 @@
 import type { DurationMs, TimestampMs } from "../../../runtime/clock.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
-import { READ_AHEAD_MS } from "../arguments/ffmpeg-arguments.js";
+import {
+  READ_AHEAD_MS,
+  sessionBacklogMs,
+} from "../arguments/ffmpeg-arguments.js";
 
 /** About what a card's FFmpeg takes to its first output: 0.7 to 1.2 s measured. */
 const CARD_START_MS = 1_000;
@@ -23,6 +26,9 @@ export class ItemAirtime {
    * first item, which starts with a backlog, and for off-air time.
    */
   private itemStart: { at: TimestampMs; ms: DurationMs } | undefined;
+
+  /** Where the session's first item began in the output. */
+  private firstItemMs: DurationMs = 0;
 
   /** Takes how long the broadcast may be silent before a late boundary's card. */
   constructor(private readonly stallTimeoutMs: DurationMs) {}
@@ -52,6 +58,25 @@ export class ItemAirtime {
       at,
       ms: Math.min(outputEndMs, Math.max(outputEndMs - MAX_CARRIED_MS, dueMs)),
     };
+  }
+
+  /**
+   * Marks that the session's first item has yet to begin at the output's end,
+   * backlog included, because no viewer can start on what was sent before.
+   */
+  startFirstItemOver(outputEndMs: DurationMs): void {
+    this.firstItemMs = outputEndMs;
+  }
+
+  /**
+   * How far into the committed item the broadcast has got, a card that covered
+   * part of it included. Negative while a session's first item is still sending
+   * the backlog it started with.
+   */
+  reachedMs(item: SignalPlayoutItem, outputEndMs: DurationMs): DurationMs {
+    const startMs =
+      this.itemStart?.ms ?? this.firstItemMs + sessionBacklogMs(item);
+    return outputEndMs - startMs;
   }
 
   /**

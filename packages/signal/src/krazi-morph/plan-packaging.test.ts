@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { SourceFacts, SourceHints } from "../playout/contracts.js";
 import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
 import { offAirSignalItem } from "../testing/off-air-signal-item.js";
-import { programSignalItem } from "../testing/program-signal-item.js";
+import {
+  programSignalItem,
+  type ProgramSignalItem,
+} from "../testing/program-signal-item.js";
 import {
   SOFTWARE_ENCODER,
   type CurrentEncoder,
@@ -270,6 +273,7 @@ describe("planPackaging over sources and policies", () => {
         deinterlace: deinterlacing.length > 0,
         video: { encoder: "libx264", preset: "medium", crf: 23 },
         audio: STEREO,
+        gainDb: 0,
         reasons: [
           { rule: "fixed_canvas" },
           { rule: "default_frame_rate", because: "fixed" },
@@ -404,6 +408,7 @@ describe("planPackaging canvas", () => {
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       audio: STEREO,
+      gainDb: 0,
       reasons: [
         { rule: "no_video" },
         { rule: "default_frame_rate", because: "unknown" },
@@ -472,6 +477,7 @@ describe("planPackaging off-air time", () => {
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       audio: STEREO,
+      gainDb: 0,
       reasons: [{ rule: "previous_item" }, ...CARD_DEFAULTS],
     });
   });
@@ -507,6 +513,7 @@ describe("planPackaging off-air time", () => {
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       audio: STEREO,
+      gainDb: 0,
       reasons: [
         { rule: "no_video" },
         { rule: "default_frame_rate", because: "unknown" },
@@ -516,12 +523,175 @@ describe("planPackaging off-air time", () => {
   });
 });
 
+const NO_HINTS: SourceHints = {
+  interlaced: null,
+  shape: null,
+  playSafe: false,
+};
+
+describe("planPackaging clips", () => {
+  /** An interlaced 4:3 SD ad, at a rate no show below has. */
+  const AD = video(720, 480, {
+    sampleAspectRatio: { num: 8, den: 9 },
+    fieldOrder: "interlaced",
+    frameRate: NTSC,
+  });
+
+  const DVD = video(720, 480, { sampleAspectRatio: { num: 32, den: 27 } });
+  const HD = video(1920, 1080);
+  const WIDE_FILM = video(1920, 802);
+  const UHD_FILM = video(3840, 1604, { frameRate: { num: 120, den: 1 } });
+
+  type Known = Pick<ProgramSignalItem, "sourceFacts" | "sourceHints">;
+
+  const known = (
+    facts: VideoFacts | null,
+    hints: Partial<SourceHints> | null = null,
+  ): Known => ({
+    sourceFacts: facts && { video: facts, audio: null },
+    sourceHints: hints && { ...NO_HINTS, ...hints },
+  });
+
+  const clipIn = (
+    show: Known,
+    overrides: Partial<ProgramSignalItem> = {},
+  ): SignalPlayoutItem =>
+    programSignalItem({ ...known(AD), canvasSource: show, ...overrides });
+
+  const frameOf = ({ canvas, frameRate }: PackagingPlan) => ({
+    canvas,
+    frameRate,
+  });
+
+  it("airs a 4:3 SD clip on its 1080p show's canvas and rate, encoded as itself", () => {
+    expect(plan(clipIn(known(HD)))).toEqual({
+      canvas: { width: 1920, height: 1080 },
+      frameRate: FILM,
+      crop: null,
+      deinterlace: true,
+      video: { encoder: "libx264", preset: "medium", crf: 23 },
+      audio: STEREO,
+      gainDb: 0,
+      reasons: [
+        { rule: "show_canvas" },
+        { rule: "deinterlace", because: "header" },
+        ...PROGRAM_DEFAULTS,
+      ],
+    });
+  });
+
+  it.each<[string, Known, Partial<BroadcastProfile>, string]>([
+    ["a widescreen DVD", known(DVD), {}, "854x480"],
+    ["a film under 720", known(WIDE_FILM), { ceiling: 720 }, "1280x534"],
+    ["a wide 4K film at 120 fps", known(UHD_FILM), {}, "1920x802"],
+    ["a show hinted 4:3", known(HD, { shape: "4:3" }), {}, "1440x1080"],
+    ["a DVD hinted 4:3", known(DVD, { shape: "4:3" }), {}, "640x480"],
+    ["a DVD on Play it safe", known(DVD, { playSafe: true }), {}, "1920x1080"],
+    [
+      "a 4:3 show given bars",
+      known(video(640, 480)),
+      { narrowAspect: "pillarbox" },
+      "854x480",
+    ],
+    ["a fixed canvas", known(DVD), { sizeMode: "fixed" }, "1920x1080"],
+    ["unknown facts", known(null), { ceiling: 720 }, "1280x720"],
+  ])(
+    "gives every clip the exact frame of %s, whatever its own",
+    (_label, show, profile, size) => {
+      const planned = plan(programSignalItem(show), profile);
+      expect(sizeOf(planned)).toBe(size);
+      const clips = [
+        clipIn(show),
+        clipIn(show, known(video(3840, 2160, { frameRate: null }))),
+        clipIn(show, known(video(1080, 1920), { playSafe: true })),
+        clipIn(show, known(HD, { shape: "4:3" })),
+        clipIn(show, known(null)),
+        clipIn(show, { ...known(null), hasVideo: false }),
+      ];
+
+      for (const clip of clips) {
+        expect(frameOf(plan(clip, profile))).toEqual(frameOf(planned));
+      }
+    },
+  );
+
+  it("gives a clip the frame of a show with sound alone", () => {
+    const song = {
+      sourceFacts: { video: null, audio: null },
+      sourceHints: null,
+    };
+
+    expect(frameOf(plan(clipIn(song)))).toEqual(
+      frameOf(plan(programSignalItem({ ...song, hasVideo: false }))),
+    );
+  });
+
+  it("limits a clip's canvas to what the encoder keeps up with, as its show's is", () => {
+    const show = known(video(3840, 2160));
+
+    for (const encoder of [SOFTWARE_ENCODER, vaapiUpTo(1440)]) {
+      const planned = [programSignalItem(show), clipIn(show)].map((item) =>
+        frameOf(plan(item, { ceiling: 1440 }, undefined, encoder)),
+      );
+      expect(planned[1]).toEqual(planned[0]);
+    }
+  });
+
+  it("says why a clip retried in software airs smaller than its show", () => {
+    const show = known(video(3840, 2160));
+    const isEncoder = ({ rule }: PlanReason) => rule === "encoder";
+    const reasonsOn = (encoder: CurrentEncoder) => {
+      const { reasons } = plan(
+        clipIn(show, known(video(640, 480))),
+        { ceiling: 1440 },
+        undefined,
+        encoder,
+      );
+      return reasons.slice(0, reasons.findIndex(isEncoder));
+    };
+
+    expect(reasonsOn(vaapiUpTo(1440))).toEqual([{ rule: "show_canvas" }]);
+    expect(reasonsOn({ hardware: null, because: "retry" })).toEqual([
+      { rule: "ceiling_unavailable", saved: 1440 },
+      { rule: "show_canvas" },
+    ]);
+  });
+
+  it("follows its show, not the item before it, and a session it starts", () => {
+    const show = known(video(1280, 720));
+    const other = plan(programOf(video(640, 480)));
+
+    expect(sizeOf(plan(clipIn(show), {}, other))).toBe("1280x720");
+    expect(sizeOf(planFirst(clipIn(show)))).toBe("1280x720");
+  });
+
+  it("applies the clip's own hints to its picture, not to the canvas", () => {
+    const show = known(video(1280, 720), { interlaced: true, shape: "4:3" });
+    const clip = clipIn(show, known(video(640, 480), { shape: "16:9" }));
+
+    expect(plan(clip)).toMatchObject({
+      canvas: { width: 960, height: 720 },
+      crop: { width: 640, height: 360 },
+      deinterlace: false,
+      reasons: [
+        { rule: "hint", hint: "shape" },
+        { rule: "show_canvas" },
+        ...PROGRAM_DEFAULTS,
+      ],
+    });
+  });
+
+  it("passes the show's canvas on to a card that follows or covers a clip", () => {
+    const clip = plan(clipIn(known(video(1280, 720))));
+
+    expect(frameOf(plan(offAir, {}, clip))).toEqual({
+      canvas: { width: 1280, height: 720 },
+      frameRate: FILM,
+    });
+  });
+});
+
 describe("planPackaging source hints", () => {
-  const NO_HINTS: SourceHints = {
-    interlaced: null,
-    shape: null,
-    playSafe: false,
-  };
   const SHAPE: PlanReason = { rule: "hint", hint: "shape" };
   const PLAY_SAFE: PlanReason = { rule: "hint", hint: "play_safe" };
 
@@ -681,6 +851,7 @@ describe("planPackaging source hints", () => {
         deinterlace: false,
         video: { encoder: "libx264", preset: "medium", crf: 23 },
         audio: STEREO,
+        gainDb: 0,
         reasons: [
           PLAY_SAFE,
           { rule: "fixed_canvas" },

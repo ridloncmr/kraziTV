@@ -54,6 +54,8 @@ const CARTOON = {
   hasVideo: true,
   sourceFacts,
   sourceHints: null,
+  canvasSource: null,
+  clipLoudness: null,
   startsAt: 0,
   startOffsetMs: 0,
   mediaOffsetMs: 0,

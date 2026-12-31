@@ -56,11 +56,33 @@ const REASON_WORDS: {
     "There is no picture to match, so it gets the channel's full size.",
   previous_item: () =>
     "The off-air card keeps the size and frame rate of what aired before it.",
+  // Not its size: an encoder that changed since the show started can air the
+  // break at another one when Picture size is above 1080p.
+  show_canvas: () =>
+    "A break follows the shape and frame rate of the show it belongs to.",
   deinterlace: ({ because }) => DEINTERLACE_WORDS[because],
+  station_bug: () =>
+    "The logo in the corner comes from the channel's Branding tab.",
   encoder: ({ because }, { encoder }) => ENCODER_WORDS[because]?.(encoder),
   quality: () => "Picture quality comes from the channel's Broadcast tab.",
   effort: () => "Effort comes from the channel's Broadcast tab.",
   startup: () => "kraziTV starts a channel on Low so it comes on quickly.",
+  clip_volume: ({ follows, gainDb }) => {
+    const change =
+      gainDb === 0
+        ? "keeps its own volume"
+        : gainDb < 0
+          ? `airs ${-gainDb} dB quieter`
+          : // Its loudest moments may be raised less, or not at all.
+            `airs up to ${gainDb} dB louder`;
+    return follows === "show"
+      ? `A break follows the volume of the show around it, so this ${change}.`
+      : `There is no show's volume to follow here, so this follows a typical one and ${change}.`;
+  },
+  unmeasured_clip_volume: ({ gainDb }) =>
+    gainDb === 0
+      ? "kraziTV hasn't measured how loud this is, so it keeps its own volume."
+      : `kraziTV hasn't measured how loud this is, and the show around it is quiet, so it airs ${Math.abs(gainDb)} dB quieter.`,
   sound: ({ layout }) =>
     `Sound goes out in ${layout}, the same for every program on the channel.`,
 };

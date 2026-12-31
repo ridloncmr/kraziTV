@@ -707,6 +707,63 @@ describe("buildFfmpegArguments: packaging plan", () => {
     ]);
   });
 
+  it("fits a clip inside its show's canvas with bars, through its held last frame or black tail", () => {
+    const clip = item({
+      sourceFacts: factsWith({ sampleAspectRatio: { num: 8, den: 9 } }),
+      canvasSource: {
+        sourceFacts: factsWith({
+          width: 1920,
+          height: 1080,
+          frameRate: { num: 30_000, den: 1_001 },
+        }),
+        sourceHints: null,
+      },
+    });
+    // Squared to 640x480, then scaled up to the canvas's height and barred.
+    const fit =
+      "scale=iw*sar:ih,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1";
+
+    const atShowRate = `${fit},fps=30000/1001`;
+    const whole = defaultArguments(clip);
+    const short = defaultArguments({ ...clip, blackTailMs: 2_000 });
+
+    expect(valueOf(whole, "-vf")).toBe(`${atShowRate},${CUT_OFF_TAIL}`);
+    expect(valueOf(short, "-vf")).toBe(
+      `${atShowRate},tpad=stop_mode=add:stop=-1:color=black`,
+    );
+    expect(valueOf(whole, "-r")).toBe("30000/1001");
+    expect(valueOf(whole, "-g")).toBe("30");
+  });
+
+  it("moves only a clip's picture to the plan's rate, and only when its own differs", () => {
+    const canvasSource = { sourceFacts: null, sourceHints: null };
+    const filterOf = (
+      frameRate: PackagingPlan["frameRate"] | null,
+      overrides: Partial<ProgramSignalItem>,
+      plan: Partial<PackagingPlan> = {},
+    ) =>
+      valueOf(
+        buildFfmpegArguments(
+          item({ sourceFacts: factsWith({ frameRate }), ...overrides }),
+          smallFilmPlan(plan),
+        ),
+        "-vf",
+      );
+
+    for (const frameRate of [{ num: 30, den: 1 }, { num: 15, den: 1 }, null]) {
+      expect(filterOf(frameRate, { canvasSource })).toContain(
+        `setsar=1,fps=24000/1001,${CUT_OFF_TAIL}`,
+      );
+      expect(filterOf(frameRate, {})).not.toContain("fps=");
+    }
+    expect(
+      filterOf({ num: 48_000, den: 2_002 }, { canvasSource }),
+    ).not.toContain("fps=");
+    expect(
+      filterOf({ num: 30, den: 1 }, { canvasSource }, { video: VAAPI_VIDEO }),
+    ).toContain(`setsar=1,fps=24000/1001,${CUT_OFF_TAIL},format=nv12,hwupload`);
+  });
+
   it("draws a card on the plan's canvas with text sized to its width", () => {
     const args = buildFfmpegArguments(offAirSignalItem(), smallFilmPlan());
 
@@ -883,6 +940,62 @@ describe("buildFfmpegArguments: surround", () => {
         ...["-ac", "6", "-b:a", "384k"],
       ]);
     }
+  });
+});
+
+describe("buildFfmpegArguments: gain", () => {
+  const SURROUND = { codec: "aac", channels: 6, bitrate: "384k" } as const;
+  const RAISE =
+    "aresample=48000,compand=attacks=0:decays=0.05:points=-90/-83.5|-12.5/-6|-6/-6|0/0";
+
+  it.each([
+    ["lowers", -12.5, {}, {}, "volume=-12.5dB,apad=pad_dur=3.5"],
+    [
+      "raises, holding peaks down,",
+      6.5,
+      {},
+      {},
+      `aformat=sample_fmts=fltp:channel_layouts=stereo,${RAISE},apad=pad_dur=3.5`,
+    ],
+    [
+      "raises in 5.1",
+      6.5,
+      {},
+      { audio: SURROUND },
+      `aformat=sample_fmts=fltp:channel_layouts=5.1,${RAISE},apad=pad_dur=3.5`,
+    ],
+    [
+      "lowers in 5.1",
+      -3,
+      {},
+      { audio: SURROUND },
+      "aformat=channel_layouts=5.1,volume=-3dB,apad=pad_dur=3.5",
+    ],
+    [
+      "lowers before a black tail",
+      -3,
+      { blackTailMs: 5_000 },
+      {},
+      "volume=-3dB,apad,arealtime",
+    ],
+  ])("%s the sound by the plan's gain", (_label, gainDb, known, plan, af) => {
+    const args = buildFfmpegArguments(
+      item(known),
+      packagingPlan({ gainDb, ...plan }),
+    );
+
+    expect(valueOf(args, "-af")).toBe(af);
+  });
+
+  it("changes nothing else, and nothing at all without a gain", () => {
+    const withGain = (gainDb: number) =>
+      buildFfmpegArguments(item(), packagingPlan({ gainDb }));
+    const plain = withGain(0);
+
+    expect(valueOf(plain, "-af")).toBe("apad=pad_dur=3.5");
+    expect(withGain(-3).map((arg) => arg.replace("volume=-3dB,", ""))).toEqual(
+      plain,
+    );
   });
 });
 

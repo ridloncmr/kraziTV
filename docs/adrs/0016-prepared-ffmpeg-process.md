@@ -43,6 +43,8 @@ Amended again on 2026-12-30: a prepared process that fails before its commit is
 replaced by a held stand-in at once, and one that has written nothing by its
 commit gets a card after five seconds of silence. See
 [ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-card-before-the-viewer-runs-out).
+Since amended: one that crashed is started over once first. See
+[that amendment](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-keeps-crashing).
 
 ## Context
 
@@ -190,7 +192,7 @@ first bytes. With 1080p at 23.976 fps, x264 and an ordinary bitrate:
   file's was, and the same viewer never had less than the 7.6 s of any boundary
   ([ADR 0020](0020-failed-item-stand-in.md)).
 - **A held process that dies just before its boundary still costs one card's
-  start.**
+  start.** (Since amended: a crashed one costs its own second start instead.)
   Its card came 1.2 s after the boundary, so a pause of 2.8 s became 4.0 s.
   Viewers with a backlog kept 7.6 s or more on a quiet machine, 7.0 s beside 24
   busy loops, and 4.5 s with the noisy picture. None of them had tuned as the
@@ -213,8 +215,8 @@ first bytes. With 1080p at 23.976 fps, x264 and an ordinary bitrate:
   1.1 s in all, about 0.6 s of it at a late boundary; nobody with a backlog had
   under 3 s.
 - **The pause itself cuts no viewer off.** The broadcast ends when a transition
-  is 8 s late ([ADR 0018](0018-join-backlog.md)), or when a card fails or falls
-  silent ([ADR 0020](0020-failed-item-stand-in.md)), and a pause is neither. How
+  is 8 s late ([ADR 0018](0018-join-backlog.md)), or when a card on the air
+  fails or hangs ([ADR 0020](0020-failed-item-stand-in.md)), and a pause is neither. How
   long Plex waits was not measured.
 - **Release 1.0.0 paused the same way**, for 2.6 s in the same runs. The
   exception was the first boundary after a tune, where its program ran late and

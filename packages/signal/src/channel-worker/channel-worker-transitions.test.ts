@@ -171,6 +171,8 @@ describe("ChannelWorker following-item transitions", () => {
         hasVideo: true,
         sourceFacts: null,
         sourceHints: null,
+        canvasSource: null,
+        clipLoudness: null,
         startsAt: 10_000,
         startOffsetMs: 0,
         mediaOffsetMs: 0,
