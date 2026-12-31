@@ -579,6 +579,7 @@ software and on a graphics chip.
   to its canvas and after the black tail is added. BRAND-001 found that a bug
   drawn before the tail vanishes when the tail starts.
 - A program with no picture of its own shows the bug over its black.
+- An RGB source keeps its colors with a bug drawn, on FFmpeg 6.1 and 7.1.
 - On VAAPI and NVENC the bug is drawn before frames reach the chip, as
   BRAND-001 chose.
 - A plan with no bug gives exactly today's arguments.
@@ -620,6 +621,20 @@ software and on a graphics chip.
 - Do not give the logo as a one-frame input instead. BRAND-001 found it vanishes
   when a file changes size partway, because FFmpeg rebuilds the graph then.
 - `<matrix>` is the one the plan names. Never choose it here.
+- `<logo>` is `item.stationBug.logoPath`, read from the item as `item.mediaPath`
+  is. Everything else is in `plan.stationBug`, which is absent when there is no
+  bug. The path is kept out of the plan because plans are logged and returned by
+  `GET /channels/:id/now`; never add it there.
+- The logo may come out smaller than the plan's `box`, so `<offset>` places the
+  fitted logo from its corner by the plan's `margin`.
+- On FFmpeg 7.1 the chain above changes an RGB source's color or its color tag:
+  a 1080p `gbrp` file moved by up to 28 luma levels and gained a `bt709` tag, and
+  SD `bgr0` and `gray` FFV1 files kept their samples but gained a `bt470bg` tag
+  ([the finding on #274](https://github.com/ridloncmr/kraziTV/pull/274#issuecomment-8155560773)).
+  Such a file has no matrix for FFmpeg to settle on. Handle it here. If the fix
+  must know which files are RGB, the catalog stores the pixel format
+  (`video_pixel_format`), but `SourceFacts` in `packages/signal` does not carry
+  it yet.
 - Keep the logo's filter text in its own file in `arguments/`, because BRAND-010
   draws with it too. If BRAND-010 merged first, reuse the file it made.
 - Escape the logo's path with `escapeFilterValue`, and keep
@@ -648,7 +663,8 @@ One more integration test proves the bug leaves the show alone: every pixel away
 from the logo, and the color tag, are the same with and without the bug. Encode
 losslessly (`-qp 0`) through the builder's own filter, or the encoder's rounding
 hides or fakes a difference. Cover an untagged and a BT.709 HD source, an untagged
-and a BT.601 SD source, and an SD source tagged BT.709. Run
+and a BT.601 SD source, an SD source tagged BT.709, a 1080p `gbrp` source, and
+an SD `bgr0` source. Run
 `station-bug.test.ts` on FFmpeg 6.1 and on the Docker image's 7.1, and paste both
 summaries into the PR. For 7.1, set `FFMPEG_PATH` to a small script outside the
 repository that runs the `ffmpeg` in `ghcr.io/ridloncmr/krazitv:v0.9.0-rc.5` with
@@ -673,13 +689,17 @@ over nothing else.
 - Playout reads load the channel's branding in the same snapshot as the item.
 - The signal mapping puts the bug on a program item when the bug is on and the
   channel has a logo. A clip item, off air, and a stand-in never get one.
+- `toPackagedProgram` in `packages/signal/src/channel-worker/playout-projection.ts`
+  copies the bug from the selected item to the signal item. Without that copy
+  every server test passes and no bug airs.
 - An infomercial and a Special are programs, so they get it. A show airing
   from a bucket is a clip, so it does not.
 - A changed logo or bug setting shows from the next item prepared after the
   save. Nothing restarts, and the airing item is untouched.
-- Live Monitor's broadcast panel words the bug's plan reason.
 - The branding read returns each size's height fraction, the margin, and the
-  width bound, taken from the constants kraziMorph exports.
+  width bound. They are private constants in `krazi-morph/plan-station-bug.ts`
+  today; this ticket exports them there and from the package's `index.ts`, and
+  the server never writes the numbers again.
 - Public API responses never carry the logo's path.
 
 **Out of scope**: The tab's controls (BRAND-009).
@@ -689,12 +709,16 @@ items to the mapping.
 
 **Implementation notes**:
 
-- Owner: backend-engineer, including the reason's words in `apps/web`: the
-  rule in `apps/web/src/http/contracts/broadcast.ts` and its sentence in
-  `plan-reason-words.ts`.
+- Owner: backend-engineer. BRAND-006 already gave the `station_bug` reason its
+  words in Live Monitor and its web contract, with a test, so nothing in
+  `apps/web` is left to do.
+- `stationBug` is optional on `ProgramSignalItem`, so a forgotten copy compiles.
+  Make it required and nullable, as `sourceHints` is, on the signal item and on
+  the selected item in `playout/contracts.ts`. BRAND-006 left it optional only
+  because another ticket had `packages/signal/integration/` open, where some
+  tests build the item in full. `StationBug` is in `krazi-morph/contracts.ts`.
 - PROMO-011 edits `signal-packager/contracts.ts`, `packages/signal/src/testing/`,
-  `plan-reason-words.ts`, and `wiki/Live-Monitor.md` too. Whichever merges
-  second rebases.
+  and `wiki/Live-Monitor.md` too. Whichever merges second rebases.
 - Read the branding where `readBroadcastProfile` is read, but give it to every
   selected item, current and following, not only the one that starts a
   session.
@@ -702,12 +726,16 @@ items to the mapping.
   carry a bug, and keep `public-contracts.typecheck.ts` passing.
 - See rows two and five of **Choices The Spec Leaves Open**.
 
-**Verification**: Server tests that a show's item carries the bug and each
+**Verification**: Tests in `playout-projection.test.ts` that the current item, one
+joined partway included, and a following item each keep the selected item's bug,
+and that an item without one gets none; the first two must fail when
+`toPackagedProgram` does not copy it. Server tests that a show's item carries the
+bug and each
 clip of its break does not; that an infomercial and a Special carry it; that
 off air does not; that with the bug off, or with no logo, no item does; that a
 save while a show airs changes the following item and not the airing one; and
 that no schedule or revision changes. A route test that the fractions equal
-kraziMorph's constants. A web test for the reason's words.
+kraziMorph's constants.
 
 **Docs impact**: `wiki/Live-Monitor.md`, a sentence if it lists the reasons.
 
