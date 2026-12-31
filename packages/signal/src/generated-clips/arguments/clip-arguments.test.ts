@@ -230,14 +230,30 @@ describe("buildClipArguments", () => {
       expect(row?.text).toBe("a\\\\\\\\b\\\\\\'c\\\\:d\\,e\\;f\\[g\\]h%{i}=#");
     });
 
-    it("draws a line of the most characters an owner may type whole", () => {
-      const line = "n".repeat(MAX_LINE_CHARACTERS);
-      const [, row] = drawn(argumentsOf({ lines: [line] }));
+    it.each([
+      "Stay right where you are, more classic comedy is coming next",
+      "We will be right back after these messages, so do not move.",
+      "Welcome Home To Saturday Morning Cartoons With Mom And Micky",
+      "The Wednesday Night Mystery Movie Marathon Will Return Soon!",
+    ])(
+      "draws an ordinary line as long as an owner may type whole: %s",
+      (line) => {
+        const [, row] = drawn(argumentsOf({ lines: [line] }));
 
-      expect(row).toMatchObject({ text: line, fontSize: 40 });
-      expect(drawn(argumentsOf({ lines: [`${line}n`] }))[1]?.text).toMatch(
-        /^n+…$/,
+        expect(line.length).toBeGreaterThanOrEqual(MAX_LINE_CHARACTERS - 1);
+        expect(row?.text?.replaceAll("\\", "")).toBe(line);
+      },
+    );
+
+    it("cuts a line that long short when it is all in capitals", () => {
+      const [, row] = drawn(
+        argumentsOf({ lines: ["M".repeat(MAX_LINE_CHARACTERS)] }),
       );
+
+      expect(row).toMatchObject({
+        text: expect.stringMatching(/^M+…$/),
+        fontSize: 36,
+      });
     });
 
     it("uses the font it is given, and else names none", () => {

@@ -64,7 +64,7 @@ async function renderClip(
 ): Promise<void> {
   signal.throwIfAborted();
   const partialFile = `${file}.partial`;
-  const redactions = filesOf(clip, partialFile);
+  const redactions = filesOf(clip, partialFile, fontFile);
   try {
     await withinBudget(RENDER_TIMEOUT_MS, signal, async (stop) => {
       const gainDb = await findMusicGain(clip, tools, stop, redactions);
@@ -97,12 +97,17 @@ function assertRunning(stopped: AbortSignal): void {
  * it is and as the filter syntax writes it. The longest go first, so one that
  * begins another never leaves its end behind.
  */
-function filesOf(clip: GeneratedClip, partialFile: string): string[] {
+function filesOf(
+  clip: GeneratedClip,
+  partialFile: string,
+  fontFile: string | undefined,
+): string[] {
   const { background, musicFile, logoFile } = clip;
   return [
     partialFile,
     ...(musicFile === null ? [] : [musicFile]),
     ...(logoFile === null ? [] : [logoFile]),
+    ...(fontFile === undefined ? [] : [fontFile]),
     ...("file" in background ? [background.file] : []),
   ]
     .flatMap((path) => [path, escapeFilterValue(path)])

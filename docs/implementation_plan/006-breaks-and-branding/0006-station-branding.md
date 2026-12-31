@@ -832,7 +832,8 @@ renderer's own output.
 Decided without the owner: music is measured over the part a clip plays, because
 a bed's quiet opening is far from its whole loudness, and is raised at most 12 dB,
 as any clip is. Music shorter than the clip is followed by silence. A line an
-owner types may hold 60 characters, about what fits at the smallest size.
+owner types may hold 60 characters: an ordinary sentence of that many fits at the
+smallest size, and one all in capitals may be cut short.
 
 What later tickets must know:
 

@@ -1,3 +1,5 @@
+import { readLoudnessLine } from "@krazitv/process";
+
 import type { Silence } from "../contracts.js";
 import {
   MIN_DEEP_SILENCE_MS,
@@ -7,10 +9,6 @@ import { overlapMs } from "../time-spans.js";
 
 const SILENCE_EDGE =
   /^\[ametadata@(quiet|deep) @ \w+\] lavfi\.silence_(start|end)=(\S+)$/;
-const LOUDNESS = /^\s+I:\s+(\S+) LUFS$/;
-
-// What `ebur128` reports when no sound was loud enough to measure.
-const UNMEASURED_LUFS = -70;
 
 /** One detector's stretch while its end may still be unknown. */
 interface Stretch {
@@ -29,7 +27,7 @@ export interface SoundFacts {
 
 /** Whether a line belongs to the report, so a caller can drop the rest as it arrives. */
 export function isSoundReportLine(line: string): boolean {
-  return SILENCE_EDGE.test(line) || LOUDNESS.test(line);
+  return SILENCE_EDGE.test(line) || readLoudnessLine(line) !== undefined;
 }
 
 /**
@@ -47,10 +45,10 @@ export function parseSoundReport(
   durationMs: number,
 ): SoundFacts {
   const stretches = { quiet: [] as Stretch[], deep: [] as Stretch[] };
-  const loudnesses: number[] = [];
+  const loudnesses: (number | null)[] = [];
   for (const line of lines) {
-    const loudness = LOUDNESS.exec(line);
-    if (loudness !== null) loudnesses.push(Number(loudness[1]));
+    const loudness = readLoudnessLine(line);
+    if (loudness !== undefined) loudnesses.push(loudness);
 
     const edge = SILENCE_EDGE.exec(line);
     if (edge === null) continue;
@@ -72,9 +70,7 @@ export function parseSoundReport(
       endMs: endMs ?? (graph < lastGraph ? startMs + provenMs : durationMs),
     }));
   const deep = close(stretches.deep, MIN_DEEP_SILENCE_MS);
-  const [measured, another] = loudnesses.filter(
-    (lufs) => lufs > UNMEASURED_LUFS,
-  );
+  const [measured, another] = loudnesses.filter((lufs) => lufs !== null);
   return {
     silences: close(stretches.quiet, MIN_SILENCE_MS).map((silence) => ({
       ...silence,

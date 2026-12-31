@@ -11,6 +11,7 @@ import { ClipRenderer } from "./clip-renderer.js";
 
 const CLEAN_EXIT = { code: 0, signal: null };
 const FAILED_EXIT = { code: 1, signal: null };
+const FONT_FILE = "/home/owner/My Font.ttf";
 
 let folder: string;
 let file: string;
@@ -38,6 +39,7 @@ const setup = (renders = 1) => {
     ffmpegPath: "ffmpeg",
     spawner,
     versionSpawner,
+    fontFile: FONT_FILE,
   });
   const ask = (overrides: Partial<GeneratedClip> = {}, target = file) => {
     const cancel = new AbortController();
@@ -95,20 +97,34 @@ describe("ClipRenderer", () => {
     expect(await readdir(folder)).toEqual([]);
   });
 
-  it("keeps the output path out of its message", async () => {
-    const { spawner, processes, version, versionSpawner, ask } = setup();
-    const { render } = ask();
-    await started(spawner);
-    processes[0]?.writeStderr(`${file}.partial: No space left on device\n`);
-    processes[0]?.exit(FAILED_EXIT);
-    await started(versionSpawner);
-    version.writeStdout("ffmpeg version 7.1\n");
-    version.exit(CLEAN_EXIT);
+  it.each([
+    [
+      "output",
+      () => `${file}.partial: No space left on device`,
+      "[redacted]: No space left on device",
+    ],
+    [
+      "font",
+      () => `Could not load font "${FONT_FILE}": cannot open resource`,
+      'Could not load font "[redacted]": cannot open resource',
+    ],
+  ])(
+    "keeps the path of the %s out of its message",
+    async (_label, said, message) => {
+      const { spawner, processes, version, versionSpawner, ask } = setup();
+      const { render } = ask();
+      await started(spawner);
+      processes[0]?.writeStderr(`${said()}\n`);
+      processes[0]?.exit(FAILED_EXIT);
+      await started(versionSpawner);
+      version.writeStdout("ffmpeg version 7.1\n");
+      version.exit(CLEAN_EXIT);
 
-    await expect(render).rejects.toThrow(
-      /: \[redacted\]: No space left on device$/,
-    );
-  });
+      await expect(render).rejects.toMatchObject({
+        message: `FFmpeg exited with code 1: ${message}`,
+      });
+    },
+  );
 
   it.each([
     ["crashes", { code: null, signal: "SIGSEGV" as const }],

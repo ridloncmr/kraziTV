@@ -8,8 +8,9 @@ package holds the shared stderr summary and diagnostic truncation. The server
 also reuses the safe-integer option checks.
 Amended on 2026-12-31: the package also holds running one child to its end
 within a time limit, and telling a program that does not work from one that
-failed on what it was given. Both came from `packages/media`, because rendering
-a generated clip in `packages/signal` needs them too.
+failed on what it was given, and it reads FFmpeg's loudness report. All came
+from `packages/media`, because rendering a generated clip in `packages/signal`
+needs them too.
 
 ## Context
 
@@ -40,11 +41,19 @@ someone remembering to apply both.
   timeouts, grace periods, and limits, moved from `packages/signal` under the
   no-copy rule below once media needed the same check. The server reuses them
   for its own runtime options rather than keeping a third copy.
+- It also holds what both need to run one child to its end: `runChildProcess`
+  (bounded output, settling once the child has closed), `withinBudget` (one stop
+  for a time limit and a caller's cancel), `describeFailedExit`,
+  `isNotStartedExit`, and `doesProgramWork` (asks a program that failed for its
+  version, to tell a broken program from a bad file).
 - `packages/media` and `packages/signal` depend on `@krazitv/process`. Neither
   depends on the other.
-- `packages/process` knows nothing about FFmpeg, ffprobe, media, or signals.
-  Tool-specific arguments, timeouts, and error mapping stay in the consuming
-  package.
+- `packages/process` knows nothing about media or signals. Tool-specific
+  arguments, timeouts, and error mapping stay in the consuming package, with two
+  exceptions, because `media` and `signal` need the same answer from FFmpeg:
+  - `doesProgramWork` runs `-version`, expects `<name> version`, and waits at most
+    30 seconds, which is how FFmpeg and ffprobe answer.
+  - `readLoudnessLine` reads the loudness FFmpeg's `ebur128` filter logs.
 - Each consumer keeps its own test doubles and fixtures in `src/testing/`,
   such as its fake process or MPEG-TS packet builder, because `src/testing/`
   is not part of any package's build. Repeating a test helper this way is

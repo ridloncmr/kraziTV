@@ -12,15 +12,16 @@ const CLIP_FPS = 30;
 /** Leaves a twentieth of the frame free on each side. */
 const MAX_TEXT_WIDTH = WIDTH * 0.9;
 const NAME_SIZES = { fontSize: 150, smallestFontSize: 60 };
-const LINE_SIZES = { fontSize: 88, smallestFontSize: 40 };
+const LINE_SIZES = { fontSize: 88, smallestFontSize: 36 };
 /** The most room a logo gets, which it fills one way or the other. */
 const LOGO_BOX = { width: 960, height: 324 };
 const ROW_GAP = 36;
 
 /**
- * The most characters a line an owner types may hold: about what fits at the
- * smallest size. A line made longer by a show's name, or by wide letters, is
- * still drawn, cut short.
+ * The most characters a line an owner types may hold. An ordinary sentence of
+ * that many fits at the smallest size, with room for its capitals and wide
+ * letters. One all in capitals, or made longer by a show's name, may be cut
+ * short.
  */
 export const MAX_LINE_CHARACTERS = 60;
 

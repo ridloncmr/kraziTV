@@ -34,6 +34,9 @@ export {
 } from "./child-process/running/run-child-process.js";
 export { withinBudget } from "./child-process/running/within-budget.js";
 
+// How FFmpeg reports loudness, read by media's break scan and signal's clips.
+export { readLoudnessLine } from "./loudness/read-loudness-line.js";
+
 // Integer option checks media, signal, and the server apply to timeouts and
 // limits, shared here so one rule and one message never drift between packages.
 export {
