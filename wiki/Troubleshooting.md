@@ -109,7 +109,9 @@ have stopped or crashed partway:
   AMD Ryzen processors, such as the Ryzen 5 1600X, make programs crash at
   random when they are busy. Other programs crashing now and then is another
   sign. No kraziTV setting is known to cure it, but kraziTV starts a crashed
-  program again once, so you may see the card for a second or two, or nothing at all.
+  program again each time, so you may see the card for a second or two, or
+  nothing at all. If the card stays at the same spot of one program every time,
+  its file is the cause: replace it.
 
 See [Off air and other screens](Off-Air).
 
