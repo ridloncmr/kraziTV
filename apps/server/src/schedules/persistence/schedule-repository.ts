@@ -317,6 +317,28 @@ export async function advanceScheduleRevision(
   });
 }
 
+/**
+ * Notes, in the commit of an input change, that a channel's schedule has still
+ * to be rebuilt from it. Whatever generates for the channel next does that
+ * first, so neither a failure nor a restart leaves it on its old schedule. A
+ * channel without a schedule needs no note: its first one uses the change.
+ */
+export async function markPendingRebuild(
+  trx: Executor,
+  channelId: string,
+  kind: NonNullable<ScheduleState["pendingRebuild"]>,
+  now: number,
+): Promise<void> {
+  const state = await loadScheduleState(trx, channelId);
+  if (state === undefined) return;
+  await updateScheduleState(trx, {
+    ...state,
+    // An interruption still waiting is the owner's choice, and stands.
+    pendingRebuild: state.pendingRebuild === "interrupt" ? "interrupt" : kind,
+    updatedAt: Math.max(state.updatedAt, now),
+  });
+}
+
 /** Overwrites a channel's state with the result of a mutation. */
 export async function updateScheduleState(
   trx: Executor,
@@ -408,6 +430,7 @@ function toStateColumns(state: ScheduleState) {
     programming_revision: state.programmingRevision,
     programming_seed: state.programmingSeed,
     rebuild_count: state.rebuildCount,
+    pending_rebuild: state.pendingRebuild,
     updated_at: state.updatedAt,
   };
 }
@@ -426,6 +449,7 @@ function toScheduleState(
     programmingRevision: row.programming_revision,
     programmingSeed: row.programming_seed,
     rebuildCount: row.rebuild_count,
+    pendingRebuild: row.pending_rebuild,
     updatedAt: row.updated_at,
   };
 }

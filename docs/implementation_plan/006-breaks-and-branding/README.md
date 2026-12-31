@@ -168,12 +168,13 @@ BRK-013 waits for BRK-010 only for this order.
 | 055    | CLOCK-008 | A measured loudness on `media_items`, with when, of which version of the file, and the tries                                                                              |
 | 056    | CLOCK-009 | `schedule_entry_breaks`, `schedule_break_clips`, and `channel_clip_progress`. Rebuilds `schedule_entries` so an entry may end after its media does, or before it at a cut |
 | 057    | INFO-004  | The infomercial window's columns on `channel_break_settings`                                                                                                              |
-| 058    | INFO-005  | The infomercial window's mark on `programming_blocks`, and a schedule entry's position in the infomercial cycle                                                           |
-| 059    | BRAND-004 | `channel_branding`                                                                                                                                                        |
-| 060    | BRAND-011 | `generated_clip_settings`, `generated_clips`                                                                                                                              |
-| 061    | PROMO-004 | Whether a show may be promoted, on `programming_source_assignments`                                                                                                       |
-| 062    | PROMO-005 | The promo sound's columns on `channel_break_settings`                                                                                                                     |
-| 063    | PROMO-007 | A promo's columns on `schedule_break_clips`                                                                                                                               |
+| 058    | CLOCK-015 | Whether a change left a channel's schedule waiting to be rebuilt, on `channel_schedule_states` |
+| 059    | INFO-005  | The infomercial window's mark on `programming_blocks`, and a schedule entry's position in the infomercial cycle                                                           |
+| 060    | BRAND-004 | `channel_branding`                                                                                                                                                        |
+| 061    | BRAND-011 | `generated_clip_settings`, `generated_clips`                                                                                                                              |
+| 062    | PROMO-004 | Whether a show may be promoted, on `programming_source_assignments`                                                                                                       |
+| 063    | PROMO-005 | The promo sound's columns on `channel_break_settings`                                                                                                                     |
+| 064    | PROMO-007 | A promo's columns on `schedule_break_clips`                                                                                                                               |
 
 `043` is the latest migration on `main` as of 2026-12-27, and `044` belongs to the
 [quick look](../001-mvp/0013-quick-look.md), which is built first; see

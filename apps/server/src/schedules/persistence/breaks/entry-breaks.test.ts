@@ -7,26 +7,26 @@ import type {
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import { runImmediateTransaction } from "../../database/writes/immediate-transaction.js";
+import type { DatabaseSchema } from "../../../database/schema/database-schema.js";
+import { runImmediateTransaction } from "../../../database/writes/immediate-transaction.js";
 import {
   FIXTURE_TIME,
   rootFixture,
   titledItemFixture,
-} from "../../testing/catalog-fixtures.js";
-import { channelFixture } from "../../testing/channel-fixtures.js";
-import { sequentialIds } from "../../testing/record-sources.js";
+} from "../../../testing/catalog-fixtures.js";
+import { channelFixture } from "../../../testing/channel-fixtures.js";
+import { sequentialIds } from "../../../testing/record-sources.js";
 import {
   cleanUpTestEnvironment,
   openTestDatabase,
-} from "../../testing/test-environment.js";
+} from "../../../testing/test-environment.js";
 import {
   insertEntryBreaks,
   readClipProgress,
   readEntryBreaks,
   restoreClipProgress,
 } from "./entry-breaks.js";
-import { insertEntries } from "./schedule-repository.js";
+import { insertEntries } from "../schedule-repository.js";
 
 afterEach(cleanUpTestEnvironment);
 

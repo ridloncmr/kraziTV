@@ -62,6 +62,7 @@ import { breakSettingsMigration } from "./054-break-settings.js";
 import { measuredLoudnessMigration } from "./055-measured-loudness.js";
 import { entryBreaksMigration } from "./056-entry-breaks.js";
 import { infomercialWindowMigration } from "./057-infomercial-window.js";
+import { pendingRebuildMigration } from "./058-pending-rebuild.js";
 import type { DatabaseSchema } from "../schema/database-schema.js";
 import {
   isBusy,
@@ -127,6 +128,7 @@ const migrations: Readonly<Record<string, Migration>> = Object.freeze({
   "055_measured_loudness": measuredLoudnessMigration,
   "056_entry_breaks": entryBreaksMigration,
   "057_infomercial_window": infomercialWindowMigration,
+  "058_pending_rebuild": pendingRebuildMigration,
 });
 
 /** The last migration that commits by itself, and the last one 1.0.0 shipped. */

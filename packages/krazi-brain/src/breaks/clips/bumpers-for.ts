@@ -22,14 +22,38 @@ interface ServingBumpers {
   limitsHolding: boolean;
 }
 
+// What was found already, by the bucket it is of. The shuffle keeps each list's
+// sorted orders, so a new list for every break would be sorted again for each.
+const servingByBucket = new WeakMap<
+  readonly BumperClip[],
+  Map<string, ServingBumpers>
+>();
+
 /**
  * Finds the bumpers that can lead into or back from a break in a program of
  * one series, or of none. A series with a bumper of its own shuffles it with
  * those for every program, in a cycle no other show takes turns from. Any
  * other program shares one cycle, where those made for no series stand in. The
- * rest are left out before the shuffle, so passing them over costs no turn.
+ * rest are left out before the shuffle, so passing them over costs no turn. The
+ * same array must hold the same bumpers every time, because its lists are kept.
  */
 export function bumpersFor(
+  bumpers: readonly BumperClip[],
+  direction: "out" | "in",
+  programSeriesKey: string | null,
+): ServingBumpers {
+  const known =
+    servingByBucket.get(bumpers) ?? new Map<string, ServingBumpers>();
+  servingByBucket.set(bumpers, known);
+  const key = JSON.stringify([direction, programSeriesKey]);
+  const serving =
+    known.get(key) ?? findServing(bumpers, direction, programSeriesKey);
+  known.set(key, serving);
+  return serving;
+}
+
+/** Works out what `bumpersFor` keeps. */
+function findServing(
   bumpers: readonly BumperClip[],
   direction: "out" | "in",
   programSeriesKey: string | null,

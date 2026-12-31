@@ -3,13 +3,12 @@ import type { SignalPlayoutItem } from "@krazitv/signal";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { iso, send } from "../testing/api-requests.js";
-import { BREAK_CLIPS } from "../testing/break-inputs.js";
+import { seedBreaks } from "../testing/break-fixtures.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { ManualTimers } from "../testing/manual-timers.js";
 import { recordingLog } from "../testing/recording-log.js";
 import { saveReservation } from "../testing/reservation-fixtures.js";
-import { insertCollectionOfItems } from "../testing/schedule-fixtures.js";
 import {
   listenOnLoopback,
   openStreamRequest,
@@ -20,20 +19,6 @@ import {
   startStreamingServer,
 } from "../testing/streaming-server.js";
 import { PREPARE_LEAD_MS } from "./runtime/prepare-lead.js";
-
-vi.mock(
-  "../schedules/persistence/programming-inputs.js",
-  async (importOriginal) => {
-    const { withBreaks } = await import("../testing/break-inputs.js");
-    const original =
-      await importOriginal<
-        typeof import("../schedules/persistence/programming-inputs.js")
-      >();
-    return {
-      loadProgrammingInputs: withBreaks(original.loadProgrammingInputs),
-    };
-  },
-);
 
 afterEach(cleanUpStreamingServers);
 
@@ -51,10 +36,7 @@ async function watchChannelWithBreaks() {
     {
       timers,
       startAt: TUNED_AT,
-      seed: async (db) => {
-        await insertCollectionOfItems(db, "ads", BREAK_CLIPS.ads);
-        await insertCollectionOfItems(db, "promos", BREAK_CLIPS.promos);
-      },
+      seed: (db) => seedBreaks(db, ["item-001", "item-002", "item-003"]),
     },
   );
   const { server, recording, clock, dependencies } = context;

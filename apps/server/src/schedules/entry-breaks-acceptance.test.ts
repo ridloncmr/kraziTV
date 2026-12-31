@@ -8,7 +8,7 @@ import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { runImmediateTransaction } from "../database/writes/immediate-transaction.js";
 import { listPlayoutEntriesInWindow } from "../playout/persistence/playout-repository.js";
 import { settleAiredCuts } from "../reservations/persistence/reservation-rows.js";
-import { BREAK_CLIPS } from "../testing/break-inputs.js";
+import { seedBreaks } from "../testing/break-fixtures.js";
 import {
   FIXTURE_TIME,
   minutesAfterFixtureTime,
@@ -17,7 +17,6 @@ import { manualClock } from "../testing/manual-clock.js";
 import { sequentialIds } from "../testing/record-sources.js";
 import { recordingLog } from "../testing/recording-log.js";
 import {
-  insertCollectionOfItems,
   readScheduleEntries,
   seedScheduleScenario,
 } from "../testing/schedule-fixtures.js";
@@ -28,19 +27,8 @@ import {
 import {
   readClipProgress,
   readEntryBreaks,
-} from "./persistence/entry-breaks.js";
+} from "./persistence/breaks/entry-breaks.js";
 import { ScheduleService } from "./schedule-service.js";
-
-vi.mock("./persistence/programming-inputs.js", async (importOriginal) => {
-  const { withBreaks } = await import("../testing/break-inputs.js");
-  const original =
-    await importOriginal<
-      typeof import("./persistence/programming-inputs.js")
-    >();
-  return {
-    loadProgrammingInputs: withBreaks(original.loadProgrammingInputs),
-  };
-});
 
 afterEach(cleanUpTestEnvironment);
 
@@ -50,12 +38,11 @@ const at = minutesAfterFixtureTime;
 /** Generates a channel's schedule of 22, 23 and 24-minute episodes with breaks. */
 async function setup(entriesPerTransaction?: number) {
   const { db } = await openTestDatabase();
-  const { channelId } = await seedScheduleScenario(db, {
+  const { channelId, itemIds } = await seedScheduleScenario(db, {
     items: [22, 23, 24].map((minutes) => ({ durationMs: minutes * MINUTE })),
     source: "chronological",
   });
-  await insertCollectionOfItems(db, "ads", BREAK_CLIPS.ads);
-  await insertCollectionOfItems(db, "promos", BREAK_CLIPS.promos);
+  await seedBreaks(db, itemIds);
   const clock = manualClock(FIXTURE_TIME);
   const service = new ScheduleService(db, {
     now: clock.now,

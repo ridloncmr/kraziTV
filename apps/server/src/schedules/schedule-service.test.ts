@@ -144,6 +144,7 @@ describe("ScheduleService.ensureCoverage", () => {
       programming_seed: deriveProgrammingSeed(channelId, T0),
       rebuild_count: 0,
       last_rebuild_key: null,
+      pending_rebuild: null,
       created_at: T0,
       updated_at: T0,
     });

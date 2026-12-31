@@ -414,7 +414,7 @@ infomercials overnight.
 
 **Scope**:
 
-- Migration `058`: a programming block says it is the window's, and a schedule
+- Migration `059`: a programming block says it is the window's, and a schedule
   entry keeps the infomercial cycle's progress INFO-002 put on it, where
   CLOCK-009 stores the other buckets' if that fits, or else in a new column.
   CLOCK-009 stores a row for each cycle key an entry moved and restores each
@@ -447,7 +447,7 @@ adds the bucket reads this extends and switches breaks on.
 - `schedule-service.ts` is over 700 lines. New code goes in
   `schedules/persistence/`, beside CLOCK-009's bucket progress.
 - An infomercial is a schedule entry, not a break clip, so CLOCK-009's restore
-  cannot see it. Store the progress INFO-002 puts on the entry as `058` says,
+  cannot see it. Store the progress INFO-002 puts on the entry as `059` says,
   and restore from the last kept entry that carries infomercial progress. The last
   kept entry of all is often a daytime show with none, and reading that one would
   start the cycle again.
