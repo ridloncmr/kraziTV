@@ -194,6 +194,92 @@ Plex, and it touches ADR 0018. It does nothing for a process that starts at or
 after its boundary, so unprepared recoveries stay a known limit, 1.98 s lost,
 unless FIX-001 also fixes them.
 
+## The Lag At Each Join
+
+Measured on 2026-12-31 for CLOCK-014, at commit `4205a240`: three channels at
+320x240 through a whole session, each with 70 joins 3 to 4.5 s apart.
+
+| What was joined                                  | Longer at each join, on average | Range per join | Boundary committed late |
+| ------------------------------------------------ | ------------------------------- | -------------- | ----------------------- |
+| Clips of three frame rates, on a show's canvas   | 33 ms                           | 7 to 98 ms     | 0 to 1 ms               |
+| Ordinary whole programs, 23.976 fps              | 37 ms                           | 24 to 107 ms   | 0 to 2 ms               |
+| Parts of one show, each starting where one ended | 32 ms                           | 7 to 98 ms     | 0 to 2 ms               |
+
+- **Every join does it, not only a break's.** AAC starts each process with one
+  extra 21 ms frame, and fills its last one, 11 ms on average. The next item
+  starts after both ([ADR 0021](../adrs/0021-continuous-splice-timestamps.md)).
+  That arithmetic gives 33 ms at 23.976 fps, picture included. The 109 ms
+  above is only four splices.
+- **The schedule does not move.** Boundaries follow the clock and were as
+  punctual at the 70th join as at the first, so the 8 s limit on a late
+  transition is never nearer. The guide stays right.
+- **Only a viewer who stays tuned moves.** They are sent a little more than they
+  can play in the time, so they fall behind, and their buffer grows. It never
+  shrinks. Tuning again starts afresh.
+- **Nothing reliable catches it up.** The offline card gives back at most half a
+  second when it happens to air, and an item cut before it was all sent gives
+  back what it lost.
+
+| Joins an hour          | Behind after a day tuned |
+| ---------------------- | ------------------------ |
+| 2, whole programs only | 2 s                      |
+| 30                     | 24 s                     |
+| 60                     | 48 s                     |
+
+What that costs, worked out from the code and not run for a day:
+
+- **A player that reads only as fast as it plays is cut off in about 8 hours to
+  a day and a half**, and must tune again. The server's queue for one viewer
+  holds 32 MiB, and the extra is not alone in it: a viewer is always sent ahead,
+  by 13 to 16.3 s in the recorded break. What the player does not keep itself
+  waits in the queue. Worked out at 30 joins an hour, which add 1 s an hour, from
+  the 16.3 s peak and leaving out the network's own buffers, which would help:
+
+  | The player itself keeps | Cut off at 11 Mbps | Cut off at 8 Mbps |
+  | ----------------------- | ------------------ | ----------------- |
+  | Nothing                 | About 8 h          | About 17 h        |
+  | 10 s                    | About 18 h         | About 28 h        |
+  | All 16.3 s              | About 25 h         | About 34 h        |
+
+  A higher bitrate or more joins an hour bring it sooner. Whether Plex reads like
+  that, and how much it keeps, is not known.
+
+- **TV in the browser** reads everything at once, so the extra is in the
+  browser's memory.
+- **An item that crashes and is started again** can skip up to half a second,
+  because after about 15 joins the session counts that much of the extra as the
+  item's own.
+
+**A cure is not in CLOCK-014.** Ending each item's sound two frames sooner is not
+enough, because the picture is rounded up to a whole frame too, 21 ms on average
+at 23.976 fps. The session has to know how far the output runs past the schedule
+and, once that reaches a frame, make the next process's output that much shorter.
+It knows that when it prepares an item, but the change is in the session and in
+the arguments, and it takes a frame or two off the end of some items. FIX-051
+is that ticket, checked by the measurement above.
+
+When FIX-051 lands it must also update what describes the lag as present:
+
+- [ADR 0025](../adrs/0025-breaks-inside-a-schedule-entry.md): the 2026-12-31 note
+  under **Status**, and the bullet on the timeline's growth under
+  **Consequences**.
+- This section.
+- The row under **Left For The Owner** in the
+  [run order](../implementation_plan/006-breaks-and-branding/README.md) about
+  leaving a channel playing on Plex for a day.
+
+A boundary that comes 3 to 5 s late is a separate, older cause. Earlier
+checks, not repeated here, found it leaves the viewer 1.1 to 3.2 s behind until
+they tune again ([ADR 0018](../adrs/0018-join-backlog.md#amendment-2026-12-29-eight-seconds-to-cross-a-boundary)).
+
+## A Repeated Frame When A Show Returns
+
+Found on 2026-12-31. A show that returns between two frames of its file airs its
+next frame twice, for 42 ms, and loses none. FFmpeg does it whenever it keeps a
+steady frame rate from such a start, 3 ms before a frame included. The same
+happens at a tune. A break at a whole millisecond in 23.976 fps media nearly
+always starts between two frames.
+
 ## Method
 
 - **Signal**: production's channel stream manager and FFmpeg packager, FFmpeg
@@ -262,6 +348,3 @@ unless FIX-001 also fixes them.
 - Several very short clips in a row at a cold tune. Each clip that ends before
   the tune is ready restarts it, which could use up the 12 s startup timeout.
   One restart worked; no failure was reached.
-- Many breaks in a row. The timeline grew about 27 ms at each splice after the
-  first, so a viewer who stays tuned slowly falls further behind the live edge.
-  Nothing suffered from it in two minutes.

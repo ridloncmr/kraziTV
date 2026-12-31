@@ -340,6 +340,8 @@ export function startManager(
 interface BroadcastCapture {
   startsAt: number;
   capture: Buffer;
+  /** The capture as it came, one entry per arrival. */
+  chunks: readonly Buffer[];
   /** When each chunk reached the viewer. */
   arrivals: number[];
   /** What the viewer had received `ms` after its first chunk. */
@@ -398,6 +400,7 @@ export async function captureBroadcast(
   return {
     startsAt,
     capture: Buffer.concat(chunks),
+    chunks,
     arrivals,
     receivedWithin: (ms) =>
       Buffer.concat(
