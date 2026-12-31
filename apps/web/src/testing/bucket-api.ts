@@ -79,7 +79,7 @@ function notFound(source: BucketMember["source"]) {
  * it. No two members of a bucket share a file here, so a bucket's count is its
  * members' sum without what is too long for the infomercial
  * window, which is as listed, whatever the window. The break settings the tab reads beside them are the
- * defaults, and the preview lists nothing. Returns what each bucket holds, for a test to change as another
+ * defaults, the channel has no rules, and the preview lists nothing. Returns what each bucket holds, for a test to change as another
  * browser would.
  */
 export function serveBuckets(
@@ -89,6 +89,7 @@ export function serveBuckets(
 ): Map<Bucket, ListedBucketMember[]> {
   serveBreakSettings(api);
   serveProgrammingPreview(api);
+  api.reply("/channels/one/programming-rules", []);
   const held = new Map(BUCKETS.map((bucket) => [bucket, filled[bucket] ?? []]));
   const fingerprintOf = (bucket: Bucket) =>
     JSON.stringify(

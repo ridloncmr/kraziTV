@@ -3,6 +3,7 @@ import type { ProgramId } from "../../desktop/contracts.js";
 import { resourcePath } from "../../http/api-client.js";
 import type { ChannelBucket } from "../../http/contracts/channel-buckets.js";
 import { useResource } from "../../http/resources/use-resource.js";
+import type { ChannelProgramming } from "../use-channel-programming.js";
 import { BREAKS_INTRO } from "./breaks-words.js";
 import { BucketGroup } from "./bucket/bucket-group.js";
 import {
@@ -26,6 +27,7 @@ import { useBreakSettings } from "./settings/use-break-settings.js";
  */
 export function BreaksTab({
   channelId,
+  programming,
   visible,
   onDirtyChange,
   openProgram,
@@ -33,6 +35,8 @@ export function BreaksTab({
   onFolderTyped,
 }: {
   channelId: string;
+  /** What the programming tabs share, whose rules give way to infomercials. */
+  programming: ChannelProgramming;
   visible: boolean;
   /** Reports whether a folder is still being added, so closing the window asks first. */
   onDirtyChange: (dirty: boolean) => void;
@@ -88,6 +92,7 @@ export function BreaksTab({
             <InfomercialFields
               contents={contents}
               breakSettings={breakSettings}
+              rules={programming.rules}
               stale={isBucketListStale || saving}
               visible={visible}
             />

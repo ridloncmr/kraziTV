@@ -14,9 +14,15 @@ import { useProgrammingTimezone } from "../../../programming-timezone/use-progra
 import {
   HIDE_TITLES,
   HIDE_TITLES_HINT,
+  RULES_UNREAD,
   SAME_WINDOW_TIMES,
 } from "../breaks-words.js";
-import { hoursHint, infomercialWindowWords } from "../hours/hours-words.js";
+import {
+  hoursHint,
+  infomercialWindowWords,
+  replacedRuleWords,
+} from "../hours/hours-words.js";
+import type { ChannelProgramming } from "../../use-channel-programming.js";
 import { SettingFailure } from "../settings/setting-failure.js";
 import type { BreakSettingsForm } from "../settings/use-break-settings.js";
 
@@ -30,7 +36,7 @@ export function toInfomercialWindow({
 
 /**
  * When a channel airs its infomercials and whether the guide names them, below
- * what the bucket holds. The times are saved once the focus leaves both, or on
+ * what the bucket holds, with the rules that lose hours to it. The times are saved once the focus leaves both, or on
  * Enter, because each save rebuilds the schedule: 10:30 PM is 1 AM on the way,
  * and one end moved past the other makes a window of most of a day. Only then
  * is one the same as the other refused, staying in its field, and an empty
@@ -39,11 +45,14 @@ export function toInfomercialWindow({
 export function InfomercialFields({
   contents,
   breakSettings: { settings, readError, failure, choose },
+  rules,
   stale,
   visible,
 }: {
   contents: ChannelBucket;
   breakSettings: BreakSettingsForm;
+  /** The channel's rules, in saved order. */
+  rules: ChannelProgramming["rules"];
   /** Whether what the bucket gives may not be for the times shown. */
   stale: boolean;
   visible: boolean;
@@ -55,6 +64,7 @@ export function InfomercialFields({
   if (!settings) return <RequestFeedback error={readError} />;
   const window = toInfomercialWindow(settings);
   const saved = toTimeWindowDraft(window);
+  const areRulesStale = stale || rules.loading || rules.error !== undefined;
   const type = (times: TimeWindowDraft) => {
     setIsRefused(false);
     setTyped({
@@ -83,6 +93,24 @@ export function InfomercialFields({
       <p className={stale ? "secondary out-of-date" : "secondary"}>
         {infomercialWindowWords(contents, window)}
       </p>
+      {rules.data?.map((rule) => {
+        const words = replacedRuleWords(rule, contents, window);
+        return (
+          words && (
+            <p
+              key={rule.id}
+              className={
+                areRulesStale ? "warning-label out-of-date" : "warning-label"
+              }
+            >
+              {words}
+            </p>
+          )
+        );
+      })}
+      {contents.givesWindow && rules.error && (
+        <RequestFeedback error={rules.error} message={RULES_UNREAD} />
+      )}
       <div
         onBlur={({ currentTarget, relatedTarget }) => {
           if (!currentTarget.contains(relatedTarget)) save();

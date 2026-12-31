@@ -9,7 +9,11 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import type { BreakSettings } from "../../../http/contracts/break-settings.js";
 import type { ListedBucketMember } from "../../../http/contracts/channel-buckets.js";
-import { favoritesAssignment } from "../../../testing/admin-fixtures.js";
+import type { ProgrammingRule } from "../../../http/contracts/programming.js";
+import {
+  favoritesAssignment,
+  ruleFixture,
+} from "../../../testing/admin-fixtures.js";
 import { serveBreakSettings } from "../../../testing/break-settings-api.js";
 import { BrowserApi } from "../../../testing/browser-api.js";
 import {
@@ -18,7 +22,11 @@ import {
   serveBuckets,
 } from "../../../testing/bucket-api.js";
 import { openChannelTab } from "../../../testing/channel-tabs.js";
-import { CHECK_THE_SETTINGS, SAME_WINDOW_TIMES } from "../breaks-words.js";
+import {
+  CHECK_THE_SETTINGS,
+  RULES_UNREAD,
+  SAME_WINDOW_TIMES,
+} from "../breaks-words.js";
 
 afterEach(() => {
   cleanup();
@@ -27,13 +35,15 @@ afterEach(() => {
 
 const SETTINGS = "/channels/one/break-settings";
 const BUCKETS = "/channels/one/buckets";
+const RULES = "/channels/one/programming-rules";
 const KNIVES = bucketCollection("knives", "Miracle knives");
 const BUSY = { error: { code: "schedule_busy", message: "busy" } };
 
-// Opens the Breaks tab with `members` in Infomercials, on a channel that saved `saved`.
+// Opens the Breaks tab with `members` in Infomercials, on a channel that saved `saved` and has `rules`.
 async function openWindow(
   members: ListedBucketMember[],
   saved?: Partial<BreakSettings>,
+  rules: ProgrammingRule[] = [],
 ) {
   const api = new BrowserApi();
   api.reply("/channels/one/programming-assignments", [
@@ -41,6 +51,7 @@ async function openWindow(
   ]);
   const buckets = serveBuckets(api, { infomercial: members });
   const held = serveBreakSettings(api, saved);
+  api.reply(RULES, rules);
   api.reply("/programming-timezone", {
     programmingTimezone: "America/Chicago",
   });
@@ -286,4 +297,102 @@ it("promises no infomercials when the hours leave out the whole window", async (
     group.getByText(/^This channel's shows go on as usual from 2 AM to 5 AM\./),
   ).toBeTruthy();
   expect(group.queryByText(/^Infomercials (can|will) air/)).toBeNull();
+});
+
+// Two rules that lose hours to the usual window, and one without a show to lose any.
+const HORROR = ruleFixture("horror", "Horror", ["favorites"], {
+  window: { startMinute: 0, endMinute: 4 * 60 },
+});
+const HOLIDAYS = ruleFixture("holidays", "Holidays", ["favorites"]);
+const EMPTY = ruleFixture("empty", "Someday", []);
+
+const replaced = (group: Group) =>
+  group.queryAllByText(/^This replaces your/).map((each) => each.textContent);
+
+it("names each rule it replaces and the hours it loses, in saved order, but not one without shows", async () => {
+  const { group } = await openWindow([KNIVES], {}, [HORROR, EMPTY, HOLIDAYS]);
+  await waitFor(() =>
+    expect(replaced(group)).toEqual([
+      "This replaces your Horror rule from 2 AM to 4 AM.",
+      "This replaces your Holidays rule from 2 AM to 5 AM.",
+    ]),
+  );
+});
+
+it("names the hours of the saved window, and not of a time still being typed", async () => {
+  const { group } = await openWindow([KNIVES], {}, [HORROR]);
+  await waitFor(() => expect(replaced(group)).toHaveLength(1));
+  type(group, "To", "03:00");
+  expect(replaced(group)).toEqual([
+    "This replaces your Horror rule from 2 AM to 4 AM.",
+  ]);
+  fireEvent.blur(time(group, "To"));
+  await waitFor(() =>
+    expect(replaced(group)).toEqual([
+      "This replaces your Horror rule from 2 AM to 3 AM.",
+    ]),
+  );
+});
+
+const isDimmed = (group: Group) =>
+  group
+    .getAllByText(/^This replaces your/)
+    .map((each) => each.classList.contains("out-of-date"));
+
+it("follows a rule deleted on the Rules tab, dimmed until the rules are read again", async () => {
+  const { api, group } = await openWindow([KNIVES], {}, [HORROR, HOLIDAYS]);
+  await waitFor(() => expect(isDimmed(group)).toEqual([false, false]));
+  fireEvent.click(screen.getByRole("tab", { name: "Rules" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Actions for Horror" }),
+  );
+  fireEvent.click(screen.getByRole("menuitem", { name: "Delete…" }));
+  api.handle(
+    `${RULES}/horror`,
+    () => {
+      api.hold(RULES);
+      return api.response(null, 204);
+    },
+    "DELETE",
+  );
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }),
+  );
+  await waitFor(() => expect(isDimmed(group)).toEqual([true, true]));
+  await waitFor(() => expect(api.readAfterLastWrite(RULES)).toBe(true));
+  api.release(RULES, [HOLIDAYS]);
+  await waitFor(() =>
+    expect(replaced(group)).toEqual([
+      "This replaces your Holidays rule from 2 AM to 5 AM.",
+    ]),
+  );
+  await waitFor(() => expect(isDimmed(group)).toEqual([false]));
+});
+
+it("dims what it names when the rules could not be read again", async () => {
+  const { api, group } = await openWindow([KNIVES], {}, [HORROR]);
+  await waitFor(() => expect(isDimmed(group)).toEqual([false]));
+  api.reply(RULES, BUSY, "GET", 503);
+  fireEvent.focus(window);
+  await group.findByText(RULES_UNREAD);
+  expect(isDimmed(group)).toEqual([true]);
+});
+
+it("names no rule while the bucket gives no window", async () => {
+  const { api, group } = await openWindow([], {}, [HOLIDAYS]);
+  await waitFor(() => expect(api.requestsTo(RULES)).not.toEqual([]));
+  await group.findByText(/^Infomercials will air every day/);
+  expect(replaced(group)).toEqual([]);
+});
+
+it("says so when the rules could not be read, but only once there is a window", async () => {
+  const { api, buckets, group } = await openWindow([]);
+  api.reply(RULES, BUSY, "GET", 503);
+  fireEvent.focus(window);
+  await waitFor(() => expect(api.requestsTo(RULES).length).toBeGreaterThan(1));
+  expect(group.queryByText(RULES_UNREAD)).toBeNull();
+  buckets.set("infomercial", [KNIVES]);
+  fireEvent.blur(window);
+  fireEvent.focus(window);
+  expect(await group.findByText(RULES_UNREAD)).toBeTruthy();
 });
