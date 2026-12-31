@@ -27,6 +27,8 @@ it.each([
     [
       "kraziTV couldn't read how long this file is, so its breaks can't be shown or changed. Scan its folder in Media Library to try again.",
       "It starts as soon as kraziTV has room for it and no media scan is running. You can close this; it goes on by itself.",
+      "The last media scan couldn't find or read this file",
+      "Once it's there and can be read, choose Scan on its media root in Media Library. It can be checked after that.",
     ],
   ],
   [

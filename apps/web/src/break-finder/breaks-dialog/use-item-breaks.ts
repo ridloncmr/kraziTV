@@ -3,7 +3,7 @@ import { resourcePath } from "../../http/api-client.js";
 import type { BreakEdit, ItemBreaks } from "../../http/contracts/break-scan.js";
 import type { MediaItem } from "../../http/contracts/media.js";
 import { useMutation, useResource } from "../../http/resources/use-resource.js";
-import { BREAK_GONE, editedWords } from "./breaks-dialog-words.js";
+import { BREAK_GONE, editedWords, heldUpWords } from "./breaks-dialog-words.js";
 
 /** Something the owner asked for that was not done: an edit, or else a check. */
 export interface FailedRequest {
@@ -152,14 +152,14 @@ export function useItemBreaks({ id }: MediaItem, visible: boolean) {
       }),
     /**
      * Whether a check asked for here, or any under way, is not over yet. Until
-     * the first read after asking, the old one cannot say so. One that waits for
-     * FFmpeg to start again may be asked for once more, which tries it at once.
+     * the first read after asking, the old one cannot say so. One held up by
+     * something is not being looked at, whatever would get it going again.
      */
     isLooking:
       breaks?.request === "checking" ||
       check.pending ||
       (asked !== undefined &&
-        ((breaks?.request === "waiting" && !breaks.cannotUseFfmpeg) ||
+        ((breaks?.request === "waiting" && !heldUpWords(breaks)) ||
           asked.over === read.data)),
     isLoading: read.loading && breaks === undefined && !read.error,
     isEditing: editCount > 0,

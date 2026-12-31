@@ -23,6 +23,7 @@ import type {
 } from "./contracts.js";
 import { checkFile, type FileDecoders } from "./file-check/check-file.js";
 import { CountedTries } from "./file-check/counted-tries.js";
+import { isOutOfReach } from "./file-check/is-out-of-reach.js";
 import { isStartFailure } from "./file-check/is-start-failure.js";
 import {
   MediaRootReads,
@@ -350,14 +351,23 @@ export class BreakScanService {
     const { breaks: scans, now } = this.#options;
     const stored = await scans.read(mediaItemId, now());
     if (stored === undefined) return undefined;
-    const { isRequested, ...breaks } = stored;
+    const { mediaRootId, isRequested, ...breaks } = stored;
     const running = this.#running.get(mediaItemId);
     const isChecking = running?.target.isLoudnessOnly === false;
+    const isScanning = this.#options.isScanning();
     return {
       ...breaks,
-      // During a media scan that is what holds it up, whatever FFmpeg does.
-      cannotUseFfmpeg:
-        this.#isFfmpegUnavailable() && !this.#options.isScanning(),
+      // During a media scan that is what holds it up, whatever else would.
+      cannotUseFfmpeg: !isScanning && this.#isFfmpegUnavailable(),
+      isOutOfReach:
+        !isScanning &&
+        isOutOfReach(
+          { mediaItemId, mediaRootId },
+          {
+            missingIds: this.#resting.missingIds(),
+            unreadableRootIds: this.#roots.restingIds(),
+          },
+        ),
       request: isChecking ? "checking" : isRequested ? "waiting" : null,
     };
   }
