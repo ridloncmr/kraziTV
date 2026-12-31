@@ -405,16 +405,18 @@ to its end. A crash before an item aired cost the whole program.
   on the viewer's screen, and is described as airing. A session's first item is
   not measured, so its card still starts at once.
 
-Measured through the channel manager as above, on 2026-12-31, at 640x360. Two runs
-each. No card aired in any but the last:
+Measured through the channel manager as above, on 2026-12-31, at 640x360
+unless noted. Two to four runs each. No card aired in any but the case that says so:
 
 | Case                                                      | Result                                                                                                   |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | A 24 s program, crashed once                              | Aired to 23.9 s. At most 3 frames and 0.16 s of sound lost at one place                                  |
 | A 40 s program, crashed at 10, 14 and 28 s                | Aired to 39.8 s or later. At most 3 frames and 0.17 s of sound lost at one place; the next began on time |
 | A held program, crashed 2 s before its boundary           | On time, from its first frame                                                                            |
-| A held program, crashed 0.2 s before its boundary         | 0.10 and 0.12 s late, from its first frame                                                               |
+| A held program, crashed 0.2 s before its boundary         | 0.10 to 0.14 s late, from its first frame                                                                |
 | A program crashed about a second after each time it began | Two restarts, then the card; the next began on time                                                      |
+| A program crashed while its tune waited                   | 19.9 to 20.0 s aired of 20, each moment once, where it was 27.2 s before. Tune answered in 0.9 to 1.0 s  |
+| The same at 1080p                                         | 20.0 s aired of 20, each moment once, where it was 22.4 s before. Tune answered in 2.5 to 2.9 s          |
 
 - **A crash always costs a moment.** What the process had not finished sending is
   gone, and the restart begins where the longer of picture and sound had got to,
