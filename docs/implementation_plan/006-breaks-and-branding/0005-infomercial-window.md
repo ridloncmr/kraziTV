@@ -457,7 +457,8 @@ adds the bucket reads this extends and switches breaks on.
   timezone regenerates. It leaves the Infomercials bucket out: add the channels
   whose bucket gives a window.
 - CLOCK-017 also edits `schedules/preview/schedule-preview.ts` and
-  `http/contracts/programming.ts`. Each adds its own field; the second to merge
+  `apps/web/src/http/contracts/programming.ts`. The server's shape is in
+  `programming-preview-routes.ts`. Each adds its own field; the second to merge
   rebases.
 - A deleted assignment already leaves a block with no assignment and no
   Special. The mark is what tells the two apart; do not infer it.

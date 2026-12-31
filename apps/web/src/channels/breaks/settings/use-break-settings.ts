@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { resourcePath } from "../../../http/api-client.js";
 import type {
   BreakSettings,
   ChannelBreakSettings,
 } from "../../../http/contracts/break-settings.js";
 import { useResource } from "../../../http/resources/use-resource.js";
 import {
+  breakSettingsPath,
   forgetToldFailure,
   saveBreakSettings,
   useBreakSettingsSaves,
@@ -19,7 +19,7 @@ import {
  * opened before it is stored shows it too.
  */
 export function useBreakSettings(channelId: string, visible: boolean) {
-  const path = `${resourcePath("channels", channelId)}/break-settings`;
+  const path = breakSettingsPath(channelId);
   const read = useResource<ChannelBreakSettings>(path, visible);
   const { saving, chosen, answer, failure } = useBreakSettingsSaves(path);
   // What the server last said, whether to a read or a write. An answer from
