@@ -17,8 +17,9 @@ interface FinishedCheck extends FileLength {
  * Estimates how long checking these files will take, or null until enough files
  * have finished to tell. `finished` comes newest first. Shows and movies take a
  * different time for each minute of media, so each goes by its own, or by both
- * together while none of its kind has finished. Once fewer files are left than
- * are checked at once, no more than those can run beside each other.
+ * together while none of its kind has finished. The files share the places, but
+ * one file cannot be split, so it never takes less than the longest does alone.
+ * Counting in more files therefore never lowers the estimate.
  */
 export function estimateTimeLeft(
   left: readonly FileLength[],
@@ -31,12 +32,14 @@ export function estimateTimeLeft(
   const pace = paceOf(recent) ?? 0;
   const moviePace = paceOf(recent.filter(({ isMovie }) => isMovie)) ?? pace;
   const showPace = paceOf(recent.filter(({ isMovie }) => !isMovie)) ?? pace;
-  const workMs = left.reduce(
-    (sum, { durationMs, isMovie }) =>
-      sum + durationMs * (isMovie ? moviePace : showPace),
-    0,
-  );
-  return Math.round(workMs / Math.min(maxRunning, left.length));
+  let workMs = 0;
+  let longestMs = 0;
+  for (const { durationMs, isMovie } of left) {
+    const checkMs = durationMs * (isMovie ? moviePace : showPace);
+    workMs += checkMs;
+    longestMs = Math.max(longestMs, checkMs);
+  }
+  return Math.round(Math.max(workMs / maxRunning, longestMs));
 }
 
 /** The time taken for each unit of media, or undefined without any media. */
