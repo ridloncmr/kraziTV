@@ -583,7 +583,8 @@ on VAAPI. The media a viewer has in hand changed by 10 ms or less, and first
 output came 10 to 85 ms later.
 
 Decided without the owner: a logo that cannot be read for any reason counts as
-missing. NVENC is untested, because this machine has no NVIDIA chip.
+missing. An item that ends over a logo removed while it airs starts again without
+its bug, as after a crash. NVENC is untested, because this machine has no NVIDIA chip.
 
 **Goal**: A program whose plan has a bug airs with the logo in its corner, in
 software and on a graphics chip.
@@ -616,13 +617,15 @@ software and on a graphics chip.
 
   ```text
   [in]<picture>[picture];
-  movie=<logo>:format_name=png_pipe,<fit>,format=rgba,
-  colorchannelmixer=aa=<opacity>,scale=out_color_matrix=<matrix>,
+  movie=<logo>:format_name=png_pipe,format=gbrap,premultiply=inplace=1,
+  <fit>,unpremultiply=inplace=1,colorchannelmixer=aa=<opacity>,scale=out_color_matrix=<matrix>,
   format=yuva420p,setparams=colorspace=unknown,
   scale=in_color_matrix=<matrix>[logo];
   [picture][logo]overlay=<offset>
   ```
 
+- Scale the logo premultiplied. A PNG hides a color, mostly black, under its clear
+  pixels, and a plain scale mixes it into the logo's edge as a dark ring.
 - Keep that order and the last two filters. Without any one of them, FFmpeg 7.1,
   which the Docker image ships, converts some shows' colors to the logo's matrix.
   FFmpeg 6.1 does not, so a run on 6.1 alone does not catch it. Say so in a
@@ -666,7 +669,9 @@ software and on a graphics chip.
   goes through: a session's first, a prepared one, and a software retry. Plan
   the item without its bug when the file is missing, so neither the plan nor its
   `station_bug` reason says one is drawn; the builder draws only what the plan
-  has.
+  has. Look again before a restart, which reuses its plan. A file that changes size
+  makes FFmpeg open the logo again, so an item that ends over one gone since is
+  restarted without it.
 - That check must be synchronous, given to the packager as a dependency so tests
   can answer it. `media-check.ts` waits up to two seconds and only `prepare()`
   calls it; `start()` is synchronous, so a tune has nowhere to wait. A

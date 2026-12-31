@@ -302,7 +302,10 @@ crash is different.
   process runs behind it like a stalled item that may recover, and cuts in at its
   first keyframe. Should it crash too, or fail, the card stays until the next
   commit. An exit with an error, SIGKILL, and SIGABRT, with which FFmpeg ends
-  itself on media it cannot handle, never restart anything.
+  itself on media it cannot handle, never restart anything. (Since amended on
+  2026-12-31: an item whose station logo is gone is the one exception. FFmpeg opens
+  the logo again when a file changes size partway and ends if it cannot, so the
+  item is started again without its bug, as after a crash.)
 - **It continues where the broadcast has got to**, so nothing airs twice. What a
   card already covered counts, as when a crash comes to light only after the
   item fell silent. The new process reads ahead by its own start, as one started

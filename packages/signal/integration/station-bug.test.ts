@@ -1,5 +1,5 @@
 // Opt-in check that the station bug is drawn where it belongs and leaves the show alone.
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,9 +12,11 @@ import { buildFfmpegArguments } from "../src/ffmpeg/packaging/arguments/ffmpeg-a
 import { programSignalItem } from "../src/testing/program-signal-item.js";
 import { SOFTWARE_ENCODER } from "../src/video-encoder/contracts.js";
 import {
+  airWhileLogoChanges,
   brightBoxes,
   expectBugAcrossSplices,
   expectBugThroughSizeChange,
+  expectNoOutline,
   largeBug,
   makeLogo,
 } from "./aired-bug.js";
@@ -58,6 +60,50 @@ it("keeps the bug the same relative size at 480p and 1080p, through a black tail
 it("keeps the bug when a file changes size and pixel format partway", async () => {
   await expectBugThroughSizeChange(directory);
 }, 60_000);
+
+it("draws no outline around a logo with a clear background", async () => {
+  await expectNoOutline(directory);
+}, 30_000);
+
+describe("a logo that changes on disk while its program airs", () => {
+  // FFmpeg opens the logo again when the picture changes size, four seconds in.
+  it("costs the program only its bug when it is removed", async () => {
+    const { warnings, boxes } = await airWhileLogoChanges(directory, (path) =>
+      rm(path),
+    );
+
+    expect(warnings).toEqual([
+      "signal_item_replaced_by_stand_in",
+      "signal_item_restarted",
+      "station_logo_missing",
+    ]);
+    // The bug, then the offline card, then black programs with nothing on them,
+    // whose frames `cropdetect` gives no real box.
+    const cardAt = boxes.findIndex(({ top }) => top > 100);
+    const backAt = boxes.findIndex(
+      ({ left, right }, index) => index > cardAt && right <= left,
+    );
+    expect(cardAt).toBeGreaterThan(3 * 30);
+    expect(backAt).toBeGreaterThan(cardAt);
+    expect(backAt - cardAt).toBeLessThan(75);
+  }, 30_000);
+
+  it("is drawn anew when it is replaced", async () => {
+    const { warnings, boxes } = await airWhileLogoChanges(
+      directory,
+      async (path) => {
+        const next = `${path}.next.png`;
+        makeLogo(next, { color: "white", size: "512x512" });
+        await rename(next, path);
+      },
+    );
+
+    expect(warnings).toEqual([]);
+    // Twice as wide as it is tall, then square.
+    const widths = new Set(boxes.map(({ left, right }) => right - left));
+    expect([...widths]).toEqual([172, 86]);
+  }, 30_000);
+});
 
 describe("a logo", () => {
   it.each([

@@ -24,6 +24,7 @@ import {
   makeTonedClip,
   runFfmpeg,
   videoFacts,
+  wait,
 } from "./real-ffmpeg.js";
 
 const AIRTIME_MS = 4_000;
@@ -53,6 +54,23 @@ export function makeLogo(
       ...["-frames:v", "1", "-update", "1", path],
     ],
     "FFmpeg could not draw the logo",
+  );
+}
+
+/**
+ * Draws a white disc with black hidden under its clear background, as resvg
+ * leaves an uploaded SVG and many programs save a PNG.
+ */
+function makeRoundLogo(path: string): void {
+  const inside = "lte(hypot(X-512\\,Y-512)\\,500)";
+  const value = `255*${inside}`;
+  runFfmpeg(
+    [
+      ...["-y", "-f", "lavfi", "-i"],
+      `color=c=white:s=1024x1024,format=rgba,geq=r=${value}:g=${value}:b=${value}:a=${value}`,
+      ...["-frames:v", "1", "-update", "1", path],
+    ],
+    "FFmpeg could not draw the round logo",
   );
 }
 
@@ -242,4 +260,89 @@ export async function expectBugThroughSizeChange(
   // Every frame of all three parts, the last frame held after them included.
   expect(frames.length).toBeGreaterThan(6 * FPS - 10);
   expectOnlyTheBug(boxes, { width: 1_280, height: 720 });
+}
+
+/**
+ * Asserts that a round white logo leaves no trace on a white show: a scaler that
+ * mixes in what its clear background hides draws a dark ring around it.
+ */
+export async function expectNoOutline(
+  directory: string,
+  encoder?: CurrentEncoder,
+): Promise<void> {
+  const logoPath = join(directory, "round.png");
+  makeRoundLogo(logoPath);
+  const mediaPath = join(directory, "white.mkv");
+  makeTonedClip(mediaPath, `color=c=white:s=1920x1080:r=${FPS}`, {
+    seconds: 5,
+  });
+  const { logger, packager } = packagerOn(encoder);
+  const capture = await airItems(packager, [
+    {
+      item: programSignalItem({
+        mediaPath,
+        sourceFacts: videoFacts(1_920, 1_080),
+        stationBug: largeBug(logoPath, { opacity: 1 }),
+        playDurationMs: AIRTIME_MS,
+      }),
+      airtimeMs: AIRTIME_MS,
+    },
+  ]);
+
+  expect(logger.warns).toEqual([]);
+  const report = runFfmpeg(
+    [
+      ...["-i", "pipe:0", "-an", "-vf"],
+      "signalstats,metadata=print:key=lavfi.signalstats.YMIN",
+      ...["-f", "null", "-"],
+    ],
+    "FFmpeg could not measure the show's brightness",
+    capture,
+  );
+  const darkest = [...report.matchAll(/YMIN=(\d+)/g)].map(([, luma]) =>
+    Number(luma),
+  );
+  expect(darkest.length).toBeGreaterThan(2 * FPS);
+  // White is 235. The ring was 179, and compression alone moves it a little.
+  expect(Math.min(...darkest)).toBeGreaterThan(228);
+}
+
+/**
+ * Airs a recording that changes size and pixel format partway, which makes FFmpeg
+ * open the logo again, and does something to the logo's file first. Answers what
+ * was logged and the bug's place in each frame.
+ */
+export async function airWhileLogoChanges(
+  directory: string,
+  change: (logoPath: string) => Promise<void>,
+): Promise<{ warnings: string[]; boxes: BrightBox[] }> {
+  const logoPath = join(directory, "changing.png");
+  makeLogo(logoPath, { color: "white" });
+  const mediaPath = await makeChangingRecording(
+    directory,
+    (size) => `color=c=black:s=${size}:r=${FPS}`,
+    // Four seconds before the first change, of which FFmpeg reads 1.5 at once.
+    4,
+  );
+  const { logger, packager } = packagerOn();
+  const airing = airItems(packager, [
+    {
+      item: programSignalItem({
+        mediaPath,
+        sourceFacts: videoFacts(1_280, 720),
+        stationBug: largeBug(logoPath),
+        playDurationMs: 9_000,
+      }),
+      airtimeMs: 9_000,
+    },
+  ]);
+  // Well after FFmpeg opens the logo, and well before it reads as far as the change.
+  await wait(1_200);
+  await change(logoPath);
+  const capture = await airing;
+  decodeCapture(capture);
+  return {
+    warnings: logger.warns.map(({ message }) => message),
+    boxes: brightBoxes(capture),
+  };
 }

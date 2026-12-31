@@ -39,8 +39,12 @@ export function drawLogo(
     // Told it is a PNG, or a folder named like `100%d` reads as a numbered
     // sequence of pictures.
     `movie=${escapeFilterValue(logoPath)}:format_name=png_pipe`,
+    // Scaled with each pixel weighted by its opacity. A PNG hides a color, mostly
+    // black, under its clear pixels, which would otherwise outline the logo.
+    "format=gbrap",
+    "premultiply=inplace=1",
     fitInside(box),
-    "format=rgba",
+    "unpremultiply=inplace=1",
     `colorchannelmixer=aa=${opacity}`,
     `scale=out_color_matrix=${colorMatrix}`,
     "format=yuva420p",

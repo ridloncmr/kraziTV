@@ -62,8 +62,9 @@ const filterOf = (args: readonly string[]): string =>
 
 const LOGO =
   "movie=/data/branding/logo.png:format_name=png_pipe," +
+  "format=gbrap,premultiply=inplace=1," +
   "scale=w=max(2\\,2*round(min(480\\,130*a)/2)):h=max(2\\,2*round(min(130\\,480/a)/2))," +
-  "format=rgba,colorchannelmixer=aa=0.7,scale=out_color_matrix=bt709," +
+  "unpremultiply=inplace=1,colorchannelmixer=aa=0.7,scale=out_color_matrix=bt709," +
   "format=yuva420p,setparams=colorspace=unknown,scale=in_color_matrix=bt709";
 const OVER = "[logo];[picture][logo]overlay=x=W-w-44:y=44";
 const UPLOAD = ",format=nv12,hwupload";

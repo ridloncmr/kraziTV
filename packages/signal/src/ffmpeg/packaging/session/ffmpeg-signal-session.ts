@@ -356,7 +356,7 @@ export class FfmpegSignalSession implements SignalSession {
       this.airtime.startFirstItemOver(this.packetOutput.endMs);
     }
     if (binding.role === "stand_in") {
-      const restartsInARow = nextRestart(binding, error);
+      const restartsInARow = nextRestart(binding, isCrash(error));
       if (restartsInARow === undefined) this.fail(error);
       else this.replaceWithStandIn(binding, error, { restartsInARow });
       return;
@@ -408,7 +408,10 @@ export class FfmpegSignalSession implements SignalSession {
     const aired = failed.prepared ? failed.committed : this.readiness.isSettled;
     if (aired || failed.role === "stand_in" || this.ending) return false;
     const { item, plan, usesHardware } = failed;
-    if (!usesHardware && (!isCrash(error) || failed.role === "restart")) {
+    if (
+      !usesHardware &&
+      (!this.mayStartAgain(failed, error) || failed.role === "restart")
+    ) {
       return false;
     }
     const prepared = failed.prepared ? this.preparation : undefined;
@@ -421,10 +424,7 @@ export class FfmpegSignalSession implements SignalSession {
     try {
       started = usesHardware
         ? this.options.startRetry(item, rest, prepared && this.active.plan)
-        : {
-            plan,
-            process: this.options.startProcess(rest, plan),
-          };
+        : this.options.startRestart(rest, plan);
     } catch {
       // The FFmpeg process logged why; the item's own failure still stands.
       return false;
@@ -456,6 +456,17 @@ export class FfmpegSignalSession implements SignalSession {
   }
 
   /**
+   * Whether starting an item again could help: its process crashed, or it ended
+   * over a logo that is gone, which a restart leaves out.
+   */
+  private mayStartAgain(
+    { item, plan }: ProcessBinding,
+    error: unknown,
+  ): boolean {
+    return isCrash(error) || this.options.hasLostLogo(item, plan);
+  }
+
+  /**
    * What to start again of an item whose process crashed once it had reached the
    * viewers: the rest of it from where the broadcast has got to, which counts
    * what a card covered. Undefined when a restart would not help (ADR 0020).
@@ -465,7 +476,10 @@ export class FfmpegSignalSession implements SignalSession {
     error: unknown,
   ): PlannedRestart | undefined {
     if (!this.readiness.isSettled) return undefined;
-    const restartsInARow = nextRestart(crashed, error);
+    const restartsInARow = nextRestart(
+      crashed,
+      this.mayStartAgain(crashed, error),
+    );
     if (restartsInARow === undefined) return undefined;
     const rest = this.restOf(crashed.item);
     return isWorthRestarting(rest) ? { rest, restartsInARow } : undefined;
@@ -496,16 +510,16 @@ export class FfmpegSignalSession implements SignalSession {
     // The card may have failed to start, which ended the session.
     if (this.ending) return;
     this.options.logger.warn(RESTARTED, context);
-    let process: FfmpegProcess;
+    let started: PlannedProcess;
     try {
-      process = this.options.startProcess(rest, plan);
+      started = this.options.startRestart(rest, plan);
     } catch {
       // The FFmpeg process logged why; the card airs on.
       return;
     }
     // Bound to the whole item, which every position in it is counted from.
     this.setAside(
-      this.attach({ process, plan, item, role: "restart", restartsInARow }),
+      this.attach({ ...started, item, role: "restart", restartsInARow }),
     );
   }
 

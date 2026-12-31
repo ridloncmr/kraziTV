@@ -6,13 +6,14 @@ import { makeTonedClip, runFfmpeg } from "./real-ffmpeg.js";
 
 /**
  * Makes a recording as a TV tuner leaves one: MPEG-TS that changes from
- * widescreen to 4:3 after two seconds, then to 10-bit color after four. Its sound never breaks,
+ * widescreen to 4:3 after one part, then to 10-bit color after another. Its sound never breaks,
  * so the parts' own is replaced: joined, it would overlap at each change.
  * `picture` is the generated source each part shows, given its size.
  */
 export async function makeChangingRecording(
   directory: string,
   picture: (size: string) => string,
+  partSeconds = 2,
 ): Promise<string> {
   const parts = [
     { size: "1280x720", pixelFormat: "yuv420p" },
@@ -23,7 +24,7 @@ export async function makeChangingRecording(
     makeTonedClip(
       path,
       picture(size),
-      { seconds: 2 },
+      { seconds: partSeconds },
       ...["-pix_fmt", pixelFormat],
     );
     return path;
@@ -31,13 +32,18 @@ export async function makeChangingRecording(
   const list = join(directory, "parts.txt");
   await writeFile(
     list,
-    parts.map((path) => `file '${path}'\nduration 2\n`).join(""),
+    parts.map((path) => `file '${path}'\nduration ${partSeconds}\n`).join(""),
   );
   const recording = join(directory, "recording.ts");
   runFfmpeg(
     [
       ...["-y", "-f", "concat", "-safe", "0", "-i", list],
-      ...["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:d=6"],
+      ...[
+        "-f",
+        "lavfi",
+        "-i",
+        `sine=frequency=440:sample_rate=48000:d=${3 * partSeconds}`,
+      ],
       ...["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac"],
       recording,
     ],

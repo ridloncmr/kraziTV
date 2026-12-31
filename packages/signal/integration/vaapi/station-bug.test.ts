@@ -10,6 +10,7 @@ import { listRenderNodes } from "../../src/video-encoder/render-nodes.js";
 import {
   expectBugAcrossSplices,
   expectBugThroughSizeChange,
+  expectNoOutline,
 } from "../aired-bug.js";
 
 let directory: string;
@@ -38,3 +39,7 @@ it("keeps the bug its relative size at 480p and 1080p, through a black tail, and
 it("keeps the bug when a recording changes size and pixel format partway", async () => {
   await expectBugThroughSizeChange(directory, encoder);
 }, 60_000);
+
+it("draws no outline around a logo with a clear background", async () => {
+  await expectNoOutline(directory, encoder);
+}, 30_000);

@@ -21,6 +21,7 @@ import type {
   PackagingPlan,
 } from "../../krazi-morph/contracts.js";
 import { planPackaging } from "../../krazi-morph/plan-packaging.js";
+import { withoutStationBug } from "../../krazi-morph/plan-station-bug.js";
 import type {
   Clock,
   DurationMs,
@@ -176,6 +177,12 @@ export class FfmpegSignalPackager implements SignalPackager {
         this.planItem(item, broadcastProfile, previous),
       startProcess: (item, plan) =>
         this.spawnFor(item, this.argumentsFor(item, plan, false)),
+      hasLostLogo: (item, plan) => this.hasLostLogo(item, plan),
+      startRestart: (rest, plan) => {
+        const kept = this.keepDrawableBug(rest, plan);
+        const args = this.argumentsFor(rest, kept, false);
+        return { plan: kept, process: this.spawnFor(rest, args) };
+      },
       startRetry: (item, rest, previous) => {
         const plan = this.planItem(item, broadcastProfile, previous, {
           hardware: null,
@@ -237,9 +244,7 @@ export class FfmpegSignalPackager implements SignalPackager {
     encoder = this.currentEncoder(),
   ): PackagingPlan {
     const logoMissing = this.isLogoMissing(item);
-    if (logoMissing) {
-      this.dependencies.logger.warn("station_logo_missing", itemContext(item));
-    }
+    if (logoMissing) this.logMissingLogo(item);
     const planned = logoMissing ? { ...item, stationBug: undefined } : item;
     const plan = planPackaging(planned, {
       profile,
@@ -251,11 +256,36 @@ export class FfmpegSignalPackager implements SignalPackager {
     return plan;
   }
 
+  /**
+   * The plan an item starts again on: its own, unless it draws a logo that is gone
+   * since, which would end the new process and cost the rest of the program.
+   */
+  private keepDrawableBug(
+    item: SignalPlayoutItem,
+    plan: PackagingPlan,
+  ): PackagingPlan {
+    if (!this.hasLostLogo(item, plan)) return plan;
+    this.logMissingLogo(item);
+    const bugless = withoutStationBug(plan);
+    this.logPlan(item, bugless);
+    return bugless;
+  }
+
+  /** Whether a plan draws a logo that is gone since it was made. */
+  private hasLostLogo(item: SignalPlayoutItem, plan: PackagingPlan): boolean {
+    return plan.stationBug !== undefined && this.isLogoMissing(item);
+  }
+
   /** Whether an item carries a bug that cannot be drawn. */
   private isLogoMissing(item: SignalPlayoutItem): boolean {
     if (item.kind === "off_air" || item.stationBug === undefined) return false;
     const isPresent = this.dependencies.isLogoPresent ?? isReadable;
     return !isPresent(item.stationBug.logoPath);
+  }
+
+  /** Says why a program airs without its bug, never where the logo was. */
+  private logMissingLogo(item: SignalPlayoutItem): void {
+    this.dependencies.logger.warn("station_logo_missing", itemContext(item));
   }
 
   /** Logs a plan under the item it airs for, never its media path. */

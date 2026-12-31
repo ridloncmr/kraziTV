@@ -128,6 +128,81 @@ it("keeps the bug when an item starts again after a crash, but never draws it on
 });
 
 it.each([
+  ["on the air", true],
+  ["before it is ready", false],
+])(
+  "starts a program that crashed %s again without its bug when the logo is gone since",
+  async (_label, aired) => {
+    let present = true;
+    const [card, restart] = [new FakeProcess(), new FakeProcess()];
+    const { child, logger, packager, spawner } = createPackagerHarness(
+      aired ? [card, restart] : [restart],
+      { isLogoPresent: () => present },
+    );
+    const session = packager.start(first, DEFAULT_BROADCAST_PROFILE);
+    if (aired) await write(child, usablePacket("first"));
+    present = false;
+    child.exit({ code: null, signal: "SIGSEGV" });
+    await settlePromises(3);
+
+    const args = spawner.spawnCalls.at(-1)?.args ?? [];
+    expect(args).toContain(first.mediaPath);
+    expect(args.join(" ")).not.toMatch(/movie=|overlay/);
+    const plan = contextsOf(logger.infos, "signal_item_planned").at(-1);
+    expect(plan).not.toHaveProperty("stationBug");
+    expect(plan?.reasons).not.toContainEqual({ rule: "station_bug" });
+    expect(contextsOf(logger.warns, "station_logo_missing")).toHaveLength(1);
+    if (!aired) {
+      expect(session.describe().plan).not.toHaveProperty("stationBug");
+    }
+    await stopSession(session, ...(aired ? [card] : []), restart);
+  },
+);
+
+it("goes on without its bug when FFmpeg ends over a logo that is gone, and gives up as ever when it ends over something else", async () => {
+  let present = true;
+  const [card, restart] = [new FakeProcess(), new FakeProcess()];
+  const { child, logger, packager, spawner } = createPackagerHarness(
+    [card, restart],
+    { isLogoPresent: () => present },
+  );
+  const session = packager.start(first, DEFAULT_BROADCAST_PROFILE);
+  await write(child, usablePacket("first"));
+  present = false;
+  // Not a crash: how FFmpeg ends when it opens the logo again and cannot.
+  await fail(child);
+
+  expect(spawner.spawnCalls).toHaveLength(3);
+  const args = spawner.spawnCalls[2]?.args ?? [];
+  expect(args).toContain(first.mediaPath);
+  expect(args.join(" ")).not.toContain("movie=");
+  expect(contextsOf(logger.warns, "station_logo_missing")).toHaveLength(1);
+
+  // It draws no logo now, so this is the file's own fault, and nothing follows.
+  await fail(restart);
+  expect(spawner.spawnCalls).toHaveLength(3);
+  await stopSession(session, card);
+});
+
+it("retries in software without its bug when the logo is gone since the graphics chip started", async () => {
+  let present = true;
+  const retry = new FakeProcess();
+  const { child, packager, spawner } = createPackagerHarness([retry], {
+    currentEncoder: () => VAAPI,
+    isLogoPresent: () => present,
+  });
+  const session = packager.start(first, DEFAULT_BROADCAST_PROFILE);
+  present = false;
+  await fail(child);
+
+  const [hardware, software] = spawner.spawnCalls.map(({ args }) => args);
+  expect(hardware?.join(" ")).toContain("movie=");
+  expect(videoEncoderOf(software ?? [])).toBe("libx264");
+  expect(software?.join(" ")).not.toContain("movie=");
+  await stopSession(session, retry);
+});
+
+it.each([
   ["as it is", BUG.logoPath],
   ["as the filters spell it", escapeFilterValue(BUG.logoPath)],
 ])(
