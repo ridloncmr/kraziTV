@@ -148,36 +148,33 @@ item starts after all of it, so each join put a viewer who stayed tuned about
 **The session asks a later item's process for that much less.** At each commit it
 compares where the output has got to with where the schedule has. The next process
 it prepares is asked for less by what the output is behind, not counting what the
-airing item adds, which only its end shows. So a viewer stays one or two joins'
-worth behind, however many joins there are.
+airing item adds, which only its end shows. So a viewer stays a few joins' worth
+behind, however many joins there are.
 
-| What airs next                                         | What it gives up                                                            |
-| ------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Off-air time, or a black tail                          | All of it, from the card or the black, so nothing is lost                   |
-| A clip                                                 | All of it, up to 0.1 s, off its end                                         |
-| A program whose black tail is too short to give it all | The rest, up to 0.1 s, off the end of its media                             |
-| Any other program, or a part of one                    | Only what is past 0.2 s, or past 1 s after a clip, up to 0.1 s, off its end |
-| Anything under 2 s                                     | Nothing                                                                     |
-
+- **An item gives up its end, up to 0.25 s of it**, from its black tail first and
+  then from its media. Usually that is a frame or two. The limit is more than any
+  two joins add, so one clip a break keeps up with a show that gives up nothing.
+- **A part of a program that stops partway through its media gives up nothing**, so
+  a show loses no frame at a break. It goes on afterwards from exactly there, and
+  its clips give the time back instead. `stopsMidMedia` on the signal item says so.
+  It is also true of a program that a reservation ends early, or whose file was
+  found longer since, and those leave it to the next item.
+- **Off-air time gives up nothing either.** Its silence before a late boundary
+  counts from its end, so a shorter one would bring the offline card sooner. Nor
+  does anything under 2 s.
 - **Only what a process was really asked to leave out counts as given back.** A
   card held for a file that is missing or cannot be read is asked for the same
   shortened time as the file would have been.
 - **After a card or a restart takes the place of an item on the air, the next item
   gives up nothing.** Both are timed from when the item was due, which already
   gives the time back.
-- **A show is spared** because it may go on after a break from exactly where it
-  stopped, and nothing the session is told says whether it will. Its breaks' clips
-  give the time back instead, so a show that starts after a clip gives up only what
-  is past a second. A channel of whole programs alone settles up to about a third
-  of a second behind, after about seven joins, and stays there.
 - **A card that starts on the air can start up to a second sooner than it is
   needed**, as one for a cut-off file does. That leaves the viewer up to about a
   second behind. It does not add up, because the next such card waits for what is
-  owed.
-- **After an interrupted program**, which has already sent up to 3.5 s more, whole
-  programs can start well over 0.2 s behind. Each then loses up to 0.1 s at its end
-  until the rest is given back. So does the first part of a show that starts that
-  far behind with no clip before it.
+  owed. Good items after it give it back, up to 0.25 s each.
+- **An interrupted program** has already sent up to 3.5 s more, of which a second
+  counts. The four or five items after it that may give anything up each lose up
+  to 0.25 s of their ends.
 - **Boundaries do not move.** A shortened process still ends about three seconds
   before its boundary, and the next item still airs on time.
 - **What an item covering for a late boundary adds is not given back**, nor

@@ -4,7 +4,7 @@ import {
   READ_AHEAD_MS,
   sessionBacklogMs,
 } from "../arguments/ffmpeg-arguments.js";
-import { airtimeMsOf, isClip, shortenedItem } from "./shortened-item.js";
+import { airtimeMsOf, shortenedItem } from "./shortened-item.js";
 
 /** About what a card's FFmpeg takes to its first output: 0.7 to 1.2 s measured. */
 const CARD_START_MS = 1_000;
@@ -28,7 +28,7 @@ export class ItemAirtime {
   /**
    * Where the committed item should start in the output. None for a session's
    * first item, which starts with a backlog. Off-air time, which does not say
-   * when it is due, keeps the one from before it.
+   * when it is due, keeps this and `behindMs` from before it.
    */
   private itemStart:
     | {
@@ -43,8 +43,6 @@ export class ItemAirtime {
    * for what its own process adds, which only its end shows.
    */
   private behindMs: DurationMs = 0;
-  /** Whether the committed item is a clip. */
-  private isClipAiring = false;
 
   /** Where the session's first item began in the output. */
   private firstItemMs: DurationMs = 0;
@@ -68,9 +66,6 @@ export class ItemAirtime {
     coveredUntil: TimestampMs | undefined,
   ): void {
     const previous = this.itemStart;
-    const givenUpMs = airtimeMsOf(item) - airtimeMsOf(sent);
-    this.behindMs = 0;
-    this.isClipAiring = isClip(item);
     if (item.kind === "off_air") {
       // A card kept the viewer supplied for a time that cannot be told here.
       if (coveredUntil !== undefined) this.itemStart = undefined;
@@ -83,6 +78,7 @@ export class ItemAirtime {
       outputEndMs,
       Math.max(outputEndMs - MAX_CARRIED_MS, dueMs),
     );
+    const givenUpMs = airtimeMsOf(item) - airtimeMsOf(sent);
     const behindMs = outputEndMs - ms - givenUpMs;
     this.itemStart = { at, ms, shortMs: Math.max(0, -behindMs) };
     this.behindMs = behindMs;
@@ -102,7 +98,7 @@ export class ItemAirtime {
    * behind by.
    */
   shorten(item: SignalPlayoutItem): SignalPlayoutItem {
-    return shortenedItem(item, this.behindMs, this.isClipAiring);
+    return shortenedItem(item, this.behindMs);
   }
 
   /**

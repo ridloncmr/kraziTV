@@ -23,6 +23,8 @@ const FILM = { num: 24_000, den: 1_001 };
 const NTSC = { num: 30_000, den: 1_001 };
 const PAL = { num: 25, den: 1 };
 const FAST = { num: 60, den: 1 };
+/** The slowest a picture airs, so its last frame is rounded up the most. */
+const SLOW = { num: 10, den: 1 };
 /** How far ahead the next FFmpeg process starts; production uses the same. */
 const PREPARE_LEAD_MS = 3_000;
 const JOINS = 40;
@@ -34,12 +36,9 @@ const SHOW_MS = JOINS * 1_100;
 const SHOW_FLOOR = 180;
 /** Mean luma a card is below and no clip is. */
 const CARD_CEILING = 40;
-/** The lag of about four joins with nothing to give it back. */
-const MAX_LAG_MS = 150;
-/**
- * The same for a channel of whole programs, which give up their ends only past a
- * fifth of a second, and for black and off-air time, which add the most.
- */
+/** The lag of a few joins with nothing to give it back. */
+const MAX_LAG_MS = 200;
+/** The same for joins that add the most: slow pictures, near silence, and off-air time. */
 const MAX_SLOW_LAG_MS = 400;
 /** The same once cards start on the air, each up to a second sooner than it is needed. */
 const MAX_CARD_LAG_MS = 1_000;
@@ -59,6 +58,8 @@ let cutOffClips: typeof clips;
 let longCutOffClips: typeof clips;
 /** The clips' files and one more rate, each aired as a program. */
 let programs: typeof clips;
+/** A slow, silent show's file, from which its clips are taken too. */
+let quietShow: MediaFile;
 
 beforeAll(async () => {
   runFfmpeg(["-version"], "FFmpeg is required for test:ffmpeg");
@@ -83,6 +84,10 @@ beforeAll(async () => {
     ...["-g", "15"],
   );
   longCutOffClips = [await cutToAQuarter({ ...long, airtimeMs: LONG_CLIP_MS })];
+  quietShow = makeFile("quiet", "white", SLOW, 48_000, 2 * JOINS, [
+    "-af",
+    "volume=0",
+  ]);
   programs = [
     { ...makeFile("film-program", "gray", FILM, 48_000, 5), airtimeMs: 3_211 },
     ...clips,
@@ -102,13 +107,14 @@ function makeFile(
   frameRate: typeof FILM,
   soundRate: number,
   seconds: number,
+  options: string[] = [],
 ): MediaFile {
   const path = join(fixtureDirectory, `${name}.mkv`);
   makeTonedClip(
     path,
     `color=c=${shade}:s=320x240:r=${frameRate.num}/${frameRate.den}`,
     { seconds },
-    ...["-ar", `${soundRate}`],
+    ...["-ar", `${soundRate}`, ...options],
   );
   return { path, facts: videoFacts(320, 240, { frameRate }) };
 }
@@ -210,6 +216,30 @@ const showWithBreaksOf =
       : clip(index, at, index - breaks - 1, files);
   };
 
+/**
+ * A slow, silent show whose every break is one such clip, which leaves each clip
+ * the most to give back. Each item ends just past a frame of its picture.
+ */
+function quietItem(index: number, at: number): SelectedProgram {
+  const airtimeMs = 3_010;
+  const isClip = index % 2 === 1;
+  const aired = (index / 2) * airtimeMs;
+  return program("show", quietShow.path, at, airtimeMs, {
+    position: index,
+    sourceFacts: quietShow.facts,
+    ...(isClip
+      ? {
+          mediaItemId: `clip-${index}`,
+          clip: {
+            kind: "commercial",
+            canvasSource: { sourceFacts: quietShow.facts, sourceHints: null },
+            programLoudnessLufs: null,
+          },
+        }
+      : { durationMs: 2_000 * JOINS, startOffsetMs: aired }),
+  });
+}
+
 /** Asserts every part of the show in a recording aired whole. */
 function expectWholeParts(capture: Buffer, parts: number): void {
   expect(framesPerPart(capture)).toEqual(
@@ -231,7 +261,7 @@ function framesPerPart(capture: Buffer): number[] {
 
 describe("real FFmpeg lag", () => {
   it("does not add up over forty joins, and costs a show in breaks no frame", async () => {
-    const [withBreaks, programsOnly, withBlack] = await Promise.all([
+    const [withBreaks, programsOnly, withBlack, quiet] = await Promise.all([
       recordLag(showWithBreaksOf(clips, 2)),
       recordLag((index, at) => wholeProgram(index, at)),
       recordLag((index, at) => {
@@ -246,11 +276,13 @@ describe("real FFmpeg lag", () => {
           endsAt: at + 3_500,
         };
       }),
+      recordLag(quietItem),
     ]);
     for (const [channel, limitMs] of [
       [withBreaks, MAX_LAG_MS],
-      [programsOnly, MAX_SLOW_LAG_MS],
+      [programsOnly, MAX_LAG_MS],
       [withBlack, MAX_SLOW_LAG_MS],
+      [quiet, MAX_SLOW_LAG_MS],
     ] as const) {
       console.log(channel.lagsMs.map(Math.round).join(" "));
       expect(channel.lagsMs).toHaveLength(JOINS - 1);
@@ -278,7 +310,7 @@ describe("real FFmpeg lag", () => {
       [missing, MAX_SLOW_LAG_MS],
       [cutOff, MAX_SLOW_LAG_MS],
       [longCutOff, MAX_CARD_LAG_MS],
-      [barelyShort, MAX_SLOW_LAG_MS],
+      [barelyShort, MAX_LAG_MS],
     ] as const) {
       console.log(channel.lagsMs.map(Math.round).join(" "));
       expect(Math.max(...channel.lagsMs)).toBeLessThan(limitMs);
