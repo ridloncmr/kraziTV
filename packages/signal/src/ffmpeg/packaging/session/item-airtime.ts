@@ -26,8 +26,9 @@ export class ItemAirtime {
    * first item, which starts with a backlog, and for off-air time.
    */
   private itemStart: { at: TimestampMs; ms: DurationMs } | undefined;
-  /** Where the process airing the session's first item began in the output. */
-  private firstOutputMs: DurationMs = 0;
+
+  /** Where the session's first item began in the output. */
+  private firstItemMs: DurationMs = 0;
 
   /** Takes how long the broadcast may be silent before a late boundary's card. */
   constructor(private readonly stallTimeoutMs: DurationMs) {}
@@ -60,11 +61,11 @@ export class ItemAirtime {
   }
 
   /**
-   * Marks that the session's first item starts over, backlog included, after
-   * what its failed first process sent, which must not count as aired (ADR 0023).
+   * Marks that the session's first item has yet to begin at the output's end,
+   * backlog included, because no viewer can start on what was sent before.
    */
   startFirstItemOver(outputEndMs: DurationMs): void {
-    this.firstOutputMs = outputEndMs;
+    this.firstItemMs = outputEndMs;
   }
 
   /**
@@ -74,7 +75,7 @@ export class ItemAirtime {
    */
   reachedMs(item: SignalPlayoutItem, outputEndMs: DurationMs): DurationMs {
     const startMs =
-      this.itemStart?.ms ?? this.firstOutputMs + sessionBacklogMs(item);
+      this.itemStart?.ms ?? this.firstItemMs + sessionBacklogMs(item);
     return outputEndMs - startMs;
   }
 

@@ -3,10 +3,7 @@ import {
   type ProcessSpawner,
 } from "@krazitv/process";
 
-import {
-  buildFfmpegArguments,
-  sessionBacklogMs,
-} from "./arguments/ffmpeg-arguments.js";
+import { buildFfmpegArguments } from "./arguments/ffmpeg-arguments.js";
 import { standInCard } from "./arguments/stand-in-card.js";
 import { FfmpegProcess } from "../process/ffmpeg-process.js";
 import type { PlannedProcess, ReadinessTimeout } from "./session/contracts.js";
@@ -23,6 +20,7 @@ import type {
 import { planPackaging } from "../../krazi-morph/plan-packaging.js";
 import type {
   Clock,
+  DurationMs,
   TimerScheduler,
   TimestampMs,
 } from "../../runtime/clock.js";
@@ -156,9 +154,9 @@ export class FfmpegSignalPackager implements SignalPackager {
       (() => new MpegTsReadinessInspector());
 
     return new FfmpegSignalSession(process, initialItem, initialPlan, {
-      createInitialReadinessInspector: (plan) =>
+      createInitialReadinessInspector: (plan, backlogMs) =>
         this.dependencies.createReadinessInspector?.() ??
-        this.initialReadinessInspector(initialItem, plan, startedAt),
+        this.initialReadinessInspector(backlogMs, plan, startedAt),
       createReadinessInspector,
       // One keyframe, however long it takes.
       createPictureInspector: () =>
@@ -168,12 +166,12 @@ export class FfmpegSignalPackager implements SignalPackager {
         this.planItem(item, broadcastProfile, previous),
       startProcess: (item, plan) =>
         this.spawnFor(item, this.argumentsFor(item, plan, false)),
-      startRetry: (item, previous) => {
+      startRetry: (item, rest, previous) => {
         const plan = this.planItem(item, broadcastProfile, previous, {
           hardware: null,
           because: "retry",
         });
-        const args = this.argumentsFor(item, plan, previous === undefined);
+        const args = this.argumentsFor(rest, plan, false);
         return { plan, process: this.spawnFor(item, args) };
       },
       startStandIn: (item, replaced) =>
@@ -191,19 +189,19 @@ export class FfmpegSignalPackager implements SignalPackager {
   }
 
   /**
-   * Holds the first process unready until its burst backlog is written, one
-   * keyframe per second of it plus the one it starts on, so the first
-   * viewer's tune answers with all of it (ADR 0018). Without a burst, the
-   * first complete packets are enough. The hold limit counts from the
-   * session's start, so a software retry never adds a second one.
+   * Holds the first process unready until its burst backlog is written, so the
+   * first viewer's tune answers with all of it (ADR 0018): one keyframe per
+   * second of `backlogMs` plus the one it starts on. A process that goes on from
+   * a failed one has only what that one left unsent. Without a burst, the first
+   * complete packets are enough. The hold limit counts from the session's start,
+   * so a software retry never adds a second one.
    */
   private initialReadinessInspector(
-    item: SignalPlayoutItem,
+    backlogMs: DurationMs,
     plan: PackagingPlan,
     startedAt: TimestampMs,
   ): OutputReadinessInspector {
-    const backlogMs = sessionBacklogMs(item);
-    if (backlogMs === 0) return new MpegTsReadinessInspector();
+    if (backlogMs <= 0) return new MpegTsReadinessInspector();
     const holdLimitMs =
       plan.video.encoder === "libx264"
         ? INITIAL_HOLD_LIMIT_MS
