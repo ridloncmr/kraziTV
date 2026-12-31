@@ -4,7 +4,8 @@ Live Monitor, which the desktop, Start, and its status bar describe as
 **See what each channel is airing right now**, answers one question: what
 is this channel doing right now? It shows what is on the air, how far into
 it the channel is, when it ends, and what follows, and refreshes every ten
-seconds.
+seconds. During a break it keeps the show's name, adds **In a break** and when
+the show comes back, and leaves out how far into the show the channel is.
 
 Live Monitor opens on the channel you chose in it last time, or on your
 first enabled channel the first time. Pick another from **Channel** to check
@@ -21,6 +22,9 @@ is off the air, it says so and suggests where to look. See
 Under **On now**, the **Broadcast** panel shows what kraziTV is doing with
 the file on the air:
 
+- **Clip** appears only during a break. It says what kind of clip is on, such
+  as **Commercial**, and names its file. The lines below it are then about the
+  clip.
 - **Source** is the file itself: its frame size and shape, frame rate,
   format, whether it is progressive or interlaced, and its sound. It comes
   from the same scan as the **File** section of

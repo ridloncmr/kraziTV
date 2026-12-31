@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { playoutEntry } from "../testing/playout-entries.js";
 import { deriveChannelState } from "./channel-state.js";
-import type { ChannelState, PlayoutEntry } from "./contracts.js";
+import type { ChannelState, PlayoutEntry, PlayoutItem } from "./contracts.js";
 
 const MINUTE_MS = 60 * 1000;
 const CHANNEL_ID = "channel_69";
@@ -96,6 +96,15 @@ describe("deriveChannelState", () => {
         createdAt: successor.createdAt,
         updatedAt: successor.updatedAt,
       },
+      program: {
+        title: "Show A - Episode 2",
+        startsAt: EPISODE_STARTS_AT,
+        endsAt: EPISODE_ENDS_AT,
+        returnsAt: null,
+      },
+      nextProgram: expect.objectContaining({
+        scheduleEntryId: "entry_457",
+      }) as PlayoutItem,
     };
 
     expect(stateAt(TUNED_AT, [episode, successor])).toEqual(golden);

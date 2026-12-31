@@ -13,7 +13,9 @@ import { startingChannel } from "../channel-tuning/channel-dial.js";
 import { readTvMemory, rememberTv } from "../channel-tuning/tv-memory.js";
 import {
   airingLabel,
+  clipWords,
   offAirWords,
+  onAirLabel,
 } from "../channel-observation/airing-words.js";
 import { BroadcastPanel } from "./broadcast/broadcast-panel.js";
 
@@ -113,25 +115,30 @@ export function ChannelObservation({
                 <dl className="facts">
                   <dt>On air</dt>
                   <dd>
-                    <strong>{airingLabel(now.data.currentItem)}</strong>
+                    <strong>{onAirLabel(now.data)}</strong>
                   </dd>
-                  <dt>Position</dt>
-                  <dd>
-                    {now.data.currentItem.offsetMs === undefined
-                      ? "Unavailable"
-                      : displayDuration(now.data.currentItem.offsetMs)}
-                  </dd>
+                  {/* A clip's own offset says nothing about the program. */}
+                  {now.data.currentItem.type !== "clip" && (
+                    <>
+                      <dt>Position</dt>
+                      <dd>
+                        {now.data.currentItem.offsetMs === undefined
+                          ? "Unavailable"
+                          : displayDuration(now.data.currentItem.offsetMs)}
+                      </dd>
+                    </>
+                  )}
                   <dt>Airtime</dt>
                   <dd>
                     {displayTimeRange(
-                      now.data.currentItem.startsAt,
-                      now.data.currentItem.endsAt,
+                      (now.data.program ?? now.data.currentItem).startsAt,
+                      (now.data.program ?? now.data.currentItem).endsAt,
                     )}
                   </dd>
                   <dt>Next program</dt>
                   <dd>
-                    {now.data.nextItem
-                      ? airingLabel(now.data.nextItem)
+                    {now.data.nextProgram
+                      ? airingLabel(now.data.nextProgram)
                       : "Nothing scheduled next"}
                   </dd>
                 </dl>
@@ -144,7 +151,12 @@ export function ChannelObservation({
               </p>
             </fieldset>
           )}
-          {now.data && <BroadcastPanel broadcast={now.data.broadcast} />}
+          {now.data && (
+            <BroadcastPanel
+              broadcast={now.data.broadcast}
+              clip={clipWords(now.data.currentItem)}
+            />
+          )}
         </>
       )}
     </>

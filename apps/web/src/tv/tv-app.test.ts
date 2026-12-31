@@ -9,7 +9,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { adminFixtures } from "../testing/admin-fixtures.js";
+import { displayClockTime } from "../controls/formatting/display-time.js";
+import {
+  adminFixtures,
+  betweenShowsNow,
+  midBreakNow,
+} from "../testing/admin-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
 import { fakeBroadcasts } from "../testing/fake-broadcasts.js";
 import { elapse } from "../testing/fake-time.js";
@@ -61,6 +66,23 @@ function renderTv(
 /** The channel each broadcast tuned, from its stream URL. */
 const tunedPaths = () =>
   fakeBroadcasts.started.map((broadcast) => new URL(broadcast.url).pathname);
+
+it.each([
+  [
+    "a break inside a show",
+    midBreakNow,
+    `Alpha — In a break, back at ${displayClockTime("2026-10-05T15:04:00.000Z")}`,
+  ],
+  ["a break between shows", betweenShowsNow, "In a break after Alpha"],
+])("names the show and never the clip in %s", async (_case, now, onAir) => {
+  tvApi().reply("/channels/one/now", now);
+  renderTv();
+
+  await screen.findByText(onAir);
+  expect(screen.getByLabelText("On now").textContent).toBe(
+    `${onAir}Next at ${displayClockTime("2026-10-05T15:10:00.000Z")}: Zulu`,
+  );
+});
 
 it("tunes the first enabled channel's stream and fades Tuning… out once it plays", async () => {
   tvApi();

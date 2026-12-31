@@ -32,12 +32,10 @@ export function useChannelProgramming(channelId: string, visible: boolean) {
     visible,
     AIRING_POLL_MS,
   );
-  // The airing program's title; nothing while off air or nothing airs, or
-  // until the first read lands, so a write then applies silently.
-  const airingProgram =
-    now.data?.currentItem?.type === "program"
-      ? now.data.currentItem.title
-      : undefined;
+  // The airing program's title, its breaks included; nothing while off air or
+  // nothing airs, or until the first read lands, so a write then applies
+  // silently.
+  const airingProgram = now.data?.program?.title;
   const collections = useResource<MediaCollectionSummary[]>(
     "/media-collections",
     visible,

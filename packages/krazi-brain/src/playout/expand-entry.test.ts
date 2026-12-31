@@ -337,6 +337,28 @@ describe("an entry with breaks", () => {
     });
   });
 
+  it.each([
+    ["the program airs", 100, null],
+    ["the first clip of a break airs", 201, 230],
+    ["the last clip of a break airs", 229, 230],
+    ["the program is back", 231, null],
+    ["a later break airs", 431, 445],
+    ["the break after the program airs", 650, null],
+  ])(
+    "names the show, when it returns, and what follows it while %s",
+    (_case, second, returnsAt) => {
+      expect(stateAt(at(second), [SHOW, NEXT])).toMatchObject({
+        program: {
+          title: SHOW.title,
+          startsAt: SHOW.startsAt,
+          endsAt: SHOW.endsAt,
+          returnsAt: returnsAt === null ? null : at(returnsAt),
+        },
+        nextProgram: { type: "program", scheduleEntryId: NEXT.id },
+      });
+    },
+  );
+
   describe("cut by a reservation", () => {
     // A special starting 10 seconds into the first commercial.
     const reservations = [{ startsAt: at(215), endsAt: at(700) }];
@@ -356,6 +378,9 @@ describe("an entry with breaks", () => {
       expect(stateAt(at(214), entries, reservations)).toMatchObject({
         currentItem: { position: 2, endsAt: at(215) },
         nextItem: { scheduleEntryId: "special" },
+        // The cut dropped the segment the show would have come back with.
+        program: { title: SHOW.title, endsAt: at(215), returnsAt: null },
+        nextProgram: { scheduleEntryId: "special" },
       });
     });
 

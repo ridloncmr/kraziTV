@@ -45,6 +45,8 @@ const CURRENT_STATE_FIELDS = [
   "currentItem",
   "evaluatedAt",
   "nextItem",
+  "nextProgram",
+  "program",
   "scheduleRevision",
 ];
 const NO_CURRENT_STATE_FIELDS = [...CURRENT_STATE_FIELDS, "reason"].sort();

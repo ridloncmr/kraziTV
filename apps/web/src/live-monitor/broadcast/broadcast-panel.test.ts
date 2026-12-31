@@ -18,6 +18,7 @@ function panelLines(
   const { container } = render(
     createElement(BroadcastPanel, {
       broadcast: { ...cartoonBroadcast, ...overrides },
+      clip: null,
     }),
   );
   return Object.fromEntries(

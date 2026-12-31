@@ -9,7 +9,9 @@ broadcast Plex gets, so what you see is exactly what Plex viewers see.
   one.
 - **Mute**, the volume slider, and **Full screen** do what they say.
   Double-clicking the picture also goes full screen.
-- The strip under the picture names what is on and what is next.
+- The strip under the picture names what is on and what is next. During a
+  break it still names the show, with **In a break** and when the show comes
+  back.
 
 The keys a TV remote taught work too, with no click first: when TV opens
 or you bring it to the front, press **↑** or **↓** to change channel, **M**

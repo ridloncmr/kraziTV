@@ -125,12 +125,25 @@ function toApiChannelState(state: ChannelState, timeZone: string) {
         offsetMs: state.currentItem.offsetMs,
       },
       nextItem: state.nextItem && toApiPlayoutItem(state.nextItem, timeZone),
+      program: state.program && {
+        title: state.program.title,
+        startsAt: toApiTimestamp(state.program.startsAt),
+        endsAt: toApiTimestamp(state.program.endsAt),
+        returnsAt:
+          state.program.returnsAt === null
+            ? null
+            : toApiTimestamp(state.program.returnsAt),
+      },
+      nextProgram:
+        state.nextProgram && toApiPlayoutItem(state.nextProgram, timeZone),
     };
   }
   return {
     ...base,
     currentItem: null,
     nextItem: null,
+    program: null,
+    nextProgram: null,
     reason: state.reason,
     ...(state.reason === "media_unavailable"
       ? { scheduleEntryId: state.scheduleEntryId }
