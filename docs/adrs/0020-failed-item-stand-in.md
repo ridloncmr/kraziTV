@@ -309,8 +309,8 @@ crash is different.
   nothing can be restarted before. Each is started through `prlimit`, from the
   same package as `ionice`, with a core limit of one byte. A limit of none does
   not do it: Linux ignores that when it hands cores to a program such as
-  systemd's, and only one byte tells it to skip the core. A 300 MB process that
-  crashed then exited in 0.05 s instead of 0.95 s. Where `prlimit` is missing the
+  systemd's, and only one byte tells it to skip the core. In the image, as its
+  own user, a crashed 1080p FFmpeg then exited in 0.01 s instead of 1.1 s. Where `prlimit` is missing the
   server logs `ffmpeg_core_files_not_skipped` and plays on: the card then comes
   after five silent seconds, and the restart once the core is written.
 - **A held card that fails before its boundary is replaced at the commit**, by one

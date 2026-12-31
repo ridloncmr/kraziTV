@@ -29,6 +29,10 @@ const crash = async (
   await settlePromises(3);
 };
 
+/** A frame `atMs` into its process's output. One that still runs airs each once the next starts. */
+const frameAt = (atMs: number): Buffer =>
+  transportPacket({ pid: VIDEO_PID, pts: atMs * 90 });
+
 /** Usable output that covers `sentMs` at 30 fps. */
 const output = (writer: string, sentMs: number): Buffer =>
   Buffer.concat([
@@ -98,7 +102,10 @@ describe("an item whose FFmpeg crashes on the air", () => {
       await write(card, usablePacket("card"));
       expect(session.describe().standIn).not.toBeNull();
 
-      await write(restart, opening());
+      await write(
+        restart,
+        Buffer.concat([opening(), output("restarted", 1_000)]),
+      );
 
       expect(broadcast()).toMatch(/first.*card.*opened/s);
       expect(card.terminationSignals).toEqual(["SIGTERM"]);
@@ -154,10 +161,12 @@ describe("an item whose FFmpeg crashes on the air", () => {
       card,
       restart,
     ]);
+    await write(child, frameAt(10_000));
     // A core file being written holds the process open and silent.
     timers.advanceBy(5_000);
     expect(started()).toEqual(["item", "card"]);
     await write(card, output("card", 6_000));
+    await write(card, frameAt(6_000));
 
     await crash(child);
 
@@ -273,6 +282,7 @@ describe("an item whose FFmpeg crashes on the air", () => {
     const { child, session, spawner } = await startAiring(
       [card, restart, secondCard],
       {
+        sentMs: 5_000,
         currentEncoder: () => VAAPI,
         encoderEvidence: {
           recordHardwareReady: () => evidence.push("hardware"),

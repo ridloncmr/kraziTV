@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,6 +9,7 @@ import { MpegTsTimestamps } from "../src/ffmpeg/mpeg-ts/mpeg-ts-timestamps.js";
 import { decodeCapture, groupBySize } from "./captured-frames.js";
 import {
   captureBroadcast,
+  childrenMatching,
   expectReadyAt,
   makeTonedClip,
   program,
@@ -89,6 +90,12 @@ describe("real FFmpeg crashed on the air", () => {
       },
     );
     await wait(CRASH_AT_MS - TUNE_OFFSET_MS);
+    if (process.platform === "linux") {
+      // One byte: the system writes no core file, which would hold up its exit.
+      const [pid] = childrenMatching(showPath);
+      const limits = await readFile(`/proc/${pid}/limits`, "utf8");
+      expect(limits).toMatch(/^Max core file size +1 /m);
+    }
     signalFfmpegFor(showPath, "SIGSEGV");
     const crashedAt = Date.now();
     const { startsAt, capture, arrivals, receivedWithin, commits } =
