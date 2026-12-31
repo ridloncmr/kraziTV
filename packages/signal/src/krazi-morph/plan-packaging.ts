@@ -11,6 +11,8 @@ import type {
   PackagingPlan,
   PlanReason,
 } from "./contracts.js";
+import { nearestEven } from "./nearest-even.js";
+import { planStationBug } from "./plan-station-bug.js";
 import { planVideo } from "./plan-video.js";
 import { planVolume } from "./plan-volume.js";
 
@@ -56,6 +58,7 @@ export function planPackaging(
       ? planShowFrame(item, item.canvasSource, context)
       : planFrame(item, profile, encoder, previous, crop.value);
   const deinterlace = planDeinterlace(item, profile, hints);
+  const stationBug = planStationBug(item, frame.value.canvas);
   const video = planVideo(item, profile, encoder, startsSession);
   const volume = planVolume(item);
   const audio = planAudio(profile);
@@ -63,6 +66,7 @@ export function planPackaging(
     ...frame.value,
     crop: crop.value,
     deinterlace: deinterlace.value,
+    ...(stationBug.value && { stationBug: stationBug.value }),
     video: video.value,
     audio: audio.value,
     gainDb: volume.value,
@@ -71,6 +75,7 @@ export function planPackaging(
       ...crop.reasons,
       ...frame.reasons,
       ...deinterlace.reasons,
+      ...stationBug.reasons,
       ...video.reasons,
       ...volume.reasons,
       ...audio.reasons,
@@ -386,11 +391,6 @@ function widescreenFrame(height: number): Canvas {
 /** Rounds to the nearest even size, which H.264's 4:2:0 color needs. */
 function evenCanvas(width: number, height: number): Canvas {
   return { width: nearestEven(width), height: nearestEven(height) };
-}
-
-/** Never rounds a sliver down to nothing. */
-function nearestEven(value: number): number {
-  return Math.max(2, 2 * Math.round(value / 2));
 }
 
 /** The largest even length inside a stored one, so a crop never outgrows the frame. */

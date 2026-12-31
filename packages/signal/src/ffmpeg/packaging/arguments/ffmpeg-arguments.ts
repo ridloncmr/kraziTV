@@ -8,6 +8,7 @@ import { JOIN_BACKLOG_MS } from "../../join-backlog.js";
 import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
+import { escapeFilterValue } from "./escape-filter-value.js";
 import {
   ratioText,
   videoDeviceArguments,
@@ -448,18 +449,6 @@ function encodedOutput(
     "mpegts",
     "pipe:1",
   ];
-}
-
-/**
- * Escapes a value placed in a filter option inside a `-vf` filtergraph:
- * first for the option parser (`\`, `'`, `:`), then for the filtergraph
- * parser (`\`, `'`, `[`, `]`, `,`, `;`), so any message or font path is
- * read as text, never as filter syntax. No shell is involved.
- */
-function escapeFilterValue(value: string): string {
-  return value
-    .replace(/[\\':]/g, (character) => `\\${character}`)
-    .replace(/[\\'[\],;]/g, (character) => `\\${character}`);
 }
 
 type PackagingField =

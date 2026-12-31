@@ -37,6 +37,33 @@ export const DEFAULT_BROADCAST_PROFILE: Readonly<BroadcastProfile> =
   });
 
 /**
+ * A channel's logo and how its owner wants it drawn in a corner of the picture.
+ * It travels with an item and not with the profile, which a session keeps, so a
+ * change shows from a later item without a restart.
+ */
+export type StationBug = {
+  /** The logo, always a PNG. Kept out of the plan, which logs and screens show. */
+  logoPath: string;
+  corner: "top_left" | "top_right" | "bottom_left" | "bottom_right";
+  size: "small" | "medium" | "large";
+  /** How solid it is, from 0.25 to 1. */
+  opacity: number;
+};
+
+/** A station bug in pixels of its item's canvas; every length is even. */
+export type PlannedBug = Pick<StationBug, "corner" | "opacity"> & {
+  /**
+   * The most room the logo gets. It keeps its shape inside, so it may be
+   * narrower or shorter, and then still sits against its corner.
+   */
+  box: { width: number; height: number };
+  /** How far the logo is from both edges of its corner. */
+  margin: number;
+  /** What to convert the logo's color with, so it matches the picture's. */
+  colorMatrix: "bt709" | "smpte170m";
+};
+
+/**
  * One encoder and the settings that are its own. `crf`, `qp`, and `cq` all
  * say how much quality to keep, each on its encoder's scale.
  */
@@ -63,6 +90,8 @@ export type PackagingPlan = {
    */
   crop: { width: number; height: number } | null;
   deinterlace: boolean;
+  /** Drawn over the finished picture; absent when the item carries none. */
+  stationBug?: PlannedBug;
   video: VideoEncoding;
   /** The same for every item of a session, so the splice never changes it. */
   audio: { codec: "aac"; channels: 2 | 6; bitrate: "128k" | "384k" };
@@ -102,6 +131,8 @@ export type PlanReason =
    */
   | { rule: "show_canvas" }
   | { rule: "deinterlace"; because: "header" | "detected" | "hint" | "always" }
+  /** The item carries the channel's logo, drawn in its corner. */
+  | { rule: "station_bug" }
   /** Why a program got its encoder. A card has none: it is always software. */
   | {
       rule: "encoder";
