@@ -418,8 +418,8 @@ says which turns are its own. How far the infomercials have played is stored in
 `channel_clip_progress` beside the clips' shuffles, so `059` adds nothing to
 schedule entries. Decided without the owner: a timezone change does not end the
 started turn of a channel with a window and no rule, since the window ends a turn
-itself; and a bucket that gives no window does not regenerate its channel, unless
-a night is still planned from before. Until INFO-009, the Preview tab lists a
+itself; and it regenerates a channel for its infomercials only when a night of them
+is planned, whatever its bucket holds then. Until INFO-009, the Preview tab lists a
 night under its first infomercial's title.
 Release note: a channel whose Infomercials bucket was filled on an earlier release
 airs infomercials from 2 AM to 5 AM once its schedule next grows or changes.

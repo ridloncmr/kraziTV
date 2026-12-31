@@ -7,7 +7,6 @@ import {
   findStartedTurn,
   markTurnEnded,
 } from "./persistence/generated-blocks.js";
-import { hasInfomercialWindow } from "./persistence/infomercial-inputs.js";
 
 /** Whether startup found a new programming timezone, and which channels it regenerated. */
 type TimezoneChangeResult =
@@ -17,10 +16,11 @@ type TimezoneChangeResult =
 /**
  * Lists the channels whose programming reads local time, in ID order: those with
  * a rule, those with anything in a bucket a break airs from, because a clip's
- * hours and the half hour are both local, and those with an infomercial window
- * or, after `now`, a night one planned. What a break's bucket holds need not be
- * able to air now, since it may again later. A planned night counts for the same
- * reason: its files may only be missing while the server restarts.
+ * hours and the half hour are both local, and those with a night of infomercials
+ * planned after `now`. What a break's bucket holds need not be able to air now,
+ * since it may again later. The Infomercials bucket is not asked at all: without
+ * a planned night nothing stands at the old hours, and its files may only be
+ * missing while the server restarts.
  */
 async function findChannelsReadingLocalTime(
   trx: Kysely<DatabaseSchema>,
@@ -69,20 +69,12 @@ async function findChannelsReadingLocalTime(
     )
     .orderBy("channels.id")
     .execute();
-  const channels: { channelId: string; hasRules: boolean }[] = [];
-  for (const { id, has_rules, has_clips, has_planned_night } of rows) {
-    const hasRules = Boolean(has_rules);
-    // The window is asked about last, because that reads the bucket's files.
-    if (
-      hasRules ||
-      has_clips ||
-      has_planned_night ||
-      (await hasInfomercialWindow(trx, id))
-    ) {
-      channels.push({ channelId: id, hasRules });
-    }
-  }
-  return channels;
+  return rows
+    .filter((row) => row.has_rules || row.has_clips || row.has_planned_night)
+    .map(({ id, has_rules }) => ({
+      channelId: id,
+      hasRules: Boolean(has_rules),
+    }));
 }
 
 /**

@@ -26,7 +26,7 @@ export async function loadInfomercialInputs(
   channelId: string,
   keptBefore?: number,
 ): Promise<InfomercialInputs | undefined> {
-  const bucket = await resolveInfomercials(trx, channelId);
+  const [bucket] = await resolveBuckets(trx, channelId, ["infomercial"]);
   if (bucket?.givesWindow !== true) return undefined;
   const hours = new Map(
     bucket.clips.map((clip) => [clip.mediaItemId, clip.hours]),
@@ -51,18 +51,4 @@ export async function loadInfomercialInputs(
       .filter(isSchedulableMedia),
     progress: await readInfomercialProgress(trx, channelId, keptBefore),
   };
-}
-
-/** Whether a channel has an infomercial window: its bucket holds something one could air. */
-export async function hasInfomercialWindow(
-  trx: Executor,
-  channelId: string,
-): Promise<boolean> {
-  return (await resolveInfomercials(trx, channelId))?.givesWindow === true;
-}
-
-/** Resolves the Infomercials bucket alone, leaving the other buckets' files unread. */
-async function resolveInfomercials(trx: Executor, channelId: string) {
-  const [bucket] = await resolveBuckets(trx, channelId, ["infomercial"]);
-  return bucket;
 }

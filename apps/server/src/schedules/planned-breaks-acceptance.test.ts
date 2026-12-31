@@ -69,6 +69,7 @@ async function boot({
   lengthsMs = Array(3).fill(22 * MINUTE),
   dataDirectory,
   isSeeded = false,
+  completeReadMs,
   timeZone = "UTC",
   clock = manualClock(T0),
 }: {
@@ -76,6 +77,7 @@ async function boot({
   lengthsMs?: number[];
   dataDirectory?: string;
   isSeeded?: boolean;
+  completeReadMs?: number;
   timeZone?: string;
   clock?: ReturnType<typeof manualClock>;
 } = {}) {
@@ -94,6 +96,7 @@ async function boot({
         now: clock.now,
         createId: sequentialIds(`${timeZone}-entry`),
         programmingTimezone: timeZone,
+        completeReadMs,
       }),
       schedulePreview: new SchedulePreview(db, clock.now, timeZone),
     }),
@@ -543,8 +546,9 @@ describe("beside a change", () => {
   }
 
   /** Boots with so few entries that a change leaves one small chunk for later. */
-  async function bootLongShows() {
+  async function bootLongShows(completeReadMs?: number) {
     const context = await boot({
+      completeReadMs,
       lengthsMs: Array(3).fill(50 * MINUTE),
       seed: async (db, itemIds) => {
         await seedBreaks(db, itemIds);
@@ -590,6 +594,28 @@ describe("beside a change", () => {
       expect(beside.beyondHorizon).toBe(false);
     },
   );
+
+  it("answers with what there is when changes never stop", async () => {
+    const { schedules } = await bootLongShows(300);
+    let reads = 0;
+
+    // Every read finds the channel changed again, so none is ever good enough.
+    const answer = await schedules.readComplete(
+      CHANNEL_ID,
+      recordingLog(),
+      async () => {
+        await schedules.applyInputChange(
+          recordingLog(),
+          "bucket_changed",
+          async () => ({ value: undefined, affectedChannelIds: [CHANNEL_ID] }),
+        );
+        return (reads += 1);
+      },
+    );
+
+    expect(answer).toBe(reads);
+    await schedules.coverageCompleted();
+  });
 
   it("reads again when coverage was short and complete again before the read ended", async () => {
     const { db, schedules } = await bootLongShows();
