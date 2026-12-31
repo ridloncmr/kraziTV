@@ -4,6 +4,7 @@ import type { SignalErrorCode } from "../errors.js";
 import type {
   BroadcastProfile,
   PackagingPlan,
+  StationBug,
 } from "../krazi-morph/contracts.js";
 import type {
   CanvasSource,
@@ -42,6 +43,11 @@ type ProgramSignalItem = {
    * volume is never changed.
    */
   clipLoudness: { ownLufs: number | null; programLufs: number | null } | null;
+  /**
+   * The logo to draw over it; absent for none. Whoever builds the item decides
+   * which ones get it.
+   */
+  stationBug?: StationBug;
   /** When the schedule starts it. Only reported; packaging never times by it. */
   startsAt: TimestampMs;
   /**

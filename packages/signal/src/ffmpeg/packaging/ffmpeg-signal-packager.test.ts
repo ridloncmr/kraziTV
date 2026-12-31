@@ -15,6 +15,7 @@ import {
 import { MpegTsReadinessInspector } from "../mpeg-ts/mpeg-ts-readiness-inspector.js";
 import {
   createPackagerHarness,
+  fail,
   initialItem,
   presentMedia,
   stopSession,
@@ -1025,6 +1026,52 @@ describe("FfmpegSignalPackager", () => {
       ],
     });
     await stopSession(session, child, next);
+  });
+
+  it("keeps the bug when software takes over from a failed chip, and logs no path", async () => {
+    const retry = new FakeProcess();
+    const { child, logger, packager, spawner } = createPackagerHarness(
+      [retry],
+      { currentEncoder: () => VAAPI },
+    );
+    const session = packager.start(
+      cartoon({
+        stationBug: {
+          logoPath: "C:/private/branding/logo.png",
+          corner: "bottom_left",
+          size: "large",
+          opacity: 0.7,
+        },
+      }),
+      DEFAULT_BROADCAST_PROFILE,
+    );
+
+    await fail(child);
+    await write(retry, usablePacket("retry"));
+
+    expect(spawner.spawnCalls.map(({ args }) => videoEncoderOf(args))).toEqual([
+      "h264_vaapi",
+      "libx264",
+    ]);
+    const planned = logger.infos.filter(
+      ({ message }) => message === "signal_item_planned",
+    );
+    const bug = {
+      corner: "bottom_left",
+      box: { width: 160, height: 58 },
+      margin: 20,
+      opacity: 0.7,
+      colorMatrix: "smpte170m",
+    };
+    expect(planned.map(({ context }) => context?.stationBug)).toEqual([
+      bug,
+      bug,
+    ]);
+    expect(session.describe().plan.stationBug).toEqual(bug);
+    expect(JSON.stringify([planned, session.describe()])).not.toContain(
+      "private",
+    );
+    await stopSession(session, retry);
   });
 
   it("airs off-air time on the picture of the program before it, and the next program on its own", async () => {

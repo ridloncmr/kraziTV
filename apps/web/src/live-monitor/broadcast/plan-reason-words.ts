@@ -61,6 +61,8 @@ const REASON_WORDS: {
   show_canvas: () =>
     "A break follows the shape and frame rate of the show it belongs to.",
   deinterlace: ({ because }) => DEINTERLACE_WORDS[because],
+  station_bug: () =>
+    "The logo in the corner comes from the channel's Branding tab.",
   encoder: ({ because }, { encoder }) => ENCODER_WORDS[because]?.(encoder),
   quality: () => "Picture quality comes from the channel's Broadcast tab.",
   effort: () => "Effort comes from the channel's Broadcast tab.",
