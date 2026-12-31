@@ -1,20 +1,28 @@
 // Spec 0010 acceptance: removing media with airing "interrupt" replaces what
 // a channel is airing and stops its stream worker after the commit.
+import { sql } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SignalPlayoutAdapter } from "../channels/runtime/signal-playout-adapter.js";
+import { ScheduleService } from "../schedules/schedule-service.js";
 import { send, updateChannel } from "../testing/api-requests.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { RecordingChannelRuntime } from "../testing/recording-channel-runtime.js";
+import { manualClock } from "../testing/manual-clock.js";
 import { recordingLog } from "../testing/recording-log.js";
 import {
+  insertCollectionAssignment,
   readOnlyScheduleState,
   readScheduleEntries,
+  seedScheduleScenario,
 } from "../testing/schedule-fixtures.js";
 import { startScheduleScenarioServer } from "../testing/schedule-server.js";
 import { createBarrier } from "../testing/test-barrier.js";
-import { cleanUpTestEnvironment } from "../testing/test-environment.js";
+import {
+  cleanUpTestEnvironment,
+  startTestServer,
+} from "../testing/test-environment.js";
 
 afterEach(cleanUpTestEnvironment);
 
@@ -196,5 +204,94 @@ describe("catalog removal with airing interrupt", () => {
       { channelId: CHANNEL_ID, reason: "disabled" },
     ]);
     expect(disableStoppedAfterRelease).toBe(true);
+  });
+});
+
+describe("catalog removal with airing interrupt on several channels", () => {
+  /**
+   * Boots three channels five minutes into item-001, stored a few entries at a
+   * time, with no time for a second channel in the removal's own transaction.
+   * Counts the schedule service's transactions from there.
+   */
+  async function startThree() {
+    const clock = manualClock(T0);
+    const transactions = { count: 0 };
+    const { server, db, dependencies } = await startTestServer({
+      seed: async (db) => {
+        await seedScheduleScenario(db, {
+          items: [22, 23, 24].map((minutes) => ({
+            durationMs: minutes * MINUTE,
+          })),
+          source: "chronological",
+        });
+        for (const [index, id] of ["second", "third"].entries()) {
+          await db
+            .insertInto("channels")
+            .values({
+              ...channelFixture,
+              id,
+              number: String(index + 2),
+              name: id,
+            })
+            .execute();
+          await insertCollectionAssignment(db, {
+            id: `${id}-show`,
+            channelId: id,
+          });
+        }
+      },
+      overrides: (db) => ({
+        schedules: new ScheduleService(db, {
+          now: clock.now,
+          entriesPerTransaction: 20,
+          inputChangeMs: 0,
+          transactionHooks: {
+            afterBegin: () => {
+              transactions.count += 1;
+            },
+          },
+        }),
+      }),
+    });
+    await server.ready();
+    clock.set(NOW);
+    transactions.count = 0;
+    const runtime = dependencies.channelRuntime as RecordingChannelRuntime;
+    return { server, db, runtime, transactions };
+  }
+
+  it("stops each channel's viewers as soon as that channel is rebuilt", async () => {
+    const { server, runtime, transactions } = await startThree();
+    const stops: [string, number][] = [];
+    runtime.onStop = ({ channelId }) => {
+      stops.push([channelId, transactions.count]);
+    };
+
+    await expect(removeAiring(server, "interrupt")).resolves.toMatchObject({
+      status: 200,
+      body: { stopFailedChannelIds: [] },
+    });
+
+    // In the order of their rebuilding, none after another channel's.
+    expect(stops.map(([, count]) => count)).toEqual([1, 2, 3]);
+    expect(stops.map(([id]) => id).sort()).toEqual(
+      [CHANNEL_ID, "second", "third"].sort(),
+    );
+  });
+
+  it("leaves a channel whose rebuild failed on the air, and says it was not stopped", async () => {
+    const { server, db, runtime } = await startThree();
+    await sql`create trigger fail_rebuild before delete on schedule_entries
+      when old.channel_id = 'third'
+      begin select raise(abort, 'injected failure'); end`.execute(db);
+
+    const { status, body } = await removeAiring(server, "interrupt");
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ stopFailedChannelIds: ["third"] });
+    expect(runtime.stops.map(({ channelId }) => channelId)).not.toContain(
+      "third",
+    );
+    expect(runtime.stops).toHaveLength(2);
   });
 });

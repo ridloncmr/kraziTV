@@ -210,18 +210,24 @@ export class CatalogRemovalService {
    * removal times, and regeneration all agree on what is airing. Once it has
    * committed the removal stands, whatever becomes of the purge after it. With
    * `interrupt`, each channel airing removed media is rebuilt from now
-   * instead of finishing; its worker is the caller's to stop after the commit.
+   * instead of finishing, and `onInterrupted` is told as each one's rebuild
+   * commits, because its worker is the caller's to stop.
    * The purge of an earlier removal does not start while it runs, nor go on
    * beyond its current transaction.
    */
   async remove(
     request: CatalogRemovalRequest,
     log: ScheduleLog,
+    onInterrupted?: (channelId: string) => void,
   ): Promise<CatalogRemovalOutcome> {
     this.#holdPurge();
     this.#removing += 1;
     try {
-      const outcome = await this.#removeAsInputChange(request, log);
+      const outcome = await this.#removeAsInputChange(
+        request,
+        log,
+        onInterrupted,
+      );
       if (outcome.kind === "removed") {
         void this.#collections.request();
         this.#breakScans.stopRemoved(request.target);
@@ -233,10 +239,14 @@ export class CatalogRemovalService {
     }
   }
 
-  /** Checks and writes a removal and regenerates its channels, all in one transaction. */
+  /**
+   * Checks and writes a removal in one transaction, and regenerates its channels
+   * in it or right after.
+   */
   #removeAsInputChange(
     request: CatalogRemovalRequest,
     log: ScheduleLog,
+    onInterrupted?: (channelId: string) => void,
   ): Promise<CatalogRemovalOutcome> {
     return this.#schedules.applyInputChange<CatalogRemovalOutcome>(
       log,
@@ -264,6 +274,7 @@ export class CatalogRemovalService {
           interruptedChannelIds: removal.interruptedChannelIds,
         };
       },
+      { onInterrupted },
     );
   }
 }

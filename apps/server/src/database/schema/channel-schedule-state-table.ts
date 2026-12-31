@@ -25,6 +25,8 @@ export interface ChannelScheduleStateTable {
    * null when nothing waits.
    */
   pending_rebuild: "regenerate" | "interrupt" | null;
+  /** The entry the owner chose to interrupt; set exactly when that waits. */
+  pending_interrupt_entry_id: string | null;
   created_at: number;
   /** The effective time of the last schedule mutation; never moves backward. */
   updated_at: number;

@@ -71,11 +71,30 @@ import {
   findAiringItem,
   readAiringAt,
 } from "../playout/persistence/playout-reads.js";
+import { findEntryStartsAt } from "../playout/persistence/playout-repository.js";
 import { clearUnstartedInterruptions } from "../reservations/persistence/reservation-rows.js";
 import {
   programmingTimezoneChange,
   recordTimezoneUnlessNeeded,
 } from "./timezone-change.js";
+
+/** What a caller may do while an input change is under way. Neither may throw. */
+interface InputChangeListeners<T> {
+  /** Given the committed value, so it can act the moment the change stands. */
+  onCommitted?: (value: T) => void;
+  /**
+   * Told of each channel whose airing program was just replaced, once that has
+   * committed and without waiting for other channels. Never told of one whose
+   * rebuild failed, or whose program had ended by then.
+   */
+  onInterrupted?: (channelId: string) => void;
+}
+
+/** A channel an input change left to rebuild, and the entry to interrupt, if any. */
+interface WaitingChannel {
+  channelId: string;
+  interruptsEntryId: string | null;
+}
 
 interface ScheduleServiceOptions extends RecordSources {
   /** Names generated blocks; separate from entry IDs so tests can name each. */
@@ -138,6 +157,9 @@ export class ScheduleService {
   readonly #onProgrammingChanged: (() => void) | undefined;
   /** Settles once every transaction asked for so far is over. */
   #lastTurn: Promise<unknown> = Promise.resolve();
+  /** Settles once the coverage input changes left short is complete. */
+  #completing: Promise<void> = Promise.resolve();
+  #closed = false;
 
   // Clock, IDs, chunk size, hooks, and timezone are injectable so tests stay deterministic.
   constructor(
@@ -280,16 +302,16 @@ export class ScheduleService {
    * without gets its first chunk, and one the user chose to interrupt is rebuilt
    * from the effective time instead, before the others. The change's
    * `afterRegeneration` step runs in the change's own transaction, so only a
-   * change of one channel may have one. Completes coverage last, first
-   * handing the committed value to `onCommitted`, so a caller can act on a
-   * change the moment it stands, and last reporting that programming changed,
-   * if any channel's did. Returns the change's value.
+   * change of one channel may have one. Returns the change's value once every
+   * channel is on its new schedule and reports that programming changed, if any
+   * channel's did. The rest of each one's coverage is generated after that, since
+   * with many channels it takes longer than a browser waits for an answer.
    */
   async applyInputChange<T>(
     log: ScheduleLog,
     reason: ScheduleChangeReason,
     change: ScheduleInputChange<T>,
-    onCommitted?: (value: T) => void,
+    { onCommitted, onInterrupted }: InputChangeListeners<T> = {},
   ): Promise<T> {
     const { value, chunks, waiting } = await this.#immediate(async (trx) => {
       const startedAt = performance.now();
@@ -339,25 +361,39 @@ export class ScheduleService {
             .map((chunk) => chunk.channelId),
         ),
       );
-      const waiting = affected.slice(chunks.length);
-      for (const channelId of waiting) {
+      const waiting: WaitingChannel[] = [];
+      for (const channelId of affected.slice(chunks.length)) {
+        const airing = interrupted.has(channelId)
+          ? await readAiringAt(trx, channelId, effectiveNow)
+          : undefined;
+        const interruptsEntryId =
+          airing?.kind === "program" ? airing.scheduleEntryId : null;
         await markPendingRebuild(
           trx,
           channelId,
-          interrupted.has(channelId) ? "interrupt" : "regenerate",
+          interruptsEntryId === null
+            ? { kind: "regenerate" }
+            : { kind: "interrupt", scheduleEntryId: interruptsEntryId },
           effectiveNow,
         );
+        waiting.push({ channelId, interruptsEntryId });
       }
       return { value: changed.value, chunks, waiting };
     });
     onCommitted?.(value);
-    for (const channelId of waiting) {
+    for (const { channelId, regeneration } of chunks) {
+      if (regeneration?.interruptedFrom !== undefined) {
+        onInterrupted?.(channelId);
+      }
+    }
+    for (const channel of waiting) {
+      const { channelId } = channel;
       try {
-        chunks.push(
-          await this.#immediate((trx) =>
-            this.#rebuildWaiting(trx, channelId, log),
-          ),
+        const { chunk, wasInterrupted } = await this.#immediate((trx) =>
+          this.#rebuildWaiting(trx, channel, log),
         );
+        chunks.push(chunk);
+        if (wasInterrupted) onInterrupted?.(channelId);
       } catch (err) {
         log.warn(
           { channelId, reason, err },
@@ -366,10 +402,30 @@ export class ScheduleService {
       }
     }
 
-    // A failure here is logged, not thrown: the change already stands, and
-    // the next ensure resumes from the committed chunk.
     for (const chunk of chunks) {
-      await yieldToEventLoop();
+      if (chunk.result.kind === "extended") {
+        this.#completeLater(chunk, reason, log);
+      } else {
+        await this.#finishChunk(chunk, reason, log);
+      }
+    }
+    if (chunks.length > 0) this.#onProgrammingChanged?.();
+    return value;
+  }
+
+  /**
+   * Completes a channel's coverage once what earlier changes left short is
+   * complete. A failure is logged, not thrown: the change already stands, and
+   * the next ensure resumes from the committed chunk, as it does for a channel
+   * shutdown leaves short.
+   */
+  #completeLater(
+    chunk: ChannelChunk,
+    reason: ScheduleChangeReason,
+    log: ScheduleLog,
+  ): void {
+    this.#completing = this.#completing.then(async () => {
+      if (this.#closed) return;
       try {
         await this.#finishChunk(chunk, reason, log);
       } catch (err) {
@@ -378,16 +434,41 @@ export class ScheduleService {
           "Schedule input change committed but completing coverage failed",
         );
       }
-    }
-    if (chunks.length > 0) this.#onProgrammingChanged?.();
-    return value;
+    });
   }
 
   /**
-   * Rebuilds a channel an input change left waiting. One that something else
-   * has rebuilt since, such as a viewer's lookup, has nothing left to do.
+   * Starts completing no more coverage and lets the channel under way finish, so
+   * the database can close afterwards.
+   */
+  async shutdown(): Promise<void> {
+    this.#closed = true;
+    await this.#completing;
+  }
+
+  /**
+   * Rebuilds a channel an input change left waiting, and says whether the entry
+   * it was to interrupt is gone. One that something else has rebuilt since, such
+   * as a viewer's lookup, has nothing left to do, but may have been interrupted
+   * by that.
    */
   async #rebuildWaiting(
+    trx: Kysely<DatabaseSchema>,
+    { channelId, interruptsEntryId }: WaitingChannel,
+    log: ScheduleLog,
+  ): Promise<{ chunk: ChannelChunk; wasInterrupted: boolean }> {
+    const chunk = await this.#rebuildIfPending(trx, channelId, log);
+    return {
+      chunk,
+      wasInterrupted:
+        interruptsEntryId !== null &&
+        (await findEntryStartsAt(trx, channelId, interruptsEntryId)) ===
+          undefined,
+    };
+  }
+
+  /** Rebuilds a channel whose schedule still waits for it. */
+  async #rebuildIfPending(
     trx: Kysely<DatabaseSchema>,
     channelId: string,
     log: ScheduleLog,
@@ -481,15 +562,23 @@ export class ScheduleService {
 
   /**
    * Rebuilds a scheduled channel as an input change asked for: from its
-   * regeneration boundary, unless one still waiting was to interrupt it.
+   * regeneration boundary, unless one still waiting was to interrupt what airs.
+   * Any later program than the one the owner chose to stop plays to its end.
    */
-  #regenerateChunk(
+  async #regenerateChunk(
     trx: Kysely<DatabaseSchema>,
     state: ScheduleState,
     effectiveNow: number,
     target: number,
   ): Promise<ChannelChunk> {
-    return state.pendingRebuild === "interrupt"
+    const { channelId, pendingRebuild } = state;
+    const airing =
+      pendingRebuild?.kind === "interrupt"
+        ? await readAiringAt(trx, channelId, effectiveNow)
+        : undefined;
+    return airing?.kind === "program" &&
+      pendingRebuild?.kind === "interrupt" &&
+      airing.scheduleEntryId === pendingRebuild.scheduleEntryId
       ? this.#interruptChunk(trx, state, effectiveNow, target)
       : this.#rebuildFromBoundary(trx, state, effectiveNow, target);
   }

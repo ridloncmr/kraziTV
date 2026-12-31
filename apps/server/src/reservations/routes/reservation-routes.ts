@@ -339,10 +339,12 @@ function applyReservationWrite<T extends { kind: string }>(
       log,
       reason,
       reservationChange(channelId, changedKind, write, options),
-      (value) => {
-        if (value.kind === changedKind) {
-          notifyScheduleChanged(runtime, channelId, log);
-        }
+      {
+        onCommitted: (value) => {
+          if (value.kind === changedKind) {
+            notifyScheduleChanged(runtime, channelId, log);
+          }
+        },
       },
     ),
   );

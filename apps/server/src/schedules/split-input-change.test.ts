@@ -2,8 +2,9 @@
 // of them, and never leaves one on its old schedule.
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 
+import { SCHEDULE_HORIZON_MS } from "@krazitv/krazi-brain";
 import { type Kysely, sql } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
@@ -35,7 +36,7 @@ const CHANNELS = [FIRST, "second", "third"];
  * moves ten minutes on. The service has no time for a second channel in a
  * change's own transaction, and counts its transactions.
  */
-async function setup() {
+async function setup(entriesPerTransaction?: number) {
   const dataDirectory = await createTemporaryDirectory();
   const { db } = await openTestDatabase(dataDirectory);
   await seedScheduleScenario(db, {
@@ -54,6 +55,7 @@ async function setup() {
   const service = new ScheduleService(db, {
     now: clock.now,
     inputChangeMs: 0,
+    entriesPerTransaction,
     transactionHooks: {
       afterBegin: () => {
         transactions.count += 1;
@@ -236,6 +238,72 @@ describe("an input change to many channels", () => {
         "item-002",
       );
       await expect(readWaiting(reopened)).resolves.toEqual([]);
+    },
+  );
+
+  it("answers once every channel is on its new schedule, before the rest of its hours", async () => {
+    const { db, service, transactions, log } = await setup(20);
+    const readCoverage = async () =>
+      (
+        await db
+          .selectFrom("channel_schedule_states")
+          .select("last_generated_through")
+          .execute()
+      ).map((row) => row.last_generated_through);
+
+    await service.applyInputChange(
+      log,
+      "membership_changed",
+      dropSecondEpisode(),
+    );
+
+    expect(transactions.count).toBe(CHANNELS.length);
+    await expect(readWaiting(db)).resolves.toEqual([]);
+    for (const id of CHANNELS) {
+      expect(await airs(db, id)).not.toContain("item-002");
+    }
+
+    // Nobody asks for more, and it is generated all the same.
+    await vi.waitFor(async () => {
+      for (const through of await readCoverage()) {
+        expect(through).toBeGreaterThanOrEqual(
+          T0 + 10 * MINUTE + SCHEDULE_HORIZON_MS,
+        );
+      }
+    });
+  });
+
+  it.each(["a restart", "the next extension"])(
+    "never interrupts a later program than the one the owner chose, after %s",
+    async (cause) => {
+      const { dataDirectory, db, clock, service, log } = await setup();
+      await failRebuildsOf(db, "third");
+      await service.applyInputChange(
+        log,
+        "media_removed",
+        dropSecondEpisode(CHANNELS),
+      );
+      await sql`drop trigger fail_rebuild`.execute(db);
+      const [, next] = await readScheduleEntries(db, "third");
+      // Into the program after the one on the air at the change.
+      clock.set(T0 + 30 * MINUTE);
+
+      if (cause === "a restart") {
+        const reopened = await openTestDatabase(dataDirectory);
+        await new ScheduleService(reopened.db, {
+          now: clock.now,
+        }).ensureAllEnabled(log);
+      } else {
+        await service.ensureCoverage("third", log);
+      }
+
+      const [, airing, ...later] = await readScheduleEntries(db, "third");
+      expect(airing).toEqual(next);
+      expect(later[0]?.starts_at).toBe(next.ends_at);
+      expect(later.map((entry) => entry.media_item_id)).not.toContain(
+        "item-002",
+      );
+      await expect(readWaiting(db)).resolves.toEqual([]);
     },
   );
 });

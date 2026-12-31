@@ -72,6 +72,7 @@ const STATE_COLUMNS = [
   "last_generated_through",
   "last_rebuild_key",
   "next_sequence_number",
+  "pending_interrupt_entry_id",
   "pending_rebuild",
   "programming_revision",
   "programming_seed",

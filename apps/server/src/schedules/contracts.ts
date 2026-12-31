@@ -99,7 +99,11 @@ export interface ScheduleState {
    * How the schedule must still be rebuilt after an input change that committed
    * without it, keeping what airs or interrupting it; null when nothing waits.
    */
-  pendingRebuild: "regenerate" | "interrupt" | null;
+  pendingRebuild:
+    | { kind: "regenerate" }
+    /** Interrupts this entry only, and only while it airs (ADR 0003). */
+    | { kind: "interrupt"; scheduleEntryId: string }
+    | null;
   /** The effective time of the last schedule mutation. */
   updatedAt: number;
 }

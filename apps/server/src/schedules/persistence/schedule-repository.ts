@@ -326,15 +326,19 @@ export async function advanceScheduleRevision(
 export async function markPendingRebuild(
   trx: Executor,
   channelId: string,
-  kind: NonNullable<ScheduleState["pendingRebuild"]>,
+  pending: NonNullable<ScheduleState["pendingRebuild"]>,
   now: number,
 ): Promise<void> {
   const state = await loadScheduleState(trx, channelId);
   if (state === undefined) return;
   await updateScheduleState(trx, {
     ...state,
-    // An interruption still waiting is the owner's choice, and stands.
-    pendingRebuild: state.pendingRebuild === "interrupt" ? "interrupt" : kind,
+    // An interruption still waiting is the owner's choice, and stands until
+    // they choose another.
+    pendingRebuild:
+      pending.kind === "regenerate" && state.pendingRebuild !== null
+        ? state.pendingRebuild
+        : pending,
     updatedAt: Math.max(state.updatedAt, now),
   });
 }
@@ -430,7 +434,11 @@ function toStateColumns(state: ScheduleState) {
     programming_revision: state.programmingRevision,
     programming_seed: state.programmingSeed,
     rebuild_count: state.rebuildCount,
-    pending_rebuild: state.pendingRebuild,
+    pending_rebuild: state.pendingRebuild?.kind ?? null,
+    pending_interrupt_entry_id:
+      state.pendingRebuild?.kind === "interrupt"
+        ? state.pendingRebuild.scheduleEntryId
+        : null,
     updated_at: state.updatedAt,
   };
 }
@@ -449,9 +457,19 @@ function toScheduleState(
     programmingRevision: row.programming_revision,
     programmingSeed: row.programming_seed,
     rebuildCount: row.rebuild_count,
-    pendingRebuild: row.pending_rebuild,
+    pendingRebuild: toPendingRebuild(row),
     updatedAt: row.updated_at,
   };
+}
+
+// Joins the two columns a waiting rebuild is stored in. The table's check gives
+// an interruption its entry.
+function toPendingRebuild({
+  pending_rebuild: kind,
+  pending_interrupt_entry_id: scheduleEntryId,
+}: Selectable<ChannelScheduleStateTable>): ScheduleState["pendingRebuild"] {
+  if (scheduleEntryId !== null) return { kind: "interrupt", scheduleEntryId };
+  return kind === null ? null : { kind: "regenerate" };
 }
 
 // Keeps the entry row shape inside this module.

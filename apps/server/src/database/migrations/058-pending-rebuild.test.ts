@@ -14,7 +14,7 @@ import { pendingRebuildMigration } from "./058-pending-rebuild.js";
 afterEach(cleanUpTestEnvironment);
 
 describe("058_pending_rebuild", () => {
-  it("leaves a schedule stored before it waiting for nothing, and takes only the two kinds", async () => {
+  it("leaves a schedule stored before it waiting for nothing, and names an entry only to interrupt", async () => {
     const { db } = await openTestDatabase();
     await db.insertInto("channels").values(channelFixture).execute();
     await db
@@ -27,21 +27,37 @@ describe("058_pending_rebuild", () => {
         .selectFrom("channel_schedule_states")
         .selectAll()
         .executeTakeFirstOrThrow();
-    const mark = (kind: string) =>
+    const mark = (kind: string | null, entryId: string | null = null) =>
       db
         .updateTable("channel_schedule_states")
-        .set({ pending_rebuild: kind as "regenerate" })
+        .set({
+          pending_rebuild: kind as "regenerate",
+          pending_interrupt_entry_id: entryId,
+        })
         .execute();
 
     await pendingRebuildMigration.down?.(legacy);
     const before = await read();
     await pendingRebuildMigration.up(legacy);
 
-    await expect(read()).resolves.toEqual({ ...before, pending_rebuild: null });
-    for (const kind of ["regenerate", "interrupt"]) {
-      await mark(kind);
-      await expect(read()).resolves.toMatchObject({ pending_rebuild: kind });
-    }
+    await expect(read()).resolves.toEqual({
+      ...before,
+      pending_rebuild: null,
+      pending_interrupt_entry_id: null,
+    });
+    await mark("regenerate");
+    await mark("interrupt", "entry");
+    await expect(read()).resolves.toMatchObject({
+      pending_rebuild: "interrupt",
+      pending_interrupt_entry_id: "entry",
+    });
+    await expect(mark("interrupt")).rejects.toThrow(/pending_interrupt_entry/);
+    await expect(mark("regenerate", "entry")).rejects.toThrow(
+      /pending_interrupt_entry/,
+    );
+    await expect(mark(null, "entry")).rejects.toThrow(
+      /pending_interrupt_entry/,
+    );
     await expect(mark("later")).rejects.toThrow(/pending_rebuild_kind/);
   });
 });

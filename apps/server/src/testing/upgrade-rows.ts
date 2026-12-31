@@ -274,7 +274,9 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
     update channel_break_settings set infomercial_start_minute = 1380,
       infomercial_end_minute = 251, hide_infomercial_titles = 1;`,
 
-  58: `update channel_schedule_states set pending_rebuild = 'interrupt';`,
+  58: `
+    update channel_schedule_states
+      set pending_rebuild = 'interrupt', pending_interrupt_entry_id = 'entry';`,
 };
 
 /** One row of any table, by column name. */

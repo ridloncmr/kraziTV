@@ -145,6 +145,7 @@ describe("ScheduleService.ensureCoverage", () => {
       rebuild_count: 0,
       last_rebuild_key: null,
       pending_rebuild: null,
+      pending_interrupt_entry_id: null,
       created_at: T0,
       updated_at: T0,
     });

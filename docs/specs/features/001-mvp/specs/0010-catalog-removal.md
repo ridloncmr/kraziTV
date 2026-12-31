@@ -184,7 +184,8 @@ order:
 5. Regenerate each affected channel, the interrupted ones first. Only the first
    few channels are regenerated in this transaction. The rest are marked in it as
    waiting, and each is regenerated in a transaction of its own right after, before
-   the request is answered. If one fails, or the server stops in between, whatever
+   the request is answered. The rest of each one's 72 hours is generated after the
+   answer. If one fails, or the server stops in between, whatever
    generates for that channel next does it first, at the latest when the server
    starts, so none stays on its old schedule:
    - With `airing: "finish"`, as any input change does: entries from the
@@ -205,7 +206,9 @@ programs waits for the database, and deleting a long history would keep it
 waiting until its viewers are cut off. A failure before the commit changes
 nothing and answers `500`. A failure after it leaves the removal in force: the
 files are gone from every list and no future program plays them, and the next
-purge deletes what is left of their history.
+purge deletes what is left of their history. The exception is a channel still
+waiting to be regenerated: until it is, it airs its old schedule, so it can start a
+removed file, which then plays to its end.
 
 A removal holds the database connection from its first read to its commit, and
 a channel due to change programs waits for it. A viewer is cut off when the next
@@ -275,12 +278,14 @@ for catalog removal:
 
 1. In the transaction that regenerates the channel, delete its airing entry along
    with every later entry, and work out where its shows resume as any regeneration
-   does (above).
+   does (above). Only the entry airing at the removal is ever interrupted: if the
+   channel had to wait and another program airs by then, that one plays to its end.
 2. Generate new entries starting at the effective time, not at the deleted
    entry's end. The interval from the deleted entry's start to the effective
    time is left empty, in the past.
 3. Advance the schedule revision once, as any regeneration does.
-4. After the commit, stop the channel's stream worker through the same runtime
+4. As soon as that commits, without waiting for other channels, stop the channel's
+   stream worker through the same runtime
    stop that channel disable uses (`ChannelStreamManager.stopChannel`, with its
    deadline), with a new stop reason, `interrupted`. The stop takes the
    channel's lifecycle lock, so it cannot interleave with a disable, delete, or
@@ -299,6 +304,7 @@ reported in the removal result. What the channel does next follows
 | Stop outcome        | What follows                                                                                                                                                                                                             |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Failed              | The manager already closed the channel's subscribers and keeps the worker's cleanup; the next tune retries that cleanup before starting a worker on the new schedule.                                                    |
+| Not interrupted     | Its regeneration failed, or its program had ended. The worker is not stopped, the result lists the channel as not stopped, and the worker switches at the end of its current program.                                    |
 | Missed its deadline | The worker may still be running. It keeps playing the removed item's file (files are never deleted) until the deleted entry's original end, then gets the existing `stale_entry` result and recovers by fresh selection. |
 
 The stop must reuse the existing stop-with-deadline logic in
