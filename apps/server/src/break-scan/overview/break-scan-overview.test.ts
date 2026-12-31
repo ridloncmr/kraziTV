@@ -403,6 +403,27 @@ describe("BreakScanOverview.status, estimating", () => {
     });
   });
 
+  it("never has everything ready before the next day's shows, also with a long one part done", async () => {
+    const context = await setUp(4);
+    const { overview, service, clock } = context;
+    await context.finishOthers(TEN);
+    // The fixture's two hours take a minute, so this takes ten.
+    await context.setItem("a", { duration_ms: 20 * HOUR });
+    await context.airs("a", 1);
+    const estimates = { nextDayMsLeft: 10 * MINUTE, allMsLeft: 10 * MINUTE };
+    await service.pause();
+    await expect(overview.status()).resolves.toMatchObject(estimates);
+
+    await service.resume();
+    await context.started(2);
+    clock.advance(3 * MINUTE);
+
+    await expect(overview.status()).resolves.toMatchObject({
+      counts: { checking: 2, up_next: 0 },
+      ...estimates,
+    });
+  });
+
   it("still estimates while finished files wait to be checked again", async () => {
     const context = await setUp();
     const { overview, service } = context;

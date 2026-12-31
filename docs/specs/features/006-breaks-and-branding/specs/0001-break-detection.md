@@ -472,6 +472,9 @@ Known limits of version 7:
   nothing trusted and the other silences never looked at. Two episodes in the
   run have only such short moments, but the run cannot say whether that is
   why.
+- **A movie checked before it was matched.** A file is checked as a show until
+  TMDB says it is a movie, so one matched only afterward may have silences never
+  looked at. It is not checked again by itself; **Check again** looks at them all.
 
 What could be tried next, none of it built:
 
@@ -586,9 +589,11 @@ What could be tried next, none of it built:
   or a stop for a channel that starts. A file that crashes the server therefore
   cannot do it forever.
 - **Time left** is the media minutes remaining, times the seconds each minute
-  has recently taken on this machine, divided by the files running at once. Shows
-  and movies have separate rates, since movies take longer. It needs 10 finished
-  files, uses the most recent 100, and is shown rounded, never to the second.
+  has recently taken on this machine, divided by the files running at once, but
+  never less than the longest file left takes alone, since one file cannot be
+  shared. A file part done counts in full. Shows and movies have separate rates,
+  since movies take longer. It needs 10 finished files, uses the most recent 100,
+  and is shown rounded, never to the second.
 - Break Finder polls while its window is visible, as the
   [catalog scan dialog](../../001-mvp/specs/0009-background-catalog-scans.md#polling)
   does.

@@ -153,6 +153,12 @@ these files.
 finding breaks is paused. The rest stay paused. All of them still wait for a
 media scan to finish.
 
+kraziTV looks at more places in a movie than in a show, and it knows a movie by
+its [match on TMDB](Media-Library#matching-on-tmdb). If a movie was checked before
+it was matched, as when you set up TMDB later, kraziTV may have missed some of its
+breaks and doesn't check it again by itself. Press **Check again** once it is
+matched.
+
 A file that was replaced since the last media scan has no **Try again**, because
 kraziTV first has to read the new file. [Scan its folder](Media-Library) and
 kraziTV checks it then.
