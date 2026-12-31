@@ -125,9 +125,9 @@ The crashing process's own arguments on its own episode, from the start.
 - `coredumpctl` naming `trellis_coefn` means only "somewhere in x264's
   assembly".
 
-- An item that crashes on the air is started again once, and a channel's FFmpeg
+- An item that crashes is started again, unless it keeps crashing at one spot, and a channel's FFmpeg
   leaves no core file
-  ([ADR 0020](../adrs/0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-crashes)).
+  ([ADR 0020](../adrs/0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-keeps-crashing)).
   To study such a crash, run the logged item's file through FFmpeg by hand, where
   `coredumpctl` still sees it.
 
