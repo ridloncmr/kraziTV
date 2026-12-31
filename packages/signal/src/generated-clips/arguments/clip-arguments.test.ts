@@ -86,16 +86,7 @@ describe("buildClipArguments", () => {
           durationMs: 1_234_567,
           frame: null,
         },
-        [
-          "-stream_loop",
-          "0",
-          "-ss",
-          "123.456",
-          "-t",
-          "5",
-          "-i",
-          "/media/Show, [1].mkv",
-        ],
+        ["-stream_loop", "0", "-ss", "123.456", "-i", "/media/Show, [1].mkv"],
         FILL,
       ],
       [

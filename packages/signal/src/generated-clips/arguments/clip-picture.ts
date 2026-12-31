@@ -94,9 +94,6 @@ export function clipBackground({
         // in it for ever.
         input: [
           ...["-stream_loop", `${repeats}`, "-ss", `${startMs / 1_000}`],
-          // One pass reads no further than it needs, or a long file with no
-          // picture left would be read to its end.
-          ...(repeats === 0 ? ["-t", `${lengthMs / 1_000}`] : []),
           ...["-i", background.file],
         ],
         // From the first instant, even where the picture begins a little late.
