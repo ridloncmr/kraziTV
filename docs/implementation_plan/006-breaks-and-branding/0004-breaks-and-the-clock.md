@@ -954,7 +954,7 @@ schedule rows, and a transition commits only if it still matches.
 
 - Playout reads load each entry's breaks and clips, with each clip's media and
   the loudness of the clip and of the show, in the same snapshot. Start from
-  `readEntryBreaks` in `schedules/persistence/entry-breaks.ts`. A clip of an
+  `readEntryBreaks` in `schedules/persistence/breaks/entry-breaks.ts`. A clip of an
   ended entry may have no media item left, since a purge clears it. Keep its place
   and length: an inner join on its media would move every later item. An ended
   entry may also have no break rows at all, though it ends after its media: a
@@ -1216,7 +1216,7 @@ two browsers, in this ticket's Status block.
   chapter marks included, is left out. In a program shorter than twice the lead
   neither is passed. Read the constant BKT-004 reads.
 - The schedule preview reads the same inputs, so it shows the same breaks.
-  `readClipProgress` in `schedules/persistence/entry-breaks.ts` gives a write its
+  `readClipProgress` in `schedules/persistence/breaks/entry-breaks.ts` gives a write its
   progress. A preview deletes nothing first, so it needs the progress as it stood
   before the first entry at its boundary, which that function cannot read yet.
 - A finished break scan regenerates nothing.

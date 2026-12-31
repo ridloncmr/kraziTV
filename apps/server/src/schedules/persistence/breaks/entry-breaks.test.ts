@@ -203,6 +203,31 @@ describe("clip progress", () => {
     await expect(readClipProgress(db, CHANNEL)).resolves.toEqual(third);
   });
 
+  it("reads what a regeneration from an instant would keep, deleting nothing", async () => {
+    const { db, write } = await setup();
+    const first = {
+      lastBreakMediaItemIds: ["ad-1"],
+      shuffles: { commercial: shuffle(0) },
+    };
+    const second = {
+      lastBreakMediaItemIds: ["ad-2"],
+      shuffles: { commercial: shuffle(1), promo: shuffle(0) },
+    };
+    await write([entry(0, first), entry(1, second)]);
+    const { startsAt } = entry(1);
+
+    await expect(readClipProgress(db, CHANNEL, startsAt)).resolves.toEqual(
+      first,
+    );
+    await expect(readClipProgress(db, CHANNEL, startsAt + 1)).resolves.toEqual(
+      second,
+    );
+    await expect(
+      readClipProgress(db, CHANNEL, entry(0).startsAt),
+    ).resolves.toEqual({ lastBreakMediaItemIds: [], shuffles: {} });
+    await expect(readClipProgress(db, CHANNEL)).resolves.toEqual(second);
+  });
+
   it("keeps the shuffles of a channel whose last break named nothing", async () => {
     const { db, write } = await setup();
     const shuffles = { commercial: shuffle(4) };

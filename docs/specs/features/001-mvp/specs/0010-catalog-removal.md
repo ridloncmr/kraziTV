@@ -181,7 +181,12 @@ order:
    has one in a bucket, every channel with a removed item in a bucket, and
    every channel with a schedule entry that ends after the effective time and
    points at a removed item.
-5. Regenerate each affected channel:
+5. Regenerate each affected channel, the interrupted ones first. Only the first
+   few channels are regenerated in this transaction. The rest are marked in it as
+   waiting, and each is regenerated in a transaction of its own right after, before
+   the request is answered. If one fails, or the server stops in between, whatever
+   generates for that channel next does it first, at the latest when the server
+   starts, so none stays on its old schedule:
    - With `airing: "finish"`, as any input change does: entries from the
      regeneration boundary on are deleted, playback progress is restored, and
      the airing entry stays.
@@ -237,9 +242,11 @@ earlier run with every core busy held the connection for 7.7 s and cut off a
 viewer whose next program was deleted. Buckets add most: in the last row they
 hold 600,000 files added one at a time, where an owner would add a collection.
 
-No one step takes most of the time without buckets: about half is regenerating
-the channels, some 35 ms each. Splitting the transaction would let a removal stop
-halfway, so it stays whole. A second database connection for looking up what airs
+No one step takes most of the time without buckets: about half was regenerating
+the channels, some 35 ms each, and more once they air breaks. Since CLOCK-015 most
+channels are regenerated after the removal's own transaction, so the table shows
+what a removal held before that. The removal itself still cannot stop halfway. A
+second database connection for looking up what airs
 next was measured and left out. It cannot see the new schedule before the commit,
 and after it a lookup takes 5 ms on either connection, so it does not help the
 viewer who is cut off. It only spares a program that stays its FFmpeg start when
@@ -266,8 +273,8 @@ limits.
 Interrupting a channel is a new `ScheduleService` capability, used here only
 for catalog removal:
 
-1. In the removal transaction, delete the channel's airing entry along with
-   every later entry, and work out where its shows resume as any regeneration
+1. In the transaction that regenerates the channel, delete its airing entry along
+   with every later entry, and work out where its shows resume as any regeneration
    does (above).
 2. Generate new entries starting at the effective time, not at the deleted
    entry's end. The interval from the deleted entry's start to the effective

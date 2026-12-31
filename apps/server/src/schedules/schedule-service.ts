@@ -80,7 +80,7 @@ import {
 interface ScheduleServiceOptions extends RecordSources {
   /** Names generated blocks; separate from entry IDs so tests can name each. */
   createBlockId?: (() => string) | undefined;
-  /** Caps the entries one transaction inserts; defaults to 500, or 60 with breaks. */
+  /** Caps the entries one transaction inserts; defaults to 500, or 40 with breaks. */
   entriesPerTransaction?: number | undefined;
   /**
    * How long an input change's own transaction goes on starting channels, in
@@ -110,10 +110,10 @@ const ENTRIES_PER_TRANSACTION = 500;
 // An entry with breaks costs far more to plan and store, and a commit at a
 // boundary waits for a whole transaction. This many keep one well under the
 // quarter of a second a stream can spare (breaks and branding spec 0004).
-const ENTRIES_WITH_BREAKS_PER_TRANSACTION = 60;
+const ENTRIES_WITH_BREAKS_PER_TRANSACTION = 40;
 
 // What a stream can spare, less what the last channel started may take.
-const INPUT_CHANGE_MS = 100;
+const INPUT_CHANGE_MS = 50;
 
 /**
  * The only writer of schedule entries and their breaks, generated programming

@@ -168,7 +168,7 @@ BRK-013 waits for BRK-010 only for this order.
 | 055    | CLOCK-008 | A measured loudness on `media_items`, with when, of which version of the file, and the tries                                                                              |
 | 056    | CLOCK-009 | `schedule_entry_breaks`, `schedule_break_clips`, and `channel_clip_progress`. Rebuilds `schedule_entries` so an entry may end after its media does, or before it at a cut |
 | 057    | INFO-004  | The infomercial window's columns on `channel_break_settings`                                                                                                              |
-| 058    | CLOCK-015 | Whether a change left a channel's schedule waiting to be rebuilt, on `channel_schedule_states` |
+| 058    | CLOCK-015 | Whether a change left a channel's schedule waiting to be rebuilt, on `channel_schedule_states`                                                                            |
 | 059    | INFO-005  | The infomercial window's mark on `programming_blocks`, and a schedule entry's position in the infomercial cycle                                                           |
 | 060    | BRAND-004 | `channel_branding`                                                                                                                                                        |
 | 061    | BRAND-011 | `generated_clip_settings`, `generated_clips`                                                                                                                              |

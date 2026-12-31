@@ -48,6 +48,26 @@ when you change a channel.
 Because of that, time targets overrun. "About an hour" of 22-minute
 episodes airs 66 minutes. That is deliberate: real channels run late too.
 
+## Breaks
+
+A channel takes breaks once you put something in its buckets on the
+[Breaks](Breaks) tab. Each show is then followed by a break, and ads can go inside
+it too, at the places kraziTV found or you set in [Break Finder](Break-Finder).
+
+- **Shows and clips always play whole.** A break is as long as the clips in it.
+- **Breaks bring the channel back to the clock.** With commercials or filler,
+  kraziTV makes breaks a little longer or shorter so that shows start on the hour
+  or half hour as often as you ask.
+- **Every clip airs before one repeats**, in a shuffled order, and only in the
+  hours you gave it.
+- **A turn counts the shows, not the ads.** Three episodes are still three.
+- **Breaks make room for a [special](Specials).** They get shorter, or go away,
+  when a show would not fit before it otherwise. Programs inside a special have
+  no breaks.
+
+Breaks are decided along with the schedule, three days ahead, so the guide has
+the right times. It lists the shows and never a clip.
+
 ## Shows that cannot air
 
 A show whose collection is empty, or whose files are all missing,

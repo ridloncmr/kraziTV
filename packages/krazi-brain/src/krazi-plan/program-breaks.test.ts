@@ -36,6 +36,7 @@ import { numberedMedia, scheduleMedia } from "../testing/schedule-media.js";
 import {
   generateProgramming,
   type GenerateProgrammingOptions,
+  programmingSteps,
 } from "./generate-programming.js";
 
 const MINUTE = 60_000;
@@ -1099,5 +1100,55 @@ describe("generation with breaks: the same answer every time", () => {
         long.entries.slice(0, short.entries.length),
       );
     }
+  });
+});
+
+describe("generating in steps", () => {
+  it("names each program before its breaks, in time to add its points", () => {
+    const given = { ...busy, breaks: breakInputs({ buckets: FULL }) };
+    const pointsOf = (id: string) => pointsIn([id], [5, 11, 16]).get(id) ?? [];
+    const whole = generate({
+      ...given,
+      breaks: {
+        ...given.breaks,
+        breakPoints: pointsIn(
+          generate(given).entries.map(({ mediaItemId }) => mediaItemId),
+          [5, 11, 16],
+        ),
+      },
+    });
+
+    const breakPoints = new Map<string, readonly BreakPoint[]>();
+    const steps = programmingSteps(
+      options({ ...given, breaks: { ...given.breaks, breakPoints } }),
+    );
+    const named: string[] = [];
+    let step = steps.next();
+    while (step.done !== true) {
+      named.push(step.value);
+      breakPoints.set(step.value, pointsOf(step.value));
+      step = steps.next();
+    }
+
+    const { entries } = generatedProgramming(step.value);
+    expect(entries).toEqual(whole.entries);
+    // Only the programs inside specials have no breaks to plan.
+    const specials = new Set(
+      whole.blocks.flatMap(({ id, reservationId }) =>
+        reservationId === null ? [] : [id],
+      ),
+    );
+    expect(specials.size).toBe(2);
+    expect(named).toEqual(
+      entries
+        .filter(({ programmingBlockId }) => !specials.has(programmingBlockId))
+        .map(({ mediaItemId }) => mediaItemId),
+    );
+  });
+
+  it("never pauses on a channel that airs no breaks", () => {
+    const steps = programmingSteps(options({ breaks: undefined }));
+
+    expect(steps.next().done).toBe(true);
   });
 });
