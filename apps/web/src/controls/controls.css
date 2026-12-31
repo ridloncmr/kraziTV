@@ -93,6 +93,10 @@
 .bucket-contents:focus-visible {
   outline: 1px dotted var(--xp-text);
 }
+/* What only one bucket has to set stands off from the buttons above it. */
+.bucket-contents ~ .form-stack {
+  margin-top: 14px;
+}
 .program-page button:disabled {
   opacity: 0.55;
 }
