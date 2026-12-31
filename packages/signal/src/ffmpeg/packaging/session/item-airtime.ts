@@ -4,7 +4,7 @@ import {
   READ_AHEAD_MS,
   sessionBacklogMs,
 } from "../arguments/ffmpeg-arguments.js";
-import { airtimeMsOf, shortenedItem } from "./shortened-item.js";
+import { airtimeMsOf, isClip, shortenedItem } from "./shortened-item.js";
 
 /** About what a card's FFmpeg takes to its first output: 0.7 to 1.2 s measured. */
 const CARD_START_MS = 1_000;
@@ -13,8 +13,10 @@ const SHORTEST_CARD_MS = 150;
 /**
  * The most a card may hold back for items before it that ran over their
  * boundary. Bounded, because a viewer who tuned in since never got that time.
+ * As much as a card that started at once would run over by: with less, a break
+ * of cut-off files whose cards start fast would add up without limit.
  */
-const MAX_CARRIED_MS = 500;
+const MAX_CARRIED_MS = CARD_START_MS;
 
 /**
  * Compares what the committed items have sent with their airtime, so a file cut
@@ -41,6 +43,8 @@ export class ItemAirtime {
    * for what its own process adds, which only its end shows.
    */
   private behindMs: DurationMs = 0;
+  /** Whether the committed item is a clip. */
+  private isClipAiring = false;
 
   /** Where the session's first item began in the output. */
   private firstItemMs: DurationMs = 0;
@@ -66,6 +70,7 @@ export class ItemAirtime {
     const previous = this.itemStart;
     const givenUpMs = airtimeMsOf(item) - airtimeMsOf(sent);
     this.behindMs = 0;
+    this.isClipAiring = isClip(item);
     if (item.kind === "off_air") {
       // A card kept the viewer supplied for a time that cannot be told here.
       if (coveredUntil !== undefined) this.itemStart = undefined;
@@ -97,7 +102,7 @@ export class ItemAirtime {
    * behind by.
    */
   shorten(item: SignalPlayoutItem): SignalPlayoutItem {
-    return shortenedItem(item, this.behindMs);
+    return shortenedItem(item, this.behindMs, this.isClipAiring);
   }
 
   /**

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -32,13 +32,19 @@ const PART_MS = 3_003;
 const SHOW_MS = JOINS * 1_100;
 /** Mean luma every show frame is above and every clip frame below. */
 const SHOW_FLOOR = 180;
+/** Mean luma a card is below and no clip is. */
+const CARD_CEILING = 40;
 /** The lag of about four joins with nothing to give it back. */
 const MAX_LAG_MS = 150;
 /**
  * The same for a channel of whole programs, which give up their ends only past a
  * fifth of a second, and for black and off-air time, which add the most.
  */
-const MAX_SLOW_LAG_MS = 320;
+const MAX_SLOW_LAG_MS = 400;
+/** The same once cards start on the air, each up to a second sooner than it is needed. */
+const MAX_CARD_LAG_MS = 1_000;
+/** Longer than a file cut to a quarter fills with its last frame, so it needs a card. */
+const LONG_CLIP_MS = 7_000;
 
 interface MediaFile {
   path: string;
@@ -48,6 +54,9 @@ interface MediaFile {
 let fixtureDirectory: string;
 let show: MediaFile;
 let clips: (MediaFile & { airtimeMs: number })[];
+let missingClips: typeof clips;
+let cutOffClips: typeof clips;
+let longCutOffClips: typeof clips;
 /** The clips' files and one more rate, each aired as a program. */
 let programs: typeof clips;
 
@@ -60,6 +69,20 @@ beforeAll(async () => {
     { ...makeFile("ntsc", "gray", NTSC, 32_000, 5), airtimeMs: 3_004 },
     { ...makeFile("fast", "gray", FAST, 48_000, 5), airtimeMs: 3_271 },
   ];
+  missingClips = clips.map((clip) => ({
+    ...clip,
+    path: join(fixtureDirectory, "gone.mkv"),
+  }));
+  cutOffClips = await Promise.all(clips.map(cutToAQuarter));
+  // A moving picture, so a quarter of the file is about a quarter of its time.
+  const long = makeFile("long", "gray", NTSC, 48_000, 0.1);
+  makeTonedClip(
+    long.path,
+    "testsrc2=s=320x240:r=30000/1001",
+    { seconds: LONG_CLIP_MS / 1_000 },
+    ...["-g", "15"],
+  );
+  longCutOffClips = [await cutToAQuarter({ ...long, airtimeMs: LONG_CLIP_MS })];
   programs = [
     { ...makeFile("film-program", "gray", FILM, 48_000, 5), airtimeMs: 3_211 },
     ...clips,
@@ -90,13 +113,24 @@ function makeFile(
   return { path, facts: videoFacts(320, 240, { frameRate }) };
 }
 
+/** A copy of a clip whose file ends early, as a half-copied one does. */
+async function cutToAQuarter(
+  clip: (typeof clips)[number],
+): Promise<(typeof clips)[number]> {
+  const path = `${clip.path}.cut.mkv`;
+  const whole = await readFile(clip.path);
+  await writeFile(path, whole.subarray(0, whole.length / 4));
+  return { ...clip, path };
+}
+
 /** Lays items back to back from `startsAt`, one more than there are joins. */
 function layOut(
   startsAt: number,
+  joins: number,
   itemAt: (index: number, at: number) => SelectedPlayoutItem,
 ): readonly [SelectedProgram, ...SelectedPlayoutItem[]] {
   const items: SelectedPlayoutItem[] = [];
-  for (let index = 0; index <= JOINS; index += 1) {
+  for (let index = 0; index <= joins; index += 1) {
     items.push(itemAt(index, items.at(-1)?.endsAt ?? startsAt));
   }
   return items as [SelectedProgram, ...SelectedPlayoutItem[]];
@@ -118,9 +152,14 @@ function wholeProgram(index: number, at: number, tailMs = 0): SelectedProgram {
   });
 }
 
-/** The `nth` clip, on the show's canvas. */
-function clip(index: number, at: number, nth: number): SelectedProgram {
-  const { path, facts, airtimeMs } = fileAt(clips, nth);
+/** The `nth` of some clips, on the show's canvas. */
+function clip(
+  index: number,
+  at: number,
+  nth: number,
+  files = clips,
+): SelectedProgram {
+  const { path, facts, airtimeMs } = fileAt(files, nth);
   return program("show", path, at, airtimeMs, {
     position: index,
     mediaItemId: `clip-${index}`,
@@ -149,16 +188,33 @@ function showPart(index: number, at: number, parts: number): SelectedProgram {
  */
 async function recordLag(
   itemAt: (index: number, at: number) => SelectedPlayoutItem,
+  joins = JOINS,
 ): Promise<{ capture: Buffer; lagsMs: number[] }> {
-  const airedMs = layOut(0, itemAt).at(-1)?.startsAt ?? Number.NaN;
+  const airedMs = layOut(0, joins, itemAt).at(-1)?.startsAt ?? Number.NaN;
   const { capture, chunks, arrivals, startsAt } = await captureBroadcast(
-    (at) => layOut(at, itemAt),
+    (at) => layOut(at, joins, itemAt),
     { captureMs: airedMs + 1_000, prepareLeadMs: PREPARE_LEAD_MS },
   );
-  const boundaries = layOut(startsAt, itemAt)
+  const boundaries = layOut(startsAt, joins, itemAt)
     .slice(1)
     .map((item) => item.startsAt);
   return { capture, lagsMs: lagAtJoinsMs(chunks, arrivals, boundaries) };
+}
+
+/** A show whose every break is `count` of these clips. */
+const showWithBreaksOf =
+  (files: typeof clips, count: number) => (index: number, at: number) => {
+    const breaks = Math.floor(index / (count + 1));
+    return index % (count + 1) === 0
+      ? showPart(index, at, breaks)
+      : clip(index, at, index - breaks - 1, files);
+  };
+
+/** Asserts every part of the show in a recording aired whole. */
+function expectWholeParts(capture: Buffer, parts: number): void {
+  expect(framesPerPart(capture)).toEqual(
+    Array.from({ length: parts }, () => PART_FRAMES),
+  );
 }
 
 /** How many frames each part of the show aired, in order. */
@@ -176,12 +232,8 @@ function framesPerPart(capture: Buffer): number[] {
 describe("real FFmpeg lag", () => {
   it("does not add up over forty joins, and costs a show in breaks no frame", async () => {
     const [withBreaks, programsOnly, withBlack] = await Promise.all([
-      recordLag((index, at) =>
-        index % 3 === 0
-          ? showPart(index, at, index / 3)
-          : clip(index, at, index - Math.ceil(index / 3)),
-      ),
-      recordLag(wholeProgram),
+      recordLag(showWithBreaksOf(clips, 2)),
+      recordLag((index, at) => wholeProgram(index, at)),
       recordLag((index, at) => {
         if (index % 4 === 1) return wholeProgram(index, at, 500);
         if (index % 4 !== 3) return clip(index, at, index / 2);
@@ -211,8 +263,33 @@ describe("real FFmpeg lag", () => {
       expect(longestSoundHoleMs(capture)).toBeLessThan(MAX_SOUND_HOLE_MS);
     }
     // Only clips gave anything up: every part of the show aired whole.
-    expect(framesPerPart(withBreaks.capture)).toEqual(
-      Array.from({ length: Math.floor(JOINS / 3) + 1 }, () => PART_FRAMES),
+    expectWholeParts(withBreaks.capture, Math.floor(JOINS / 3) + 1);
+  }, 240_000);
+
+  it("does not add up, or cost the show a frame, when no clip of its breaks can air", async () => {
+    const [missing, cutOff, longCutOff, barelyShort] = await Promise.all([
+      recordLag(showWithBreaksOf(missingClips, 4), 44),
+      recordLag(showWithBreaksOf(cutOffClips, 4), 44),
+      recordLag(showWithBreaksOf(longCutOffClips, 4), 24),
+      // Its black tail is too short to give anything back.
+      recordLag((index, at) => wholeProgram(index, at, 20), 44),
+    ]);
+    for (const [channel, limitMs] of [
+      [missing, MAX_SLOW_LAG_MS],
+      [cutOff, MAX_SLOW_LAG_MS],
+      [longCutOff, MAX_CARD_LAG_MS],
+      [barelyShort, MAX_SLOW_LAG_MS],
+    ] as const) {
+      console.log(channel.lagsMs.map(Math.round).join(" "));
+      expect(Math.max(...channel.lagsMs)).toBeLessThan(limitMs);
+    }
+    // Those clips' cards really started on the air.
+    const { frames } = decodeCapture(longCutOff.capture);
+    expect(frames.some(({ brightness }) => brightness < CARD_CEILING)).toBe(
+      true,
     );
+    expectWholeParts(missing.capture, 9);
+    expectWholeParts(cutOff.capture, 9);
+    expectWholeParts(longCutOff.capture, 5);
   }, 240_000);
 });

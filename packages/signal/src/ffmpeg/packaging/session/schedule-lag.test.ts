@@ -34,7 +34,7 @@ const FRAME_TICKS = 3_000;
 /** What a file cut off early is short of, past any held frame. */
 const CUT_OFF_MS = 4_000;
 /** What a small picture's card takes to its first output, and a large one's. */
-const QUICK_CARD_MS = 500;
+const QUICK_CARD_MS = 200;
 const SLOW_CARD_MS = 1_100;
 /** How far into an item its process crashes with time to start again. */
 const CRASH_AT_MS = 5_000;
@@ -48,7 +48,14 @@ type Kind = "clip" | "show" | "tailed" | "off_air";
  * and `late_crash` only once the next item is prepared, so a card covers the rest.
  */
 type Fate =
-  "whole" | "retried" | "unreadable" | "cut_off" | "crash" | "late_crash";
+  | "whole"
+  | "retried"
+  | "missing"
+  | "unreadable"
+  | "cut_off"
+  | "crash"
+  | "late_crash";
+const MISSING_PATH = "gone.mkv";
 
 const canvasSource = { sourceFacts: null, sourceHints: null };
 
@@ -91,10 +98,10 @@ const sendAll = async (process: FakeProcess, sentMs: number): Promise<void> => {
 
 /** A session on the air, and a way to air one item after another on it. */
 const startChannel = async (options: { hardware?: boolean } = {}) => {
-  const { child, spawner, timers, packager } = createPackagerHarness(
-    [],
-    options.hardware ? { currentEncoder: () => VAAPI } : {},
-  );
+  const { child, spawner, timers, packager } = createPackagerHarness([], {
+    isMediaPresent: async (path) => path !== MISSING_PATH,
+    ...(options.hardware && { currentEncoder: () => VAAPI }),
+  });
   const session = packager.start(initialItem(), DEFAULT_BROADCAST_PROFILE);
   let newestTicks = 0;
   session.output.on("data", (chunk: Buffer) => {
@@ -152,8 +159,11 @@ const startChannel = async (options: { hardware?: boolean } = {}) => {
     airtimeMs = AIRTIME_MS,
   ): Promise<{ behindMs: number; givesUpMs: number }> => {
     let process = nextProcess();
+    const item = itemOf(kind, boundaryAt, airtimeMs);
     const preparation = await session.prepare(
-      itemOf(kind, boundaryAt, airtimeMs),
+      fate === "missing" && item.kind === "program"
+        ? { ...item, mediaPath: MISSING_PATH }
+        : item,
     );
     const givesUpMs = airtimeMs - lastAskedForMs();
     if (fate === "retried" || fate === "unreadable") {
@@ -269,6 +279,33 @@ describe("how far behind the schedule many joins leave a viewer", () => {
   });
 });
 
+describe("how far behind a viewer is when no clip of a show's breaks can air", () => {
+  it.each<{ what: string; fate: Fate; clipMs: number; limitMs: number }>([
+    { what: "missing", fate: "missing", clipMs: AIRTIME_MS, limitMs: 99 },
+    { what: "unreadable", fate: "unreadable", clipMs: AIRTIME_MS, limitMs: 99 },
+    // Each card starts on the air, up to a second sooner than it is needed.
+    { what: "cut off", fate: "cut_off", clipMs: LONG_MS, limitMs: 1_000 },
+  ])(
+    "never adds up when all are $what, and takes nothing from the show",
+    async ({ fate, clipMs, limitMs }) => {
+      const { air, stop } = await startChannel();
+      const lagsMs: number[] = [];
+      for (let breaks = 0; breaks < 20; breaks += 1) {
+        const part = await air("show");
+        expect(part.givesUpMs).toBe(0);
+        lagsMs.push(part.behindMs);
+        for (let clip = 0; clip < 4; clip += 1) {
+          lagsMs.push((await air("clip", fate, clipMs)).behindMs);
+        }
+      }
+
+      expect(Math.max(...lagsMs)).toBeLessThanOrEqual(limitMs);
+      expect(Math.min(...lagsMs)).toBeGreaterThanOrEqual(0);
+      await stop();
+    },
+  );
+});
+
 describe("what the item after one that did not air whole gives up", () => {
   it("is nothing after a restart, which already skipped what the output was behind", async () => {
     const { air, lagsOver, cardsToItsEnd, stop } = await startChannel();
@@ -299,26 +336,23 @@ describe("what the item after one that did not air whole gives up", () => {
     await stop();
   });
 
-  it.each<{ what: string; fate: Fate }>([
-    { what: "unreadable", fate: "unreadable" },
-    { what: "cut-off", fate: "cut_off" },
-  ])(
-    "is a tenth of a second at most for a show after a run of $what clips, and clips do the rest",
-    async ({ fate }) => {
-      const { air, lagsOver, stop } = await startChannel();
-      await lagsOver(["show"]);
-      await lagsOver(repeat(["clip"], 8), fate, LONG_MS);
+  it("is nothing for a show when a cut-off clip and a good one end its break", async () => {
+    const { air, stop } = await startChannel();
+    const shows: { behindMs: number; givesUpMs: number }[] = [];
+    for (let breaks = 0; breaks < 12; breaks += 1) {
+      shows.push(await air("show"));
+      await air("clip", "cut_off", LONG_MS);
+      await air("clip");
+    }
 
-      // A clip that had a card leaves it to the item after next.
-      const given = [await air("show"), await air("show")].map(
-        ({ givesUpMs }) => givesUpMs,
-      );
-      expect(Math.max(...given)).toBeGreaterThan(0);
-      expect(Math.max(...given)).toBeLessThanOrEqual(100);
-
-      const lagsMs = await lagsOver(repeat(["clip"], 14));
-      expect(Math.max(...lagsMs.slice(-3))).toBeLessThanOrEqual(3 * OVERRUN_MS);
-      await stop();
-    },
-  );
+    // Far more than a show without clips around it would leave alone.
+    expect(Math.max(...shows.map(({ behindMs }) => behindMs))).toBeGreaterThan(
+      400,
+    );
+    expect(Math.max(...shows.map(({ behindMs }) => behindMs))).toBeLessThan(
+      1_000,
+    );
+    expect(shows.map(({ givesUpMs }) => givesUpMs)).toEqual(shows.map(() => 0));
+    await stop();
+  });
 });

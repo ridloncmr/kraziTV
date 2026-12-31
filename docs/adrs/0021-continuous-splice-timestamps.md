@@ -151,27 +151,33 @@ it prepares is asked for less by what the output is behind, not counting what th
 airing item adds, which only its end shows. So a viewer stays one or two joins'
 worth behind, however many joins there are.
 
-| What airs next                | What it gives up                                      |
-| ----------------------------- | ----------------------------------------------------- |
-| A black tail, or off-air time | All of it, from black or the card, so nothing is lost |
-| A clip                        | All of it, up to 0.1 s, off its end                   |
-| A program, or a part of one   | Only what is past 0.2 s, up to 0.1 s, off its end     |
-| Anything cut to less than 1 s | Nothing                                               |
+| What airs next                                         | What it gives up                                          |
+| ------------------------------------------------------ | --------------------------------------------------------- |
+| Off-air time, or a black tail                          | All of it, from the card or the black, so nothing is lost |
+| A clip                                                 | All of it, up to 0.1 s, off its end                       |
+| A program whose black tail is too short to give it all | The rest, up to 0.1 s, off the end of its media           |
+| Any other program, or a part of one                    | Only what is past 0.2 s, up to 0.1 s, off its end         |
+| Anything under 2 s                                     | Nothing                                                   |
 
+- **Only what a process was really asked to leave out counts as given back.** A
+  card held for a file that is missing or cannot be read is asked for the same
+  shortened time as the file would have been.
+- **After a card or a restart takes the place of an item on the air, the next item
+  gives up nothing.** Both are timed from when the item was due, which already
+  gives the time back.
 - **A show is spared** because it may go on after a break from exactly where it
   stopped, and nothing the session is told says whether it will. Its breaks' clips
   give the time back instead. A channel of whole programs alone therefore settles
-  up to about a quarter of a second behind, after about seven joins, and stays
-  there.
-- **After anything that leaves the viewer well behind**, such as a run of failed
-  clips or an interrupted program, a program or a part of a show can start more
-  than 0.2 s behind. It then loses up to 0.1 s at its end, and so may the next one
-  or two.
-- **After a card or a restart takes an item's place, the next item gives up
-  nothing.** Both are timed from when the item was due, which already gives the
-  time back.
+  up to about a third of a second behind, after about seven joins, and stays there.
+- **A card that starts on the air can start up to a second sooner than it is
+  needed**, as one for a cut-off file does. That leaves the viewer up to a second
+  behind. It does not add up, because the next such card waits for what is owed.
+- **After anything else that leaves the viewer well behind**, such as an interrupted
+  program, a program or a part of a show can start more than 0.2 s behind. It then
+  loses up to 0.1 s at its end, and so may the ones after it until a clip or black
+  has given the rest back.
 - **Boundaries do not move.** A shortened process still ends about three seconds
   before its boundary, and the next item still airs on time.
 - **What an item covering for a late boundary adds is not given back**, nor
-  anything past half a second at once
+  anything past a second at once
   ([ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-file-that-ends-early)).

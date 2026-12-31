@@ -45,7 +45,7 @@ type PreparedItem = {
   handle: FfmpegSignalPreparation;
   /** Its process, or the software retry or stand-in that took that one's place. */
   binding: ProcessBinding;
-  /** The item as that process was asked for it: shortened, but whole for a stand-in. */
+  /** The item as that process was asked for it, shortened by what the output is behind. */
   sent: SignalPlayoutItem;
 };
 
@@ -150,10 +150,10 @@ export class FfmpegSignalSession implements SignalSession {
       this.options.logger.warn("signal_media_missing", itemContext(item));
     }
     const plan = this.options.planItem(item, this.active.plan);
-    const sent = present ? this.airtime.shorten(item) : item;
+    const sent = this.airtime.shorten(item);
     const started = present
       ? { process: this.options.startProcess(sent, plan), plan }
-      : this.options.startStandIn(item, plan);
+      : this.options.startStandIn(sent, plan);
     const prepared: PreparedItem = {
       handle: new FfmpegSignalPreparation(this, item),
       binding: this.attach({
@@ -389,10 +389,12 @@ export class FfmpegSignalSession implements SignalSession {
     if (preparation?.binding !== failed || this.ending) return;
     if (failed.role === "stand_in") return;
     try {
-      preparation.binding = this.startStandIn(failed, error, {
-        prepared: true,
-      });
-      preparation.sent = failed.item;
+      preparation.binding = this.startStandIn(
+        failed,
+        error,
+        { prepared: true },
+        preparation.sent,
+      );
     } catch {
       // The FFmpeg process logged why it could not start.
     }
@@ -600,12 +602,14 @@ export class FfmpegSignalSession implements SignalSession {
   /**
    * Logs why an item cannot air and starts the card that covers it, held for
    * the item's commit when `prepared`. A card following another still gives the
-   * item's own reason. Throws when the card cannot start.
+   * item's own reason. It lasts as long as `sent`, which is the whole item once
+   * that is on the air. Throws when the card cannot start.
    */
   private startStandIn(
     failed: ProcessBinding,
     error: unknown,
     options: Pick<AttachOptions, "prepared" | "restartsInARow">,
+    sent = failed.item,
   ): ProcessBinding {
     const covers = failed.covers ?? failureSummary(error);
     this.options.logger.warn("signal_item_replaced_by_stand_in", {
@@ -613,7 +617,7 @@ export class FfmpegSignalSession implements SignalSession {
       ...covers,
     });
     return this.attach({
-      ...this.options.startStandIn(failed.item, failed.plan),
+      ...this.options.startStandIn(sent, failed.plan),
       item: failed.item,
       role: "stand_in",
       covers,
