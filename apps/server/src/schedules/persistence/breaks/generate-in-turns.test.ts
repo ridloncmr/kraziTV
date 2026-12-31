@@ -91,11 +91,15 @@ describe("generating in turns", () => {
   });
 
   it("reads the break points of a long run in parts, each program's once", async () => {
-    const { db, itemIds } = await setup(Array(120).fill(10));
+    const { db, itemIds } = await setup(Array(120).fill(12));
     const reads: number[] = [];
     const asked = new Set<string>();
 
-    const generated = await generateInTurns(await readOptions(db), (ids) => {
+    const twoDays = {
+      ...(await readOptions(db)),
+      through: FIXTURE_TIME + 48 * HOUR,
+    };
+    const generated = await generateInTurns(twoDays, (ids) => {
       reads.push(ids.length);
       for (const id of ids) asked.add(id);
       return readProgramBreakPoints(db, ids);

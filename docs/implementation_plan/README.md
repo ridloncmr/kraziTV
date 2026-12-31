@@ -142,7 +142,7 @@ does not say what blocks it.
 - [Breaks And Branding Spec 0001 Implementation Plan: Break Detection](006-breaks-and-branding/0001-break-detection.md) - 26 of 26 tickets complete
 - [Breaks And Branding Spec 0002 Implementation Plan: Clip Types](006-breaks-and-branding/0002-clip-types.md) - 12 of 12 tickets complete
 - [Breaks And Branding Spec 0003 Implementation Plan: Channel Buckets](006-breaks-and-branding/0003-channel-buckets.md) - 11 of 11 tickets complete
-- [Breaks And Branding Spec 0004 Implementation Plan: Breaks And The Clock](006-breaks-and-branding/0004-breaks-and-the-clock.md) - 15 of 19 tickets complete
+- [Breaks And Branding Spec 0004 Implementation Plan: Breaks And The Clock](006-breaks-and-branding/0004-breaks-and-the-clock.md) - 16 of 19 tickets complete
 - [Breaks And Branding Spec 0005 Implementation Plan: Infomercial Window](006-breaks-and-branding/0005-infomercial-window.md) - 4 of 10 tickets complete
 - [Breaks And Branding Spec 0006 Implementation Plan: Station Branding](006-breaks-and-branding/0006-station-branding.md) - 5 of 18 tickets complete
 - [Breaks And Branding Spec 0007 Implementation Plan: Generated Promos](006-breaks-and-branding/0007-generated-promos.md) - 4 of 17 tickets complete
