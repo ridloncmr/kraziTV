@@ -132,7 +132,7 @@ describe("planPackaging station bug", () => {
       "a canvas with bars drawn in",
       { narrowAspect: "pillarbox" },
       { width: 854, height: 480 },
-      214,
+      212,
       44,
       20,
     ],
@@ -146,11 +146,21 @@ describe("planPackaging station bug", () => {
     },
   );
 
-  it("bounds a wide logo by a quarter of the canvas width at every size", () => {
-    for (const size of ["small", "medium", "large"] as const) {
-      expect(planBug([1920, 1080], { size }).stationBug?.box.width).toBe(480);
-    }
-  });
+  it.each([
+    [1920, 1080, 480],
+    // A quarter is 213.5, and 320.5, which round down to an even length.
+    [854, 480, 212],
+    [1282, 720, 320],
+  ])(
+    "bounds a wide logo by a quarter of a %ix%i canvas's width at every size, never a pixel more",
+    (width, height, bound) => {
+      for (const size of ["small", "medium", "large"] as const) {
+        const { stationBug } = planBug([width, height], { size });
+
+        expect(stationBug?.box.width).toBe(bound);
+      }
+    },
+  );
 
   it.each([
     ["a 480p file", [720, 480], {}, "smpte170m"],

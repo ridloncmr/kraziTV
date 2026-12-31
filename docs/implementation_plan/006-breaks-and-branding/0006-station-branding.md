@@ -584,7 +584,9 @@ software and on a graphics chip.
   BRAND-001 chose.
 - A plan with no bug gives exactly today's arguments.
 - A logo file that is missing when the item starts airs the program without a
-  bug, and logs it. It is never a failed item.
+  bug, and logs it. It is never a failed item, at a tune included, and Live
+  Monitor never says a logo is drawn.
+- FFmpeg's messages about the logo reach the log with its path removed.
 
 **Out of scope**: Cards. Drawing words, which generated clips do in BRAND-010.
 
@@ -640,9 +642,22 @@ software and on a graphics chip.
 - Escape the logo's path with `escapeFilterValue`, and keep
   `format_name=png_pipe`: without it a data folder named like `100%d` makes
   every program with a bug fail to start.
-- Check the missing file in `media-check.ts`'s way, before the process
-  starts; do not find out from FFmpeg's exit. An empty or cut-short PNG makes
-  FFmpeg exit too, but BRAND-004 names a file only once it is checked and whole.
+- Check for a missing logo before the item is planned, and do not find out from
+  FFmpeg's exit. Do it in `FfmpegSignalPackager.planItem`, which every program
+  goes through: a session's first, a prepared one, and a software retry. Plan
+  the item without its bug when the file is missing, so neither the plan nor its
+  `station_bug` reason says one is drawn; the builder draws only what the plan
+  has.
+- That check must be synchronous, given to the packager as a dependency so tests
+  can answer it. `media-check.ts` waits up to two seconds and only `prepare()`
+  calls it; `start()` is synchronous, so a tune has nowhere to wait. A
+  synchronous look is safe here because the logo is one small file in kraziTV's
+  own data folder, beside the database, which is read synchronously too. An empty
+  or cut-short PNG makes FFmpeg exit too, but BRAND-004 names a file only once it
+  is checked and whole.
+- `spawnFor` in `ffmpeg-signal-packager.ts` redacts only `item.mediaPath` from
+  FFmpeg's messages. Add the logo's path, both as it is and as
+  `escapeFilterValue` writes it, because a filter syntax error may quote either.
 - `packages/signal/integration/station-bug.test.ts` is BRAND-001's proof. It
   adds the bug to the arguments as FFmpeg is spawned; give the item a bug
   instead and delete `bugDrawingSpawner`. `airItems` in `aired-items.ts` airs
@@ -651,6 +666,10 @@ software and on a graphics chip.
 
 **Verification**: Argument tests for each encoder with and without a bug, with a
 black tail, and with no video, and that the plan's matrix is the one written.
+Session tests that a missing logo, at a tune, for a prepared item, and for a
+software retry, airs the program with no bug in its arguments, its plan, or its
+reasons, and logs it; and that a failing process's logged message holds the
+logo's path in neither form.
 Integration tests with `captured-frames.ts` that the corner holds the logo and the opposite corner does
 not, at 480p and 1080p with the same relative size; that the bug stays through a
 black tail; that it stays when a file changes size partway; that a red logo

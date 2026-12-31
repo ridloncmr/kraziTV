@@ -47,7 +47,11 @@ export function planStationBug(
     value: {
       corner,
       box: {
-        width: nearestEven(canvas.width * BUG_WIDTH_FRACTION),
+        // Rounded down, because it is a limit.
+        width: Math.max(
+          2,
+          2 * Math.floor((canvas.width * BUG_WIDTH_FRACTION) / 2),
+        ),
         height: nearestEven(canvas.height * BUG_HEIGHT_FRACTION[size]),
       },
       margin: nearestEven(canvas.height * BUG_MARGIN_FRACTION),
