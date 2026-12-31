@@ -106,6 +106,11 @@ interface ScheduleServiceOptions extends RecordSources {
    * milliseconds; a test sets it to split a change or keep it whole.
    */
   inputChangeMs?: number | undefined;
+  /**
+   * How long a read waits for whole coverage before it takes what there is, in
+   * milliseconds; a test shortens it.
+   */
+  completeReadMs?: number | undefined;
   /** Passed to every immediate transaction; a test pause point. */
   transactionHooks?: ImmediateTransactionHooks | undefined;
   /**
@@ -134,12 +139,16 @@ const ENTRIES_WITH_BREAKS_PER_TRANSACTION = 40;
 // What a stream can spare, less what the last channel started may take.
 const INPUT_CHANGE_MS = 50;
 
+// Completing a busy channel takes under three seconds. Only changes that never
+// stop take longer, and a browser gives up at 45 seconds.
+const COMPLETE_READ_MS = 10_000;
+
 /**
  * The only writer of schedule entries and their breaks, generated programming
- * blocks, schedule state, and collection and clip progress, apart from catalog
- * purge, which deletes only entries that have ended and counts them on their
- * blocks, a deleted reservation's aired cut, which is written into the entry it
- * ended, and two input changes this service runs in its own transaction: the maintenance
+ * blocks, schedule state, and collection, clip, and infomercial progress, apart
+ * from catalog purge, which deletes only entries that have ended and counts them
+ * on their blocks, a deleted reservation's aired cut, which is written into the
+ * entry it ended, and two input changes this service runs in its own transaction: the maintenance
  * pass's ordering change, which records an order fingerprint, and a progress
  * reset. Every mutation runs in an immediate transaction and reads its
  * effective current time only after acquiring write authority. Schedule
@@ -152,6 +161,7 @@ export class ScheduleService {
   readonly #createBlockId: () => string;
   readonly #entriesPerTransaction: number;
   readonly #inputChangeMs: number;
+  readonly #completeReadMs: number;
   readonly #transactionHooks: ImmediateTransactionHooks | undefined;
   readonly #programmingTimezone: string;
   readonly #onProgrammingChanged: (() => void) | undefined;
@@ -159,8 +169,17 @@ export class ScheduleService {
   #lastTurn: Promise<unknown> = Promise.resolve();
   /** Settles once the coverage input changes left short is complete. */
   #completing: Promise<void> = Promise.resolve();
-  /** The channels whose last chunk left their coverage short, until it is complete. */
+  /**
+   * The channels whose last chunk left their coverage short, until it is
+   * complete. Each is added before that chunk commits, so a read that sees the
+   * chunk can always see it here.
+   */
   readonly #leftShort = new Set<string>();
+  /**
+   * How many chunks have left each channel's coverage short. It only grows, so a
+   * read can tell that one did meanwhile even if the coverage is complete again.
+   */
+  readonly #shortChunks = new Map<string, number>();
   #closed = false;
 
   // Clock, IDs, chunk size, hooks, and timezone are injectable so tests stay deterministic.
@@ -180,6 +199,7 @@ export class ScheduleService {
       "entriesPerTransaction",
     );
     this.#inputChangeMs = options.inputChangeMs ?? INPUT_CHANGE_MS;
+    this.#completeReadMs = options.completeReadMs ?? COMPLETE_READ_MS;
     this.#transactionHooks = options.transactionHooks;
     this.#programmingTimezone = options.programmingTimezone ?? "UTC";
     this.#onProgrammingChanged = options.onProgrammingChanged;
@@ -188,14 +208,14 @@ export class ScheduleService {
   /**
    * Applies the programming timezone at startup: records it when no channel's
    * programming reads it, and otherwise, when it changed, regenerates the
-   * channels whose rules or breaks do after their airing entries in one input
-   * change.
+   * channels whose rules, breaks, or infomercials do after their airing entries
+   * in one input change.
    * Returns undefined when nothing needed regenerating.
    */
   async applyProgrammingTimezone(log: ScheduleLog) {
     const timeZone = this.#programmingTimezone;
     const needed = await this.#immediate((trx) =>
-      recordTimezoneUnlessNeeded(trx, timeZone),
+      recordTimezoneUnlessNeeded(trx, timeZone, this.#now()),
     );
     if (!needed) return undefined;
     return this.applyInputChange(
@@ -233,13 +253,23 @@ export class ScheduleService {
     through?: number,
   ): Promise<EnsureCoverageResult> {
     for (;;) {
-      const chunk = await this.#immediate((trx) =>
-        this.#extendChunk(trx, channelId, log, through),
-      );
-      this.#noteCoverage(chunk);
-      warnIfGapRepaired(chunk, log);
-      if (chunk.result.kind !== "extended") return chunk.result;
+      const result = await this.#ensureChunk(channelId, log, through);
+      if (result.kind !== "extended") return result;
     }
+  }
+
+  /** Extends coverage by at most one chunk, in a transaction of its own. */
+  async #ensureChunk(
+    channelId: string,
+    log: ScheduleLog,
+    through?: number,
+  ): Promise<ChunkResult> {
+    const chunk = await this.#immediate((trx) =>
+      this.#extendChunk(trx, channelId, log, through),
+    );
+    this.#noteCoverage(chunk);
+    warnIfGapRepaired(chunk, log);
+    return chunk.result;
   }
 
   /**
@@ -444,20 +474,36 @@ export class ScheduleService {
   }
 
   /**
-   * Completes one channel's coverage now if an input change left it short, for a
-   * read that must see all of it and may otherwise write nothing. Any other
-   * channel is left as it is, and none waits for the channels ahead of it.
+   * Runs a read that must see all of one channel's coverage and may otherwise
+   * write nothing, completing first what an input change left short. A change
+   * saved during the read may leave it short and complete it again before the
+   * read ends, so the read is done again if any chunk left it short meanwhile.
+   * While changes keep arriving faster than coverage completes, it settles for
+   * what there is after a time, since no answer would be worse. Any other channel is left as it is, and none waits for the channels ahead of
+   * it.
    */
-  async completeCoverage(channelId: string, log: ScheduleLog): Promise<void> {
-    if (this.#leftShort.has(channelId)) {
-      await this.ensureCoverage(channelId, log);
+  async readComplete<T>(
+    channelId: string,
+    log: ScheduleLog,
+    read: () => Promise<T>,
+  ): Promise<T> {
+    const startedAt = performance.now();
+    const isLate = () => performance.now() - startedAt >= this.#completeReadMs;
+    for (;;) {
+      // Until complete, even if a change came in meanwhile: the count below
+      // would already include its chunk, and could not give it away.
+      while (this.#leftShort.has(channelId) && !isLate()) {
+        await this.#ensureChunk(channelId, log);
+      }
+      const before = this.#shortChunks.get(channelId);
+      const value = await read();
+      if (this.#shortChunks.get(channelId) === before || isLate()) return value;
     }
   }
 
-  /** Remembers whether a committed chunk left its channel's coverage short. */
+  /** Forgets a channel as left short once a committed chunk completed it. */
   #noteCoverage({ channelId, result }: ChannelChunk): void {
-    if (result.kind === "extended") this.#leftShort.add(channelId);
-    else this.#leftShort.delete(channelId);
+    if (result.kind !== "extended") this.#leftShort.delete(channelId);
   }
 
   /** Resolves once the coverage that input changes so far left short is complete. */
@@ -871,11 +917,10 @@ export class ScheduleService {
   /**
    * Generates one bounded chunk toward `target` from the channel's
    * assignments, continuing its latest turn, and commits the new blocks,
-   * their entries with their breaks, and collection and clip progress, and,
-   * when the chunk starts what the schedule will air, the order each metadata
-   * mode followed. Leaves
-   * schedule state to the caller, which alone knows whether the revision
-   * advances.
+   * their entries with their breaks, and collection, clip, and infomercial
+   * progress, and, when the chunk starts what the schedule will air, the order
+   * each metadata mode followed. Leaves schedule state to the caller, which alone
+   * knows whether the revision advances.
    */
   async #writeChunk(
     trx: Kysely<DatabaseSchema>,
@@ -911,6 +956,13 @@ export class ScheduleService {
       (mediaItemIds) => readProgramBreakPoints(trx, mediaItemIds),
     );
     if (generated.kind === "unschedulable") return generated;
+    if (generated.generatedThrough < target) {
+      this.#leftShort.add(channelId);
+      this.#shortChunks.set(
+        channelId,
+        (this.#shortChunks.get(channelId) ?? 0) + 1,
+      );
+    }
 
     await insertBlocks(trx, channelId, generated.blocks, effectiveNow);
     const entryIds = await insertEntries(

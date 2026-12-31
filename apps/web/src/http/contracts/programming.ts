@@ -65,6 +65,8 @@ export interface PreviewTurn {
       }
     | { kind: "media_item"; mediaItemId: string }
     | null;
+  /** Whether the infomercial window airs it, in place of a show's turn. */
+  isInfomercialWindow: boolean;
   roundNumber: number;
   turnIndex: number;
   /** The turn on air when the preview was read, continuing. */

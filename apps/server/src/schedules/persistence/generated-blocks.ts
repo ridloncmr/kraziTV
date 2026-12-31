@@ -131,6 +131,7 @@ export async function insertBlocks(
         channel_id: channelId,
         assignment_id: block.assignmentId,
         reservation_id: block.reservationId,
+        infomercial_window: toSqliteBoolean(block.isInfomercialWindow === true),
         ...toSourceColumns(block),
         round_number: block.roundNumber,
         turn_index: block.turnIndex,
@@ -184,15 +185,17 @@ export async function deleteEmptyBlocks(
 }
 
 // Flattens a block's member into the columns the table check expects. A
-// rotation turn always has its source; a reservation's media-item list has
-// none, which its reservation names instead, so it stores as an item kind
-// with no item, like one whose item was deleted.
+// rotation turn always has its source. A reservation's media-item list has none,
+// which its reservation names instead, nor has the infomercial window, which its
+// mark names, so each stores as an item kind with no item, like one whose item
+// was deleted.
 function toSourceColumns({
   source,
   reservationId,
-}: Pick<GeneratedBlock, "source" | "reservationId">) {
+  isInfomercialWindow,
+}: Pick<GeneratedBlock, "source" | "reservationId" | "isInfomercialWindow">) {
   if (source === null) {
-    if (reservationId === null) {
+    if (reservationId === null && isInfomercialWindow !== true) {
       throw new Error("a generated block must name the member that took it");
     }
     return {
@@ -225,6 +228,9 @@ function toGeneratedBlock(
     id: row.id,
     assignmentId: row.assignment_id,
     reservationId: row.reservation_id,
+    ...(fromSqliteBoolean(row.infomercial_window)
+      ? { isInfomercialWindow: true }
+      : {}),
     source: toBlockSource(row),
     roundNumber: row.round_number,
     turnIndex: row.turn_index,

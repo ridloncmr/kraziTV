@@ -13,6 +13,7 @@ const program = (title: string) => previewProgram(title, EIGHT, 7);
 
 const turn: PreviewTurn = {
   assignmentId: "bluey",
+  isInfomercialWindow: false,
   member: {
     kind: "collection",
     mediaCollectionId: "bluey",

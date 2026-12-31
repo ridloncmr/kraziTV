@@ -1,5 +1,6 @@
 import type { Kysely } from "kysely";
 
+import { toSqliteBoolean } from "../database/columns/sqlite-boolean.js";
 import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import type { ScheduleInputChange } from "./contracts.js";
 import {
@@ -14,12 +15,16 @@ type TimezoneChangeResult =
 
 /**
  * Lists the channels whose programming reads local time, in ID order: those with
- * a rule, and those with anything in a bucket a break airs from, because a
- * clip's hours and the half hour are both local. What the bucket holds need not
- * be able to air now, since it may again later.
+ * a rule, those with anything in a bucket a break airs from, because a clip's
+ * hours and the half hour are both local, and those with a night of infomercials
+ * planned after `now`. What a break's bucket holds need not be able to air now,
+ * since it may again later. The Infomercials bucket is not asked at all: without
+ * a planned night nothing stands at the old hours, and its files may only be
+ * missing while the server restarts.
  */
 async function findChannelsReadingLocalTime(
   trx: Kysely<DatabaseSchema>,
+  now: number,
 ): Promise<{ channelId: string; hasRules: boolean }[]> {
   const rows = await trx
     .selectFrom("channels")
@@ -34,29 +39,42 @@ async function findChannelsReadingLocalTime(
         )
         .as("has_rules"),
     )
-    .where((eb) =>
-      eb.or([
-        eb.exists(
-          eb
-            .selectFrom("programming_rules")
-            .select("programming_rules.id")
-            .whereRef("programming_rules.channel_id", "=", "channels.id"),
-        ),
-        eb.exists(
+    .select((eb) =>
+      eb
+        .exists(
           eb
             .selectFrom("channel_bucket_members as member")
             .select("member.channel_id")
             .whereRef("member.channel_id", "=", "channels.id")
             .where("member.bucket", "!=", "infomercial"),
-        ),
-      ]),
+        )
+        .as("has_clips"),
+    )
+    .select((eb) =>
+      eb
+        .exists(
+          eb
+            .selectFrom("schedule_entries as entry")
+            .innerJoin(
+              "programming_blocks as block",
+              "block.id",
+              "entry.programming_block_id",
+            )
+            .select("entry.id")
+            .whereRef("entry.channel_id", "=", "channels.id")
+            .where("entry.starts_at", ">", now)
+            .where("block.infomercial_window", "=", toSqliteBoolean(true)),
+        )
+        .as("has_planned_night"),
     )
     .orderBy("channels.id")
     .execute();
-  return rows.map(({ id, has_rules }) => ({
-    channelId: id,
-    hasRules: Boolean(has_rules),
-  }));
+  return rows
+    .filter((row) => row.has_rules || row.has_clips || row.has_planned_night)
+    .map(({ id, has_rules }) => ({
+      channelId: id,
+      hasRules: Boolean(has_rules),
+    }));
 }
 
 /**
@@ -68,13 +86,14 @@ async function findChannelsReadingLocalTime(
 export async function recordTimezoneUnlessNeeded(
   trx: Kysely<DatabaseSchema>,
   timeZone: string,
+  now: number,
 ): Promise<boolean> {
   const { programming_timezone: previous } = await trx
     .selectFrom("server_settings")
     .select("programming_timezone")
     .executeTakeFirstOrThrow();
   if (previous === timeZone) return false;
-  if ((await findChannelsReadingLocalTime(trx)).length > 0) return true;
+  if ((await findChannelsReadingLocalTime(trx, now)).length > 0) return true;
   await trx
     .updateTable("server_settings")
     .set({ programming_timezone: timeZone })
@@ -89,9 +108,10 @@ export async function recordTimezoneUnlessNeeded(
  * regenerates after the airing program, and the new timezone is recorded in the
  * same transaction, so a later restart under it changes nothing. A channel with
  * a rule ends its started turn too, because its rules may no longer choose it;
- * clips and the half hour never chose a program, so one with breaks alone goes
- * on with its turn. Other channels are not touched, and covered entries are
- * never re-evaluated outside regeneration.
+ * clips and the half hour never chose a program, and the infomercial window ends
+ * a turn itself when it opens, so a channel with no rule goes on with its turn.
+ * Other channels are not touched, and covered entries are never re-evaluated
+ * outside regeneration.
  */
 export function programmingTimezoneChange(
   timeZone: string,
@@ -104,7 +124,7 @@ export function programmingTimezoneChange(
     if (previous === timeZone) {
       return { value: { kind: "unchanged" }, affectedChannelIds: [] };
     }
-    const channels = await findChannelsReadingLocalTime(trx);
+    const channels = await findChannelsReadingLocalTime(trx, now);
     for (const { channelId, hasRules } of channels) {
       const started = hasRules
         ? await findStartedTurn(trx, channelId, now)

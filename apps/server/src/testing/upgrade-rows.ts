@@ -277,6 +277,13 @@ export const ROWS_ADDED_AFTER: Readonly<Record<number, string>> = {
   58: `
     update channel_schedule_states
       set pending_rebuild = 'interrupt', pending_interrupt_entry_id = 'entry';`,
+
+  59: `
+    insert into programming_blocks (id, channel_id, source_kind, round_number,
+      turn_index, starts_at, marathon, checkpoint, created_at, updated_at,
+      infomercial_window)
+    values ('window', 'channel', 'media_item', 261, 262, 263, 0, '{}', 264, 265,
+      1);`,
 };
 
 /** One row of any table, by column name. */
