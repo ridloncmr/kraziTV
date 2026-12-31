@@ -1,4 +1,4 @@
-import type { ProcessSpawner } from "@krazitv/process";
+import type { ProcessSpawner } from "../contracts.js";
 
 import { runChildProcess } from "./run-child-process.js";
 import { withinBudget } from "./within-budget.js";
@@ -24,7 +24,8 @@ export const DOES_NOT_WORK = `it does not work at all: asked for its version, it
  * `signal` must not have aborted already; the answer means nothing once it has.
  */
 export async function doesProgramWork(
-  name: "ffmpeg" | "ffprobe",
+  /** What it calls itself before `version`, such as `ffmpeg`. */
+  name: string,
   command: string,
   spawner: ProcessSpawner,
   signal: AbortSignal,

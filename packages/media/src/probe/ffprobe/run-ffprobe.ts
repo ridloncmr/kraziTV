@@ -1,11 +1,12 @@
-import type { ProcessExit, ProcessSpawner } from "@krazitv/process";
-
-import { describeFailedExit } from "../../child-process/describe-failed-exit.js";
-import { isNotStartedExit } from "../../child-process/is-not-started-exit.js";
 import {
+  describeFailedExit,
+  isNotStartedExit,
+  type ProcessExit,
+  type ProcessSpawner,
   runChildProcess,
   type StopReason,
-} from "../../child-process/run-child-process.js";
+} from "@krazitv/process";
+
 import { MediaProbeError } from "../media-probe-error.js";
 
 /** What one ffprobe run needs. */

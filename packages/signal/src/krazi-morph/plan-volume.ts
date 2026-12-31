@@ -37,10 +37,7 @@ export function planVolume(item: SignalPlayoutItem): Decision<number> {
       reasons: [{ rule: "unmeasured_clip_volume", gainDb }],
     };
   }
-  const gainDb = Math.min(
-    MAX_RAISE_DB,
-    toTenth((programLufs ?? TYPICAL_LUFS) - ownLufs),
-  );
+  const gainDb = levelingGainDb(ownLufs, programLufs);
   return {
     value: gainDb,
     reasons: [
@@ -51,6 +48,20 @@ export function planVolume(item: SignalPlayoutItem): Decision<number> {
       },
     ],
   };
+}
+
+/**
+ * The gain that takes measured sound to a show's loudness, or to the typical
+ * one where no show is around it: null.
+ */
+export function levelingGainDb(
+  ownLufs: number,
+  programLufs: number | null,
+): number {
+  return Math.min(
+    MAX_RAISE_DB,
+    toTenth((programLufs ?? TYPICAL_LUFS) - ownLufs),
+  );
 }
 
 /** Rounds to a tenth of a decibel, which is finer than anyone hears. */

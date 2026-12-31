@@ -4,13 +4,13 @@ import type {
   PackagingPlan,
   PlannedBug,
   StationBug,
-} from "../../../krazi-morph/contracts.js";
-import { packagingPlan } from "../../../testing/packaging-plan.js";
+} from "../../../../krazi-morph/contracts.js";
+import { packagingPlan } from "../../../../testing/packaging-plan.js";
 import {
   programSignalItem,
   type ProgramSignalItem,
-} from "../../../testing/program-signal-item.js";
-import { buildFfmpegArguments } from "./ffmpeg-arguments.js";
+} from "../../../../testing/program-signal-item.js";
+import { buildFfmpegArguments } from "../ffmpeg-arguments.js";
 
 const STATION_BUG: StationBug = {
   logoPath: "/data/branding/logo.png",

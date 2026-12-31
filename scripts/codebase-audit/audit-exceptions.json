@@ -370,6 +370,27 @@
     },
     {
       "rule": "unused-package-export",
+      "files": ["packages/signal/src/index.ts"],
+      "symbol": "createClipRenderer",
+      "reason": "The renderer ships before the server runs it: BRAND-012 keeps a channel's clips made with it. Remove this exception then; the audit reports it as stale.",
+      "source": "docs/implementation_plan/006-breaks-and-branding/0006-station-branding.md (BRAND-010: \"a function that runs it to a file\")"
+    },
+    {
+      "rule": "unused-package-export",
+      "files": ["packages/signal/src/index.ts"],
+      "symbol": "CLIP_RENDERER_VERSION",
+      "reason": "The renderer's version ships before the server reads it: BRAND-011 puts it in a clip's fingerprint. Remove this exception then; the audit reports it as stale.",
+      "source": "docs/implementation_plan/006-breaks-and-branding/0006-station-branding.md (BRAND-010: \"It exports the renderer version and the most characters a line may hold\")"
+    },
+    {
+      "rule": "unused-package-export",
+      "files": ["packages/signal/src/index.ts"],
+      "symbol": "MAX_LINE_CHARACTERS",
+      "reason": "The longest line ships before the server reads it: BRAND-011 refuses a longer one. Remove this exception then; the audit reports it as stale.",
+      "source": "docs/implementation_plan/006-breaks-and-branding/0006-station-branding.md (BRAND-010: \"It exports the renderer version and the most characters a line may hold\")"
+    },
+    {
+      "rule": "unused-package-export",
       "files": ["packages/media/src/index.ts"],
       "symbol": "usableChapterMarks",
       "reason": "scripts/break-accuracy compares the detector with exactly the marks the trust rules count, and the audit reads only workspaces, not scripts.",

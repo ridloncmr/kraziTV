@@ -1,4 +1,4 @@
-import type { ProcessTimerScheduler, SpawnedProcess } from "./contracts.js";
+import type { ProcessTimerScheduler, SpawnedProcess } from "../contracts.js";
 
 type TerminationOptions = {
   /** How long each signal gets to close the child before the next step. */

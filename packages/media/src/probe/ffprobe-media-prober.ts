@@ -3,9 +3,9 @@ import type { Stats } from "node:fs";
 import {
   assertPositiveSafeInteger,
   type ProcessSpawner,
+  withinBudget,
 } from "@krazitv/process";
 
-import { withinBudget } from "../child-process/within-budget.js";
 import { isUnchanged } from "./compare-file-stamps.js";
 import type {
   MediaProbeOptions,

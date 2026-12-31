@@ -1,5 +1,6 @@
+import { runChildProcess } from "@krazitv/process";
+
 import type { DecodeTools } from "../../child-process/contracts.js";
-import { runChildProcess } from "../../child-process/run-child-process.js";
 import type { MediaProbeResult, VideoFacts } from "../contracts.js";
 import { parseIdetOutput } from "./parse-idet-output.js";
 

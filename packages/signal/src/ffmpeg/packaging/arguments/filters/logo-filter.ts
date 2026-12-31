@@ -1,4 +1,4 @@
-import type { PlannedBug } from "../../../krazi-morph/contracts.js";
+import type { PlannedBug } from "../../../../krazi-morph/contracts.js";
 import { escapeFilterValue } from "./escape-filter-value.js";
 
 /**

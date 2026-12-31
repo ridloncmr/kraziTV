@@ -6,7 +6,7 @@ import type {
   ProcessSpawner,
   ProcessSpawnRequest,
   SpawnedProcess,
-} from "./contracts.js";
+} from "../contracts.js";
 
 interface NodeProcessSpawnerOptions {
   /** Replaces Node's spawn, so adapter tests are deterministic. */

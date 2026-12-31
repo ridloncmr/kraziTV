@@ -1,4 +1,3 @@
-import type { SourceFacts } from "../playout/contracts.js";
 import type { SignalPlayoutItem } from "../signal-packager/contracts.js";
 import type {
   Decision,
@@ -56,7 +55,7 @@ export function planStationBug(
       },
       margin: nearestEven(canvas.height * BUG_MARGIN_FRACTION),
       opacity,
-      colorMatrix: pictureMatrix(item.sourceFacts, canvas),
+      colorMatrix: pictureMatrix(item.sourceFacts?.video ?? canvas),
     },
     reasons: [{ rule: "station_bug" }],
   };
@@ -74,16 +73,15 @@ export function withoutStationBug(plan: PackagingPlan): PackagingPlan {
 
 /**
  * Guesses the color matrix the picture is stored in from its size, as players
- * do for a file that does not say. It goes by the stored frame, because scaling
- * a picture down does not change its matrix, and by the canvas for an item with
- * no video facts. Width counts because a 1280x536 film is HD. A file tagged
+ * do for a file that does not say. Give it the stored frame, because scaling
+ * a picture down does not change its matrix, and the canvas only for an item
+ * with no video facts. Width counts because a 1280x536 film is HD. A file tagged
  * against its size is guessed wrong, which at most shifts the logo's color
  * slightly.
  */
-function pictureMatrix(
-  sourceFacts: SourceFacts | null,
-  canvas: Frame,
-): PlannedBug["colorMatrix"] {
-  const { width, height }: Frame = sourceFacts?.video ?? canvas;
+export function pictureMatrix({
+  width,
+  height,
+}: Frame): PlannedBug["colorMatrix"] {
   return width >= 1280 || height > 576 ? "bt709" : "smpte170m";
 }

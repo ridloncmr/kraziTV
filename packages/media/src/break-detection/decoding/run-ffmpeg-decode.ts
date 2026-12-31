@@ -1,14 +1,13 @@
-import type { DecodeTools } from "../../child-process/contracts.js";
 import {
+  type ChildProcessOptions,
+  describeFailedExit,
   DOES_NOT_WORK,
   doesProgramWork,
-} from "../../child-process/does-program-work.js";
-import { describeFailedExit } from "../../child-process/describe-failed-exit.js";
-import { isNotStartedExit } from "../../child-process/is-not-started-exit.js";
-import {
+  isNotStartedExit,
   runChildProcess,
-  type ChildProcessOptions,
-} from "../../child-process/run-child-process.js";
+} from "@krazitv/process";
+
+import type { DecodeTools } from "../../child-process/contracts.js";
 import { BreakDetectionError } from "../break-detection-error.js";
 import { FfmpegStartError } from "../ffmpeg-start-error.js";
 

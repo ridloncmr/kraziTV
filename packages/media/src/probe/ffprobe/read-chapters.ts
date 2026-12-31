@@ -1,8 +1,5 @@
-import {
-  DOES_NOT_WORK,
-  doesProgramWork,
-} from "../../child-process/does-program-work.js";
-import { withinBudget } from "../../child-process/within-budget.js";
+import { DOES_NOT_WORK, doesProgramWork, withinBudget } from "@krazitv/process";
+
 import type { ChapterMark } from "../contracts.js";
 import { MediaProbeError } from "../media-probe-error.js";
 import { buildFfprobeArguments } from "./ffprobe-arguments.js";

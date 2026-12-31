@@ -8,8 +8,9 @@ import { JOIN_BACKLOG_MS } from "../../join-backlog.js";
 import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
-import { escapeFilterValue } from "./escape-filter-value.js";
-import { drawStationBug } from "./station-bug-filter.js";
+import { escapeFilterValue } from "./filters/escape-filter-value.js";
+import { gainFilter } from "./filters/gain-filter.js";
+import { drawStationBug } from "./filters/station-bug-filter.js";
 import {
   ratioText,
   videoDeviceArguments,
@@ -53,11 +54,6 @@ const FFMPEG_DEFAULT_BURST_MS = 500;
  * it never limits one. FFmpeg 6 and 7 have no such limit and refuse the option.
  */
 export const CATCH_UP_ARGUMENTS = ["-readrate_catchup", "1000"] as const;
-
-// How high a raise may take a clip's peaks, where 0 dB is full scale. AAC gives
-// sudden sounds higher peaks than it was given, by about 5 dB in a burst of noise
-// on FFmpeg 6.1, and a viewer's player cuts off what passes full scale.
-const RAISED_PEAK_DB = -6;
 
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type OffAirItem = Extract<SignalPlayoutItem, { kind: "off_air" }>;
@@ -359,25 +355,6 @@ function silentAudioSource({ audio }: PackagingPlan): string {
 /** FFmpeg's name for the session's speaker layout. */
 function layoutName({ channels }: PackagingPlan["audio"]): string {
   return channels === 6 ? "5.1" : "stereo";
-}
-
-/**
- * Applies a plan's gain. Lowering changes everything alike. Raising stops at
- * `RAISED_PEAK_DB`: a peak that would pass it is raised only that far, and one
- * the file already had above it is left as it was. So no moment of a clip comes
- * out quieter for being raised, and no peak is pushed past full scale.
- */
-function gainFilter(gainDb: number): string {
-  if (gainDb < 0) return `volume=${gainDb}dB`;
-  const fullRaiseTo = (RAISED_PEAK_DB - gainDb).toFixed(1);
-  const points = [
-    `-90/${(gainDb - 90).toFixed(1)}`,
-    `${fullRaiseTo}/${RAISED_PEAK_DB}`,
-    `${RAISED_PEAK_DB}/${RAISED_PEAK_DB}`,
-    "0/0",
-  ];
-  // No attack, so not even the first peak gets past, and no delay to the sound.
-  return `compand=attacks=0:decays=0.05:points=${points.join("|")}`;
 }
 
 /**

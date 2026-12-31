@@ -1,5 +1,6 @@
+import { withinBudget } from "@krazitv/process";
+
 import type { DecodeTools } from "../../child-process/contracts.js";
-import { withinBudget } from "../../child-process/within-budget.js";
 import { DriveCallLimit } from "../../drive-calls/drive-call-limit.js";
 import { BreakDetectionError } from "../break-detection-error.js";
 import type { TimeSpan } from "../contracts.js";
