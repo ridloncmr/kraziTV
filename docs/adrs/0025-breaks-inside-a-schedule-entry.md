@@ -206,6 +206,11 @@ The owner agreed to these on 2026-12-27. All are kraziBrain's.
   [ADR 0021](0021-continuous-splice-timestamps.md#amendment-2026-12-31-what-joins-add-is-given-back),
   and [the measurements](../knowledge_base/break-splice-spike.md#the-lag-at-each-join)
   are in the spike's notes.
+- **What clips lose at their ends can be heard only after a broken one.** In a
+  healthy break each clip lost under 0.14 s, which nobody should notice. After a
+  long clip whose file is cut off, the next three good clips each lost about
+  0.25 s, about a syllable, which can be heard if a clip talks or sings right up
+  to its end. A lower limit would let slow shows fall behind without end again.
 - Changing the prepare lead changes how short a clip may be, and how near an end
   a break may air.
 
