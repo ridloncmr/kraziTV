@@ -15,7 +15,8 @@ the reservation at its start, keeping its subscribers. See
 Amended on 2026-10-28: an item whose FFmpeg process fails no longer fails
 the worker. Its signal session airs a stand-in until the next commit, so
 subscribers stay attached; "failed workers may terminate current
-subscribers" now covers only transition, stand-in, and cleanup failures. See
+subscribers" now covers only transition, stand-in, and cleanup failures. Since
+2026-12-30 a process that cannot be stopped at a boundary is not one of them. See
 [ADR 0020](0020-failed-item-stand-in.md).
 
 Amended on 2026-12-28: a schedule revision change no longer invalidates a

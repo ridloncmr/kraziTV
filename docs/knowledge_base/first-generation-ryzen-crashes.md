@@ -105,7 +105,7 @@ The crashing process's own arguments on its own episode, from the start.
   were clean. That fits the known fault, but is too little to prove the load is
   needed.
 - After a crash the system took 32 s to write the core file, and FFmpeg did not
-  exit until then.
+  exit until then. A channel's FFmpeg now leaves none.
 
 ## Implications For kraziTV
 
@@ -124,6 +124,12 @@ The crashing process's own arguments on its own episode, from the start.
   `0x40`.
 - `coredumpctl` naming `trellis_coefn` means only "somewhere in x264's
   assembly".
+
+- An item that crashes on the air is started again once, and a channel's FFmpeg
+  leaves no core file
+  ([ADR 0020](../adrs/0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-crashes)).
+  To study such a crash, run the logged item's file through FFmpeg by hand, where
+  `coredumpctl` still sees it.
 
 ## Remedies
 

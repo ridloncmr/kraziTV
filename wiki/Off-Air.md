@@ -33,6 +33,10 @@ lists it as available, the program keeps failing until the file is fixed or
 the root is scanned again. Once a scan marks it **Missing** or **Could not
 be read**, the channel skips it in future turns.
 
+If the card shows for only a second or two partway through a program, the video
+converter crashed, and kraziTV started it again where it stopped. It does this
+once for each program. Usually it is quick enough that no card shows.
+
 The card can also show for a few seconds between two programs while kraziTV
 saves a scan of many thousands of files. Nothing is wrong with either program,
 and the next one starts from its beginning.
