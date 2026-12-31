@@ -305,7 +305,8 @@ crash is different.
   itself on media it cannot handle, never restart anything. (Since amended on
   2026-12-31: an item whose station logo is gone is the one exception. FFmpeg opens
   the logo again when a file changes size partway and ends if it cannot, so the
-  item is started again without its bug, as after a crash.)
+  item is started again without its bug, once: the restart draws no logo, so an
+  ordinary failure after it brings the card.)
 - **It continues where the broadcast has got to**, so nothing airs twice. What a
   card already covered counts, as when a crash comes to light only after the
   item fell silent. The new process reads ahead by its own start, as one started
