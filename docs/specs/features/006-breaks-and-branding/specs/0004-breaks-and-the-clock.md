@@ -179,7 +179,9 @@ minutes or more counts as one.
 - A clip's volume is matched to the show. The break scan measures a show's
   loudness; a clip's is measured by the same service soon after it becomes a clip, ahead
   of shows, since clips are short. Anything else in a bucket, such as a cartoon used as filler, is
-  measured too. One not yet measured is assumed typical. A show or movie skipped for its
+  measured too. One not measured is assumed typical and never
+  raised: it is lowered inside a show measured quieter than that, and otherwise
+  keeps its own volume. A show or movie skipped for its
   [chapter marks](0001-break-detection.md#skipping-files-with-chapter-marks) has
   no measurement, so a typical loudness is assumed.
 - A missing or failing clip gets the ordinary stand-in. So does each part of a

@@ -52,6 +52,11 @@ const FFMPEG_DEFAULT_BURST_MS = 500;
  */
 export const CATCH_UP_ARGUMENTS = ["-readrate_catchup", "1000"] as const;
 
+// How high a raise may take a clip's peaks, where 0 dB is full scale. AAC gives
+// sudden sounds higher peaks than it was given, by about 5 dB in a burst of noise
+// on FFmpeg 6.1, and a viewer's player cuts off what passes full scale.
+const RAISED_PEAK_DB = -6;
+
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type OffAirItem = Extract<SignalPlayoutItem, { kind: "off_air" }>;
 
@@ -341,8 +346,46 @@ function blackVideoSource({ canvas, frameRate }: PackagingPlan): string {
 
 /** The generated sound for an item with none, already in the session's layout. */
 function silentAudioSource({ audio }: PackagingPlan): string {
-  const layout = audio.channels === 6 ? "5.1" : "stereo";
-  return `anullsrc=channel_layout=${layout}:sample_rate=48000`;
+  return `anullsrc=channel_layout=${layoutName(audio)}:sample_rate=48000`;
+}
+
+/** FFmpeg's name for the session's speaker layout. */
+function layoutName({ channels }: PackagingPlan["audio"]): string {
+  return channels === 6 ? "5.1" : "stereo";
+}
+
+/**
+ * Applies a plan's gain. Lowering changes everything alike. Raising stops at
+ * `RAISED_PEAK_DB`: a peak that would pass it is raised only that far, and one
+ * the file already had above it is left as it was. So no moment of a clip comes
+ * out quieter for being raised, and no peak is pushed past full scale.
+ */
+function gainFilter(gainDb: number): string {
+  if (gainDb < 0) return `volume=${gainDb}dB`;
+  const fullRaiseTo = (RAISED_PEAK_DB - gainDb).toFixed(1);
+  const points = [
+    `-90/${(gainDb - 90).toFixed(1)}`,
+    `${fullRaiseTo}/${RAISED_PEAK_DB}`,
+    `${RAISED_PEAK_DB}/${RAISED_PEAK_DB}`,
+    "0/0",
+  ];
+  // No attack, so not even the first peak gets past, and no delay to the sound.
+  return `compand=attacks=0:decays=0.05:points=${points.join("|")}`;
+}
+
+/**
+ * Puts the sound in the layout aired before anything else works on it, or
+ * nothing where `-ac` alone is enough. A raise needs it done first, because
+ * mixing speakers together afterward could raise the peaks again, and done in
+ * float, because FFmpeg mixes whole-number sound such as FLAC down 7.7 dB
+ * quieter.
+ */
+function layoutFilters({ audio, gainDb }: PackagingPlan): string[] {
+  const layout = `channel_layouts=${layoutName(audio)}`;
+  if (gainDb > 0) {
+    return [`aformat=sample_fmts=fltp:${layout}`, "aresample=48000"];
+  }
+  return audio.channels === 6 ? [`aformat=${layout}`] : [];
 }
 
 /**
@@ -352,7 +395,7 @@ function silentAudioSource({ audio }: PackagingPlan): string {
  * session.
  */
 function encodedOutput(
-  { frameRate, video, audio }: PackagingPlan,
+  plan: PackagingPlan,
   {
     zeroLatency,
     videoFilter,
@@ -364,10 +407,12 @@ function encodedOutput(
     audioFilter: string | undefined;
   },
 ): string[] {
+  const { frameRate, video, audio, gainDb } = plan;
   const surround = audio.channels === 6;
-  // The layout comes first, so a black tail pads sound already in it.
+  // In this order, so a black tail pads sound already in its layout.
   const audioFilters = [
-    ...(surround ? ["aformat=channel_layouts=5.1"] : []),
+    ...layoutFilters(plan),
+    ...(gainDb === 0 ? [] : [gainFilter(gainDb)]),
     ...(audioFilter === undefined ? [] : [audioFilter]),
   ];
   return [

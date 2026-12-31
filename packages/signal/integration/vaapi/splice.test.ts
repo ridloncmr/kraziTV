@@ -141,7 +141,7 @@ const packagerOn = (
 };
 
 describe("real VAAPI broadcast", () => {
-  it("keeps a wide film's size and rate through a clip of another shape and a faster rate", async () => {
+  it("keeps a wide film's size and rate through a raised clip of another shape and a faster rate", async () => {
     const film = programOf(FILM_CLIP, { playDurationMs: 6_000 });
     const { sourceFacts, sourceHints } = film;
     const logger = new RecordingLogger();
@@ -152,6 +152,7 @@ describe("real VAAPI broadcast", () => {
           mediaItemId: "clip",
           playDurationMs: 4_000,
           canvasSource: { sourceFacts, sourceHints },
+          clipLoudness: { ownLufs: -30, programLufs: -24 },
         }),
         airtimeMs: 4_000,
       },

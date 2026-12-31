@@ -273,6 +273,7 @@ describe("planPackaging over sources and policies", () => {
         deinterlace: deinterlacing.length > 0,
         video: { encoder: "libx264", preset: "medium", crf: 23 },
         audio: STEREO,
+        gainDb: 0,
         reasons: [
           { rule: "fixed_canvas" },
           { rule: "default_frame_rate", because: "fixed" },
@@ -407,6 +408,7 @@ describe("planPackaging canvas", () => {
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       audio: STEREO,
+      gainDb: 0,
       reasons: [
         { rule: "no_video" },
         { rule: "default_frame_rate", because: "unknown" },
@@ -475,6 +477,7 @@ describe("planPackaging off-air time", () => {
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       audio: STEREO,
+      gainDb: 0,
       reasons: [{ rule: "previous_item" }, ...CARD_DEFAULTS],
     });
   });
@@ -510,6 +513,7 @@ describe("planPackaging off-air time", () => {
       deinterlace: false,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       audio: STEREO,
+      gainDb: 0,
       reasons: [
         { rule: "no_video" },
         { rule: "default_frame_rate", because: "unknown" },
@@ -567,6 +571,7 @@ describe("planPackaging clips", () => {
       deinterlace: true,
       video: { encoder: "libx264", preset: "medium", crf: 23 },
       audio: STEREO,
+      gainDb: 0,
       reasons: [
         { rule: "show_canvas" },
         { rule: "deinterlace", because: "header" },
@@ -846,6 +851,7 @@ describe("planPackaging source hints", () => {
         deinterlace: false,
         video: { encoder: "libx264", preset: "medium", crf: 23 },
         audio: STEREO,
+        gainDb: 0,
         reasons: [
           PLAY_SAFE,
           { rule: "fixed_canvas" },

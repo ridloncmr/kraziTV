@@ -14,6 +14,7 @@ export function packagingPlan(
     deinterlace: false,
     video: { encoder: "libx264", preset: "medium", crf: 23 },
     audio: { codec: "aac", channels: 2, bitrate: "128k" },
+    gainDb: 0,
     reasons: [],
     ...overrides,
   };

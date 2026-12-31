@@ -12,6 +12,7 @@ import type {
   PlanReason,
 } from "./contracts.js";
 import { planVideo } from "./plan-video.js";
+import { planVolume } from "./plan-volume.js";
 
 type Canvas = PackagingPlan["canvas"];
 type Crop = PackagingPlan["crop"];
@@ -56,6 +57,7 @@ export function planPackaging(
       : planFrame(item, profile, encoder, previous, crop.value);
   const deinterlace = planDeinterlace(item, profile, hints);
   const video = planVideo(item, profile, encoder, startsSession);
+  const volume = planVolume(item);
   const audio = planAudio(profile);
   return {
     ...frame.value,
@@ -63,12 +65,14 @@ export function planPackaging(
     deinterlace: deinterlace.value,
     video: video.value,
     audio: audio.value,
+    gainDb: volume.value,
     reasons: [
       ...safe.reasons,
       ...crop.reasons,
       ...frame.reasons,
       ...deinterlace.reasons,
       ...video.reasons,
+      ...volume.reasons,
       ...audio.reasons,
     ],
   };

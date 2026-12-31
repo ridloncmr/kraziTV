@@ -35,6 +35,13 @@ type ProgramSignalItem = {
    * a program, which airs on its own.
    */
   canvasSource: CanvasSource | null;
+  /**
+   * What a clip's volume is matched by: how loud its file is, and the program
+   * around it, in LUFS. `ownLufs` is null when not measured; `programLufs` is
+   * null then too, and in the break after a program. Null for a program, whose
+   * volume is never changed.
+   */
+  clipLoudness: { ownLufs: number | null; programLufs: number | null } | null;
   /** When the schedule starts it. Only reported; packaging never times by it. */
   startsAt: TimestampMs;
   /**

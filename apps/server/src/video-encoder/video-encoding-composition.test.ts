@@ -33,6 +33,7 @@ async function airOneItem(packager: SignalPackager): Promise<void> {
       sourceFacts: null,
       sourceHints: null,
       canvasSource: null,
+      clipLoudness: null,
       startsAt: 0,
       startOffsetMs: 0,
       mediaOffsetMs: 0,
