@@ -13,7 +13,8 @@ export class ClipRenderError extends Error {
   /**
    * Whether a working FFmpeg refused what it was given, such as a damaged
    * background, so the same clip would fail again. False when FFmpeg crashed,
-   * could not run, or took too long, which says nothing about the clip.
+   * could not run, was stopped, took too long, or could not write the file, which
+   * says nothing about the clip.
    */
   readonly isClipAtFault: boolean;
 

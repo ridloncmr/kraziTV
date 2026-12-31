@@ -11,6 +11,9 @@ import {
 import { explainNoAnswer } from "../../ffmpeg/process/run-ffmpeg-check.js";
 import { ClipRenderError } from "./clip-render-error.js";
 
+/** What FFmpeg exits with when it was told to stop, by a signal it caught. */
+const STOPPED_EXIT_CODE = 255;
+
 /** The FFmpeg a clip is made with. */
 export type ClipRenderTools = {
   ffmpegPath: string;
@@ -49,8 +52,13 @@ export async function runClipFfmpeg(
   const failure = describeFailedExit("FFmpeg", exit, stderrTail, redactions);
   if (failure === undefined || stop.signal.aborted) return;
   // A signal is a crash, or the system out of memory. The same crash has hit
-  // good files, so it is not held against the clip.
-  if (exit.signal !== null || isNotStartedExit(exit)) {
+  // good files, so it is not held against the clip. Nor is a stop from outside,
+  // such as one sent to every process of the server.
+  if (
+    exit.signal !== null ||
+    exit.code === STOPPED_EXIT_CODE ||
+    isNotStartedExit(exit)
+  ) {
     throw new ClipRenderError(false, failure);
   }
   const works = await doesProgramWork(

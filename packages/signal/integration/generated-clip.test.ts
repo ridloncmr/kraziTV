@@ -1,5 +1,13 @@
 // Proof that a generated clip comes out as described: its length, words, color, and sound.
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -182,6 +190,8 @@ describe("a generated clip", () => {
     ["wide letters", "W".repeat(200)],
     ["characters FFmpeg's filters read", `a'b"c:d\\e,f;g[h]i%{pts}j%k=l#m`],
     ["emoji and other scripts", "Привет 今夜 مرحبا नमस्ते 👨‍👩‍👧 é"],
+    ["very wide signs", "‰".repeat(60)],
+    ["the widest sign there is", "﷽".repeat(20)],
     ["a line break and a control character", "one\r\ntwo\u0007three"],
   ])(
     "keeps %s inside the frame",
@@ -313,5 +323,109 @@ describe("a generated clip", () => {
         logger: silentLogger,
       }).render(clip, join(folder, "b.mp4"), signal),
     ).rejects.toMatchObject({ isClipAtFault: false });
+  }, 60_000);
+
+  it("refuses a file with no picture left in it, soon and as the clip's own fault", async () => {
+    const whole = join(folder, "whole.mp4");
+    makeTonedClip(whole, "testsrc2=s=1280x720:r=24", { seconds: 60 });
+    const bytes = await readFile(whole);
+    // As an unfinished download leaves it: its index is whole, its pictures zeros.
+    bytes.fill(0, bytes.indexOf("mdat") + 4, bytes.lastIndexOf("moov") - 4);
+    const file = join(folder, "zeroed.mp4");
+    await writeFile(file, bytes);
+    const startedAt = performance.now();
+
+    await expect(
+      render({
+        background: {
+          kind: "media",
+          file,
+          durationMs: 60_000,
+          frame: { width: 1_280, height: 720 },
+        },
+        lengthMs: 3_000,
+      }),
+    ).rejects.toMatchObject({ isClipAtFault: true });
+    expect(performance.now() - startedAt).toBeLessThan(30_000);
+  }, 60_000);
+
+  it("refuses badly damaged music, which decodes to a blast", async () => {
+    const musicFile = join(folder, "damaged.mp3");
+    runFfmpeg(
+      [
+        ...["-f", "lavfi", "-i", "anoisesrc=d=20:c=pink:a=0.3:seed=1"],
+        ...["-c:a", "libmp3lame", "-b:a", "128k", musicFile],
+      ],
+      "FFmpeg could not make the music",
+    );
+    const bytes = await readFile(musicFile);
+    // One byte in a hundred, past the file's own header, alike in every run.
+    for (let at = 2_000, step = 7; at < bytes.length; at += 50 + step) {
+      step = (step * 37 + 11) % 101;
+      bytes[at] = (bytes[at] ?? 0) ^ 0x5a;
+    }
+    await writeFile(musicFile, bytes);
+
+    await expect(render({ musicFile, lengthMs: 15_000 })).rejects.toMatchObject(
+      {
+        isClipAtFault: true,
+        message:
+          "The music file is damaged: it decodes to sound far past full scale",
+      },
+    );
+  }, 60_000);
+
+  it("never blames the clip for a drive that is full or a folder it may not write", async () => {
+    // Fails a write past the limit, as a full drive does.
+    const full = join(folder, "full-drive-ffmpeg");
+    await writeFile(
+      full,
+      `#!/bin/sh\ntrap '' XFSZ\nulimit -f 200\nexec "${ffmpegPath}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const locked = join(folder, "locked");
+    await mkdir(locked);
+    await chmod(locked, 0o555);
+    const { signal } = new AbortController();
+    const clip = generatedClip({
+      background: { kind: "static" },
+      lengthMs: 3_000,
+    });
+    const onFullDrive = createClipRenderer({
+      ffmpegPath: full,
+      fontFile,
+      logger: silentLogger,
+    });
+
+    for (const [drive, file] of [
+      [onFullDrive, join(folder, "full.mp4")],
+      [renderer, join(locked, "clip.mp4")],
+      [renderer, join(folder, "absent", "clip.mp4")],
+    ] as const) {
+      await expect(
+        drive.render(clip, file, signal),
+        file,
+      ).rejects.toMatchObject({
+        name: "ClipRenderError",
+        isClipAtFault: false,
+      });
+    }
+    expect(await readdir(locked)).toEqual([]);
+    expect(await readdir(folder)).not.toContain("full.mp4.partial");
+  }, 120_000);
+
+  it("never blames the clip when FFmpeg is told to stop from outside", async () => {
+    const stopped = join(folder, "stopped");
+    const rendering = renderer.render(
+      generatedClip({ background: { kind: "static" }, lengthMs: 15_000 }),
+      `${stopped}.mp4`,
+      new AbortController().signal,
+    );
+    rendering.catch(() => {});
+    await wait(1_000);
+    const [pid] = childrenMatching(stopped);
+    process.kill(pid ?? NaN, "SIGTERM");
+
+    await expect(rendering).rejects.toMatchObject({ isClipAtFault: false });
   }, 60_000);
 });

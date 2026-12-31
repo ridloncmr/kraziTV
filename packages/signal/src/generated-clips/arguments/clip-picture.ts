@@ -56,8 +56,14 @@ const STATIC_GRAY =
   "16+150*mod(abs(sin(X*12.9898+Y*78.233+N*37.719))*43758.5453\\,1)";
 const STATIC_SOURCE = `nullsrc=s=${WIDTH / 4}x${HEIGHT / 4}:r=${CLIP_FPS},format=gray,geq=lum=${STATIC_GRAY}`;
 
+/** What a file is taken to last at least, which bounds how often it repeats. */
+const SHORTEST_PASS_MS = 1_000;
+
 /** The clip's picture before anything is drawn on it: an input, and its filters. */
-export function clipBackground(background: GeneratedClip["background"]): {
+export function clipBackground({
+  background,
+  lengthMs,
+}: Pick<GeneratedClip, "background" | "lengthMs">): {
   input: string[];
   filter: string;
 } {
@@ -75,12 +81,19 @@ export function clipBackground(background: GeneratedClip["background"]): {
         background.kind === "media"
           ? Math.floor(background.durationMs / 10)
           : 0;
+      const passMs = Math.max(
+        SHORTEST_PASS_MS,
+        background.kind === "media" ? background.durationMs : 0,
+      );
+      const repeats = Math.ceil((startMs + lengthMs) / passMs) - 1;
       const frame = background.kind === "media" ? background.frame : null;
       const isBt709 = frame === null || pictureMatrix(frame) === "bt709";
       return {
-        // Repeats from the file's start if it ends before the clip does.
+        // Repeats from the file's start if it ends before the clip does, but
+        // never without end: FFmpeg would search a file with no picture left
+        // in it for ever.
         input: [
-          ...["-stream_loop", "-1", "-ss", `${startMs / 1_000}`],
+          ...["-stream_loop", `${repeats}`, "-ss", `${startMs / 1_000}`],
           ...["-i", background.file],
         ],
         // From the first instant, even where the picture begins a little late.
@@ -90,6 +103,8 @@ export function clipBackground(background: GeneratedClip["background"]): {
             ? [TAG_BT709, fillFrame()]
             : [fillFrame(":out_color_matrix=bt709")]),
           `fps=${CLIP_FPS}:start_time=0`,
+          // Holds the last frame of a file that is shorter than it says.
+          "tpad=stop_mode=clone:stop=-1",
           "format=yuv420p",
           ...(isBt709 ? [] : [TAG_BT709]),
         ].join(","),

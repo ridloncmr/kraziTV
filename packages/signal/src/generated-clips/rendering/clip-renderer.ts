@@ -69,21 +69,48 @@ async function renderClip(
     await withinBudget(RENDER_TIMEOUT_MS, signal, async (stop) => {
       const gainDb = await findMusicGain(clip, tools, stop, redactions);
       assertRunning(stop.signal);
-      const args = buildClipArguments(clip, {
-        outputFile: partialFile,
-        gainDb,
-        fontFile,
-      });
-      await runClipFfmpeg(args, tools, stop, redactions);
-      assertRunning(stop.signal);
+      const renderTo = async (outputFile: string | null): Promise<void> => {
+        const args = buildClipArguments(clip, { outputFile, gainDb, fontFile });
+        await runClipFfmpeg(args, tools, stop, redactions);
+        assertRunning(stop.signal);
+      };
+      await renderTo(partialFile).catch((error: unknown) =>
+        rejudge(error, () => renderTo(null)),
+      );
     });
-    await rename(partialFile, file);
+    await rename(partialFile, file).catch((cause: unknown) => {
+      const { code } = cause as NodeJS.ErrnoException;
+      throw new ClipRenderError(
+        false,
+        `The clip could not be put in place: ${code}`,
+        { cause },
+      );
+    });
   } catch (error) {
     await rm(partialFile, { force: true });
     // A cancelled FFmpeg may fail in any way at all.
     signal.throwIfAborted();
     throw error;
   }
+}
+
+/**
+ * Clears a clip of a failure that was its folder's or drive's: missing, full, or
+ * not writable. FFmpeg ends alike whether it cannot read or cannot write, so the
+ * clip is made once more with nothing kept. Always rejects.
+ */
+async function rejudge(
+  error: unknown,
+  renderToNowhere: () => Promise<void>,
+): Promise<never> {
+  if (error instanceof ClipRenderError && error.isClipAtFault) {
+    await renderToNowhere();
+    throw new ClipRenderError(
+      false,
+      `The clip could not be written: ${error.message}`,
+    );
+  }
+  throw error;
 }
 
 /** Rejects a run that was stopped, since its FFmpeg may still have ended cleanly. */

@@ -1,4 +1,11 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -33,8 +40,8 @@ const setup = (renders = 1) => {
   const versionSpawner = new FakeProcessSpawner();
   const processes = Array.from({ length: renders }, () => new FakeProcess());
   processes.forEach((process) => spawner.enqueue(process));
-  const version = new FakeProcess();
-  versionSpawner.enqueue(version);
+  const versions = [new FakeProcess(), new FakeProcess()];
+  versions.forEach((version) => versionSpawner.enqueue(version));
   const renderer = new ClipRenderer({
     ffmpegPath: "ffmpeg",
     spawner,
@@ -52,7 +59,16 @@ const setup = (renders = 1) => {
     render.catch(() => {});
     return { cancel, render };
   };
-  return { spawner, versionSpawner, processes, version, ask };
+  /** Has the nth render fail as FFmpeg does on what it cannot use, and then give its version. */
+  const failRender = async (nth: number, said = ""): Promise<void> => {
+    await started(spawner, nth + 1);
+    processes[nth]?.writeStderr(said);
+    processes[nth]?.exit(FAILED_EXIT);
+    await started(versionSpawner, nth + 1);
+    versions[nth]?.writeStdout("ffmpeg version 7.1\n");
+    versions[nth]?.exit(CLEAN_EXIT);
+  };
+  return { spawner, versionSpawner, processes, versions, ask, failRender };
 };
 
 const started = (spawner: FakeProcessSpawner, count = 1) =>
@@ -76,24 +92,21 @@ describe("ClipRenderer", () => {
     expect(await readdir(folder)).toEqual(["clip.mp4"]);
   });
 
-  it("holds an FFmpeg that fails and works otherwise against the clip", async () => {
-    const { spawner, processes, version, versionSpawner, ask } = setup();
+  it("holds a failure against the clip when it fails with nothing to write too", async () => {
+    const { spawner, ask, failRender } = setup(2);
     const { render } = ask({
       background: { kind: "loop", file: "/media/it's [bad].mkv" },
     });
     await started(spawner);
     await writeOutput(spawner);
-    processes[0]?.writeStderr("/media/it's [bad].mkv: Invalid data found\n");
-    processes[0]?.exit(FAILED_EXIT);
-    await started(versionSpawner);
-    version.writeStdout("ffmpeg version 7.1\n");
-    version.exit(CLEAN_EXIT);
+    await failRender(0, "/media/it's [bad].mkv: Invalid data found\n");
+    await failRender(1);
 
     await expect(render).rejects.toMatchObject({
       name: "ClipRenderError",
       isClipAtFault: true,
-      message: "FFmpeg exited with code 1: [redacted]: Invalid data found",
     });
+    expect(spawner.spawnCalls[1]?.args.slice(-3)).toEqual(["-f", "null", "-"]);
     expect(await readdir(folder)).toEqual([]);
   });
 
@@ -109,27 +122,45 @@ describe("ClipRenderer", () => {
       'Could not load font "[redacted]": cannot open resource',
     ],
   ])(
-    "keeps the path of the %s out of its message",
+    "blames the drive when the clip can be made but not written, without the path of the %s",
     async (_label, said, message) => {
-      const { spawner, processes, version, versionSpawner, ask } = setup();
+      const { spawner, processes, ask, failRender } = setup(2);
       const { render } = ask();
       await started(spawner);
-      processes[0]?.writeStderr(`${said()}\n`);
-      processes[0]?.exit(FAILED_EXIT);
-      await started(versionSpawner);
-      version.writeStdout("ffmpeg version 7.1\n");
-      version.exit(CLEAN_EXIT);
+      await writeOutput(spawner);
+      await failRender(0, `${said()}\n`);
+      await started(spawner, 2);
+      processes[1]?.exit(CLEAN_EXIT);
 
       await expect(render).rejects.toMatchObject({
-        message: `FFmpeg exited with code 1: ${message}`,
+        isClipAtFault: false,
+        message: `The clip could not be written: FFmpeg exited with code 1: ${message}`,
       });
+      expect(await readdir(folder)).toEqual([]);
     },
   );
+
+  it("does not blame the clip, or name its path, when it cannot be put in place", async () => {
+    const { spawner, processes, ask } = setup();
+    await mkdir(file);
+    const { render } = ask();
+    await started(spawner);
+    await writeOutput(spawner);
+    processes[0]?.exit(CLEAN_EXIT);
+
+    await expect(render).rejects.toMatchObject({
+      name: "ClipRenderError",
+      isClipAtFault: false,
+      message: "The clip could not be put in place: EISDIR",
+    });
+    expect(await readdir(folder)).toEqual(["clip.mp4"]);
+  });
 
   it.each([
     ["crashes", { code: null, signal: "SIGSEGV" as const }],
     ["is killed for memory", { code: null, signal: "SIGKILL" as const }],
     ["never got going", { code: 127, signal: null }],
+    ["was told to stop from outside", { code: 255, signal: null }],
   ])("blames FFmpeg and not the clip when it %s", async (_label, exit) => {
     const { spawner, processes, versionSpawner, ask } = setup();
     const { render } = ask();
@@ -155,12 +186,12 @@ describe("ClipRenderer", () => {
   });
 
   it("blames an FFmpeg that cannot even give its version", async () => {
-    const { spawner, processes, version, versionSpawner, ask } = setup();
+    const { spawner, processes, versions, versionSpawner, ask } = setup();
     const { render } = ask();
     await started(spawner);
     processes[0]?.exit(FAILED_EXIT);
     await started(versionSpawner);
-    version.exit(FAILED_EXIT);
+    versions[0]?.exit(FAILED_EXIT);
 
     await expect(render).rejects.toMatchObject({ isClipAtFault: false });
   });
@@ -241,6 +272,36 @@ describe("ClipRenderer", () => {
 
       expect(soundFilter(spawner)).toMatch(filter);
     });
+
+    it.each([
+      ["far past full scale", "68.7"],
+      ["that is no number", "nan"],
+    ])("refuses music with a peak %s", async (_label, peak) => {
+      const { spawner, render } = await measured(
+        `    I:          10.0 LUFS\n  Sample peak:\n    Peak:       ${peak} dBFS\n`,
+      );
+
+      await expect(render).rejects.toMatchObject({
+        isClipAtFault: true,
+        message:
+          "The music file is damaged: it decodes to sound far past full scale",
+      });
+      expect(spawner.spawnCalls).toHaveLength(1);
+    });
+
+    it.each(["-inf", "-5.2", "7.7"])(
+      "plays music with a peak of %s dB",
+      async (peak) => {
+        const { spawner, processes, render } = await measured(
+          `    I:         -20.0 LUFS\n  Sample peak:\n    Peak:       ${peak} dBFS\n`,
+        );
+        await started(spawner, 2);
+        await writeOutput(spawner);
+        processes[1]?.exit(CLEAN_EXIT);
+
+        await expect(render).resolves.toBeUndefined();
+      },
+    );
 
     it("does not blame the clip when FFmpeg ends without measuring", async () => {
       const { spawner, render } = await measured("");

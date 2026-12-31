@@ -49,6 +49,15 @@ describe("buildClipArguments", () => {
     expect(args.slice(-2)).toEqual(["-y", OUTPUT]);
   });
 
+  it("makes the same clip and keeps nothing of it when given no file", () => {
+    const clip = generatedClip();
+    const kept = buildClipArguments(clip, { outputFile: OUTPUT, gainDb: 0 });
+    const args = buildClipArguments(clip, { outputFile: null, gainDb: 0 });
+
+    expect(args.slice(-3)).toEqual(["-f", "null", "-"]);
+    expect(args.slice(0, -3)).toEqual(kept.slice(0, -6));
+  });
+
   it.each([0, -1, 2.5, Number.NaN])("refuses a length of %s", (lengthMs) => {
     expect(() => argumentsOf({ lengthMs })).toThrow("lengthMs");
   });
@@ -57,7 +66,7 @@ describe("buildClipArguments", () => {
     const FILL =
       "setparams=colorspace=bt709," +
       "scale=w=max(1920\\,2*round(1080*dar/2)):h=max(1080\\,2*round(1920/dar/2)):out_range=tv," +
-      "crop=1920:1080,setsar=1,fps=30:start_time=0,format=yuv420p,drawtext=";
+      "crop=1920:1080,setsar=1,fps=30:start_time=0,tpad=stop_mode=clone:stop=-1,format=yuv420p,drawtext=";
     const CONVERT =
       "scale=1920:1080:flags=neighbor:out_color_matrix=bt709," +
       "format=yuv420p,setparams=colorspace=bt709,drawtext=";
@@ -66,7 +75,7 @@ describe("buildClipArguments", () => {
       [
         "repeats a loop from its start",
         { kind: "loop", file: "/assets/rain.mp4" },
-        ["-stream_loop", "-1", "-ss", "0", "-i", "/assets/rain.mp4"],
+        ["-stream_loop", "4", "-ss", "0", "-i", "/assets/rain.mp4"],
         FILL,
       ],
       [
@@ -77,7 +86,7 @@ describe("buildClipArguments", () => {
           durationMs: 1_234_567,
           frame: null,
         },
-        ["-stream_loop", "-1", "-ss", "123.456", "-i", "/media/Show, [1].mkv"],
+        ["-stream_loop", "0", "-ss", "123.456", "-i", "/media/Show, [1].mkv"],
         FILL,
       ],
       [
@@ -102,6 +111,27 @@ describe("buildClipArguments", () => {
       expect(args.slice(start, start + input.length)).toEqual(input);
       expect(valuesOf(args, "-vf")[0]?.startsWith(filter)).toBe(true);
     });
+
+    it.each([
+      ["long enough", 6_000, "0"],
+      ["a little too short", 5_000, "1"],
+      ["much shorter", 2_000, "2"],
+      ["of no known length", 0, "4"],
+    ])(
+      "repeats a media file %s only as often as the clip needs",
+      (_label, durationMs, repeats) => {
+        const args = argumentsOf({
+          background: {
+            kind: "media",
+            file: "/a.mkv",
+            durationMs,
+            frame: null,
+          },
+        });
+
+        expect(valuesOf(args, "-stream_loop")).toEqual([repeats]);
+      },
+    );
 
     it("converts a small media file's color, which is BT.601", () => {
       const filterFor = (width: number, height: number) =>
@@ -172,7 +202,7 @@ describe("buildClipArguments", () => {
 
       expect(valuesOf(args, "-i")).toEqual(["/music/bed.m4a"]);
       expect(valuesOf(args, "-af")).toEqual([
-        `${played},ebur128=framelog=quiet`,
+        `${played},ebur128=framelog=quiet:peak=sample`,
       ]);
       expect(args.slice(-3)).toEqual(["-f", "null", "-"]);
     });

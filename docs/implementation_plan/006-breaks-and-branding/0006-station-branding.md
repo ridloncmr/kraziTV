@@ -825,13 +825,14 @@ section, without a screenshot.
 
 Complete on 2026-12-31. `createClipRenderer` makes one clip at a time from a
 description, at the lowest priority on the processor and the drive. A failure
-says whether the clip or FFmpeg is at fault, so a crash is never held against
-the owner's choices. The old still for **Old TV static** is remade from this
+says whether the clip is at fault, so a crash, a full drive, or a stop from
+outside is never held against the owner's choices. The old still for **Old TV static** is remade from this
 renderer's own output.
 
 Decided without the owner: music is measured over the part a clip plays, because
 a bed's quiet opening is far from its whole loudness, and is raised at most 12 dB,
-as any clip is. Music shorter than the clip is followed by silence. A line an
+as any clip is. Music so damaged that it decodes to a blast is refused, as the
+clip's own fault. Music shorter than the clip is followed by silence. A line an
 owner types may hold 60 characters: an ordinary sentence of that many fits at the
 smallest size, and one all in capitals may be cut short.
 

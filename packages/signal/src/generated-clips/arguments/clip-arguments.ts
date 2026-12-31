@@ -24,14 +24,15 @@ export function buildClipArguments(
     gainDb,
     fontFile,
   }: {
-    outputFile: string;
+    /** Null makes the same clip and keeps nothing of it. */
+    outputFile: string | null;
     /** What levels the music as the clip plays it; 0 leaves it alone. */
     gainDb: number;
     fontFile?: string | undefined;
   },
 ): string[] {
   assertPositiveSafeInteger(clip.lengthMs, "lengthMs");
-  const background = clipBackground(clip.background);
+  const background = clipBackground(clip);
   const sound = clipSound(clip, gainDb);
   return [
     ...["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"],
@@ -49,20 +50,25 @@ export function buildClipArguments(
     ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"],
     ...["-maxrate", "12M", "-bufsize", "24M", "-pix_fmt", "yuv420p"],
     ...["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"],
-    // The index goes first, so a browser can start before it has the whole file.
-    ...["-movflags", "+faststart", "-f", "mp4", "-y", outputFile],
+    ...(outputFile === null
+      ? ["-f", "null", "-"]
+      : // The index goes first, so a browser can start before it has the whole file.
+        ["-movflags", "+faststart", "-f", "mp4", "-y", outputFile]),
   ];
 }
 
 /**
  * Builds a run that writes nothing and logs how loud the music is as the clip
- * plays it, because a quiet opening may be far from the whole piece's loudness.
+ * plays it, and its highest peak, because a quiet opening may be far from the whole piece's loudness.
  */
 export function buildLoudnessArguments(
   musicFile: string,
   lengthMs: number,
 ): string[] {
-  const filters = [...playedMusic(lengthMs), "ebur128=framelog=quiet"];
+  const filters = [
+    ...playedMusic(lengthMs),
+    "ebur128=framelog=quiet:peak=sample",
+  ];
   return [
     ...["-hide_banner", "-nostdin", "-nostats", "-loglevel", "info"],
     ...["-i", musicFile, "-map", "0:a:0", "-af", filters.join(",")],

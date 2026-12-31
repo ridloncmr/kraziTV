@@ -38,6 +38,26 @@ describe("fitLine", () => {
     expect(sizeOf("W".repeat(30))).toBeLessThan(sizeOf("E".repeat(30)));
     expect(sizeOf("E".repeat(30))).toBeLessThan(sizeOf("e".repeat(30)));
     expect(sizeOf("界".repeat(30))).toBe(sizeOf("W".repeat(30)));
+    expect(sizeOf("한".repeat(30))).toBe(sizeOf("W".repeat(30)));
+  });
+
+  it.each([
+    ["per mille signs", "‰", 1.44],
+    ["per ten thousand signs", "‱", 1.89],
+    ["capital Cyrillic letters", "Щ", 1.33],
+    ["Arabic letters", "ض", 1.42],
+    ["emoji", "😴", 1.6],
+    ["Tamil letters", "ஔ", 2.4],
+    ["three-em dashes", "⸻", 2.84],
+    ["whole Arabic phrases", "﷽", 7.88],
+    ["cuneiform signs", "𒐫", 4.64],
+  ])("keeps a line of %s inside its room", (_label, character, widest) => {
+    const { text, fontSize } = fitLine(character.repeat(60), ROOM);
+    const drawn = [...text].filter((letter) => letter === character).length;
+
+    expect(drawn).toBeGreaterThan(0);
+    // The widest each is in any of the fonts the widths come from.
+    expect(drawn * widest * fontSize).toBeLessThanOrEqual(ROOM.maxWidth);
   });
 
   it("takes an accented letter as its plain one, however it was typed", () => {
