@@ -244,6 +244,15 @@ export type FollowingPlayout =
 type CurrentPlayoutItem = PlayoutItem & { offsetMs: number };
 
 /**
+ * The program that follows. Its end is left out because the item that starts it
+ * may be only its first segment.
+ */
+type NextProgram = Pick<
+  ProgramPlayoutItem,
+  "type" | "scheduleEntryId" | "title" | "startsAt"
+>;
+
+/**
  * The program holding the airtime, as the guide lists it: its breaks included,
  * so it stays the same program while a clip airs.
  */
@@ -276,7 +285,7 @@ export type ChannelState =
        * What follows the program and its breaks, never one of its own clips:
        * another program or planned off-air time. Null as `nextItem` is.
        */
-      nextProgram: PlayoutItem | null;
+      nextProgram: NextProgram | OffAirPlayoutItem | null;
     })
   | (ChannelStateBase & {
       kind: "no_current";

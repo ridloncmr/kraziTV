@@ -49,7 +49,6 @@ function monitorApi() {
       type: "program",
       title: "Reserved Movie",
       startsAt: at("20:00"),
-      endsAt: at("21:30"),
     },
     broadcast: null,
   });

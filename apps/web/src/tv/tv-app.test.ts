@@ -84,6 +84,22 @@ it.each([
   );
 });
 
+it("names the show again as its break ends, before the minute's poll", async () => {
+  vi.useFakeTimers();
+  const api = tvApi();
+  // Fifteen seconds are left of the last clip.
+  api.reply("/channels/one/now", midBreakNow);
+  renderTv();
+  await elapse(0);
+  await elapse(0);
+  expect(screen.getByLabelText("On now").textContent).toMatch(/In a break/);
+
+  api.reply("/channels/one/now", adminFixtures.now);
+  await elapse(15_000);
+
+  expect(screen.getByLabelText("On now").textContent).not.toMatch(/In a break/);
+});
+
 it("tunes the first enabled channel's stream and fades Tuning… out once it plays", async () => {
   tvApi();
   renderTv();

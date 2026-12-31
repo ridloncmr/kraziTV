@@ -5,7 +5,8 @@ Live Monitor, which the desktop, Start, and its status bar describe as
 is this channel doing right now? It shows what is on the air, how far into
 it the channel is, when it ends, and what follows, and refreshes every ten
 seconds. During a break it keeps the show's name, adds **In a break** and when
-the show comes back, and leaves out how far into the show the channel is.
+the show comes back, or reads **In a break after** that show once it is over.
+It leaves out how far into the show the channel is until the break ends.
 
 Live Monitor opens on the channel you chose in it last time, or on your
 first enabled channel the first time. Pick another from **Channel** to check
@@ -54,8 +55,8 @@ A few things you may see:
 - **Low effort**, with **kraziTV starts a channel on Low so it comes on
   quickly.** This is normal for the first program after someone tunes in.
   The next program uses the effort you chose.
-- **Showing the Programming offline card.** The program could not be played,
-  so viewers see a card until the next one. The reason below it says what
+- **Showing the Programming offline card.** The program, or a clip in its
+  break, could not be played, so viewers see a card until the next one. The reason below it says what
   went wrong, such as a missing file. A few seconds of it between two programs
   is normal while a very large scan is being saved, or when the next program's
   file is slow to open.

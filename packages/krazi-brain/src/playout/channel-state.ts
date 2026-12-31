@@ -124,13 +124,22 @@ export function deriveChannelState({
       reason: "schedule_gap",
     };
   }
-  const nextProgram = itemStartingAt(airing.endsAt, entries, offAir);
+  const following = itemStartingAt(airing.endsAt, entries, offAir);
+  const nextProgram =
+    following === null || following.type === "off_air"
+      ? following
+      : {
+          type: "program" as const,
+          scheduleEntryId: following.scheduleEntryId,
+          title: following.title,
+          startsAt: following.startsAt,
+        };
   if ("type" in airing) {
     return {
       ...base,
       kind: "current",
       currentItem: { ...airing, offsetMs: evaluatedAt - airing.startsAt },
-      nextItem: nextProgram,
+      nextItem: following,
       program: null,
       nextProgram,
     };

@@ -87,7 +87,8 @@ type OnAir =
 export type ChannelState = OnAir & {
   evaluatedAt: string;
   /** What follows the program and its breaks, never one of its clips. */
-  nextProgram: ProgramItem | OffAirItem | null;
+  nextProgram:
+    Pick<ProgramItem, "type" | "title" | "startsAt"> | OffAirItem | null;
   /** Why nothing is on air, present only when `currentItem` is null. */
   reason?: "schedule_gap" | "media_unavailable";
   /** What kraziTV is sending; null while nobody watches the channel. */

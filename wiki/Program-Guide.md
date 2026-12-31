@@ -16,8 +16,8 @@ line marks now.
   is marked **Disabled** and cannot be clicked.
 - **Now** jumps back to the current time after you have scrolled ahead.
 
-The program on the air is highlighted. A show's block runs until the next show
-starts, so its breaks are part of it and the guide never lists a clip. A block reading **Off air** is time
+The program on the air is highlighted. A show's block includes its breaks, so the
+guide never lists a clip. A block reading **Off air** is time
 no program fills; [Off air and other screens](Off-Air) explains when that
 happens.
 

@@ -118,14 +118,8 @@ describe("GET /channels/:id/now", () => {
       nextProgram: {
         type: "program",
         scheduleEntryId: "entry-003",
-        mediaItemId: "item-003",
         title: "Item 3",
         startsAt: iso(T0 + 45 * MINUTE),
-        endsAt: iso(T0 + 69 * MINUTE),
-        durationMs: 24 * MINUTE,
-        startOffsetMs: 0,
-        createdAt: iso(T0),
-        updatedAt: iso(T0),
       },
       broadcast: null,
     });

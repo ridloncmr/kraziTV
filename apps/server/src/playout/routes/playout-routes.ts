@@ -135,7 +135,12 @@ function toApiChannelState(state: ChannelState, timeZone: string) {
             : toApiTimestamp(state.program.returnsAt),
       },
       nextProgram:
-        state.nextProgram && toApiPlayoutItem(state.nextProgram, timeZone),
+        state.nextProgram?.type === "program"
+          ? {
+              ...state.nextProgram,
+              startsAt: toApiTimestamp(state.nextProgram.startsAt),
+            }
+          : state.nextProgram && toApiPlayoutItem(state.nextProgram, timeZone),
     };
   }
   return {

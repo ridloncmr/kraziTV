@@ -8,7 +8,7 @@ between the shows around the clock, so you never schedule anything by hand.
 
 The list shows every channel with what it is airing now and what comes
 next. During a break it reads **In a break**, with the show and when it comes
-back. Double-click a channel, or select it and click **Properties**, to
+back, or **In a break after** the show once it is over. Double-click a channel, or select it and click **Properties**, to
 open its own window. The row menu and the buttons underneath also offer
 **Watch**, which opens it in [TV](TV), **Disable**, and **Delete…**.
 

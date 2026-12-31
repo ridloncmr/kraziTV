@@ -228,7 +228,6 @@ export const adminFixtures: {
       type: "program",
       title: "Zulu",
       startsAt: "2026-10-05T15:10:00.000Z",
-      endsAt: "2026-10-05T15:31:40.000Z",
     },
     broadcast: null,
   },

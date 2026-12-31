@@ -154,27 +154,27 @@ it("has no source line for the off-air card, which has no file", () => {
 it.each([
   [
     { code: "media_unavailable" },
-    "The program's file is missing or can't be opened. Check the Media Library.",
+    "The file is missing or can't be opened. Check the Media Library.",
   ],
   [
     { code: "packaging_failed", reason: "item_readiness_timeout" },
-    "The program took too long to start.",
+    "The file took too long to start.",
   ],
   [
     { code: "packaging_failed", reason: "output_stalled" },
-    "The program stopped partway through.",
+    "The file stopped partway through.",
   ],
   [
     { code: "packaging_failed", reason: "premature_exit" },
-    "The program ended before it could start.",
+    "The file ended before it could start.",
   ],
   [
     { code: "packaging_start_failed" },
-    "The program could not be played. Its file may be missing or damaged; check the Media Library.",
+    "The file could not be played. It may be missing or damaged; check the Media Library.",
   ],
   [
     { code: "packaging_failed" },
-    "The program could not be played. Its file may be missing or damaged; check the Media Library.",
+    "The file could not be played. It may be missing or damaged; check the Media Library.",
   ],
 ] satisfies [NonNullable<BroadcastState["standIn"]>, string][])(
   "says the offline card is showing and why for %o",

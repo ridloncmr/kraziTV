@@ -6,8 +6,7 @@ import {
 } from "../controls/formatting/display-time.js";
 import { RequestFeedback } from "../controls/dialogs/request-feedback.js";
 import type { ProgramId } from "../desktop/contracts.js";
-import { resourcePath } from "../http/api-client.js";
-import type { Channel, ChannelState } from "../http/contracts/channels.js";
+import type { Channel } from "../http/contracts/channels.js";
 import { useResource } from "../http/resources/use-resource.js";
 import { startingChannel } from "../channel-tuning/channel-dial.js";
 import { readTvMemory, rememberTv } from "../channel-tuning/tv-memory.js";
@@ -17,6 +16,7 @@ import {
   offAirWords,
   onAirLabel,
 } from "../channel-observation/airing-words.js";
+import { useChannelNow } from "../channel-observation/use-channel-now.js";
 import { BroadcastPanel } from "./broadcast/broadcast-panel.js";
 
 /**
@@ -48,12 +48,7 @@ export function ChannelObservation({
         ) ?? startingChannel(channels.data, [])
       )?.id) ??
     "";
-  const path = selected ? resourcePath("channels", selected) : null;
-  const now = useResource<ChannelState>(
-    path ? `${path}/now` : null,
-    visible,
-    10_000,
-  );
+  const now = useChannelNow(selected || null, visible, 10_000);
   // Only a read list with channels in it has anything to choose from; while
   // it loads, or when it could not be read, Refresh shows alone.
   const listed = (channels.data?.length ?? 0) > 0;
