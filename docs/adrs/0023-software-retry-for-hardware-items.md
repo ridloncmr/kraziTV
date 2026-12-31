@@ -18,6 +18,13 @@ picture. It is then already the viewer's, who saw it twice before. A viewer cann
 start on sound alone, so after a process that made no picture, as a failing chip
 may leave, the retry still starts at the same offset.
 
+A hardware process that ends itself in an orderly way sends its sound about 0.4 s
+further than its picture, and one that is killed keeps them within 0.02 s. The
+retry goes on from the end of the longer, so the first kind loses that 0.4 s of
+picture and none of its sound. Going on from the end of the picture would leave the
+same pause in it, and also repeat that sound and put the viewer 0.4 s behind the
+schedule until they tune again.
+
 ## Context
 
 [Broadcast profiles spec 0004](../specs/features/005-broadcast-profiles/specs/0004-hardware-encoding.md)
