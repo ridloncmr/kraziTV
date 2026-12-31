@@ -1,15 +1,19 @@
 // Spec 0010 acceptance: removing media with airing "interrupt" replaces what
 // a channel is airing and stops its stream worker after the commit.
-import { sql } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { type Kysely, sql } from "kysely";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SignalPlayoutAdapter } from "../channels/runtime/signal-playout-adapter.js";
+import type { DatabaseSchema } from "../database/schema/database-schema.js";
+import { PlayoutService } from "../playout/playout-service.js";
+import { EXTENSION_DELAY_MS } from "../schedules/extension/coverage-extender.js";
 import { ScheduleService } from "../schedules/schedule-service.js";
 import { send, updateChannel } from "../testing/api-requests.js";
 import { FIXTURE_TIME } from "../testing/catalog-fixtures.js";
 import { channelFixture } from "../testing/channel-fixtures.js";
 import { RecordingChannelRuntime } from "../testing/recording-channel-runtime.js";
 import { manualClock } from "../testing/manual-clock.js";
+import { ManualTimers } from "../testing/manual-timers.js";
 import { recordingLog } from "../testing/recording-log.js";
 import {
   insertCollectionAssignment,
@@ -27,6 +31,7 @@ import {
 afterEach(cleanUpTestEnvironment);
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 const T0 = FIXTURE_TIME;
 // The IDs seedScheduleScenario writes; item-001 airs first, from T0 for 22 minutes.
 const CHANNEL_ID = channelFixture.id;
@@ -257,8 +262,14 @@ describe("catalog removal with airing interrupt on several channels", () => {
     clock.set(NOW);
     transactions.count = 0;
     const runtime = dependencies.channelRuntime as RecordingChannelRuntime;
-    return { server, db, runtime, transactions };
+    return { server, db, clock, dependencies, runtime, transactions };
   }
+
+  /** Makes every rebuild of the third channel fail until the trigger is dropped. */
+  const failRebuildOfThird = (db: Kysely<DatabaseSchema>) =>
+    sql`create trigger fail_rebuild before delete on schedule_entries
+      when old.channel_id = 'third'
+      begin select raise(abort, 'injected failure'); end`.execute(db);
 
   it("stops each channel's viewers as soon as that channel is rebuilt", async () => {
     const { server, runtime, transactions } = await startThree();
@@ -281,9 +292,7 @@ describe("catalog removal with airing interrupt on several channels", () => {
 
   it("leaves a channel whose rebuild failed on the air, and says it was not stopped", async () => {
     const { server, db, runtime } = await startThree();
-    await sql`create trigger fail_rebuild before delete on schedule_entries
-      when old.channel_id = 'third'
-      begin select raise(abort, 'injected failure'); end`.execute(db);
+    await failRebuildOfThird(db);
 
     const { status, body } = await removeAiring(server, "interrupt");
 
@@ -293,5 +302,62 @@ describe("catalog removal with airing interrupt on several channels", () => {
       "third",
     );
     expect(runtime.stops).toHaveLength(2);
+  });
+
+  it("never cuts a later program when a failed rebuild is made up for", async () => {
+    const { server, db, clock, dependencies } = await startThree();
+    await failRebuildOfThird(db);
+    await removeAiring(server, "interrupt");
+    await sql`drop trigger fail_rebuild`.execute(db);
+    // Fifteen minutes into item-003, which nobody removed.
+    clock.set(T0 + 60 * MINUTE);
+
+    await dependencies.schedules.ensureCoverage("third", recordingLog());
+
+    const entries = await readScheduleEntries(db, "third");
+    expect(
+      entries
+        .slice(0, 4)
+        .map((entry) => [
+          entry.media_item_id,
+          (entry.starts_at - T0) / MINUTE,
+          (entry.ends_at - T0) / MINUTE,
+        ]),
+    ).toEqual([
+      ["item-001", 0, 22],
+      ["item-002", 22, 45],
+      ["item-003", 45, 69],
+      ["item-002", 69, 92],
+    ]);
+  });
+
+  it("leads a viewer's lookup to a failed rebuild, however far the old schedule reaches", async () => {
+    const { server, db, clock, dependencies } = await startThree();
+    const { schedules } = dependencies;
+    await schedules.ensureCoverage("third", recordingLog(), T0 + 6 * DAY);
+    await failRebuildOfThird(db);
+    await removeAiring(server, "finish");
+    await sql`drop trigger fail_rebuild`.execute(db);
+    const timers = new ManualTimers();
+    const playout = new PlayoutService(db, schedules, { timers });
+    clock.set(T0 + 30 * MINUTE);
+
+    // Answered from what is stored, so the viewer waits for nothing.
+    await expect(
+      playout.getCurrentBroadcast("third", clock.now(), recordingLog()),
+    ).resolves.toMatchObject({
+      state: { currentItem: { mediaItemId: "item-002" } },
+    });
+    clock.set(clock.now() + EXTENSION_DELAY_MS);
+    timers.fire(EXTENSION_DELAY_MS);
+
+    await vi.waitFor(async () => {
+      const future = (await readScheduleEntries(db, "third")).filter(
+        (entry) => entry.starts_at > clock.now(),
+      );
+      expect(future.length).toBeGreaterThan(100);
+      expect(future.map((entry) => entry.media_item_id)).not.toContain(A);
+    });
+    await playout.shutdown();
   });
 });

@@ -6,6 +6,7 @@ import {
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { readItemBreaksWithin } from "../../../break-scan/persistence/read-item-breaks.js";
 import type { DatabaseSchema } from "../../../database/schema/database-schema.js";
 import {
   insertFoundBreaks,
@@ -157,12 +158,22 @@ describe("what a channel's breaks are planned from", () => {
       items: [{ durationMs: 22 * MINUTE }],
       source: "chronological",
     });
-    await insertFoundBreaks(db, itemIds, [7, 15]);
-    await db
-      .updateTable("media_break_candidates")
-      .set({ black_ms: 0 })
-      .where("position", "=", 1)
-      .execute();
+    // Silence alone counts for nothing, and black alone is only a possible break.
+    await insertFoundBreaks(db, itemIds, [7, 11, 15]);
+    for (const [position, found] of [
+      [1, { black_ms: 0 }],
+      [2, { silence_ms: null }],
+    ] as const) {
+      await db
+        .updateTable("media_break_candidates")
+        .set(found)
+        .where("position", "=", position)
+        .execute();
+    }
+    const stored = await readItemBreaksWithin(db, itemIds);
+    expect(
+      stored.get(itemIds[0] ?? "")?.breakPoints.map(({ trust }) => trust),
+    ).toEqual(["trusted", "possible"]);
 
     await expect(readProgramBreakPoints(db, itemIds)).resolves.toEqual(
       new Map([

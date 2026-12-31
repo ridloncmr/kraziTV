@@ -1209,17 +1209,17 @@ transaction, one at a time.
 
 Times on the development machine, with 1,000 members and the 2,750 clips of the
 table below, over 72 hours, while one channel streamed and other agents worked. A
-simulated FFmpeg process took 2.75 s to start, and was always ready before its
-boundary. "Busy" is as in the table below.
+simulated FFmpeg process took 2.75 s to start, and in every change was ready before
+its boundary. "Busy" is as in the table below.
 
-| Longest of each run                                 | 22-minute programs | 4 minutes, busy |
-| --------------------------------------------------- | ------------------ | --------------- |
-| A transaction, in a change to 20 channels           | 171 ms             | 240 ms          |
-| A transaction, in a change of timezone              | 198 ms             | 209 ms          |
-| A read's wait, in either                            | 161 ms             | 222 ms          |
-| A hold of the event loop, in either or in a preview | 172 ms             | 222 ms          |
-| A commit's lateness                                 | 101 ms             | 123 ms          |
-| The whole change to 20 channels, 72 hours each      | 7.7 s              | 29 s            |
+| Longest of each run                            | 20 channels, 22 minutes | 40 channels, 22 minutes | 20 channels, 4 minutes, busy |
+| ---------------------------------------------- | ----------------------- | ----------------------- | ---------------------------- |
+| A transaction                                  | 225 ms                  | 241 ms                  | 240 ms                       |
+| A read's wait                                  | 209 ms                  | 215 ms                  | 222 ms                       |
+| A commit's lateness                            | 102 ms                  | 119 ms                  | 123 ms                       |
+| The answer to a change                         | 2.7 s                   | 6.0 s                   | 2.2 s                        |
+| The last interrupted channel's viewers stopped | 2.4 s                   | 5.7 s                   | 2.2 s                        |
+| All 72 hours of every channel                  | 7.8 s                   | 16.0 s                  | 30.0 s                       |
 
 Decided without the owner:
 
@@ -1227,8 +1227,11 @@ Decided without the owner:
   and viewers are about ten seconds behind.
 - Channels a change has not rebuilt yet are marked in migration `058`, so the later
   migrations moved up by one. Until its turn, some seconds at most, a channel
-  still airs and lists its old schedule. The request answers only once every
-  channel has its 72 hours.
+  still airs and lists its old schedule. The request answers once every channel is
+  on its new one, and the rest of their 72 hours follows.
+- An interruption that has to wait stops only the program the owner chose. If that
+  has ended by then, the channel rebuilds after whatever airs, and the answer lists
+  it as not stopped.
 - A new programming timezone lets a channel with breaks but no rule go on with its
   turn, because clips never chose a program.
 
