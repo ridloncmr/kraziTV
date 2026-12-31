@@ -1,3 +1,4 @@
+import { filesLeft } from "../break-finder/overview/files-left.js";
 import type { BreakScanStatus } from "../http/contracts/break-scan.js";
 import type { Recommendation } from "../http/contracts/collections.js";
 import type { MediaRoot } from "../http/contracts/media.js";
@@ -36,9 +37,24 @@ export function filesLeftToLookUp(
 }
 
 /**
+ * Whether shows or movies are being checked or in line, and the owner has not
+ * paused it. Measuring clips alone is no news: nobody waits for it.
+ */
+function hasFilesToCheck(breakScan: BreakScanStatus): boolean {
+  return (
+    filesLeft(breakScan) > 0 &&
+    (breakScan.state === "running" ||
+      breakScan.state === "measuring_loudness" ||
+      breakScan.state === "waiting_for_media_scan")
+  );
+}
+
+/**
  * Whether kraziTV is going to look for breaks by itself but has not started
- * since the server did: it waits for a media scan, or for files the owner asked
- * for. The news of the first start needs another read then.
+ * since the server did: it waits for a media scan, for files the owner asked
+ * for, or for clips to be measured. The news of the first start needs another
+ * read then. It is not about to start while FFmpeg cannot be, which may last for
+ * days.
  */
 export function willStartUnasked(
   breakScan: BreakScanStatus | undefined,
@@ -46,9 +62,9 @@ export function willStartUnasked(
   return (
     breakScan !== undefined &&
     !breakScan.hasStartedUnasked &&
+    !breakScan.cannotUseFfmpeg &&
     breakScan.uncheckedShows.count > 0 &&
-    (breakScan.state === "running" ||
-      breakScan.state === "waiting_for_media_scan")
+    hasFilesToCheck(breakScan)
   );
 }
 
@@ -156,8 +172,8 @@ export function trayReminders({
   const newFilesFound = waiting.length > 0 && !jobRunning;
   const lookingForBreaks =
     breakScan?.hasStartedUnasked === true &&
-    (breakScan.state === "running" ||
-      breakScan.state === "waiting_for_media_scan");
+    !breakScan.cannotUseFfmpeg &&
+    hasFilesToCheck(breakScan);
   const uncheckedShows = breakScan?.uncheckedShows ?? {
     count: 0,
     channelNumber: null,

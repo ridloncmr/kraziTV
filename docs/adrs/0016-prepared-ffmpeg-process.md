@@ -39,6 +39,11 @@ every boundary, and that pause freezes nobody by itself. What a late item costs 
 viewer is recorded with it. No behavior changed. See
 [the amendment](#amendment-2026-12-30-the-pause-before-a-boundary).
 
+Amended again on 2026-12-30: a prepared process that fails before its commit is
+replaced by a held stand-in at once, and one that has written nothing by its
+commit gets a card after five seconds of silence. See
+[ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-card-before-the-viewer-runs-out).
+
 ## Context
 
 A signal session serves one channel's broadcast from successive FFmpeg
@@ -84,7 +89,7 @@ startup time, and the item would end that much early.
   fails, or stays silent past the readiness timeout counted from its start,
   is stopped while the airing item plays on, and its commit then fails the
   session, as a process that could not start did; once committed, the same
-  silence fails the session directly. Held output past its limit fails the
+  silence fails the session directly. (Since amended: both air a stand-in.) Held output past its limit fails the
   session, so a lead far longer than intended can never grow memory without
   end.
 - **A cut learned inside the lead, and a stale-selection recovery, still pay
@@ -132,10 +137,22 @@ that, less FFmpeg's startup and the time to encode the frames still held:
   for each of its threads and lets them go at the file's end. In a longer file it
   must first read that many frames past the program's end. With one decoder
   thread the longer files paused as long as the others.
-- **At 10 fps the next item is also late**, by 0.19 s. FFmpeg holds back a number
-  of frames, not of seconds, so its first output alone took 2.9 s of the 3 s
-  lead. Through a signal session that made the pause 3.5 s, within the 3.3 to
-  3.6 s the health checks measured with a small 10 fps file.
+- **At a low frame rate the next item was also late.** FFmpeg holds back a
+  number of frames, not of seconds: one for each decoder thread, and more in
+  x264, whose threads grow with the picture. A 320x240 program at 10 fps gave its
+  first output 2.9 s after its start and reached the viewer 0.19 s late, which
+  made the pause 3.5 s, within the 3.3 to 3.6 s the health checks measured. At
+  1080p the first output took 4.0 s, and through a signal session the program
+  was 1.3 s late at 10 fps, 0.7 s at 12 fps, and 0.08 s at 15 fps. The viewer
+  lost that once, not at every boundary. It is still late: decoding with two
+  threads made the 1080p programs on time or 0.2 s late, but a tune 35 s into a
+  4K 10-bit HEVC file at 10 fps then took 12.1 to 12.3 s instead of 5.9 s, past
+  the server's 12 s limit, because those threads must also decode everything from
+  the keyframe before the tune. So the threads are left alone. At 1080p and
+  10 fps nothing was sent for 4.4 s at such a boundary, near the five seconds
+  that start a card, and a machine with more processors holds back more frames.
+  A card started there is dropped unseen if the program arrives within the 1.2 s
+  the card needs to start, and airs for a moment otherwise.
 
 In hand is media received and not yet played, for a player that starts on its
 first bytes. With 1080p at 23.976 fps, x264 and an ordinary bitrate:
@@ -165,24 +182,30 @@ first bytes. With 1080p at 23.976 fps, x264 and an ordinary bitrate:
   viewer plays behind the schedule, and the next item arrives at the boundary,
   so it is the same at every one. An item that is late takes its lateness from
   what the viewer holds, and the runs below show it staying lost.
-- **Unreadable clips in a row do add up.** Each clip's card starts cold at its
-  commit. Through six 3 s clips FFmpeg could not read, a viewer with 8.6 s in
-  hand as they began lost more with each, down to 3.4 s, and never got it back. A
-  missing file costs nothing, because its card is prepared ahead
+- **Unreadable clips in a row added up, until each card started ahead.** With
+  each clip's card started cold at its commit, a viewer with 8.6 s in hand as six
+  unreadable 3 s clips began was down to 3.4 s after them, and never got it back.
+  Now each card is held ready about 2.2 s before its boundary, as a missing
+  file's was, and the same viewer never had less than the 7.6 s of any boundary
   ([ADR 0020](0020-failed-item-stand-in.md)).
-- **A held process that dies just before its boundary costs one such start.**
+- **A held process that dies just before its boundary still costs one card's
+  start.**
   Its card came 1.2 s after the boundary, so a pause of 2.8 s became 4.0 s.
   Viewers with a backlog kept 7.6 s or more on a quiet machine, 7.0 s beside 24
-  busy loops, and 4.5 s with the noisy picture. The one tuned at a program's
+  busy loops, and 4.5 s with the noisy picture. None of them had tuned as the
+  pause began, which would leave about 6 s (inferred, not measured). The one tuned at a program's
   start froze: 0.1 s in all, 0.8 s with FFmpeg held to 2 processors, and 2.2 s
   beside 24 loops.
-- **An item slow to open gets no card.** The five-second stall watch starts only
-  once an item has written something. A file that took 6 s to open, as on a
-  sleeping disk, left 7.7 s without output and no card, and a viewer who tuned
-  2.5 s before went from 7.6 to 2.6 s in hand. By the code, and not measured, a
-  file that never opens gets its card only when its 15 s to become ready run
-  out, about 12 s after the boundary. That is longer than any backlog of ten
-  seconds.
+- **An item slow to open got no card, until its silence was counted too.** The
+  stall watch started only once an item had written something. A file that took
+  6 s to open, as on a sleeping disk, left 7.7 s without output and no card, and
+  a viewer who tuned 2.5 s before went from 7.6 to 2.6 s in hand. By the code,
+  and not measured, a file that never opened got its card only when its 15 s to
+  become ready ran out: 12 to 14 s after the boundary, 14 s when the mount does
+  not answer the 2 s media check either, plus the card's own start. That is longer
+  than any backlog of ten seconds. Now either file's card starts five seconds
+  after the last output, about 2.2 s after the boundary, and airs 1.2 s later.
+  The same viewer kept 3.8 s, or 1.0 to 1.1 s in a run of 3.1 s clips.
 - **A busy machine shortens the pause**, because the program finishes later.
   Beside 24 busy loops it was 0.1 to 1.0 s. The next item can then be late
   instead, by up to 1.4 s here. The viewer tuned at a program's start froze for

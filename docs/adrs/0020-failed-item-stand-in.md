@@ -22,6 +22,16 @@ the stand-in airs, logged as `output_stalled` though the file is fine. This is
 intended: the card keeps the picture from freezing. See
 [ADR 0018](0018-join-backlog.md#amendment-2026-12-29-eight-seconds-to-cross-a-boundary).
 
+Amended on 2026-12-30: a prepared process that fails before its boundary gets
+its stand-in at once, held for the commit, instead of at the commit. An item
+that has written nothing when its commit comes is now watched for silence too,
+counted from the broadcast's last output. See
+[the amendment](#amendment-2026-12-30-a-card-before-the-viewer-runs-out).
+
+Amended again on 2026-12-30: a file that ends before its cataloged length keeps
+its last frame, in silence, for up to 3.5 s of the airtime it leaves. See
+[that amendment](#amendment-2026-12-30-a-file-that-ends-early).
+
 ## Context
 
 A signal session serves one channel from successive FFmpeg processes, one
@@ -107,3 +117,157 @@ same way mid-program.
   an FFmpeg process killed with SIGKILL mid-program, while held before its
   boundary, and just after its commit; one frozen with SIGSTOP that never
   resumes and one that does; and a file shorter than its airtime.
+
+## Amendment 2026-12-30: A Card Before The Viewer Runs Out
+
+A viewer plays down what they hold for as long as nothing is sent, and never
+gets that time back. Two cases sent nothing for longer than they had to
+([measured in ADR 0016](0016-prepared-ffmpeg-process.md#amendment-2026-12-30-the-pause-before-a-boundary)),
+and breaks, which put short clips back to back, can repeat them.
+
+- **A failed preparation starts its stand-in at once.** A corrupt file fails
+  about two seconds or more before its boundary, and a card needs about 1.2 s to
+  start. The card takes the failed process's place under the same preparation,
+  held like one for a missing file, so there is still at most one preparation.
+  A hardware process gets its software retry first
+  ([ADR 0023](0023-software-retry-for-hardware-items.md)), and the card starts
+  when that fails too. A card that could not be started is tried once more at
+  the commit. One that starts and then fails before the commit still fails the
+  session there.
+- **An item slow to open is watched from the last output, not from its first.**
+  The five silent seconds now also run for a prepared item that has written
+  nothing usable by its commit, and they count from the broadcast's last output
+  before that commit.
+  Delivery already pauses for about three seconds before a boundary, so the card
+  starts about two seconds after it. An item that is only a second or so late
+  airs with no card. After a card there is no such wait: a next item that is not
+  open yet gets its own card at its commit, or a break of 3 s clips on a mount
+  that went away would end every clip before its card started. A stand-in and a
+  session's first process keep their own limits: they start cold, and there is
+  nothing better to replace them with.
+- **A card that finishes before its boundary is followed by another.** A card
+  runs for its item's airtime, but a held one starts up to a lead before the item
+  and so ends that much before the boundary. A boundary may itself be 8 s late
+  ([ADR 0018](0018-join-backlog.md#amendment-2026-12-29-eight-seconds-to-cross-a-boundary)),
+  and a silent card used to end the session after five seconds, as a missing
+  file's already did. Now a card whose process ended cleanly is replaced after
+  those five seconds, with the same reason shown. A longer card was not chosen,
+  because each one would put every viewer up to three seconds further behind the
+  schedule. A card that hangs or fails still ends the session.
+- **A set-aside item that cannot be stopped no longer ends the broadcast.** A
+  read on a dead drive can outlast even a kill. The next commit asks the process
+  to stop and airs the next item either way; stopping the session tries again,
+  and still reports a process it could not end.
+- **An item that opens late still airs from its beginning.** Its process is set
+  aside behind the card like a stalled one, with no limit but its own airtime,
+  and cuts in at its first keyframe. It runs late by that much, so the next
+  commit cuts its end. The card gives its reason as `item_readiness_timeout`.
+
+Measured through a signal session, alone on the reference machine, at 1080p with
+x264, the lowest of two or three runs of each. The viewer tuned 2.5 s before the
+break or the file, and had 7.6 s in hand at a boundary that is met:
+
+| Case                                   | Least in hand before | Now   |
+| -------------------------------------- | -------------------- | ----- |
+| Six 3 s clips FFmpeg could not read    | 3.4 s                | 7.6 s |
+| A file that took 6 s to open           | 2.6 s                | 3.8 s |
+| A file that never opened               | Not measured         | 3.8 s |
+| The same, after a run of 3.1 s clips   | Not measured         | 1.0 s |
+| Four 3 s clips whose file never opened | Not measured         | 1.4 s |
+
+- An unreadable clip's card was ready 0.7 s after it started, more than two
+  seconds before its boundary.
+- Through clips that never open, delivery still pauses for 1.2 s at each clip
+  after the first, because every such card starts cold at its commit. That
+  viewer's lows were 3.1, 2.1, 1.4, and 1.4 s. One with less in hand sees the
+  picture freeze.
+- A clip that dies less than a second or so before its boundary still costs the
+  rest of its card's start.
+
+What stays as it was: an item that fails or falls silent once it is on the air
+gets a card that starts cold, and is not restarted.
+
+## Amendment 2026-12-30: A File That Ends Early
+
+A half-copied file opens, sends what it has, and finishes cleanly. Nothing filled
+the rest of its airtime. A black tail is planned from the cataloged length, which
+such a file still claims, so FFmpeg was never told to add one, and the card waits
+for five silent seconds, longer than a short clip lasts. Each such clip cost the
+viewer what it was short of, for good.
+
+- **Every program without a black tail repeats its last frame, in silence, for up
+  to 3.5 s after its file ends, and never past its airtime.** A file as long as
+  its airtime adds nothing: the output was the same size, byte for byte, on
+  FFmpeg 6.1, 7.1, and 8.0. FFmpeg writes the tail at once, so it still finishes
+  about three seconds before the boundary.
+- **The card starts about a second before what was sent runs out**, so a longer
+  item still ends at its boundary. The session measures what the item sent on the
+  output's own timeline, and a card takes 0.5 to 1.2 s to its first output. The
+  five silent seconds above put the card a fixed time after the file's end
+  instead, and a small picture's card starts sooner, so each such clip put the
+  viewer up to 1.5 s further behind the schedule.
+- **What an item runs over counts against the next one**, up to half a second, so
+  a break of cut-off files does not put the viewer further behind with each. It is
+  bounded because a viewer who tuned in since never got that time.
+- **After a card that covered a late boundary, an item counts from its commit**,
+  not from when it was due. The card kept the viewer supplied until then, so
+  counting from the due time started the next card too early: two such clips with
+  boundaries 4 s late left the viewer 4.2 s behind. Nor does a card for a late
+  boundary start before what the item sent is about to run out.
+- **An item that filled its airtime gets a card only when its boundary is late**,
+  about 1.5 s or more. Its silence counts from no sooner than 3.5 s before the
+  boundary, when a whole file is all sent, though a cut-off one may have sent
+  everything well before. A next item slow to open gets its card by the same
+  count.
+- **It is the last frame and not black.** FFmpeg's filter makes black even from a
+  file with no frame at all, which then aired in place of the card held for it.
+  It also keeps a file a few frames short from flashing black.
+- **An item with sound but no picture to send fails.** Its file is cut off before
+  the part this item airs, as a later segment of a show can be. The sound would
+  only be the silence added here. It gets its card before the boundary, as a file
+  that sends nothing always has. So does a file with no sound of its own, which
+  until now sent silence without a picture. A program whose picture ends well
+  before its sound fails the same way when a segment starts after the picture's
+  end, but only once that segment is all sent, so a card may show for its last
+  second or two.
+- **Sound or picture made for a file that lacks it ends with the file's tail.** It
+  used to run to the end of the airtime at once, so the card came after all of it:
+  a 20 s clip with no sound, cut to 1.5 s, left a 15 s hole in the picture.
+- **What is logged.** While boundaries are on time, a cut-off file is logged only
+  when a card fills what it is missing, as `signal_item_replaced_by_stand_in`.
+  That takes more than about 3.6 s missing. Below that FFmpeg reports success,
+  and the held frame is the only sign.
+
+Measured through a signal session as in the amendment above, with x264. The most
+each run took from what the viewer had in hand, and how much further behind the
+schedule the viewer was at its end. One run each; a range is two:
+
+| Case, 1080p unless noted                                     | Taken before | Taken now     | Behind now   |
+| ------------------------------------------------------------ | ------------ | ------------- | ------------ |
+| Six good 3 s clips                                           | None         | None          | 0.1 s        |
+| Six 3 s clips cut to half their bytes                        | 5.0 s        | None          | 0.1 s        |
+| Nine 3 s clips: half, good, unreadable, and never opening    | 6.7 s        | 3.5 s         | None         |
+| Three 10 s clips cut to 5 s                                  | 8.5 s        | 0.3 s         | None         |
+| Three 10 s clips cut to about 1 s                            | 13.6 s       | 0.3 s         | 0.2 s        |
+| Twelve 10 s clips cut to 5 s, 640x360                        | 25.0 s       | None to 0.7 s | 0.3 to 0.6 s |
+| Twenty-four 3 s clips cut to half, 640x360                   | 23.3 s       | None          | 0.8 s        |
+| An unreadable clip, then a boundary 4 s late                 | 3.5 s        | 3.5 to 3.7 s  | None         |
+| A 3 s clip cut to half its bytes, then a boundary 7.5 s late | 5.3 s        | 4.4 s         | None         |
+
+- What the nine clips still take comes from the two that never open.
+- **Being behind the schedule adds up, and nothing catches it up** until the
+  viewer tunes again, because a splice only moves later items forward
+  ([ADR 0021](0021-continuous-splice-timestamps.md)). What is left is about
+  0.03 s for each clip, cut off or good, and up to about half a second once after
+  a run of cut-off clips: a small picture's card starts sooner than the second
+  allowed for it, and only the next cut-off item takes that back.
+- **A file missing between 3.5 and about 3.7 s gets no card**, and costs the
+  viewer up to 0.15 s each time. What the items before it ran over counts as sent,
+  up to half a second, so after a long run of splices the range reaches about
+  4.2 s and the cost about 0.65 s. Most of that takes back time the viewer had
+  gained.
+- **A session's first item is not measured**, because it starts with a backlog.
+  Its card still waits for five silent seconds, and it can cost up to about a
+  second and a half, or leave the viewer about a second behind, once.
+- A cut learned just after the tail was sent airs that much of the held frame
+  before what follows.

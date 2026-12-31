@@ -65,9 +65,12 @@ export type CheckedFilter = Exclude<BreaksFilter, "not_checked"> | "edited";
  * What the work as a whole is doing. A pause outranks everything, or an owner
  * with nothing left to check could not end one. Files that wait for a retry or
  * for the disk do not make it running, since nothing is being checked.
+ * `measuring_loudness` is when clips are measured, or are to be, and no file is
+ * checked for breaks, though some may be in line behind them.
  */
 export type OverviewState =
   | "running"
+  | "measuring_loudness"
   | "waiting_for_media_scan"
   | "paused"
   | "caught_up"
@@ -91,8 +94,10 @@ interface UncheckedShows {
 /** What Break Finder shows above its lists, and what the tray reminds of. */
 export interface BreakScanStatus {
   state: OverviewState;
-  /** Whether kraziTV has started a check nobody asked for since the server started. */
+  /** Whether FFmpeg has started on a file nobody asked for since the server did. */
   hasStartedUnasked: boolean;
+  /** Whether FFmpeg did not work when last tried, so no file is checked. */
+  cannotUseFfmpeg: boolean;
   uncheckedShows: UncheckedShows;
   /** How many files each list holds, before any search or filter. */
   counts: Record<FileList, number>;

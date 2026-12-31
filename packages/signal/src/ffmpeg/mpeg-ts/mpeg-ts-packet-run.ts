@@ -95,6 +95,36 @@ export function pesTimestampFields(
   return undefined;
 }
 
+/**
+ * Counts the AAC frames in the sound PES packet whose PTS is at `ptsAt` in the
+ * transport packet at `offset`. FFmpeg puts several in one only while all fit
+ * one transport packet, as near silence does, so none is missed after it.
+ */
+export function countSoundFrames(
+  buffer: Buffer,
+  offset: number,
+  ptsAt: number,
+): number {
+  const end = offset + MPEG_TS_PACKET_BYTES;
+  let at = ptsAt + (buffer[ptsAt - 1] ?? 0);
+  let frames = 0;
+  // An ADTS header: twelve set bits, then the frame's length in bytes 3 to 5.
+  while (
+    at + 6 <= end &&
+    buffer[at] === 0xff &&
+    ((buffer[at + 1] ?? 0) & 0xf0) === 0xf0
+  ) {
+    const bytes =
+      ((buffer[at + 3] ?? 0) & 0x03) * 2 ** 11 +
+      (buffer[at + 4] ?? 0) * 2 ** 3 +
+      ((buffer[at + 5] ?? 0) >> 5);
+    if (bytes === 0) break;
+    frames += 1;
+    at += bytes;
+  }
+  return frames;
+}
+
 /** Reads a PES timestamp's 33 bits from its five bytes, skipping marker bits. */
 export function readTimestamp(buffer: Buffer, at: number): number {
   const high = ((buffer[at] ?? 0) >> 1) & 0x7;

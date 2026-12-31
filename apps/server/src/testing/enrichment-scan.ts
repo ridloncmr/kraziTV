@@ -91,16 +91,20 @@ export async function setupEnrichmentScan(
  * choices and track mappings asking the same scripted TMDB, so route tests
  * scan real decisions. Each asks the server's real collection maintenance,
  * the one the server stops, for its passes. A `logger` lets a test read
- * what the routes log; the server is silent without one.
+ * what the routes log; the server is silent without one. A scan's end has the
+ * server look for breaks, whose checks `breakDetector` holds.
  */
 export async function startEnrichmentServer(
   options: SetupOptions & { logger?: FastifyServerOptions["logger"] },
 ) {
   const { tmdb, client } = scriptedTmdb();
-  const { server, db, dependencies } = await startTestServer({
+  const { server, db, dependencies, breakDetector } = await startTestServer({
     logger: options.logger,
     seed: (db) => seedEnrichment(db, options.key ?? true),
-    overrides: (db, { collectionMaintenance: collections, quickLook }) => {
+    overrides: (
+      db,
+      { collectionMaintenance: collections, quickLook, breakScans },
+    ) => {
       // One key service for the key routes and the scanner, as index.ts
       // shares it, so a test can save the owner's key through Set up TMDB's
       // route after a keyless scan and the next lookup reads it.
@@ -115,6 +119,7 @@ export async function startEnrichmentServer(
           quickLook,
           undefined,
           collections,
+          breakScans,
         ),
         matchChoices: new MatchChoiceService(db, tmdbKeys, client, collections),
         trackMappings: new TrackMappingService(
@@ -126,7 +131,7 @@ export async function startEnrichmentServer(
       };
     },
   });
-  return { server, db, tmdb, dependencies };
+  return { server, db, tmdb, dependencies, breakDetector };
 }
 
 /** Scans the fixture root through the routes and waits for the job to end. */
@@ -217,6 +222,7 @@ function enrichmentScanner(
   quickLook: Pick<QuickLookService, "forget">,
   prober: MediaProber = metadataProber(ROOT, probeFailures, durations),
   collections: AskedMaintenance = new RecordingCollectionMaintenance(),
+  breakScans: typeof idleBreakScans = idleBreakScans,
 ): CatalogScanner {
   let time = 1_704_067_200_000;
   return new CatalogScanner({
@@ -240,7 +246,7 @@ function enrichmentScanner(
     writer: new CatalogScanWriter(db),
     schedules: { ensureAllEnabled: async () => {} },
     removals: { purge: async () => {} },
-    breakScans: idleBreakScans,
+    breakScans,
     metadataRefresh: new IdleMetadataRefresh(),
     quickLook,
     collections,

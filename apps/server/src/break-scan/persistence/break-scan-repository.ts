@@ -13,6 +13,7 @@ import {
   jsonIdList,
   parameterChunks,
 } from "../../database/writes/parameter-chunks.js";
+import { isShow } from "../../media-items/persistence/item-conditions.js";
 import { saveUnreadChapters } from "../../media-items/persistence/media-chapters.js";
 import type {
   AskedFiles,
@@ -310,7 +311,7 @@ export class BreakScanRepository {
         .select("id")
         .where("id", "=", mediaItemId)
         .where("removed_at", "is", null)
-        .where("effective_clip_type", "=", "show")
+        .where(isShow)
         .executeTakeFirst();
       if (item === undefined) return false;
       const last = await findLastCheck(trx, mediaItemId);
@@ -358,7 +359,7 @@ export class BreakScanRepository {
       .selectFrom("media_items")
       .select("id")
       .where("id", "in", jsonIdList(mediaItemIds))
-      .where("effective_clip_type", "!=", "show")
+      .where((eb) => eb.not(isShow(eb)))
       .execute();
     return new Set(rows.map(({ id }) => id));
   }
@@ -384,8 +385,9 @@ export class BreakScanRepository {
 
   /**
    * Saves how a check ended in one transaction, and with it whether its request
-   * is over, as `saveCheck` decides. Nothing is written once the item was
-   * removed.
+   * is over, as `saveCheck` decides. Nothing is stored once the item was
+   * removed or is no show any more: its check was about to be stopped, so it
+   * gets its try back like any that was.
    *
    * What was found counts only for the file the check started with, so a file a
    * scan cataloged anew meanwhile is recorded as changed. A scan that only
@@ -415,8 +417,9 @@ export class BreakScanRepository {
         ])
         .where("id", "=", mediaItemId)
         .where("removed_at", "is", null)
+        .where(isShow)
         .executeTakeFirst();
-      if (item === undefined) return;
+      if (item === undefined) return giveBackTry(trx, mediaItemId);
       const hasSameFacts =
         item.duration_ms === facts.durationMs &&
         item.has_audio === toSqliteBoolean(facts.hasAudio);

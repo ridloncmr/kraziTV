@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { access, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { SystemRuntime } from "@krazitv/signal";
@@ -36,11 +36,12 @@ async function setUp(overrides: Partial<Insertable<MediaItemTable>> = {}) {
     .insertInto("media_items")
     .values(itemFixtureAt("a", path, overrides))
     .execute();
+  const runtime = new SystemRuntime();
   const composed = composeBreakScans({
     db,
     mediaItems: new MediaItemRepository(db),
     log: pino({ level: "silent" }),
-    runtime: new SystemRuntime(),
+    runtime,
     ffmpegPath: ffmpeg.path,
     probe: { ffprobePath: ffprobe.path, timeoutMs: 60_000 },
     isScanning: () => false,
@@ -57,7 +58,7 @@ async function setUp(overrides: Partial<Insertable<MediaItemTable>> = {}) {
     }
     return new Set(await ffmpeg.priorities());
   };
-  return { ...composed, path, ffmpeg, ffprobe, priorities };
+  return { ...composed, runtime, path, ffmpeg, ffprobe, priorities };
 }
 
 // Only Linux has a drive priority to give way with.
@@ -83,6 +84,61 @@ describe.runIf(process.platform === "linux")("composeBreakScans", () => {
     breakScans.lookAgain();
 
     await expect(priorities()).resolves.toEqual(new Set(["idle"]));
+  });
+
+  it("asks FFmpeg for its version without waiting for a busy drive", async () => {
+    const { breakScans, ffmpeg } = await setUp();
+    // Fails on every file, and works all the same.
+    await writeFile(
+      ffmpeg.path,
+      `#!/bin/sh
+echo "$1 $(ionice)" >> "$0.log"
+[ "$1" = -version ] || exit 1
+echo "ffmpeg version 6.1"
+`,
+    );
+    try {
+      await breakScans.request("a");
+      await vi.waitFor(async () =>
+        expect(await ffmpeg.priorities()).toHaveLength(2),
+      );
+    } finally {
+      await breakScans.shutdown();
+    }
+
+    const [decode, version] = await ffmpeg.priorities();
+    expect(decode).toMatch(/ idle$/);
+    expect(version).toMatch(/^-version /);
+    expect(version).not.toMatch(/ idle$/);
+  });
+
+  it("does not take the wait for FFmpeg's version for a decode", async () => {
+    const { breakScans, runtime, ffmpeg } = await setUp();
+    const asked = `${ffmpeg.path}.asked`;
+    try {
+      await writeFile(ffmpeg.path, "#!/bin/sh\nexit 127\n");
+      await breakScans.request("a");
+      await vi.waitFor(() =>
+        expect(breakScans.progress().cannotUseFfmpeg).toBe(true),
+      );
+
+      // Fails on the file at once, and then never says its version.
+      await writeFile(
+        ffmpeg.path,
+        `#!/bin/sh
+[ "$1" = -version ] || exit 1
+touch "${asked}"
+exec sleep 60
+`,
+      );
+      await breakScans.request("a");
+      await vi.waitFor(() => access(asked));
+      const later = Date.now() + 5_000;
+      vi.spyOn(runtime, "now").mockReturnValue(later);
+      expect(breakScans.progress().cannotUseFfmpeg).toBe(true);
+    } finally {
+      await breakScans.shutdown();
+    }
   });
 
   it("keeps previews at normal drive priority, since an owner waits for them", async () => {

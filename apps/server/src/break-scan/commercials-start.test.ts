@@ -1,16 +1,31 @@
+import { join } from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { send } from "../testing/api-requests.js";
+import {
+  send,
+  typeFolder,
+  waitForMembers,
+  waitForScan,
+} from "../testing/api-requests.js";
+import { collectionAssignment } from "../testing/assignment-bodies.js";
 import { FOUND, MINUTE } from "../testing/break-scan-setup.js";
 import { idOf, STAMP } from "../testing/break-scan-channel-setup.js";
-import { collectionMember } from "../testing/bucket-fixtures.js";
+import { collectionMember, itemMember } from "../testing/bucket-fixtures.js";
 import { putBucket } from "../testing/bucket-requests.js";
-import { insertTitledItems } from "../testing/catalog-fixtures.js";
+import { insertTitledItems, rootFixture } from "../testing/catalog-fixtures.js";
 import {
   assignmentFixture,
   assignmentMemberFixture,
   channelFixture,
 } from "../testing/channel-fixtures.js";
+import { PROBE_RESULT } from "../testing/discovery-fixtures.js";
+import {
+  idOf as itemIdOf,
+  ROOT,
+  scanThroughRoutes,
+  startEnrichmentServer,
+} from "../testing/enrichment-scan.js";
 import {
   insertCollectionOfItems,
   seedScheduleScenario,
@@ -71,6 +86,79 @@ async function setUp() {
   return { server, dependencies, breakDetector, status, checked };
 }
 
+describe("a file added to a show on a channel with commercials", () => {
+  it.each(["scan", "new_files"])(
+    "is checked after the next media scan (kind: %s), with nothing else done and no other file decoded again",
+    async (kind) => {
+      const files = ["Shows/e1.mkv", "Shows/e2.mkv", "Ads/cola.mkv"];
+      const { server, breakDetector } = await startEnrichmentServer({
+        files,
+        durations: new Map(
+          [1, 2, 3].map((episode) => [`Shows/e${episode}.mkv`, 22 * MINUTE]),
+        ),
+      });
+      breakDetector.loudnessLufs = -20;
+      const { fileSize, fileModifiedAt } = PROBE_RESULT;
+      breakDetector.stamp = { fileSize, fileModifiedAt };
+      const checked = () => breakDetector.started.map(({ path }) => path);
+      /** Lets the nth check finish, and waits until nothing is left to check. */
+      const finish = async (count: number) => {
+        await vi.waitFor(() => expect(checked()).toHaveLength(count));
+        breakDetector.started[count - 1]?.resolve(FOUND);
+        await vi.waitFor(async () =>
+          expect((await send(server, "GET", "/break-scan")).body).toMatchObject(
+            { counts: { checked: count } },
+          ),
+        );
+      };
+      await scanThroughRoutes(server);
+      await typeFolder(server, "Ads", "commercial");
+      const create = async (url: string, body: object) => {
+        const created = await send(server, "POST", url, body);
+        expect(created.status).toBe(201);
+        return (created.body as { id: string }).id;
+      };
+      const show = await create("/media-collections", {
+        name: "Show",
+        criterion: {
+          kind: "folder",
+          mediaRootId: rootFixture.id,
+          path: join(ROOT, "Shows"),
+        },
+      });
+      const [e1, e2] = [
+        await itemIdOf(server, "Shows/e1.mkv"),
+        await itemIdOf(server, "Shows/e2.mkv"),
+      ];
+      await waitForMembers(server, show, [e1, e2]);
+      const channel = await create("/channels", { number: "5", name: "Five" });
+      await create(
+        `/channels/${channel}/programming-assignments`,
+        collectionAssignment(show),
+      );
+      await putBucket(server, `/channels/${channel}/buckets/commercial`, [
+        itemMember(await itemIdOf(server, "Ads/cola.mkv")),
+      ]);
+      await finish(1);
+      await finish(2);
+
+      files.push("Shows/e3.mkv");
+      await send(server, "POST", `/media-roots/${rootFixture.id}/scan`, {
+        kind,
+      });
+      await expect(waitForScan(server, rootFixture.id)).resolves.toMatchObject({
+        phase: "completed",
+        summary: { breakCheckCount: 1 },
+      });
+      await finish(3);
+
+      expect(checked().at(-1)).toBe(join(ROOT, "Shows/e3.mkv"));
+      expect(new Set(checked()).size).toBe(3);
+      expect(breakDetector.measured).toHaveLength(1);
+    },
+  );
+});
+
 describe("a channel's commercials", () => {
   it("start the check of its shows, soonest to air first, and of no other channel's", async () => {
     const { server, breakDetector, status, checked } = await setUp();
@@ -113,6 +201,8 @@ describe("a channel's commercials", () => {
 
     breakDetector.started[0]?.resolve(FOUND);
     await vi.waitFor(() => expect(checked()).toEqual(["other", "item-002"]));
+    breakDetector.started[1]?.resolve(FOUND);
+    await vi.waitFor(() => expect(checked()).toHaveLength(3));
     await expect(status()).resolves.toMatchObject({
       state: "running",
       hasStartedUnasked: true,
@@ -120,7 +210,7 @@ describe("a channel's commercials", () => {
   });
 
   it("wait for a media scan, and say what they will start after it", async () => {
-    const { server, dependencies, status } = await setUp();
+    const { server, dependencies, breakDetector, status } = await setUp();
     const scanning = vi
       .spyOn(dependencies.scanner, "isAnyRootScanning")
       .mockReturnValue(true);
@@ -133,6 +223,8 @@ describe("a channel's commercials", () => {
 
     scanning.mockRestore();
     dependencies.breakScans.lookAgain();
+    await vi.waitFor(() => expect(breakDetector.started).toHaveLength(1));
+    breakDetector.started[0]?.resolve(FOUND);
     await vi.waitFor(async () =>
       expect(await status()).toMatchObject({
         state: "running",

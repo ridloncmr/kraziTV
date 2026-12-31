@@ -1,4 +1,8 @@
-import type { ScheduledTask, TimerScheduler } from "../../../runtime/clock.js";
+import type {
+  DurationMs,
+  ScheduledTask,
+  TimerScheduler,
+} from "../../../runtime/clock.js";
 import type { LogContext } from "../../../runtime/signal-logger.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
 import type {
@@ -22,11 +26,13 @@ import { itemReadinessTimeout, prematureExit } from "./packaging-errors.js";
 export type ProcessBindingEvents = {
   /** The process produced usable output for the first time. */
   onReady(binding: ProcessBinding): void;
+  /** A ready process has written a picture too, so its encoder works. */
+  onPictureReady(binding: ProcessBinding): void;
   /** The process ended, cleanly or not, so the session no longer owns it. */
   onExited(binding: ProcessBinding): void;
   /** The process failed, exited before usable output, or missed its readiness timeout. */
   onFailed(binding: ProcessBinding, error: unknown): void;
-  /** The watched process stayed silent past the stall timeout. */
+  /** The watched process stayed silent past the stall timeout, before or after usable output. */
   onStalled(binding: ProcessBinding): void;
 };
 
@@ -51,6 +57,8 @@ type ProcessBindingOptions = {
   /** Where a live process's packets go: the broadcast. */
   output: PacketSink;
   inspector: OutputReadinessInspector;
+  /** Decides when the output holds a picture, which sound alone never does. */
+  pictureInspector: OutputReadinessInspector;
   timers: TimerScheduler;
   /** None for a process only the worker's startup timeout bounds. */
   readinessTimeout: ReadinessTimeout | undefined;
@@ -71,7 +79,8 @@ export class ProcessBinding {
   readonly item: SignalPlayoutItem;
   readonly plan: PackagingPlan;
   readonly role: ProcessRole;
-  private readonly covers: ItemFailure | undefined;
+  /** Why a stand-in covers its item; none in any other role. */
+  readonly covers: ItemFailure | undefined;
   readonly forwarder: MpegTsPacketForwarder;
   readonly context: LogContext;
   /** Whether it started as a preparation, its output held for a commit. */
@@ -84,7 +93,8 @@ export class ProcessBinding {
   discarded = false;
   /** Why the process ended or stayed silent before its commit, which that commit reports. */
   failure: unknown;
-  private usableOutputSeen = false;
+  /** Whether it ever produced usable output, which tells a stall from a slow start. */
+  usableOutputSeen = false;
   /** Whether output still goes through the readiness inspector. */
   private inspecting = true;
   /**
@@ -100,6 +110,8 @@ export class ProcessBinding {
   private stallTimer: ScheduledTask | undefined;
   private readonly readinessTimeout: ReadinessTimeout | undefined;
   private readonly inspector: OutputReadinessInspector;
+  /** None once a picture was reported, or no longer matters. */
+  private pictureInspector: OutputReadinessInspector | undefined;
   private readonly timers: TimerScheduler;
   private readonly stallTimeoutMs: number;
   private readonly events: ProcessBindingEvents;
@@ -122,6 +134,7 @@ export class ProcessBinding {
     this.context = itemContext(options.item);
     this.readinessTimeout = options.readinessTimeout;
     this.inspector = options.inspector;
+    this.pictureInspector = options.pictureInspector;
     this.timers = options.timers;
     this.stallTimeoutMs = options.stallTimeoutMs;
     this.events = options.events;
@@ -158,12 +171,44 @@ export class ProcessBinding {
     });
   }
 
-  /** Makes a prepared process live: what it held goes to `output`, then everything after. */
-  commit(output: PacketSink): void {
+  /**
+   * Makes a prepared process live: what it held goes to `output`, then
+   * everything after. One with nothing usable yet inherits the broadcast's
+   * silence so far, `silentMs`, because the viewer has been playing down what
+   * they hold since then and not since the boundary (ADR 0020).
+   */
+  commit(output: PacketSink, silentMs: DurationMs): void {
     this.committed = true;
     this.held?.release(output);
     this.held = undefined;
-    this.watchForStall();
+    this.watching = true;
+    this.restartStallTimer(this.usableOutputSeen ? 0 : silentMs);
+  }
+
+  /**
+   * Counts the process as stalled in `delayMs` instead, for one that ended: the
+   * session knows how long what it sent lasts. Does nothing off the air.
+   */
+  stallIn(delayMs: DurationMs): void {
+    this.restartStallTimer(this.stallTimeoutMs - delayMs);
+  }
+
+  /**
+   * Hides a stalled process behind its stand-in, sending what it writes to
+   * `gate`. It has the rest of its airtime to recover, so no timer runs, but
+   * its output is still judged: one that had not opened yet may be ready later.
+   */
+  setAside(gate: PacketSink): void {
+    this.cancelStallWatch();
+    this.cancelReadinessTimers();
+    this.forwarder.redirect(gate);
+  }
+
+  /** Returns a set-aside process to the broadcast, watched for silence again. */
+  rejoin(output: PacketSink): void {
+    this.forwarder.redirect(output);
+    this.watching = true;
+    this.restartStallTimer();
   }
 
   /**
@@ -178,6 +223,7 @@ export class ProcessBinding {
   release(onStopFailure: (error: unknown) => void): Promise<void> {
     this.cancelReadiness();
     this.cancelStallWatch();
+    this.pictureInspector = undefined;
     this.forwarder.detach();
     this.held?.discard();
     return this.process.stop({ force: !this.committed }).catch(onStopFailure);
@@ -186,19 +232,7 @@ export class ProcessBinding {
   /** Stops judging readiness, once the process's readiness no longer matters. */
   cancelReadiness(): void {
     this.inspecting = false;
-    this.readinessTimer?.cancel();
-    this.readinessTimer = undefined;
-    this.silenceTimer?.cancel();
-    this.silenceTimer = undefined;
-  }
-
-  /**
-   * Times silence while the process airs. Every chunk restarts the timer, and
-   * silence counts only once usable output was seen.
-   */
-  watchForStall(): void {
-    this.watching = true;
-    this.restartStallTimer();
+    this.cancelReadinessTimers();
   }
 
   /** Stops timing silence, once the process no longer airs. */
@@ -210,8 +244,8 @@ export class ProcessBinding {
 
   /** Judges readiness from each chunk until it is settled, and restarts the stall timer. */
   private readonly observe = (chunk: Buffer | Uint8Array | string): void => {
+    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
     if (this.inspecting) {
-      const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
       if (this.inspector.observe(bytes)) {
         this.usableOutputSeen = true;
         this.cancelReadiness();
@@ -220,8 +254,20 @@ export class ProcessBinding {
         this.restartSilenceTimer();
       }
     }
+    if (this.pictureInspector?.observe(bytes) && this.usableOutputSeen) {
+      this.pictureInspector = undefined;
+      this.events.onPictureReady(this);
+    }
     this.restartStallTimer();
   };
+
+  /** Stops timing how long readiness takes, whether or not it is still judged. */
+  private cancelReadinessTimers(): void {
+    this.readinessTimer?.cancel();
+    this.readinessTimer = undefined;
+    this.silenceTimer?.cancel();
+    this.silenceTimer = undefined;
+  }
 
   /** Arms the silence timer afresh, for a process that must keep writing until it is ready. */
   private restartSilenceTimer(): void {
@@ -235,15 +281,25 @@ export class ProcessBinding {
     return this.timers.setTimeout(() => this.fail(itemReadinessTimeout()), ms);
   }
 
-  /** Arms the stall timer afresh when the process is watched and has produced usable output. */
-  private restartStallTimer(): void {
+  /**
+   * Arms the stall timer afresh when the process is watched, less any silence
+   * the viewer has already had. Before usable output only a prepared item is
+   * timed: a session's first process and a stand-in start cold, with nothing
+   * better to put in their place, so their readiness timeout bounds them.
+   */
+  private restartStallTimer(silentMs: DurationMs = 0): void {
     this.stallTimer?.cancel();
     this.stallTimer = undefined;
-    if (!this.watching || !this.usableOutputSeen) return;
-    this.stallTimer = this.timers.setTimeout(() => {
-      this.stallTimer = undefined;
-      this.events.onStalled(this);
-    }, this.stallTimeoutMs);
+    const timed =
+      this.usableOutputSeen || (this.prepared && this.role !== "stand_in");
+    if (!this.watching || !timed) return;
+    this.stallTimer = this.timers.setTimeout(
+      () => {
+        this.stallTimer = undefined;
+        this.events.onStalled(this);
+      },
+      Math.max(0, this.stallTimeoutMs - silentMs),
+    );
   }
 
   /**

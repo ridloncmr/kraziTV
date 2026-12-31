@@ -10,9 +10,12 @@ import { offAirSignalItem } from "../../../testing/off-air-signal-item.js";
 import { MarkerReadinessInspector } from "../../../testing/marker-readiness-inspector.js";
 import { packagingPlan } from "../../../testing/packaging-plan.js";
 import { RecordingLogger } from "../../../testing/recording-logger.js";
+import { transportPacket } from "../../../testing/transport-packet.js";
 import { settlePromises } from "../../../testing/settle-promises.js";
 import { FfmpegProcess } from "../../process/ffmpeg-process.js";
 import type { ReadinessTimeout } from "./contracts.js";
+import { MpegTsBacklogInspector } from "../../mpeg-ts/mpeg-ts-backlog-inspector.js";
+import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 import { ProcessBinding } from "./process-binding.js";
 
 const READINESS_TIMEOUT_MS = 1_000;
@@ -44,11 +47,13 @@ const createHarness = (
     held: undefined,
     output: { write: () => undefined },
     inspector: new MarkerReadinessInspector(),
+    pictureInspector: new MpegTsBacklogInspector(1, timers, Infinity),
     timers,
     readinessTimeout,
     stallTimeoutMs: STALL_TIMEOUT_MS,
     events: {
       onReady: () => events.push("ready"),
+      onPictureReady: () => events.push("picture"),
       onExited: () => events.push("exited"),
       onFailed: (_binding, error) =>
         events.push(`failed:${String(failureReason(error))}`),
@@ -113,6 +118,23 @@ describe("ProcessBinding", () => {
 
     timers.advanceBy(STALL_TIMEOUT_MS);
     expect(events).toEqual(["ready", "exited", "stalled"]);
+  });
+
+  it("reports a picture once, and only after the output is usable", async () => {
+    const { child, events } = createHarness();
+    const keyframe = transportPacket({ pid: VIDEO_PID, keyframe: true });
+
+    child.writeStdout(transportPacket({ pid: 257, pesStart: true }));
+    child.writeStdout(keyframe);
+    await settlePromises();
+    expect(events).toEqual([]);
+
+    const usable = transportPacket();
+    usable.write("usable-output", 20);
+    child.writeStdout(usable);
+    child.writeStdout(keyframe);
+    await settlePromises();
+    expect(events).toEqual(["ready", "picture"]);
   });
 
   it("arms no stall timer once the session stops watching it", async () => {

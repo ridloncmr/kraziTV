@@ -28,6 +28,10 @@ const NEVER_CHECKED: ClipType[] = [
   "infomercial",
 ];
 
+type Check = Awaited<
+  ReturnType<Awaited<ReturnType<typeof setUpBreakScanChannel>>["started"]>
+>;
+
 /** Starts the channel setup, where "a" and "b" are to be checked unasked. */
 async function setUp() {
   const context = await setUpBreakScanChannel();
@@ -306,6 +310,38 @@ describe("BreakScanService, with a check under way as types change", () => {
       expect(context.log.lines).toEqual([]);
     },
   );
+});
+
+describe("BreakScanService, with a check that ends as its file becomes a clip", () => {
+  it.each([
+    ["found breaks", (check: Check) => check.resolve(FOUND)],
+    ["failed", (check: Check) => check.reject(failure())],
+  ])("stores nothing and counts no try when it %s", async (_, end) => {
+    const context = await setUp();
+    const { service, breaks } = context;
+    const barrier = createBarrier();
+    const finish = breaks.finish.bind(breaks);
+    vi.spyOn(breaks, "finish").mockImplementationOnce(async (...given) => {
+      await barrier.wait();
+      return finish(...given);
+    });
+    service.lookAgain();
+    end(await context.started(1));
+    await barrier.reached;
+
+    // The type is stored, but the service has not been told to look again.
+    await context.setItem("a", { effective_clip_type: "commercial" });
+    barrier.release();
+
+    // The next file starts only once the first one's end was handled.
+    await context.started(2);
+    expect(await context.scanRows()).toMatchObject([
+      { media_item_id: "a", state: "unchecked", tries: 0 },
+      { media_item_id: "b" },
+    ]);
+    expect(await context.candidates()).toEqual([]);
+    await service.shutdown();
+  });
 });
 
 describe("BreakScanOverview, with files that are no shows", () => {

@@ -55,23 +55,22 @@ export function composeBreakScans({
     log.warn({ err }, "Could not lower the priority of FFmpeg or ffprobe");
   const spawner = new NodeProcessSpawner({ lowPriority: { onFailure } });
   // Only what a check decodes, clips' loudness included: an owner waits for a
-  // preview, and reading chapters has a short time limit, so neither may wait
-  // for a busy drive to rest.
-  const decodingSpawner = new NodeProcessSpawner({
-    lowPriority: { onFailure, yieldsDrive: true },
-  });
+  // preview, and reading chapters or asking FFmpeg for its version has a short
+  // time limit, so none of these may wait for a busy drive to rest.
+  const decoding = {
+    ffmpegPath,
+    spawner: new NodeProcessSpawner({
+      lowPriority: { onFailure, yieldsDrive: true },
+    }),
+    versionSpawner: spawner,
+  };
   const now = () => runtime.now();
   const breakScans = new BreakScanService({
     breaks: new BreakScanRepository(db),
-    detect: (path, facts, stop) =>
-      detectBreaks(path, facts, { ffmpegPath, spawner: decodingSpawner }, stop),
-    measureLoudness: (path, facts, stop) =>
-      detectSilences(
-        path,
-        facts,
-        { ffmpegPath, spawner: decodingSpawner },
-        stop,
-      ),
+    detect: (path, facts, stop, onRunFailed) =>
+      detectBreaks(path, facts, { ...decoding, onRunFailed }, stop),
+    measureLoudness: (path, facts, stop, onRunFailed) =>
+      detectSilences(path, facts, { ...decoding, onRunFailed }, stop),
     readChapters: (path, signal) =>
       readChapters(path, { ...probe, spawner }, signal),
     readState: readFileState,

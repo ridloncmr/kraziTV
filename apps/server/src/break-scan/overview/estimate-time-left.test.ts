@@ -39,6 +39,40 @@ describe("estimateTimeLeft", () => {
     expect(estimateTimeLeft([show], newestFirst, 1)).toBe(20_000);
   });
 
+  it("takes at least as long as the longest file left, which only one place can check", () => {
+    const recent = [...finished(show, 10, 1), ...finished(movie, 10, 3)];
+    const airing = [movie];
+    const everything = [movie, show, show, show, show, show];
+
+    expect(estimateTimeLeft(airing, recent, 4)).toBe(300_000);
+    expect(estimateTimeLeft(everything, recent, 4)).toBe(300_000);
+  });
+
+  it("goes by the time a file takes, not its length, to find the longest", () => {
+    const longShow = { durationMs: 120 * MINUTE, isMovie: false };
+    const recent = [...finished(show, 10, 1), ...finished(movie, 10, 3)];
+
+    expect(estimateTimeLeft([longShow, movie], recent, 2)).toBe(300_000);
+  });
+
+  it("shares many files among the places, however long one of them is", () => {
+    const recent = [...finished(show, 10, 1), ...finished(movie, 10, 3)];
+    const shows = Array.from({ length: 100 }, () => show);
+
+    expect(estimateTimeLeft([movie, ...shows], recent, 4)).toBe(575_000);
+  });
+
+  it("never falls as more files are counted in", () => {
+    const recent = [...finished(show, 10, 1), ...finished(movie, 10, 3)];
+    const left = [show, movie, show, show, movie, ...Array(20).fill(show)];
+
+    const estimates = left.map(
+      (_, index) => estimateTimeLeft(left.slice(0, index + 1), recent, 4) ?? 0,
+    );
+
+    expect(estimates).toEqual(estimates.toSorted((a, b) => a - b));
+  });
+
   it("does not share the last file among places it cannot fill", () => {
     expect(estimateTimeLeft([show], finished(show, 10, 1), 6)).toBe(20_000);
   });

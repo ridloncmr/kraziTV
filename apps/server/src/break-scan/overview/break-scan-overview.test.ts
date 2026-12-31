@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MediaItemRepository } from "../../media-items/persistence/media-item-repository.js";
-import { setUpBreakScanChannel } from "../../testing/break-scan-channel-setup.js";
+import {
+  setUpBreakScanChannel,
+  STAMP,
+} from "../../testing/break-scan-channel-setup.js";
 import {
   failure,
   FOUND,
@@ -125,6 +128,7 @@ describe("BreakScanOverview.status", () => {
     await expect(overview.status()).resolves.toEqual({
       state: "nothing_to_check",
       hasStartedUnasked: false,
+      cannotUseFfmpeg: false,
       uncheckedShows: { count: 0, channelNumber: null },
       counts: { checking: 0, up_next: 0, checked: 0, failed: 0 },
       waiting: { forRetry: 0, forFile: 0 },
@@ -160,6 +164,63 @@ describe("BreakScanOverview.status", () => {
       counts: { checking: 0, up_next: 0, checked },
       totalCount: checked,
       lastFinishedAt: FIXTURE_TIME + MINUTE,
+    });
+  });
+
+  it("counts each list as the database's own rows do", async () => {
+    const context = await setUp();
+    const { overview, service, db } = context;
+    for (const id of ["c", "d"]) await context.addToChannel(id);
+    const ended = { ...STAMP, finished_at: FIXTURE_TIME, tries: 0 };
+    await db
+      .insertInto("media_break_scans")
+      .values([
+        {
+          ...ended,
+          media_item_id: "a",
+          state: "checked",
+          rules_version: 1,
+          took_ms: MINUTE,
+        },
+        {
+          ...ended,
+          media_item_id: "b",
+          state: "failed",
+          failure_reason: "FFmpeg failed",
+          tries: 2,
+        },
+      ])
+      .execute();
+    service.lookAgain();
+    await context.started(1);
+
+    // A check under way has counted its try; a file in line has no row yet.
+    const rows = await db
+      .selectFrom("media_collection_items as members")
+      .leftJoin(
+        "media_break_scans as scans",
+        "scans.media_item_id",
+        "members.media_item_id",
+      )
+      .select(["scans.state", "scans.tries"])
+      .execute();
+    const having = (state: string | null) =>
+      rows.filter((row) => row.state === state).length;
+    const { counts, totalCount } = await overview.status();
+    expect(counts).toEqual({
+      checking: having("unchecked"),
+      up_next: having(null),
+      checked: having("checked"),
+      failed: having("failed"),
+    });
+    expect(counts).toEqual({ checking: 1, up_next: 1, checked: 1, failed: 1 });
+    // What could not be checked is left out, so that progress can reach its end.
+    expect(totalCount).toBe(3);
+    await context.listed({
+      checking: ["c"],
+      up_next: ["d"],
+      checked: ["a"],
+      failed: ["b"],
     });
   });
 
@@ -339,6 +400,27 @@ describe("BreakScanOverview.status, estimating", () => {
     await expect(overview.status()).resolves.toMatchObject({
       nextDayMsLeft: MINUTE,
       allMsLeft: 3 * MINUTE,
+    });
+  });
+
+  it("never has everything ready before the next day's shows, also with a long one part done", async () => {
+    const context = await setUp(4);
+    const { overview, service, clock } = context;
+    await context.finishOthers(TEN);
+    // The fixture's two hours take a minute, so this takes ten.
+    await context.setItem("a", { duration_ms: 20 * HOUR });
+    await context.airs("a", 1);
+    const estimates = { nextDayMsLeft: 10 * MINUTE, allMsLeft: 10 * MINUTE };
+    await service.pause();
+    await expect(overview.status()).resolves.toMatchObject(estimates);
+
+    await service.resume();
+    await context.started(2);
+    clock.advance(3 * MINUTE);
+
+    await expect(overview.status()).resolves.toMatchObject({
+      counts: { checking: 2, up_next: 0 },
+      ...estimates,
     });
   });
 
@@ -1092,9 +1174,12 @@ describe("BreakScanOverview, read every second", () => {
         progress: () => ({
           isPaused: false,
           hasStartedUnasked: false,
+          cannotUseFfmpeg: false,
           isScanning: false,
           maxRunning: 1,
           running: new Map(),
+          hasLoudnessLeft: false,
+          isMeasuringLoudness: false,
           missingIds: new Set(),
           unreadableRootIds: [],
         }),

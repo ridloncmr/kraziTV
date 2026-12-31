@@ -9,6 +9,8 @@ import {
   type ProgramSignalItem,
 } from "./program-signal-item.js";
 import { RecordingLogger } from "./recording-logger.js";
+import { settlePromises } from "./settle-promises.js";
+import { transportPacket } from "./transport-packet.js";
 
 /** A program joined a quarter second in, with a path no log may carry. */
 export const initialItem = (
@@ -57,6 +59,28 @@ export const createPackagerHarness = (
   });
 
   return { child, spawner, timers, logger, packager };
+};
+
+/** One whole packet that also counts as usable output, naming who wrote it. */
+export const usablePacket = (writer: string): Buffer => {
+  const packet = transportPacket();
+  packet.write(`usable-output ${writer}`, 20);
+  return packet;
+};
+
+/** Lets a child write, and the session act on it. */
+export const write = async (
+  process: FakeProcess,
+  output: string | Buffer,
+): Promise<void> => {
+  process.writeStdout(output);
+  await settlePromises();
+};
+
+/** Ends a child as FFmpeg ends on media it cannot read, and lets the session act on it. */
+export const fail = async (process: FakeProcess): Promise<void> => {
+  process.exit({ code: 1, signal: null });
+  await settlePromises(3);
 };
 
 /** The video encoder an FFmpeg process was started with. */

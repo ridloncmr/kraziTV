@@ -158,7 +158,7 @@ export type PictureSizeFilter = "4k" | "1080p" | "720p" | "sd";
 export type ShapeFilter = "widescreen" | "4:3";
 
 /**
- * What is known of a file's breaks: it has one good enough to use, a check
+ * What is known of a show's breaks: it has one good enough to use, a check
  * found none, its chapter marks serve in place of a check, or no check of it as
  * it is now has succeeded and it has too few marks to do without.
  */

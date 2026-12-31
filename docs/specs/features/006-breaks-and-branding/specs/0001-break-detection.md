@@ -1,6 +1,7 @@
 # Break Detection
 
-Status: Draft
+Status: Implemented. The 70% accuracy target was missed, and the owner's
+verdict on the short video is open.
 
 ## Problem
 
@@ -153,6 +154,7 @@ The top says what is happening:
 | State            | Words                                                                             |
 | ---------------- | --------------------------------------------------------------------------------- |
 | Running          | **Looking for breaks**: 1,204 of 12,455 files checked                             |
+| Measuring clips  | **Measuring how loud commercials and other clips are**                            |
 | Waiting          | **Waiting for a media scan to finish**                                            |
 | Paused           | **Paused**: 11,251 files left                                                     |
 | Nothing to do    | **All caught up**: 12,455 files checked, last one today at 3:12 PM                |
@@ -163,6 +165,10 @@ The top says what is happening:
   have finished to tell, both read **Working out how long this will take…**.
 - **Pause** and **Resume**. A pause lasts through a restart. The files in
   progress start over on resume.
+- Measuring clips for loudness goes ahead of the shows in line. The top says so
+  while nothing else is worked on, followed by the files checked if any show or
+  movie is in line, and **Pause** is there even when none is. Clips are in no list
+  or count, and Gregg says nothing of them.
 - One standing sentence sets expectations: **This can take days for a large
   library and keeps your processor busy. Faster computers finish sooner, and
   your channels keep playing.**
@@ -182,6 +188,12 @@ Below, four tabs, each with a count and a search field:
   only such files left, nothing is being checked, and the top reads **Nothing can
   be checked right now**: 12 files checked, in place of **All caught up**, which
   would sound finished while thousands wait on an unplugged drive.
+- While FFmpeg does not work, the top reads **Nothing can be checked right now**
+  too, unless it is paused. In place of the estimates it says why: **kraziTV
+  can't use FFmpeg, the program it checks files with. It may be missing or
+  damaged. Files stay in line until it works. The server log says what went
+  wrong.** While it waits for a media scan it says only that. Every file keeps its place in Up next, one the owner asked for too.
+  It says so no longer once FFmpeg has run on a file for a few seconds.
 - **Check next** on an Up next row moves it to the front.
 - **Check again** on a Checked row checks that one file again, as below.
 - Skipped files are listed under **Uses chapter marks**, where the button reads
@@ -202,6 +214,8 @@ the sentence says it plainly too.
   only its action and ✕, and never keeps the tray icon. The balloon then stays
   until the owner closes it, even if the work ends first: nobody may have been
   there to read it. Only pausing closes it, so the second can take its place.
+- The first waits until FFmpeg has started on a file, so it is never spent while
+  nothing can be checked.
 - With more than one channel with commercials, the second says "some channels"
   in place of "channel 12".
 - Both open only while no media scan or lookup runs, after which an earlier
@@ -238,7 +252,11 @@ on a file that has not been checked yet, so the owner need not wait.
 **Check again** puts the file ahead of everything waiting, and it starts as soon
 as a place is free. It runs even while Break Finder is paused, and the rest stay
 paused. It still waits for a media scan. The dialog shows **Looking for breaks**
-until it finishes, then the new results. The old breaks stay in use until then,
+until it finishes, then the new results. While FFmpeg does not work it says
+**Nothing can be checked right now** and why, in Break Finder's words, and the
+button stays usable, since pressing it tries at once. During a media scan it
+does not name FFmpeg: after a press it says the check starts once no media scan
+is running, and opened again it says the file is in line. The old breaks stay in use until then,
 and stay if the check fails.
 
 The owner's edits always win. A later scan never changes a point the owner set
@@ -251,7 +269,8 @@ changed after the owner edited it, the edits stay, and Break Finder marks the ro
 **File changed; check your breaks**, since a different cut may have moved them.
 
 Media Library's filter gains **Breaks**: **Has breaks**, **None found**,
-**Uses chapter marks**, and **Not checked**.
+**Uses chapter marks**, and **Not checked**. Ticking any of them lists shows and
+movies only, since nothing airs inside a clip or an infomercial.
 
 ## Technical Behavior
 
@@ -365,9 +384,10 @@ owner watches it once and names the numbers that felt wrong.
 
 The video's `key.json` says which clips are the 22 and which the 8. The two
 limits are judged apart. `scripts/break-accuracy/make-video.mjs` makes the video,
-and BRK-007 in the
+which is `/home/cmr/Videos/krazitv-break-check/breaks.mp4`. **Watch the video
+first**: BRK-007 in the
 [plan](../../../../implementation_plan/006-breaks-and-branding/0001-break-detection.md)
-says where it is and what an agent saw in it.
+gives an agent's opinion of single clips, which should not sway the owner's.
 
 Thirty clips show whether the detector is clearly bad. They do not prove an exact
 rate. That is acceptable because unsure points are never used and the owner can
@@ -452,6 +472,9 @@ Known limits of version 7:
   nothing trusted and the other silences never looked at. Two episodes in the
   run have only such short moments, but the run cannot say whether that is
   why.
+- **A movie checked before it was matched.** A file is checked as a show until
+  TMDB says it is a movie, so one matched only afterward may have silences never
+  looked at. It is not checked again by itself; **Check again** looks at them all.
 
 What could be tried next, none of it built:
 
@@ -540,6 +563,24 @@ What could be tried next, none of it built:
   waiting and no try is counted. The same goes for a file that is not on the
   disk while its root can be read: it is checked once it is back. A file that is
   there but cannot be read, as when kraziTV lacks permission, is a failed file.
+- **FFmpeg or ffprobe that does not work is not the file's fault either**, as when
+  it is missing, may not be run, lacks a library, is cut off, empty or built for
+  another processor, or the system is out of processes. How it ends does not tell,
+  so after a failure kraziTV asks it for its version, and one that has none could
+  get through no file. It asks at normal disk priority, since at idle priority a
+  busy drive could hold the answer back. An FFmpeg that gives no answer within 30
+  seconds counts as one that does not work. ffprobe has only what is left of its
+  own time limit to answer, so a late answer there counts a try against the file;
+  **Try again** brings back one that used up both. An FFmpeg that says nothing at all about a
+  file does not work either. A healthy check runs nothing more. No try is
+  counted, nothing is stored, and the file keeps its turn and the owner's request. No more checks
+  start; kraziTV tries again every ten minutes, or at once when the owner asks
+  for a file, and goes on by itself once FFmpeg works. A file that a working FFmpeg
+  cannot get through, or crashes on, is still a failed file.
+- **Known limit: an FFmpeg that gives its version but fails on every file**, such as
+  a build without the filters a check needs. kraziTV cannot tell that from bad
+  files, so they use up their tries and end under **Couldn't be checked**. Once
+  FFmpeg is mended, **Try again** brings each back.
 - A file that is no longer the one the catalog describes says so as its reason,
   counts no try, and is looked at again every hour without being decoded. It is
   checked once a media scan has read it or the old file is back. The owner's
@@ -548,9 +589,11 @@ What could be tried next, none of it built:
   or a stop for a channel that starts. A file that crashes the server therefore
   cannot do it forever.
 - **Time left** is the media minutes remaining, times the seconds each minute
-  has recently taken on this machine, divided by the files running at once. Shows
-  and movies have separate rates, since movies take longer. It needs 10 finished
-  files, uses the most recent 100, and is shown rounded, never to the second.
+  has recently taken on this machine, divided by the files running at once, but
+  never less than the longest file left takes alone, since one file cannot be
+  shared. A file part done counts in full. Shows and movies have separate rates,
+  since movies take longer. It needs 10 finished files, uses the most recent 100,
+  and is shown rounded, never to the second.
 - Break Finder polls while its window is visible, as the
   [catalog scan dialog](../../001-mvp/specs/0009-background-catalog-scans.md#polling)
   does.
@@ -598,17 +641,23 @@ Trust is derived from candidates and edits, never stored.
 
 ## Open Questions
 
+Carried forward. Nothing built waits for them.
+
 - Can listening get cheaper? It is now most of the scan.
-- Is a sudden drop in volume worth adding for shows with background noise through
-  their fades? The chapter mark
-  test found it behind only 27 of 426 misses.
 - Can a season's episodes help each other, since breaks fall at similar times?
-  70% is out of reach by tuning alone, so it may be worth trying.
+  70% is out of reach by tuning alone, so it may be worth trying. The owner's
+  reply to the [accuracy figures](#against-chapter-marks) decides.
+
+Answered: a sudden drop in volume is not worth adding by itself for shows with
+background noise through their fades. The chapter mark test found that noise
+behind only 27 of 426 misses.
 
 ## Acceptance Criteria
 
 - The detector passes both accuracy tests, and the owner's part is one video of
-  about 5 minutes.
+  about 5 minutes. **Not met.** On 2026-12-28 it found 22.3% of the episodes'
+  marks, against a target of 70% ([Accuracy](#against-chapter-marks)). The video
+  exists, and the owner's verdict on it is open.
 - On a generated fixture with fades to black, dark scenes with sound, and quiet
   scenes with a picture, only the silent fades are trusted.
 - A show or movie with enough usable chapter marks is never decoded unless the
@@ -633,15 +682,15 @@ Trust is derived from candidates and edits, never stored.
 - Changing the rules' version updates trust without decoding any file.
 - A break scan running at full speed causes no gap in a channel on the air.
   **Met on 2026-12-30** on the reference machine, whose drives honor idle
-  priority. `test:break-scan` passed whole, in one run of 24 minutes: ten minutes
-  of a channel alone, and ten beside a scan with previews being made. In both,
-  every delivery pause after the first five seconds was under 700 ms, the picture
-  was less than 2 s behind the schedule at the end, and no FFmpeg crashed. At most
-  two checks were running once the viewer had tuned in. The run did not print its
-  exact pauses.
-  The known limits under [Running](#running) still stand: on a drive that ignores
-  idle priority very large files can pause delivery, and the channel's own FFmpeg
-  can crash, most likely
+  priority. `test:break-scan` passed whole, in one run of 24 minutes: ten
+  minutes of a channel alone, and ten beside a scan with previews being made.
+  In both, every delivery pause after the first five seconds was under 700 ms,
+  counting a wait across a program boundary from the boundary; the picture
+  was less than 2 s behind the schedule at the end, and no FFmpeg crashed. At
+  most two checks were running once the viewer had tuned in. The run did not
+  print its exact pauses. The known limits under [Running](#running) still
+  stand: on a drive that ignores idle priority very large files can pause
+  delivery, and the channel's own FFmpeg can crash, most likely
   [because of the processor](../../../../knowledge_base/first-generation-ryzen-crashes.md).
 - A file added to a channel with commercials is checked after the next catalog
   scan with no other action, and no unchanged file is decoded again unless the
@@ -653,6 +702,8 @@ Trust is derived from candidates and edits, never stored.
 - A file that fails once is tried again without the owner and can still succeed.
   One that fails twice is not tried again until the owner asks or it changes.
 - Files on an unreadable media root use up no tries.
+- While FFmpeg is missing or damaged no file uses up a try, Break Finder says why
+  nothing is checked, and checking goes on by itself once it can.
 - A pause survives a restart, and resuming continues with the remaining files.
 - The owner can remove a trusted break, and no later scan brings it back.
 - Gregg announces the first automatic scan once. The paused reminder appears

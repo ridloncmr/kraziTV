@@ -5,15 +5,6 @@
     {
       "rule": "cross-package-copy",
       "files": [
-        "packages/media/src/testing/fake-process.ts",
-        "packages/signal/src/testing/fake-process.ts"
-      ],
-      "reason": "Each consumer keeps its own test doubles and fixtures because src/testing/ is not part of any package's build.",
-      "source": "docs/adrs/0011-shared-process-package.md"
-    },
-    {
-      "rule": "cross-package-copy",
-      "files": [
         "apps/server/src/break-scan/contracts.ts",
         "apps/web/src/http/contracts/break-scan.ts"
       ],
@@ -226,6 +217,7 @@
     {
       "rule": "shared-type-placement",
       "files": [
+        "apps/server/src/database/schema/channel-break-settings-table.ts",
         "apps/server/src/database/schema/channel-table.ts",
         "apps/server/src/database/schema/media-collection-table.ts",
         "apps/server/src/database/schema/media-item-source-hints-table.ts",

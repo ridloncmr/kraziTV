@@ -16,6 +16,15 @@ import {
 
 const BLACK_TAIL_VIDEO_FILTER = "tpad=stop_mode=add:stop=-1:color=black";
 
+// What a file cut off before its cataloged length gets, up to its airtime. A
+// black tail is only planned from that length, so nothing else fills the time,
+// and a viewer never gets it back (ADR 0020). It repeats the last frame, because
+// FFmpeg makes black even for a file with no frame left, which would then air
+// instead of the card held for it. FFmpeg writes all this as the file ends, about
+// three seconds ahead, which leaves the card ample time to follow it.
+const CUT_OFF_TAIL_VIDEO_FILTER = "tpad=stop_mode=clone:stop_duration=3.5";
+const CUT_OFF_TAIL_AUDIO_FILTER = "apad=pad_dur=3.5";
+
 // A card's text is this fraction of the canvas width, so the whole message
 // fits at every size: 64 pixels at 1920.
 const CARD_TEXT_FRACTION = 1 / 30;
@@ -26,7 +35,7 @@ const CARD_TEXT_FRACTION = 1 / 30;
 // server's 3 s lead and FFmpeg's own half-second burst, so a program airs the
 // same either way. It must stay under the session's five-second stall limit, or
 // a program that finishes early is taken for a stalled one (ADR 0018).
-const READ_AHEAD_MS = 3_500;
+export const READ_AHEAD_MS = 3_500;
 // The same with x264's lookahead off, where only its frame threads hold frames
 // back: 0.9 s on the reference machine. Kept short, because a program cut late
 // airs past the cut by however far it is ahead, and 2 s took that over a second.
@@ -157,7 +166,21 @@ function programArguments(
   const backlogMs = startsSession ? sessionBacklogMs(item) : 0;
   const zeroLatency = (startsSession && backlogMs === 0) || hasBlackTail;
   const burstMs = initialBurstMs(item, { backlogMs, leadMs, zeroLatency });
-  const pictureFilter = programVideoFilter(item, plan);
+  const outputSeconds = millisecondsToDecimalSeconds(
+    backlogMs + item.playDurationMs + item.blackTailMs,
+  );
+  // A generated stream never ends by itself, so it ends with the file's, which
+  // is held to the airtime by its own filter: with `-t` on both, `-shortest`
+  // drops a whole file's last frame when it ends just past the airtime.
+  const endsWithFile = generatedSources.length === 1 && !hasBlackTail;
+  const videoTail = hasBlackTail
+    ? BLACK_TAIL_VIDEO_FILTER
+    : endsWithFile && item.hasVideo
+      ? `${CUT_OFF_TAIL_VIDEO_FILTER},trim=duration=${outputSeconds}`
+      : CUT_OFF_TAIL_VIDEO_FILTER;
+  const audioTail = endsWithFile
+    ? `${CUT_OFF_TAIL_AUDIO_FILTER},atrim=duration=${outputSeconds}`
+    : CUT_OFF_TAIL_AUDIO_FILTER;
 
   return [
     "-hide_banner",
@@ -179,19 +202,17 @@ function programArguments(
     "-i",
     item.mediaPath,
     ...generatedSources.flatMap((source) => ["-f", "lavfi", "-i", source]),
-    "-t",
-    millisecondsToDecimalSeconds(
-      backlogMs + item.playDurationMs + item.blackTailMs,
-    ),
+    ...(endsWithFile ? ["-shortest"] : ["-t", outputSeconds]),
     "-map",
     videoStream,
     "-map",
     audioStream,
+    // A file cut off before this item's part of it has no picture to give, only
+    // generated silence. Failing then brings in the offline card (ADR 0020).
+    ...["-abort_on", "empty_output_stream"],
     ...encodedOutput(plan, {
       zeroLatency,
-      videoFilter: hasBlackTail
-        ? `${pictureFilter},${BLACK_TAIL_VIDEO_FILTER}`
-        : pictureFilter,
+      videoFilter: `${programVideoFilter(item, plan)},${videoTail}`,
       // `-re` paces input reads only, so the generated tail needs its own
       // wall-clock pacing. Pacing audio alone holds the interleaved video
       // too; a video `realtime` stage stacks with encoder buffering and can
@@ -201,7 +222,9 @@ function programArguments(
         ? item.hasAudio
           ? "apad,arealtime"
           : "arealtime"
-        : undefined,
+        : item.hasAudio
+          ? audioTail
+          : undefined,
     }),
   ];
 }

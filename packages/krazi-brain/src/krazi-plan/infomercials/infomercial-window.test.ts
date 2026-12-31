@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TimeWindow } from "../../calendar/contracts.js";
 import {
   findInfomercialNight,
+  fitsInfomercialWindow,
   isInfomercialWindowOpen,
 } from "./infomercial-window.js";
 
@@ -153,5 +154,18 @@ describe("the infomercial window on the night clocks go back", () => {
       "2026-04-04T14:45:00Z",
       "2026-04-04T18:30:00Z",
     );
+  });
+});
+
+describe("fitsInfomercialWindow", () => {
+  it.each([
+    ["02:00", "05:00", 180],
+    ["23:00", "05:00", 360],
+    ["00:01", "00:00", 24 * 60 - 1],
+  ])("takes up to the whole of %s to %s", (from, to, minutes) => {
+    const hours = window(from, to);
+
+    expect(fitsInfomercialWindow(minutes * MINUTE_MS, hours)).toBe(true);
+    expect(fitsInfomercialWindow(minutes * MINUTE_MS + 1, hours)).toBe(false);
   });
 });

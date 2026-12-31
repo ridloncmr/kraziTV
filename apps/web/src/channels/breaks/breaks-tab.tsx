@@ -9,9 +9,10 @@ import { BreakSettingsSection } from "./settings/break-settings-section.js";
 
 /**
  * The Breaks tab: a channel's six buckets, in the order the server lists
- * them, then the settings of the breaks they fill. A bucket saves each change as the owner makes it, and every write reads
- * all six again: only the read counts what can air, and a write that failed or
- * was never answered leaves unknown what is stored.
+ * them, then the settings of the breaks they fill. A bucket saves each change
+ * as the owner makes it, and every write reads all six again: only the read
+ * counts what can air, and a write that failed or was never answered leaves
+ * unknown what is stored.
  */
 export function BreaksTab({
   channelId,

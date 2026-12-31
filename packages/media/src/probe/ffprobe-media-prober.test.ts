@@ -198,6 +198,22 @@ describe("FfprobeMediaProber", () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it.each([126, 127])(
+      "reports code %i, of an ffprobe that never got going, as a spawn failure",
+      async (code) => {
+        const probe = createProber().probe(MEDIA_PATH);
+        await flush();
+        child.stderr.write("error while loading shared libraries\n");
+        child.exit({ code, signal: null });
+
+        const error = await probeError(probe);
+        expect(error.code).toBe("spawn_failed");
+        expect(error.message).toBe(
+          `ffprobe could not be started: ffprobe exited with code ${code}: error while loading shared libraries`,
+        );
+      },
+    );
+
     it("reports a non-zero exit with the last stderr line", async () => {
       const probe = createProber().probe(MEDIA_PATH);
       await flush();

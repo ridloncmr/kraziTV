@@ -61,6 +61,31 @@ describe("readChapters", () => {
   });
 
   it.each([
+    ["fails", { code: 1, signal: null }, "exited_with_error"],
+    ["writes nothing", { code: 0, signal: null }, "invalid_json"],
+  ])(
+    "blames ffprobe when it %s and has no version, and else the file",
+    async (_, exit, code) => {
+      const failure = expect(read()).rejects.toMatchObject({ code });
+      child.exit(exit);
+      await failure;
+
+      spawner.isProgramDamaged = true;
+      child = new FakeProcess();
+      spawner.enqueue(child);
+      const broken = expect(read()).rejects.toMatchObject({
+        code: "spawn_failed",
+        // The log is where an owner finds out what is wrong with it.
+        message: expect.stringMatching(
+          /^ffprobe could not be started: it does not work at all: asked for its version, it gave none within 30 seconds \(.+\)$/,
+        ),
+      });
+      child.exit(exit);
+      await broken;
+    },
+  );
+
+  it.each([
     ["timed_out", () => vi.advanceTimersByTimeAsync(30_000)],
     ["cancelled", async () => stop.abort()],
   ])("rejects as %s once ffprobe has closed", async (code, end) => {

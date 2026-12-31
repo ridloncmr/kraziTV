@@ -4,6 +4,7 @@ import { SegmentedProgressBar } from "../../controls/segmented-progress-bar/segm
 import type { BreakScanStatus } from "../../http/contracts/break-scan.js";
 import { useMutation } from "../../http/resources/use-resource.js";
 import {
+  CANNOT_USE_FFMPEG,
   estimateWords,
   HOW_CHECKING_STARTS,
   PAUSE_LABEL,
@@ -50,6 +51,16 @@ export function ProgressOverview({
   const left = filesLeft(status);
   const waiting = waitingWords(status);
   const isPaused = status.state === "paused";
+  // Clips to measure are work too, though they are not counted as left. Files
+  // that wait are checked once they can be, so a pause holds them as well.
+  const canPause =
+    (status.state !== "caught_up" && status.state !== "nothing_to_check") ||
+    waiting.length > 0;
+  // Nothing tries FFmpeg during a media scan, so it may have been mended by then.
+  const isFfmpegToBlame =
+    status.cannotUseFfmpeg &&
+    (status.state === "measuring_loudness" ||
+      (left > 0 && status.state !== "waiting_for_media_scan"));
   const { title, detail } = stateWords(status, new Date());
   return (
     <section className="break-overview">
@@ -59,8 +70,7 @@ export function ProgressOverview({
           {detail && `: ${detail}`}
         </p>
         <div className="row-actions">
-          {/* Files that wait are checked once they can be, so a pause holds them too. */}
-          {(isPaused || left > 0 || waiting.length > 0) && (
+          {canPause && (
             // Never disabled while it is sent, which would drop keyboard focus;
             // a second press meanwhile sends nothing.
             <button
@@ -97,16 +107,16 @@ export function ProgressOverview({
         message={asked}
       />
       {left > 0 && (
-        <>
-          <SegmentedProgressBar
-            label={PROGRESS_LABEL}
-            progress={{ value: status.counts.checked, max: status.totalCount }}
-          />
-          {estimateWords(status).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </>
+        <SegmentedProgressBar
+          label={PROGRESS_LABEL}
+          progress={{ value: status.counts.checked, max: status.totalCount }}
+        />
       )}
+      {isFfmpegToBlame && <p>{CANNOT_USE_FFMPEG}</p>}
+      {/* No time can be told while nothing gets done. */}
+      {left > 0 &&
+        !isFfmpegToBlame &&
+        estimateWords(status).map((line) => <p key={line}>{line}</p>)}
       {waiting.map((line) => (
         <p key={line}>{line}</p>
       ))}

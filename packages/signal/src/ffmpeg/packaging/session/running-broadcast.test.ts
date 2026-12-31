@@ -8,10 +8,11 @@ import { offAirSignalItem } from "../../../testing/off-air-signal-item.js";
 import {
   createPackagerHarness,
   initialItem,
+  fail,
   stopSession,
   VAAPI,
+  write,
 } from "../../../testing/packager-harness.js";
-import { settlePromises } from "../../../testing/settle-promises.js";
 import { transportPacket } from "../../../testing/transport-packet.js";
 import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 
@@ -61,19 +62,6 @@ const start = (
       return plan;
     },
   };
-};
-
-const write = async (
-  process: FakeProcess,
-  output: string | Buffer,
-): Promise<void> => {
-  process.writeStdout(output);
-  await settlePromises();
-};
-
-const fail = async (process: FakeProcess): Promise<void> => {
-  process.exit({ code: 1, signal: null });
-  await settlePromises(3);
 };
 
 describe("what a running session says it broadcasts", () => {
