@@ -1083,6 +1083,30 @@ describe("FfmpegSignalPackager", () => {
     await stopSession(session, standIn, offAirProcess);
   });
 
+  it("covers a clip that fails, and one whose file is missing, on its show's picture", async () => {
+    const [failedCard, missingCard] = [new FakeProcess(), new FakeProcess()];
+    const { child, packager, spawner } = createPackagerHarness(
+      [failedCard, missingCard],
+      { isMediaPresent: async () => false },
+    );
+    const { sourceFacts, sourceHints } = cartoon();
+    // Unknown facts of its own, so without its show it would air at 1080p.
+    const clip = initialItem({ canvasSource: { sourceFacts, sourceHints } });
+    const session = packager.start(clip, DEFAULT_BROADCAST_PROFILE);
+
+    child.exit({ code: 1, signal: null });
+    await child.exited;
+    await flushMicrotasks(2);
+    await session.prepare({ ...clip, mediaItemId: "media-2" });
+
+    expect(spawner.spawnCalls).toHaveLength(3);
+    for (const { args } of spawner.spawnCalls.slice(1)) {
+      expect(args.join(" ")).toContain("text=Programming offline");
+      expect(args).toContain(CARTOON_BLACK);
+    }
+    await stopSession(session, failedCard, missingCard);
+  });
+
   it("keeps a surround session in 5.1 through its stand-in", async () => {
     const standIn = new FakeProcess();
     const { child, packager, spawner } = createPackagerHarness([standIn]);

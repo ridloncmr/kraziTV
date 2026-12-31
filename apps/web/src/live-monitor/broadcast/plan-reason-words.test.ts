@@ -108,6 +108,12 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
       "The off-air card keeps the size and frame rate of what aired before it.",
     ],
   ],
+  show_canvas: [
+    [
+      { rule: "show_canvas" },
+      "A break follows the shape and frame rate of the show it belongs to.",
+    ],
+  ],
   deinterlace: [
     [
       { rule: "deinterlace", because: "header" },
@@ -200,6 +206,18 @@ it("credits Play it safe, not the channel's setting, for the fixed size it cause
   ).toEqual([
     "You marked this file Play it safe.",
     "Play it safe fits the picture to the channel's full size.",
+  ]);
+});
+
+it("says why a break may air smaller than its show", () => {
+  expect(
+    wordsFor([
+      { rule: "ceiling_unavailable", saved: 1440 },
+      { rule: "show_canvas" },
+    ]),
+  ).toEqual([
+    "The channel's saved Picture size is not available now, so it airs at 1080p at most.",
+    "A break follows the shape and frame rate of the show it belongs to.",
   ]);
 });
 

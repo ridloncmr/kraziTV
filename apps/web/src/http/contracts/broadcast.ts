@@ -50,6 +50,8 @@ export type PlanReason =
   | { rule: "unknown_facts"; fallback: "default_canvas" }
   | { rule: "no_video" }
   | { rule: "previous_item" }
+  /** Given for a clip in a break. */
+  | { rule: "show_canvas" }
   | { rule: "deinterlace"; because: "header" | "detected" | "hint" | "always" }
   /** Never given for a card, which is always encoded by the processor. */
   | {

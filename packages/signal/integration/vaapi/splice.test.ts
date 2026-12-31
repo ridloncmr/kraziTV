@@ -141,6 +141,34 @@ const packagerOn = (
 };
 
 describe("real VAAPI broadcast", () => {
+  it("keeps a wide film's size and rate through a clip of another shape and a faster rate", async () => {
+    const film = programOf(FILM_CLIP, { playDurationMs: 6_000 });
+    const { sourceFacts, sourceHints } = film;
+    const logger = new RecordingLogger();
+    const capture = await airItems(packagerOn(logger), [
+      { item: film, airtimeMs: 6_000 },
+      {
+        item: programOf(TV_CLIP, {
+          mediaItemId: "clip",
+          playDurationMs: 4_000,
+          canvasSource: { sourceFacts, sourceHints },
+        }),
+        airtimeMs: 4_000,
+      },
+    ]);
+
+    expect(logger.warns).toEqual([]);
+    const { frames } = decodeCapture(capture);
+    expect(groupBySize(frames).map(({ size }) => size)).toEqual(["1920x802"]);
+    // The clip's last three seconds, clear of the splice and of the frames
+    // still encoding at the end.
+    const steps = frames
+      .slice(-80, -8)
+      .map(({ atS }, index, all) => atS - (all[index - 1]?.atS ?? atS));
+    for (const step of steps.slice(1))
+      expect(step).toBeCloseTo(1_001 / 24_000, 2);
+  }, 60_000);
+
   it("splices a program to a software card to a program of another size and rate", async () => {
     const logger = new RecordingLogger();
     const capture = await airItems(packagerOn(logger), [

@@ -119,6 +119,7 @@ describe("ChannelWorker startup", () => {
         hasVideo: true,
         sourceFacts: null,
         sourceHints: null,
+        canvasSource: null,
         startsAt: 0,
         startOffsetMs: 500,
         mediaOffsetMs: 1_750,

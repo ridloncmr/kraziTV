@@ -45,8 +45,20 @@ describe("toFollowingPlayoutResult", () => {
   });
 
   it("tells packaging a clip's kind, its show's canvas, and both loudness values, and nothing of the kind for a program", () => {
+    const factsOf = (width: number, height: number) => ({
+      video: {
+        codec: "h264",
+        width,
+        height,
+        sampleAspectRatio: null,
+        fieldOrder: null,
+        fieldOrderSource: null,
+        frameRate: null,
+      },
+      audio: null,
+    });
     const show = {
-      sourceFacts: null,
+      sourceFacts: factsOf(1920, 1080),
       sourceHints: { interlaced: null, shape: "4:3", playSafe: false },
     } as const;
     const shared = {
@@ -74,6 +86,7 @@ describe("toFollowingPlayoutResult", () => {
             mediaItemId: "ad",
             mediaPath: "/media/ad.mkv",
             title: "Ad",
+            sourceFacts: factsOf(640, 480),
             sourceHints: null,
             loudnessLufs: -14,
             show: { ...show, loudnessLufs: -27 },
@@ -103,6 +116,8 @@ describe("toFollowingPlayoutResult", () => {
     expect(result.items).toMatchObject([
       {
         position: 3,
+        sourceFacts: factsOf(640, 480),
+        sourceHints: null,
         loudnessLufs: -14,
         clip: {
           kind: "commercial",
@@ -112,6 +127,7 @@ describe("toFollowingPlayoutResult", () => {
       },
       {
         position: 4,
+        ...show,
         loudnessLufs: -27,
         clip: null,
         startOffsetMs: 60_000,
