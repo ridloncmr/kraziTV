@@ -127,6 +127,7 @@ describe("ChannelWorker startup", () => {
         airsAt: 1_250,
         playDurationMs: 8_750,
         blackTailMs: 0,
+        stopsMidMedia: false,
       },
     ]);
     expect(packager.startProfiles).toEqual([broadcastProfile]);

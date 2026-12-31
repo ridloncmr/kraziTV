@@ -2,9 +2,9 @@ import type { DurationMs } from "../../../runtime/clock.js";
 import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
 
 /**
- * The most one item gives up, at its very end. Above what any two joins add,
- * each at most a frame of sound and one of picture at 10 fps, so one clip a break
- * keeps up with a show that gives up nothing.
+ * The most one item gives up, at its very end. About the most any two joins add,
+ * each a frame of sound and one of picture at 10 fps, so one clip a break keeps up
+ * with a show that gives up nothing.
  */
 const MOST_SHORTENED_MS = 250;
 /** The least an item, or the media in one, may last to give anything up. */

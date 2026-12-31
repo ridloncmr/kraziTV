@@ -27,7 +27,10 @@ const FAST = { num: 60, den: 1 };
 const SLOW = { num: 10, den: 1 };
 /** How far ahead the next FFmpeg process starts; production uses the same. */
 const PREPARE_LEAD_MS = 3_000;
-const JOINS = 40;
+const JOINS = Number(process.env.LAG_JOINS ?? 40);
+/** What a slow show plays between breaks, and what each clip in one airs for. */
+const SLOW_PART_MS = 3_517;
+const NTSC_CLIP_MS = 3_011;
 /** What a show plays between breaks: a whole number of its frames. */
 const PART_FRAMES = 72;
 const PART_MS = 3_003;
@@ -38,7 +41,7 @@ const SHOW_FLOOR = 180;
 const CARD_CEILING = 40;
 /** The lag of a few joins with nothing to give it back. */
 const MAX_LAG_MS = 200;
-/** The same for joins that add the most: slow pictures, near silence, and off-air time. */
+/** The same for joins that add the most: slow pictures, black tails, and off-air time. */
 const MAX_SLOW_LAG_MS = 400;
 /** The same once cards start on the air, each up to a second sooner than it is needed. */
 const MAX_CARD_LAG_MS = 1_000;
@@ -58,16 +61,19 @@ let cutOffClips: typeof clips;
 let longCutOffClips: typeof clips;
 /** The clips' files and one more rate, each aired as a program. */
 let programs: typeof clips;
-/** A slow, silent show's file, from which its clips are taken too. */
-let quietShow: MediaFile;
+let pal: MediaFile;
+let ntsc: MediaFile;
+let slowShow: MediaFile;
 
 beforeAll(async () => {
   runFfmpeg(["-version"], "FFmpeg is required for test:ffmpeg");
   fixtureDirectory = await mkdtemp(join(tmpdir(), "krazitv-lag-"));
   show = makeFile("show", "white", FILM, 48_000, SHOW_MS / 1_000);
+  pal = makeFile("pal", "gray", PAL, 44_100, 5);
+  ntsc = makeFile("ntsc", "gray", NTSC, 32_000, 5);
   clips = [
-    { ...makeFile("pal", "gray", PAL, 44_100, 5), airtimeMs: 3_137 },
-    { ...makeFile("ntsc", "gray", NTSC, 32_000, 5), airtimeMs: 3_004 },
+    { ...pal, airtimeMs: 3_137 },
+    { ...ntsc, airtimeMs: 3_004 },
     { ...makeFile("fast", "gray", FAST, 48_000, 5), airtimeMs: 3_271 },
   ];
   missingClips = clips.map((clip) => ({
@@ -84,10 +90,7 @@ beforeAll(async () => {
     ...["-g", "15"],
   );
   longCutOffClips = [await cutToAQuarter({ ...long, airtimeMs: LONG_CLIP_MS })];
-  quietShow = makeFile("quiet", "white", SLOW, 48_000, 2 * JOINS, [
-    "-af",
-    "volume=0",
-  ]);
+  slowShow = makeFile("slow", "white", SLOW, 48_000, 2 * JOINS);
   programs = [
     { ...makeFile("film-program", "gray", FILM, 48_000, 5), airtimeMs: 3_211 },
     ...clips,
@@ -107,14 +110,13 @@ function makeFile(
   frameRate: typeof FILM,
   soundRate: number,
   seconds: number,
-  options: string[] = [],
 ): MediaFile {
   const path = join(fixtureDirectory, `${name}.mkv`);
   makeTonedClip(
     path,
     `color=c=${shade}:s=320x240:r=${frameRate.num}/${frameRate.den}`,
     { seconds },
-    ...["-ar", `${soundRate}`, ...options],
+    ...["-ar", `${soundRate}`],
   );
   return { path, facts: videoFacts(320, 240, { frameRate }) };
 }
@@ -217,26 +219,46 @@ const showWithBreaksOf =
   };
 
 /**
- * A slow, silent show whose every break is one such clip, which leaves each clip
- * the most to give back. Each item ends just past a frame of its picture.
+ * A slow show with one good clip a break. Each of its parts ends just past a
+ * frame, which leaves the clips the most to give back.
  */
-function quietItem(index: number, at: number): SelectedProgram {
-  const airtimeMs = 3_010;
-  const isClip = index % 2 === 1;
-  const aired = (index / 2) * airtimeMs;
-  return program("show", quietShow.path, at, airtimeMs, {
+function slowShowItem(index: number, at: number): SelectedProgram {
+  if (index % 2 === 1) return ntscClip(index, at, slowShow);
+  return program("show", slowShow.path, at, SLOW_PART_MS, {
     position: index,
-    sourceFacts: quietShow.facts,
-    ...(isClip
-      ? {
-          mediaItemId: `clip-${index}`,
-          clip: {
-            kind: "commercial",
-            canvasSource: { sourceFacts: quietShow.facts, sourceHints: null },
-            programLoudnessLufs: null,
-          },
-        }
-      : { durationMs: 2_000 * JOINS, startOffsetMs: aired }),
+    durationMs: 2_000 * JOINS,
+    startOffsetMs: (index / 2) * SLOW_PART_MS,
+    sourceFacts: slowShow.facts,
+  });
+}
+
+/**
+ * Whole programs of two rates by turns, with a clip after each. A join into a
+ * slow program after a fast one adds the most of any.
+ */
+function changingRateItem(index: number, at: number): SelectedProgram {
+  const aired = [pal, slowShow][Math.floor(index / 2) % 2] ?? pal;
+  if (index % 2 === 1) return ntscClip(index, at, aired);
+  return program(`program-${index}`, aired.path, at, NTSC_CLIP_MS, {
+    sourceFacts: aired.facts,
+  });
+}
+
+/** One good clip of 29.97 fps, on the canvas of the program around it. */
+function ntscClip(
+  index: number,
+  at: number,
+  { facts }: MediaFile,
+): SelectedProgram {
+  return program(`program-${index - 1}`, ntsc.path, at, NTSC_CLIP_MS, {
+    position: 1,
+    mediaItemId: `clip-${index}`,
+    sourceFacts: ntsc.facts,
+    clip: {
+      kind: "commercial",
+      canvasSource: { sourceFacts: facts, sourceHints: null },
+      programLoudnessLufs: null,
+    },
   });
 }
 
@@ -261,28 +283,31 @@ function framesPerPart(capture: Buffer): number[] {
 
 describe("real FFmpeg lag", () => {
   it("does not add up over forty joins, and costs a show in breaks no frame", async () => {
-    const [withBreaks, programsOnly, withBlack, quiet] = await Promise.all([
-      recordLag(showWithBreaksOf(clips, 2)),
-      recordLag((index, at) => wholeProgram(index, at)),
-      recordLag((index, at) => {
-        if (index % 4 === 1) return wholeProgram(index, at, 500);
-        if (index % 4 !== 3) return clip(index, at, index / 2);
-        return {
-          kind: "off_air",
-          channelId: CHANNEL,
-          scheduleRevision: 7,
-          message: "Programming resumes at 8:00 PM",
-          startsAt: at,
-          endsAt: at + 3_500,
-        };
-      }),
-      recordLag(quietItem),
-    ]);
+    const [withBreaks, programsOnly, withBlack, slow, changing] =
+      await Promise.all([
+        recordLag(showWithBreaksOf(clips, 2)),
+        recordLag((index, at) => wholeProgram(index, at)),
+        recordLag((index, at) => {
+          if (index % 4 === 1) return wholeProgram(index, at, 500);
+          if (index % 4 !== 3) return clip(index, at, index / 2);
+          return {
+            kind: "off_air",
+            channelId: CHANNEL,
+            scheduleRevision: 7,
+            message: "Programming resumes at 8:00 PM",
+            startsAt: at,
+            endsAt: at + 3_500,
+          };
+        }),
+        recordLag(slowShowItem),
+        recordLag(changingRateItem),
+      ]);
     for (const [channel, limitMs] of [
       [withBreaks, MAX_LAG_MS],
       [programsOnly, MAX_LAG_MS],
       [withBlack, MAX_SLOW_LAG_MS],
-      [quiet, MAX_SLOW_LAG_MS],
+      [slow, MAX_SLOW_LAG_MS],
+      [changing, MAX_SLOW_LAG_MS],
     ] as const) {
       console.log(channel.lagsMs.map(Math.round).join(" "));
       expect(channel.lagsMs).toHaveLength(JOINS - 1);
@@ -296,7 +321,7 @@ describe("real FFmpeg lag", () => {
     }
     // Only clips gave anything up: every part of the show aired whole.
     expectWholeParts(withBreaks.capture, Math.floor(JOINS / 3) + 1);
-  }, 240_000);
+  }, JOINS * 6_000);
 
   it("does not add up, or cost the show a frame, when no clip of its breaks can air", async () => {
     const [missing, cutOff, longCutOff, barelyShort] = await Promise.all([

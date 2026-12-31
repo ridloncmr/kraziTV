@@ -152,8 +152,8 @@ airing item adds, which only its end shows. So a viewer stays a few joins' worth
 behind, however many joins there are.
 
 - **An item gives up its end, up to 0.25 s of it**, from its black tail first and
-  then from its media. Usually that is a frame or two. The limit is more than any
-  two joins add, so one clip a break keeps up with a show that gives up nothing.
+  then from its media. Usually that is a frame or two. The limit is about the most
+  any two joins add, so one clip a break keeps up with a show that gives up nothing.
 - **A part of a program that stops partway through its media gives up nothing**, so
   a show loses no frame at a break. It goes on afterwards from exactly there, and
   its clips give the time back instead. `stopsMidMedia` on the signal item says so.
