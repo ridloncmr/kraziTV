@@ -248,13 +248,27 @@ a join, counted from the first:
 - **Every part of the show aired whole**, 72 frames of 72.
 - **A tone stopped at a join is no louder a tick than it was.** Above 5 kHz it
   peaked at 0.05 of full scale both before and after.
-- **On the graphics chip** the same three stayed within 0.11, 0.28, and 0.13 s, one
-  run.
+- **Whole programs alone have a ceiling of about a third of a second.** The
+  challenge aired them longer, one run each: 0.28 s at worst over 210 joins in
+  software, 0.33 s over 170 on the graphics chip.
+- **On the graphics chip** the first channel stayed within 0.11 s and the third
+  within 0.13 s, one run.
 - **Black and off-air time add the most**, up to 0.1 s each, because their
   near-silent sound shares packets.
 - The third channel's figure from before the change had its clips in another
   order.
 - A day on air was not run.
+
+Breaks whose clips cannot air, after the challenge found that the first form of the
+cure let them add up. A 23.976 fps show with four such clips a break, one run each,
+and every part of the show aired whole:
+
+| What was wrong                                             | Joins | Behind at worst |
+| ---------------------------------------------------------- | ----- | --------------- |
+| Every clip missing                                         | 44    | 0.16 s          |
+| Every 3 s clip cut to a quarter, so its last frame is held | 44    | 0.16 s          |
+| Every 7 s clip cut to a quarter, so a card follows         | 24    | 0.71 s          |
+| Programs with 20 ms of black tail, no show                 | 44    | 0.09 s          |
 
 A boundary that comes 3 to 5 s late is a separate, older cause. Earlier
 checks, not repeated here, found it leaves the viewer 1.1 to 3.2 s behind until

@@ -201,7 +201,8 @@ The owner agreed to these on 2026-12-27. All are kraziBrain's.
 - Every join adds about 33 ms to the timeline, between ordinary programs too, but
   it does not add up. A later clip ends that much sooner, usually a frame or two
   and never more than 0.1 s. A show in breaks normally keeps every frame, because
-  its clips give the time back. How it works is in
+  its clips give the time back. A viewer stays within about a third of a second of
+  the schedule, or a second where clips are cut-off files. How it works is in
   [ADR 0021](0021-continuous-splice-timestamps.md#amendment-2026-12-31-what-joins-add-is-given-back),
   and [the measurements](../knowledge_base/break-splice-spike.md#the-lag-at-each-join)
   are in the spike's notes.
