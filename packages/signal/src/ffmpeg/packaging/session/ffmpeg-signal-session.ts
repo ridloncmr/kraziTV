@@ -212,6 +212,10 @@ export class FfmpegSignalSession implements SignalSession {
       this.active.role === "stand_in"
         ? this.options.outputStallTimeoutMs
         : this.silentMs();
+    const coveredUntil =
+      this.active.role === "stand_in" && this.active.usableOutputSeen
+        ? this.options.clock.now()
+        : undefined;
     // The previous process's finished packets go out before anything new.
     // The set-aside item is forgotten before it is retired, because retiring
     // flushes its finished packets into its rejoin gate, which must not
@@ -224,7 +228,7 @@ export class FfmpegSignalSession implements SignalSession {
     void suspended?.release(() => undefined);
     if (binding.failure === undefined) {
       this.active = binding;
-      this.airtime.start(binding.item, this.packetOutput.endMs);
+      this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.packetOutput.splice();
       binding.commit(this.packetOutput, silentMs);
       if (!this.bindings.has(binding.process)) this.watchEndedItem(binding);
@@ -238,7 +242,7 @@ export class FfmpegSignalSession implements SignalSession {
       this.fail(failure);
       throw failure;
     } else {
-      this.airtime.start(binding.item, this.packetOutput.endMs);
+      this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.replaceWithStandIn(binding, binding.failure);
     }
     this.options.logger.info("signal_transition_committed", binding.context);

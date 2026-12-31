@@ -22,7 +22,7 @@ export class ItemAirtime {
    * Where the committed item should start in the output. None for a session's
    * first item, which starts with a backlog, and for off-air time.
    */
-  private itemStart: { airsAt: TimestampMs; ms: DurationMs } | undefined;
+  private itemStart: { at: TimestampMs; ms: DurationMs } | undefined;
 
   /** Takes how long the broadcast may be silent before a late boundary's card. */
   constructor(private readonly stallTimeoutMs: DurationMs) {}
@@ -31,20 +31,25 @@ export class ItemAirtime {
    * Marks a committed item's start: the output's end, or a little sooner when
    * the items before it ran over, as a card that was quick to start does. What
    * they ran over then counts as this item's, so a break of cut-off files does
-   * not put the viewer further behind the schedule with each.
+   * not put the viewer further behind the schedule with each. `coveredUntil` is
+   * when a card before it gave way: one that covered a late boundary kept the
+   * viewer supplied until then, so the item's own time counts from there.
    */
-  start(item: SignalPlayoutItem, outputEndMs: DurationMs): void {
+  start(
+    item: SignalPlayoutItem,
+    outputEndMs: DurationMs,
+    coveredUntil: TimestampMs | undefined,
+  ): void {
     const previous = this.itemStart;
     if (item.kind === "off_air") {
       this.itemStart = undefined;
       return;
     }
+    const at = Math.max(item.airsAt, coveredUntil ?? item.airsAt);
     const dueMs =
-      previous === undefined
-        ? outputEndMs
-        : previous.ms + item.airsAt - previous.airsAt;
+      previous === undefined ? outputEndMs : previous.ms + at - previous.at;
     this.itemStart = {
-      airsAt: item.airsAt,
+      at,
       ms: Math.min(outputEndMs, Math.max(outputEndMs - MAX_CARRIED_MS, dueMs)),
     };
   }
@@ -103,7 +108,7 @@ export class ItemAirtime {
     const sentMs = outputEndMs - this.itemStart.ms;
     if (sentMs <= 0) return undefined;
     return {
-      runsOutAt: item.airsAt + sentMs,
+      runsOutAt: this.itemStart.at + sentMs,
       airtimeEndsAt: item.airsAt + item.playDurationMs + item.blackTailMs,
     };
   }
