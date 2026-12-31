@@ -111,14 +111,14 @@ interface RunningCheck {
  * for, then what is left of the shows of channels with commercials, soonest to
  * air first. Clips and whatever else a bucket holds take the same places, ahead
  * of all but a file the owner wants at once, to have their loudness measured;
- * no list or count tells of them, only whether any are left. A failed file gets one retry an hour later.
- * One that is not on the disk, or whose media root cannot be read, waits until
- * it is back. Once a check cannot be stored, or FFmpeg cannot be started, no
- * more start until another check ends well or a while has passed. While paused,
- * only the files the owner wants checked even then are. Only requests, tries and
- * the pause are stored. What is left is worked out from the catalog, so a
- * shutdown, a pause or a channel starting loses only the work of the checks it
- * stops.
+ * no list or count tells of them, only whether any are left. A failed file gets
+ * one retry an hour later. One that is not on the disk, or whose media root
+ * cannot be read, waits until it is back. Once a check cannot be stored, or
+ * FFmpeg cannot be started, no more start until another check ends well or a
+ * while has passed. While paused, only the files the owner wants checked even
+ * then are. Only requests, tries and the pause are stored. What is left is worked
+ * out from the catalog, so a shutdown, a pause or a channel starting loses only
+ * the work of the checks it stops.
  */
 export class BreakScanService {
   readonly #options: BreakScanOptions;
@@ -209,6 +209,7 @@ export class BreakScanService {
           .map(([id, { startedAt }]) => [id, startedAt]),
       ),
       hasLoudnessLeft: this.#hasLoudnessLeft(),
+      isMeasuringLoudness: this.#isMeasuringLoudness(),
       missingIds: this.#resting.missingIds(),
       unreadableRootIds: this.#roots.restingIds(),
     };
@@ -606,8 +607,15 @@ export class BreakScanService {
    */
   #hasLoudnessLeft(): boolean {
     return (
-      [...this.#running.values()].some(({ target }) => target.isLoudnessOnly) ||
+      this.#isMeasuringLoudness() ||
       this.#unmeasured.hasLeft(this.#outOfReach())
+    );
+  }
+
+  /** Whether a file is being measured now, as one may be beside a media scan. */
+  #isMeasuringLoudness(): boolean {
+    return [...this.#running.values()].some(
+      ({ target }) => target.isLoudnessOnly,
     );
   }
 
@@ -690,8 +698,14 @@ export class BreakScanService {
   async #run(check: RunningCheck): Promise<void> {
     const { mediaItemId } = check.target;
     try {
-      if (check.target.isLoudnessOnly) await this.#measure(check);
-      else await this.#check(check);
+      if (check.target.isLoudnessOnly) {
+        await this.#measure(check);
+        // Nothing else would take it off the list while a media scan runs. One
+        // that was called off has its turn again.
+        if (!check.calledOff.signal.aborted) {
+          await this.#unmeasured.dropIfDone(mediaItemId);
+        }
+      } else await this.#check(check);
       this.#end(check);
       this.#fillPlaces();
     } catch (err) {
@@ -718,7 +732,7 @@ export class BreakScanService {
   #end({ target, calledOff }: RunningCheck): void {
     const { mediaItemId, isLoudnessOnly } = target;
     this.#running.delete(mediaItemId);
-    // It was in no list, and stays among the files to measure until it is.
+    // Break Finder lists no measuring, so there is nothing to read again.
     if (isLoudnessOnly) return;
     // It left the order as it started, and waits in it again.
     if (calledOff.signal.aborted) this.#left.putOutOfDate();

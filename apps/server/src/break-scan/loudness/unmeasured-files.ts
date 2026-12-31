@@ -31,7 +31,7 @@ export class UnmeasuredFiles {
 
   /**
    * Whether any file may still need measuring, going by the last list, so that
-   * asking reads nothing. One just measured counts until the next one is given.
+   * asking reads nothing.
    */
   hasLeft(isPassedOver: (file: UnmeasuredFile) => boolean): boolean {
     return this.#files.some((file) => !isPassedOver(file));
@@ -55,6 +55,20 @@ export class UnmeasuredFiles {
       // Many in a row may need none any more, which must not hold up the server.
       await yieldToEventLoop();
     }
+  }
+
+  /**
+   * Takes a file off the list once it needs no measuring any more. It asks, since
+   * a media scan may have read a new version while the old one was measured.
+   */
+  async dropIfDone(mediaItemId: string): Promise<void> {
+    if ((await this.#breaks.findUnmeasuredTarget(mediaItemId)) !== undefined) {
+      return;
+    }
+    // A new list, since `next` may be going through the old one by position.
+    this.#files = this.#files.filter(
+      (file) => file.mediaItemId !== mediaItemId,
+    );
   }
 
   /** Lists the files anew, and keeps the list unless it is out of date already. */

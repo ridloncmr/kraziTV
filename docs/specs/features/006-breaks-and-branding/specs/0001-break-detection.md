@@ -565,8 +565,10 @@ What could be tried next, none of it built:
   another processor, or the system is out of processes. How it ends does not tell,
   so after a failure kraziTV asks it for its version, and one that has none could
   get through no file. It asks at normal disk priority, since at idle priority a
-  busy drive could hold the answer back, and takes no answer within 30 seconds
-  for a program that does not work. An FFmpeg that says nothing at all about a
+  busy drive could hold the answer back. An FFmpeg that gives no answer within 30
+  seconds counts as one that does not work. ffprobe has only what is left of its
+  own time limit to answer, so a late answer there counts a try against the file;
+  **Try again** brings back one that used up both. An FFmpeg that says nothing at all about a
   file does not work either. A healthy check runs nothing more. No try is
   counted, nothing is stored, and the file keeps its turn and the owner's request. No more checks
   start; kraziTV tries again every ten minutes, or at once when the owner asks

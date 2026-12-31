@@ -762,14 +762,31 @@ describe("BreakScanService, measuring loudness", () => {
     context.service.lookAgain();
     const run = await context.measuring(1);
     context.scan.running = true;
+    // The scan does not stop the clip under way.
+    await expect(context.state()).resolves.toBe("measuring_loudness");
     run?.resolve({ loudnessLufs: -14 });
-    await context.stored("c");
-    await expect(context.state()).resolves.toBe("waiting_for_media_scan");
+    await vi.waitFor(async () =>
+      expect(await context.state()).toBe("waiting_for_media_scan"),
+    );
 
     context.scan.running = false;
     context.service.lookAgain();
     await context.measuring(2);
     await expect(context.state()).resolves.toBe("measuring_loudness");
+  });
+
+  it("has nothing to measure once the last clip ends, also during a media scan", async () => {
+    const context = await setUp();
+    context.channelIds.length = 0;
+    await context.setItem("c", COMMERCIAL);
+    context.service.lookAgain();
+    const run = await context.measuring(1);
+    context.scan.running = true;
+    run?.resolve({ loudnessLufs: -14 });
+
+    await vi.waitFor(async () =>
+      expect(await context.state()).toBe("nothing_to_check"),
+    );
   });
 
   it("puts nothing that is measured or left to measure in Break Finder's lists", async () => {

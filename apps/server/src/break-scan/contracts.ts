@@ -153,9 +153,12 @@ export interface BreakScanProgress {
   running: ReadonlyMap<string, number>;
   /**
    * Whether a file is being measured, or waits only for its turn, a media scan
-   * or FFmpeg. Nothing says how many, since they are no shows or movies.
+   * or FFmpeg. Nothing says how many, since their loudness is all that is wanted
+   * of them; a show in a bucket may be due a check for breaks besides.
    */
   hasLoudnessLeft: boolean;
+  /** Whether one of them is being measured now, which a media scan does not stop. */
+  isMeasuringLoudness: boolean;
   /** Files a check did not find on the disk, passed over for up to an hour. */
   missingIds: ReadonlySet<string>;
   /** Media roots that could not be read, whose files are passed over too. */
