@@ -107,6 +107,7 @@ describe("real FFmpeg black tail", () => {
           airsAt: Date.now(),
           playDurationMs: MEDIA_MS,
           blackTailMs: BLACK_TAIL_MS,
+          stopsMidMedia: false,
         },
         DEFAULT_BROADCAST_PROFILE,
       );
@@ -182,6 +183,7 @@ describe("real FFmpeg black video", () => {
         airsAt: Date.now() + 3_000,
         playDurationMs: AUDIO_ONLY_MS,
         blackTailMs: 0,
+        stopsMidMedia: false,
       },
       DEFAULT_BROADCAST_PROFILE,
     );

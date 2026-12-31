@@ -45,6 +45,8 @@ type PreparedItem = {
   handle: FfmpegSignalPreparation;
   /** Its process, or the software retry or stand-in that took that one's place. */
   binding: ProcessBinding;
+  /** The item as that process was asked for it, shortened by what the output is behind. */
+  sent: SignalPlayoutItem;
 };
 
 /** One started process, what it is to its item, and how it reaches the broadcast. */
@@ -61,10 +63,10 @@ type AttachOptions = PlannedProcess & {
   inspector?: OutputReadinessInspector;
 };
 
-/** The rest of a crashed item, and which restart in a row starts it. */
+/** The rest of an item that crashed or lost its logo, and which restart in a row starts it. */
 type PlannedRestart = { rest: SignalPlayoutItem; restartsInARow: number };
 
-/** Logged when a crashed item starts again, whether or not it had aired. */
+/** Logged when an item that crashed or lost its logo starts again, whether or not it had aired. */
 const RESTARTED = "signal_item_restarted";
 
 /** Owns one stable output while sequential FFmpeg processes serve its items. */
@@ -126,10 +128,10 @@ export class FfmpegSignalSession implements SignalSession {
    * to a process already producing packets. Resolves as soon as the process is
    * started: readiness is observed while the output is held. A hardware
    * process that fails or stays silent before its commit is replaced once by a
-   * software one under the same preparation (ADR 0023), and one that crashes in
-   * software is started again once; after that, a stand-in is held for that
-   * commit instead. A program whose media cannot be read prepares its stand-in
-   * instead of FFmpeg (ADR 0020), so even that boundary is seamless.
+   * software one under the same preparation (ADR 0023), and one that crashes, or
+   * loses its logo, in software is started again once; after that, a stand-in is
+   * held for that commit instead. A program whose media cannot be read prepares
+   * its stand-in instead of FFmpeg (ADR 0020), so even that boundary is seamless.
    */
   async prepare(item: SignalPlayoutItem): Promise<SignalPreparation> {
     this.assertRunning();
@@ -148,9 +150,10 @@ export class FfmpegSignalSession implements SignalSession {
       this.options.logger.warn("signal_media_missing", itemContext(item));
     }
     const plan = this.options.planItem(item, this.active.plan);
+    const sent = this.airtime.shorten(item);
     const started = present
-      ? { process: this.options.startProcess(item, plan), plan }
-      : this.options.startStandIn(item, plan);
+      ? { process: this.options.startProcess(sent, plan), plan }
+      : this.options.startStandIn(sent, plan);
     const prepared: PreparedItem = {
       handle: new FfmpegSignalPreparation(this, item),
       binding: this.attach({
@@ -160,6 +163,7 @@ export class FfmpegSignalSession implements SignalSession {
         covers: present ? undefined : { code: "media_unavailable" },
         prepared: true,
       }),
+      sent,
     };
     this.preparation = prepared;
     return prepared.handle;
@@ -196,7 +200,7 @@ export class FfmpegSignalSession implements SignalSession {
    */
   commitPreparation(preparation: FfmpegSignalPreparation): void {
     this.assertRunning();
-    const { binding } = this.currentPreparation(preparation);
+    const { binding, sent } = this.currentPreparation(preparation);
     this.preparation = undefined;
 
     // After a card the viewer has waited long enough: a next item that is not
@@ -218,14 +222,14 @@ export class FfmpegSignalSession implements SignalSession {
     const suspended = this.suspended;
     this.suspended = undefined;
     suspended?.retire();
+    const { endMs } = this.packetOutput;
+    this.airtime.start(binding.item, sent, endMs, coveredUntil);
     if (binding.failure === undefined) {
       this.active = binding;
-      this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.packetOutput.splice();
       binding.commit(this.packetOutput, silentMs);
       if (!this.bindings.has(binding.process)) this.watchEndedItem(binding);
     } else {
-      this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.replaceWithStandIn(binding, binding.failure);
     }
     this.options.logger.info("signal_transition_committed", binding.context);
@@ -385,9 +389,12 @@ export class FfmpegSignalSession implements SignalSession {
     if (preparation?.binding !== failed || this.ending) return;
     if (failed.role === "stand_in") return;
     try {
-      preparation.binding = this.startStandIn(failed, error, {
-        prepared: true,
-      });
+      preparation.binding = this.startStandIn(
+        failed,
+        error,
+        { prepared: true },
+        preparation.sent,
+      );
     } catch {
       // The FFmpeg process logged why it could not start.
     }
@@ -416,7 +423,7 @@ export class FfmpegSignalSession implements SignalSession {
       return false;
     }
     const prepared = failed.prepared ? this.preparation : undefined;
-    const rest = prepared === undefined ? this.restOf(item) : item;
+    const rest = prepared?.sent ?? this.restOf(item);
     this.options.logger.warn(
       usesHardware ? "signal_item_retried_in_software" : RESTARTED,
       { ...failed.context, ...failureSummary(error) },
@@ -593,6 +600,7 @@ export class FfmpegSignalSession implements SignalSession {
     if (this.ending) return;
     if (resumable) this.setAside(failed);
     else failed.retire();
+    this.airtime.replaceItem();
     try {
       this.active = this.startStandIn(failed, error, { restartsInARow });
       this.packetOutput.splice();
@@ -612,12 +620,14 @@ export class FfmpegSignalSession implements SignalSession {
   /**
    * Logs why an item cannot air and starts the card that covers it, held for
    * the item's commit when `prepared`. A card following another still gives the
-   * item's own reason. Throws when the card cannot start.
+   * item's own reason. It lasts as long as `sent`, which is the whole item once
+   * that is on the air. Throws when the card cannot start.
    */
   private startStandIn(
     failed: ProcessBinding,
     error: unknown,
     options: Pick<AttachOptions, "prepared" | "restartsInARow">,
+    sent = failed.item,
   ): ProcessBinding {
     const covers = failed.covers ?? failureSummary(error);
     this.options.logger.warn("signal_item_replaced_by_stand_in", {
@@ -625,7 +635,7 @@ export class FfmpegSignalSession implements SignalSession {
       ...covers,
     });
     return this.attach({
-      ...this.options.startStandIn(failed.item, failed.plan),
+      ...this.options.startStandIn(sent, failed.plan),
       item: failed.item,
       role: "stand_in",
       covers,
