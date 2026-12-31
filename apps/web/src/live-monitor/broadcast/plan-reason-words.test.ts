@@ -111,7 +111,7 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
   show_canvas: [
     [
       { rule: "show_canvas" },
-      "A break keeps the size and frame rate of the show it belongs to.",
+      "A break follows the shape and frame rate of the show it belongs to.",
     ],
   ],
   deinterlace: [
@@ -209,7 +209,7 @@ it("credits Play it safe, not the channel's setting, for the fixed size it cause
   ]);
 });
 
-it("never says a break keeps its show's size once the saved size is unavailable", () => {
+it("says why a break may air smaller than its show", () => {
   expect(
     wordsFor([
       { rule: "ceiling_unavailable", saved: 1440 },

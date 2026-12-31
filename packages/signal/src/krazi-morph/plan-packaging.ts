@@ -152,6 +152,8 @@ function planFrame(
 /**
  * Gives a clip the frame its show gets, by planning the show again with the
  * same rules, so not even a rounding step changes the picture at the splice.
+ * It is planned for the encoder of now, so with a ceiling above 1080 one that
+ * changed while the show aired does change the size.
  * The clip's own hints say nothing about that frame. The show counts as having
  * a picture whatever the clip has: one without has no facts either, and unknown
  * facts give the same frame.

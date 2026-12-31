@@ -1020,9 +1020,19 @@ FFmpeg argument.
 
 Complete on 2026-12-30. A clip airs on the exact canvas and frame rate of the
 show its break belongs to, in the break after a show too, and Live Monitor says
-so. Decided without the owner: with a Picture size above 1080p, a clip the
-processor has to retry airs at 1080p, as a show does. No channel has breaks until
+so. A clip faster than its show is moved to the show's rate by a filter, because
+FFmpeg alone aired it 67 to 198 ms behind its sound. No channel has breaks until
 CLOCK-015.
+
+Two shortfalls remain against the spec's one picture size through a break, both
+only with a **Picture size** above 1080p and a show larger than 1080p, and both
+left for the owner:
+
+- A clip whose start on the graphics chip fails is retried by the processor at
+  1080p, which is as much as it keeps up with. That clip alone airs smaller.
+- A clip is planned for the encoder of its own moment. If that changed while the
+  show aired, as when the check at startup finds a chip, the break airs at
+  another size than the show before it.
 
 **Goal**: No break changes the picture's size or rate while it lasts.
 

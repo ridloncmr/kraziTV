@@ -90,7 +90,11 @@ export type PlanReason =
   | { rule: "unknown_facts"; fallback: "default_canvas" }
   | { rule: "no_video" }
   | { rule: "previous_item" }
-  /** A clip took its canvas and frame rate from the show its break is in. */
+  /**
+   * A clip took its canvas and frame rate from the show its break is in, planned
+   * again for the encoder of now. With a ceiling above 1080, one that changed
+   * since the show started gives another size of the same shape.
+   */
   | { rule: "show_canvas" }
   | { rule: "deinterlace"; because: "header" | "detected" | "hint" | "always" }
   /** Why a program got its encoder. A card has none: it is always software. */

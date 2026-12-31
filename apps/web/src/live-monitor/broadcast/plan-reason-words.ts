@@ -56,11 +56,10 @@ const REASON_WORDS: {
     "There is no picture to match, so it gets the channel's full size.",
   previous_item: () =>
     "The off-air card keeps the size and frame rate of what aired before it.",
-  show_canvas: (_reason, { plan }) =>
-    // The show may have aired larger, before the saved size was lost.
-    hasRule(plan, "ceiling_unavailable")
-      ? "A break follows the shape and frame rate of the show it belongs to."
-      : "A break keeps the size and frame rate of the show it belongs to.",
+  // Not its size: an encoder that changed since the show started can air the
+  // break at another one when Picture size is above 1080p.
+  show_canvas: () =>
+    "A break follows the shape and frame rate of the show it belongs to.",
   deinterlace: ({ because }) => DEINTERLACE_WORDS[because],
   encoder: ({ because }, { encoder }) => ENCODER_WORDS[because]?.(encoder),
   quality: () => "Picture quality comes from the channel's Broadcast tab.",

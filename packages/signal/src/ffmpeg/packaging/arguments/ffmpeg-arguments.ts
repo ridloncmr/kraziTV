@@ -290,9 +290,10 @@ function offAirArguments(
  * not mention: it gains bars, and a shape hint may cut the upright picture.
  */
 function programVideoFilter(
-  { sourceFacts }: ProgramItem,
-  { canvas: { width, height }, crop, deinterlace }: PackagingPlan,
+  item: ProgramItem,
+  { canvas: { width, height }, crop, deinterlace, frameRate }: PackagingPlan,
 ): string {
+  const { sourceFacts } = item;
   const pixels = sourceFacts?.video?.sampleAspectRatio ?? null;
   return [
     // Before any scale, which would blend the two fields together.
@@ -311,7 +312,26 @@ function programVideoFilter(
     `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
     `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
     "setsar=1",
+    // Before any tail, which must be made at the rate aired.
+    ...(isOffRateClip(item, frameRate) ? [`fps=${ratioText(frameRate)}`] : []),
   ].join(",");
+}
+
+/**
+ * Whether a clip's picture must be moved to its show's rate by a filter, which
+ * puts each frame at its nearest instant. `-r` alone lets a faster clip's frames
+ * fall more than a whole frame behind its sound before it drops one. A clip
+ * already at the rate is left to `-r`: joined between two frames, the filter
+ * could repeat one and drop the next.
+ */
+function isOffRateClip(
+  { canvasSource, sourceFacts }: ProgramItem,
+  { num, den }: PackagingPlan["frameRate"],
+): boolean {
+  const own = sourceFacts?.video?.frameRate ?? null;
+  return (
+    canvasSource !== null && (own === null || own.num * den !== num * own.den)
+  );
 }
 
 /** The generated picture for an item with none, already at its canvas and rate. */

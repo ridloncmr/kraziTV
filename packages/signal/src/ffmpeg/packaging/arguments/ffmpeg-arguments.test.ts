@@ -723,15 +723,45 @@ describe("buildFfmpegArguments: packaging plan", () => {
     const fit =
       "scale=iw*sar:ih,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1";
 
+    const atShowRate = `${fit},fps=30000/1001`;
     const whole = defaultArguments(clip);
     const short = defaultArguments({ ...clip, blackTailMs: 2_000 });
 
-    expect(valueOf(whole, "-vf")).toBe(`${fit},${CUT_OFF_TAIL}`);
+    expect(valueOf(whole, "-vf")).toBe(`${atShowRate},${CUT_OFF_TAIL}`);
     expect(valueOf(short, "-vf")).toBe(
-      `${fit},tpad=stop_mode=add:stop=-1:color=black`,
+      `${atShowRate},tpad=stop_mode=add:stop=-1:color=black`,
     );
     expect(valueOf(whole, "-r")).toBe("30000/1001");
     expect(valueOf(whole, "-g")).toBe("30");
+  });
+
+  it("moves only a clip's picture to the plan's rate, and only when its own differs", () => {
+    const canvasSource = { sourceFacts: null, sourceHints: null };
+    const filterOf = (
+      frameRate: PackagingPlan["frameRate"] | null,
+      overrides: Partial<ProgramSignalItem>,
+      plan: Partial<PackagingPlan> = {},
+    ) =>
+      valueOf(
+        buildFfmpegArguments(
+          item({ sourceFacts: factsWith({ frameRate }), ...overrides }),
+          smallFilmPlan(plan),
+        ),
+        "-vf",
+      );
+
+    for (const frameRate of [{ num: 30, den: 1 }, { num: 15, den: 1 }, null]) {
+      expect(filterOf(frameRate, { canvasSource })).toContain(
+        `setsar=1,fps=24000/1001,${CUT_OFF_TAIL}`,
+      );
+      expect(filterOf(frameRate, {})).not.toContain("fps=");
+    }
+    expect(
+      filterOf({ num: 48_000, den: 2_002 }, { canvasSource }),
+    ).not.toContain("fps=");
+    expect(
+      filterOf({ num: 30, den: 1 }, { canvasSource }, { video: VAAPI_VIDEO }),
+    ).toContain(`setsar=1,fps=24000/1001,${CUT_OFF_TAIL},format=nv12,hwupload`);
   });
 
   it("draws a card on the plan's canvas with text sized to its width", () => {
