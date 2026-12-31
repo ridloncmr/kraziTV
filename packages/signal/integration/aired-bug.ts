@@ -315,14 +315,15 @@ export async function expectNoOutline(
 export async function airWhileLogoChanges(
   directory: string,
   change: (logoPath: string) => Promise<void>,
+  // Four seconds before the first change, of which FFmpeg reads 1.5 at once.
+  { partSeconds = 4, airtimeMs = 9_000 } = {},
 ): Promise<{ warnings: string[]; boxes: BrightBox[] }> {
   const logoPath = join(directory, "changing.png");
   makeLogo(logoPath, { color: "white" });
   const mediaPath = await makeChangingRecording(
     directory,
     (size) => `color=c=black:s=${size}:r=${FPS}`,
-    // Four seconds before the first change, of which FFmpeg reads 1.5 at once.
-    4,
+    partSeconds,
   );
   const { logger, packager } = packagerOn();
   const airing = airItems(packager, [
@@ -331,9 +332,9 @@ export async function airWhileLogoChanges(
         mediaPath,
         sourceFacts: videoFacts(1_280, 720),
         stationBug: largeBug(logoPath),
-        playDurationMs: 9_000,
+        playDurationMs: airtimeMs,
       }),
-      airtimeMs: 9_000,
+      airtimeMs,
     },
   ]);
   // Well after FFmpeg opens the logo, and well before it reads as far as the change.

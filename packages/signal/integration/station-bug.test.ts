@@ -67,26 +67,36 @@ it("draws no outline around a logo with a clear background", async () => {
 
 describe("a logo that changes on disk while its program airs", () => {
   // FFmpeg opens the logo again when the picture changes size, four seconds in.
-  it("costs the program only its bug when it is removed", async () => {
-    const { warnings, boxes } = await airWhileLogoChanges(directory, (path) =>
-      rm(path),
-    );
+  it.each([
+    { partSeconds: 4, airtimeMs: 9_000, what: "a change after 4 s" },
+    // FFmpeg finds no keyframe for eight seconds after this one (ADR 0020).
+    { partSeconds: 10, airtimeMs: 18_000, what: "keyframes 8 s apart" },
+  ])(
+    "costs the program only its bug when it is removed, with $what",
+    async (recording) => {
+      const { warnings, boxes } = await airWhileLogoChanges(
+        directory,
+        (path) => rm(path),
+        recording,
+      );
 
-    expect(warnings).toEqual([
-      "signal_item_replaced_by_stand_in",
-      "signal_item_restarted",
-      "station_logo_missing",
-    ]);
-    // The bug, then the offline card, then black programs with nothing on them,
-    // whose frames `cropdetect` gives no real box.
-    const cardAt = boxes.findIndex(({ top }) => top > 100);
-    const backAt = boxes.findIndex(
-      ({ left, right }, index) => index > cardAt && right <= left,
-    );
-    expect(cardAt).toBeGreaterThan(3 * 30);
-    expect(backAt).toBeGreaterThan(cardAt);
-    expect(backAt - cardAt).toBeLessThan(75);
-  }, 30_000);
+      expect(warnings).toEqual([
+        "signal_item_replaced_by_stand_in",
+        "signal_item_restarted",
+        "station_logo_missing",
+      ]);
+      // The bug, then the offline card, then black programs with nothing on them,
+      // whose frames `cropdetect` gives no real box.
+      const cardAt = boxes.findIndex(({ top }) => top > 100);
+      const backAt = boxes.findIndex(
+        ({ left, right }, index) => index > cardAt && right <= left,
+      );
+      expect(cardAt).toBeGreaterThan(3 * 30);
+      expect(backAt).toBeGreaterThan(cardAt);
+      expect(backAt - cardAt).toBeLessThan(75);
+    },
+    60_000,
+  );
 
   it("is drawn anew when it is replaced", async () => {
     const { warnings, boxes } = await airWhileLogoChanges(
