@@ -135,7 +135,7 @@ describe("real FFmpeg clip on its show's frame rate", () => {
       timers: runtime,
       clock: runtime,
     });
-    // Raised to the most a clip is, so the limiter holds every beep down.
+    // Raised to the most a clip is, which every beep is too loud to take in full.
     const gains = [12, -8, 12, 12, -8, 12, -8, 12];
 
     const capture = await airItems(
