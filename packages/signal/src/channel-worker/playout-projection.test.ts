@@ -72,6 +72,22 @@ describe("playout projection stream layout", () => {
 });
 
 describe("playout projection of a clip", () => {
+  it("tells packaging how loud a clip and the show around it are, and nothing for a program", () => {
+    const clip = {
+      kind: "commercial",
+      canvasSource: { sourceFacts: null, sourceHints: null },
+      programLoudnessLufs: -27,
+    } as const;
+    const measured = { startsAt: 0, loudnessLufs: -14 };
+
+    expect(toFollowingSignalItem(item(1, { ...measured, clip }))).toMatchObject(
+      { clipLoudness: { ownLufs: -14, programLufs: -27 } },
+    );
+    expect(toFollowingSignalItem(item(1, measured))).toMatchObject({
+      clipLoudness: null,
+    });
+  });
+
   it("tells packaging which show's canvas it airs on, and that a program has its own", () => {
     const canvasSource = {
       sourceFacts: null,

@@ -65,6 +65,22 @@ const REASON_WORDS: {
   quality: () => "Picture quality comes from the channel's Broadcast tab.",
   effort: () => "Effort comes from the channel's Broadcast tab.",
   startup: () => "kraziTV starts a channel on Low so it comes on quickly.",
+  clip_volume: ({ follows, gainDb }) => {
+    const change =
+      gainDb === 0
+        ? "keeps its own volume"
+        : gainDb < 0
+          ? `airs ${-gainDb} dB quieter`
+          : // Its loudest moments may be raised less, or not at all.
+            `airs up to ${gainDb} dB louder`;
+    return follows === "show"
+      ? `A break follows the volume of the show around it, so this ${change}.`
+      : `There is no show's volume to follow here, so this follows a typical one and ${change}.`;
+  },
+  unmeasured_clip_volume: ({ gainDb }) =>
+    gainDb === 0
+      ? "kraziTV hasn't measured how loud this is, so it keeps its own volume."
+      : `kraziTV hasn't measured how loud this is, and the show around it is quiet, so it airs ${Math.abs(gainDb)} dB quieter.`,
   sound: ({ layout }) =>
     `Sound goes out in ${layout}, the same for every program on the channel.`,
 };

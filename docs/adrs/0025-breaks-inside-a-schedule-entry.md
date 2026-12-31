@@ -11,6 +11,16 @@ Amended on 2026-12-29: an entry's first item and off-air time no longer keep
 the strict revision check either; only a promo does. See the 2026-12-29
 amendment of [ADR 0008](0008-shared-active-channel-stream-workers.md).
 
+Amended on 2026-12-30: a clip whose own loudness is not measured is never
+raised, but in a break inside a show measured quieter than typical it is lowered
+by the difference, as if it were typical, since it may be louder than anyone
+knows. Everywhere else, the break after a show included, it keeps its own volume.
+A raise takes no peak above −6 dB, and leaves a peak already above that as it
+was. Two costs are accepted. When a quiet clip with high peaks is raised a lot,
+the balance between its speakers can flatten for a moment. And the first 0.1 s or
+so of a raised clip gets less of the raise. The review worked these two out in a
+model of the filter, not in FFmpeg.
+
 Amends [ADR 0003](0003-materialized-schedule-entries.md)'s entry end and
 transition revalidation,
 [ADR 0008](0008-shared-active-channel-stream-workers.md)'s rule that a new schedule
