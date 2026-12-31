@@ -138,8 +138,8 @@ export interface BreakScanProgress {
   hasStartedUnasked: boolean;
   /**
    * Whether FFmpeg did not work when last tried, as when it is missing or
-   * damaged, and has not been seen to start since. Nothing can be checked then, and the files wait without using
-   * up a try.
+   * damaged, and has not been seen to start since. Nothing can be checked then,
+   * and the files wait without using up a try.
    */
   cannotUseFfmpeg: boolean;
   /** Whether a media scan is running, which no check starts beside. */
@@ -148,9 +148,17 @@ export interface BreakScanProgress {
   maxRunning: number;
   /**
    * When each check for breaks under way started, by media item, oldest first.
-   * Measuring a clip's loudness takes a place too, but is never told of.
+   * Measuring a clip's loudness takes a place too, but is not in here.
    */
   running: ReadonlyMap<string, number>;
+  /**
+   * Whether a file is being measured, or waits only for its turn, a media scan
+   * or FFmpeg. Nothing says how many, since their loudness is all that is wanted
+   * of them; a show in a bucket may be due a check for breaks besides.
+   */
+  hasLoudnessLeft: boolean;
+  /** Whether one of them is being measured now, which a media scan does not stop. */
+  isMeasuringLoudness: boolean;
   /** Files a check did not find on the disk, passed over for up to an hour. */
   missingIds: ReadonlySet<string>;
   /** Media roots that could not be read, whose files are passed over too. */

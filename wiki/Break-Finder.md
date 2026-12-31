@@ -30,14 +30,15 @@ it and then goes on by itself.
 
 ## What the top says
 
-| It says                                | What it means                                                                                                |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Looking for breaks**                 | kraziTV is checking files. The bar shows how many are done                                                   |
-| **Waiting for a media scan to finish** | It goes on once the scan is done                                                                             |
-| **Paused**                             | You paused it. Only files you ask for one at a time are checked until you press **Resume**                   |
-| **All caught up**                      | Nothing is left to check. A file that failed twice is not tried again by itself unless it changes or you ask |
-| **Nothing can be checked right now**   | The files left are waiting for something, which the lines below it say                                       |
-| **Nothing to check yet.**              | No channel has commercials, and nothing was checked. See [Having files checked](#having-files-checked)       |
+| It says                                                | What it means                                                                                                                                                |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Looking for breaks**                                 | kraziTV is checking files. The bar shows how many are done                                                                                                   |
+| **Measuring how loud commercials and other clips are** | kraziTV is working on clips. Shows in line come after them. See [How long it takes](#how-long-it-takes)                                                      |
+| **Waiting for a media scan to finish**                 | It goes on once the scan is done                                                                                                                             |
+| **Paused**                                             | You paused it. Only files you ask for one at a time are checked until you press **Resume**                                                                   |
+| **All caught up**                                      | No show or movie is left to check, and no clip can be measured right now. A file that failed twice is not tried again by itself unless it changes or you ask |
+| **Nothing can be checked right now**                   | The files left are waiting for something, which the lines below it say                                                                                       |
+| **Nothing to check yet.**                              | No channel has commercials, and nothing was checked. See [Having files checked](#having-files-checked)                                                       |
 
 ## Having files checked
 
@@ -152,6 +153,12 @@ these files.
 finding breaks is paused. The rest stay paused. All of them still wait for a
 media scan to finish.
 
+kraziTV looks at more places in a movie than in a show, and it knows a movie by
+its [match on TMDB](Media-Library#matching-on-tmdb). If a movie was checked before
+it was matched, as when you set up TMDB later, kraziTV may have missed some of its
+breaks and doesn't check it again by itself. Press **Check again** once it is
+matched.
+
 A file that was replaced since the last media scan has no **Try again**, because
 kraziTV first has to read the new file. [Scan its folder](Media-Library) and
 kraziTV checks it then.
@@ -225,6 +232,13 @@ on. The others stop, go back to the front of the line, and start over later,
 also one you asked for with **Check now**. Being stopped never counts as a
 failed check. A server that someone watches all day takes longer, and the time
 left goes up while they do.
+
+kraziTV also listens once to each commercial and other file that is not a show or
+movie, and to whatever else is in a channel's [buckets](Breaks), to learn how loud
+it is. These go ahead of the shows in line. While kraziTV works on nothing else,
+the top says **Measuring how loud commercials and other clips are**, **Checking
+now** is at 0, and the bar stands still until the next show starts. Commercials
+and other clips are in none of the lists or counts. **Pause** stops this work too.
 
 On Linux, with or without Docker, kraziTV also reads a drive only while nothing
 else wants it. A long backup or copy on the same drive therefore all but stops

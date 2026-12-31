@@ -119,8 +119,12 @@ export class BreakScanOverview implements BreakScanWatcher {
     return {
       state: stateOf({
         isPaused,
-        isWaitingForScan: isScanning && running.size === 0,
+        // A scan lets what is under way go on, and keeps more from starting.
+        isWaitingForScan:
+          isScanning && running.size === 0 && !progress.isMeasuringLoudness,
+        isChecking: running.size > 0,
         hasFilesLeft: left.length > 0,
+        hasLoudnessLeft: progress.hasLoudnessLeft,
         hasBegun:
           survey.decidingChannels.size > 0 ||
           lists.checked.length > 0 ||
@@ -324,17 +328,23 @@ function onlyOne(values: readonly string[]): string | null {
 function stateOf({
   isPaused,
   isWaitingForScan,
+  isChecking,
   hasFilesLeft,
+  hasLoudnessLeft,
   hasBegun,
 }: {
   isPaused: boolean;
   isWaitingForScan: boolean;
+  isChecking: boolean;
   hasFilesLeft: boolean;
+  hasLoudnessLeft: boolean;
   hasBegun: boolean;
 }): OverviewState {
   if (isPaused) return "paused";
-  if (hasFilesLeft)
-    return isWaitingForScan ? "waiting_for_media_scan" : "running";
+  if (hasFilesLeft || hasLoudnessLeft) {
+    if (isWaitingForScan) return "waiting_for_media_scan";
+    return hasLoudnessLeft && !isChecking ? "measuring_loudness" : "running";
+  }
   return hasBegun ? "caught_up" : "nothing_to_check";
 }
 

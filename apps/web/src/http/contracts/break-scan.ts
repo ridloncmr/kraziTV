@@ -2,10 +2,12 @@ import type { MediaItem } from "./media.js";
 
 /**
  * What finding breaks is doing as a whole. A pause is reported even with
- * nothing left, or the owner could not end it.
+ * nothing left, or the owner could not end it. `measuring_loudness` is when only
+ * clips are worked on, which no count includes; files may be in line behind them.
  */
 type BreakScanState =
   | "running"
+  | "measuring_loudness"
   | "waiting_for_media_scan"
   | "paused"
   | "caught_up"

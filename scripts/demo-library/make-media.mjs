@@ -1,6 +1,8 @@
 // Writes the demo library's placeholder videos under data/demo/media, named
 // the way the wiki's "Naming your files" page recommends. Each file is a
-// title card over silence. Existing files are kept, so reruns are quick.
+// title card over silence. Shows and movies fade to black and back every few
+// minutes, so kraziTV finds breaks in them. Existing files are kept, so reruns
+// are quick; delete data/demo/media to make them all again.
 //
 // Usage:
 //   node scripts/demo-library/make-media.mjs
@@ -31,11 +33,21 @@ const colors = [
   "0x5f0f40",
 ];
 
+const CARD_SECONDS = 10;
+// Minutes from one fade to the next. Breaks are never found in the first and
+// last 3 minutes of a show or 15 of a movie, so each still gets at least one.
+const SHOW_FADES_EVERY = 8;
+const MOVIE_FADES_EVERY = 20;
+/** Out over a second, two seconds of black, and back over another. */
+const FADE =
+  "fade=t=out:st=3:d=1:enable='between(t,3,6)',fade=t=in:st=6:d=1:enable='between(t,6,7)'";
+
 /**
- * Renders a 10-second card once and loops it to full length by copying, so
- * an hour-long file takes seconds instead of re-encoding every frame.
+ * Renders a 10-second card, and the same card fading out and back when the
+ * file has fades, then joins them to full length by copying, so an hour-long
+ * file takes seconds instead of re-encoding every frame.
  */
-function makeCard(file, { heading, detail, minutes, color }) {
+function makeCard(file, { heading, detail, minutes, color, fadesEvery }) {
   if (existsSync(file)) return;
   mkdirSync(dirname(file), { recursive: true });
   const work = mkdtempSync(join(tmpdir(), "krazitv-demo-"));
@@ -47,12 +59,11 @@ function makeCard(file, { heading, detail, minutes, color }) {
     const text = (name, font, size, y, fontcolor) =>
       `drawtext=fontfile=${fonts}/${font}:textfile=${join(work, name)}:fontcolor=${fontcolor}:fontsize=${size}:x=(w-tw)/2:y=${y}`;
     const video = [
-      `color=c=${color}:s=1280x720:r=24:d=10`,
+      `color=c=${color}:s=1280x720:r=24:d=${CARD_SECONDS}`,
       text("heading.txt", "DejaVuSans-Bold.ttf", 60, "(h-th)/2-40", "white"),
       text("detail.txt", "DejaVuSans.ttf", 34, "(h/2)+40", "0xdddddd"),
       text("footer.txt", "DejaVuSans.ttf", 22, "h-60", "0xaaaaaa"),
     ].join(",");
-    const clip = join(work, "clip.mkv");
     const ffmpeg = (args) =>
       execFileSync("ffmpeg", [
         "-hide_banner",
@@ -61,38 +72,52 @@ function makeCard(file, { heading, detail, minutes, color }) {
         "-y",
         ...args,
       ]);
+    const render = (name, picture) =>
+      ffmpeg([
+        "-f",
+        "lavfi",
+        "-i",
+        picture,
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=r=48000:cl=stereo",
+        "-t",
+        String(CARD_SECONDS),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-tune",
+        "stillimage",
+        "-crf",
+        "28",
+        "-g",
+        "48",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "32k",
+        join(work, name),
+      ]);
+    render("card.mkv", video);
+    if (fadesEvery) render("fade.mkv", `${video},${FADE}`);
+    const cards = Array.from(
+      { length: Math.ceil((minutes * 60) / CARD_SECONDS) },
+      (_, index) => {
+        const isFade =
+          fadesEvery &&
+          index > 0 &&
+          index % ((fadesEvery * 60) / CARD_SECONDS) === 0;
+        return `file ${isFade ? "fade" : "card"}.mkv`;
+      },
+    );
+    writeFileSync(join(work, "cards.txt"), cards.join("\n"));
     ffmpeg([
       "-f",
-      "lavfi",
+      "concat",
       "-i",
-      video,
-      "-f",
-      "lavfi",
-      "-i",
-      "anullsrc=r=48000:cl=stereo",
-      "-t",
-      "10",
-      "-c:v",
-      "libx264",
-      "-preset",
-      "veryfast",
-      "-tune",
-      "stillimage",
-      "-crf",
-      "28",
-      "-g",
-      "48",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "32k",
-      clip,
-    ]);
-    ffmpeg([
-      "-stream_loop",
-      "-1",
-      "-i",
-      clip,
+      join(work, "cards.txt"),
       "-t",
       String(minutes * 60),
       "-c",
@@ -118,6 +143,7 @@ shows.forEach((show, index) => {
       heading: show.title,
       detail: `Season 1 · Episode ${episode}`,
       minutes: show.minutes,
+      fadesEvery: SHOW_FADES_EVERY,
       color: colors[index % colors.length],
     });
   }
@@ -129,6 +155,7 @@ movies.forEach((movie, index) => {
     heading: movie.title,
     detail: String(movie.year),
     minutes: movie.minutes,
+    fadesEvery: MOVIE_FADES_EVERY,
     color: colors[(index + 3) % colors.length],
   });
 });

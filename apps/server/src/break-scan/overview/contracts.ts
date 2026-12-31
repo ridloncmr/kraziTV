@@ -65,9 +65,12 @@ export type CheckedFilter = Exclude<BreaksFilter, "not_checked"> | "edited";
  * What the work as a whole is doing. A pause outranks everything, or an owner
  * with nothing left to check could not end one. Files that wait for a retry or
  * for the disk do not make it running, since nothing is being checked.
+ * `measuring_loudness` is when clips are measured, or are to be, and no file is
+ * checked for breaks, though some may be in line behind them.
  */
 export type OverviewState =
   | "running"
+  | "measuring_loudness"
   | "waiting_for_media_scan"
   | "paused"
   | "caught_up"

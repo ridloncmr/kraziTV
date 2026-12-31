@@ -124,6 +124,26 @@ describe("the breaks filter", () => {
     await expect(valuesOf("a")).resolves.toEqual(["none_found"]);
   });
 
+  it.each(["commercial", "infomercial"] as const)(
+    "lists a %s under no value, whatever was found while it was a show",
+    async (clipType) => {
+      const { check, db, list } = await setup();
+      await insertTitledItems(db, ["c", "d"]);
+      await check("a", [FADE]);
+      await check("b", []);
+      await db
+        .updateTable("media_items")
+        .set({ effective_clip_type: clipType })
+        .where("id", "in", ["a", "b", "c"])
+        .execute();
+
+      await expect(list(EVERY_VALUE)).resolves.toEqual({
+        ids: ["d"],
+        total: 1,
+      });
+    },
+  );
+
   it("matches any ticked value, together with the search", async () => {
     const { check, db, list } = await setup();
     await insertTitledItems(db, ["c"]);

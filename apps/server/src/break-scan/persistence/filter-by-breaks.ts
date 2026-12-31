@@ -35,7 +35,7 @@ export async function filterByBreaks(
 
 /**
  * Whether one value is true of a file. Several can be: a file using its chapter
- * marks also has breaks, as may an unchecked one. Every file matches at least
+ * marks also has breaks, as may an unchecked one. Every show matches at least
  * one, so none is out of the owner's reach.
  */
 export function matchesBreaks(
