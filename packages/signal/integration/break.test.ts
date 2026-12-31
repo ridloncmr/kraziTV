@@ -17,7 +17,11 @@ import {
   leastBufferedMs,
   readBuffer,
 } from "./captured-packets.js";
-import { longestSoundHoleMs } from "./captured-sound.js";
+import {
+  longestSoundHoleMs,
+  loudnessLufs,
+  toneReturns,
+} from "./captured-sound.js";
 import {
   captureBroadcast,
   expectReadyAt,
@@ -38,9 +42,13 @@ const PREPARE_LEAD_MS = 3_000;
 const BACKLOG_MS = 10_000;
 /** Far enough into the show to join with the whole backlog. */
 const TUNE_MS = 30_000;
-/** Where the show stops for its break: late enough after a tune to be caught up. */
-const BREAK_AT_MS = 45_000;
-const SHOW_MS = 75_000;
+/**
+ * Where the show stops for its break. A tuned show cut before its encoder has
+ * caught up loses its end (ADR 0018): with a break 15 s after the tune, it lost
+ * 2.4 s on the reference machine beside eight busy loops.
+ */
+const BREAK_AT_MS = 61_000;
+const SHOW_MS = 95_000;
 /**
  * The most a viewer who joins near the start of a clip may run short, and the
  * longest one picture stayed at a splice in the spike's browsers.
@@ -59,6 +67,17 @@ const LUMA_TOLERANCE = 2;
  */
 const SHOW_LUMA = "eq=eval=frame:brightness='mod(n+5*floor(n/40),16)*0.03-0.1'";
 
+/** Quiets a show's tone for a moment every two seconds, so its sound can be placed against its picture. */
+const SHOW_SOUND = "volume=0:enable='lt(mod(t,2),0.2)'";
+/** How far a show's sound may be from its picture: a frame, and what AAC blurs an edge by. */
+const MAX_OUT_OF_SYNC_MS = 60;
+/**
+ * How many pictures at a recording's end are left out. FFmpeg sends a picture
+ * before the up to three B-frames shown ahead of it, so a recording may stop
+ * holding its last pictures but not one between them.
+ */
+const UNSETTLED_FRAMES = 5;
+
 type FrameRate = typeof FILM;
 interface MediaFile {
   path: string;
@@ -71,16 +90,19 @@ let show: MediaFile;
 let nextShow: MediaFile;
 let showLuma: number[];
 let nextShowLuma: number[];
+/** When the show's tone returns after each quiet moment, in seconds of its file. */
+let showTones: number[];
 let ads: Record<"dvd" | "small" | "pal" | "hd" | "fullHd", MediaFile>;
 let longAd: MediaFile;
 
 beforeAll(async () => {
   runFfmpeg(["-version"], "FFmpeg is required for test:ffmpeg");
   fixtureDirectory = await mkdtemp(join(tmpdir(), "krazitv-break-"));
-  show = makeFile("show", 1920, 1080, FILM, SHOW_MS, SHOW_LUMA);
+  show = makeFile("show", 1920, 1080, FILM, SHOW_MS, SHOW_LUMA, SHOW_SOUND);
   nextShow = makeFile("next-show", 1280, 720, FILM, 20_000, SHOW_LUMA);
   showLuma = await readLuma(show);
   nextShowLuma = await readLuma(nextShow);
+  showTones = toneReturns(await readFile(show.path));
   ads = {
     dvd: makeAd("dvd", 720, 480, NTSC, 5_000, 0.3),
     small: makeAd("small", 512, 384, FILM, 4_000, 0.4),
@@ -105,13 +127,14 @@ function makeFile(
   frameRate: FrameRate,
   durationMs: number,
   filter: string,
+  soundFilter = "anull",
 ): MediaFile {
   const path = join(fixtureDirectory, `${name}.mkv`);
   makeTonedClip(
     path,
     `testsrc=s=${width}x${height}:r=${frameRate.num}/${frameRate.den}`,
     { seconds: durationMs / 1_000 },
-    ...["-vf", filter],
+    ...["-vf", filter, "-af", soundFilter],
   );
   return { path, durationMs, facts: videoFacts(width, height, { frameRate }) };
 }
@@ -192,7 +215,7 @@ const lengthMs = (files: readonly MediaFile[]): number =>
 
 /**
  * Asserts the frames are the file's own from frame `first` on, in order and none
- * missing, and answers how many of them there are. The first may show twice:
+ * missing, and answers them, each frame once. The first may show twice:
  * FFmpeg repeats it to fill the output's frame grid when an item starts between
  * two frames of its file, as a break in 23.976 fps media nearly always does.
  */
@@ -200,7 +223,7 @@ function expectFramesFrom(
   frames: readonly DecodedFrame[],
   fileLuma: readonly number[],
   first: number,
-): number {
+): readonly DecodedFrame[] {
   const isFrame = (frame: DecodedFrame | undefined, index: number): boolean =>
     Math.abs((frame?.brightness ?? NaN) - (fileLuma[index] ?? NaN)) <=
     LUMA_TOLERANCE;
@@ -216,7 +239,29 @@ function expectFramesFrom(
         ],
   );
   expect(wrong).toEqual([]);
-  return own.length;
+  return own;
+}
+
+/**
+ * Asserts the show's sound is with its picture: its tone returns after each
+ * quiet moment as the frame does that stands there in its file. `frames` are
+ * the file's own from frame `first` on.
+ */
+function expectInSync(
+  capture: Buffer,
+  frames: readonly DecodedFrame[],
+  first: number,
+): void {
+  const heard = toneReturns(capture);
+  const offsetsMs = showTones.flatMap((fileS) => {
+    const index = Math.floor(fileS * FPS);
+    const frame = frames[index - first];
+    if (frame === undefined) return [];
+    const dueS = frame.atS + fileS - index / FPS;
+    return [Math.min(...heard.map((atS) => Math.abs(atS - dueS) * 1_000))];
+  });
+  expect(offsetsMs.length).toBeGreaterThan(1);
+  expect(Math.max(...offsetsMs)).toBeLessThan(MAX_OUT_OF_SYNC_MS);
 }
 
 /** Splits a break's frames where one ad's shade gives way to the next's. */
@@ -234,11 +279,12 @@ function groupByAd(frames: readonly DecodedFrame[]): DecodedFrame[][] {
 /**
  * Decodes a capture that crosses splices and asserts nothing in the signal
  * shows them: counters and timestamps run on, and neither picture nor sound
- * has a hole.
+ * has a hole. Leaves out the last pictures, which may not all have arrived.
  */
 function decodeSeamless(capture: Buffer): DecodedFrame[] {
   expectContinuousCounters(capture);
-  const { analysis, frames } = decodeCapture(capture);
+  const { analysis, frames: received } = decodeCapture(capture);
+  const frames = received.slice(0, -UNSETTLED_FRAMES);
   expect(analysis).not.toMatch(/silence_start/);
   const steps = frames
     .slice(1)
@@ -294,11 +340,17 @@ describe("real FFmpeg break", () => {
     const leftAt = Math.ceil((BREAK_AT_MS / 1_000) * FPS);
     expect(
       expectFramesFrom(frames.slice(0, breaksOff), showLuma, joinedAt),
-    ).toBe(leftAt - joinedAt);
+    ).toHaveLength(leftAt - joinedAt);
     expectWholeAds(frames.slice(breaksOff, returns), files);
     const resumed = frames.slice(returns);
     expect(resumed.length).toBeGreaterThan(4 * FPS);
-    expectFramesFrom(resumed, showLuma, leftAt);
+    expectInSync(capture, expectFramesFrom(resumed, showLuma, leftAt), leftAt);
+    // Nothing of the ads' gain stays on the show.
+    const leftS = frames[breaksOff]?.atS ?? Number.NaN;
+    const returnedS = resumed[0]?.atS ?? Number.NaN;
+    const before = loudnessLufs(capture, { fromS: 0, toS: leftS - 1 });
+    const after = loudnessLufs(capture, { fromS: returnedS + 1, toS: 1e6 });
+    expect(Math.abs(after - before)).toBeLessThan(1);
 
     // Delivery pauses for seconds before each splice, while the viewer plays
     // what they hold: never less in the break than as it began, which is the
