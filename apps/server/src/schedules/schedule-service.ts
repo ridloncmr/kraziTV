@@ -204,7 +204,7 @@ export class ScheduleService {
   async applyProgrammingTimezone(log: ScheduleLog) {
     const timeZone = this.#programmingTimezone;
     const needed = await this.#immediate((trx) =>
-      recordTimezoneUnlessNeeded(trx, timeZone),
+      recordTimezoneUnlessNeeded(trx, timeZone, this.#now()),
     );
     if (!needed) return undefined;
     return this.applyInputChange(

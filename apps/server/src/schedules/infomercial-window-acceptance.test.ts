@@ -8,7 +8,7 @@ import type { DatabaseSchema } from "../database/schema/database-schema.js";
 import { send } from "../testing/api-requests.js";
 import { collectionAssignment } from "../testing/assignment-bodies.js";
 import { seedBreaks } from "../testing/break-fixtures.js";
-import { collectionMember } from "../testing/bucket-fixtures.js";
+import { collectionMember, itemMember } from "../testing/bucket-fixtures.js";
 import { putBucket } from "../testing/bucket-requests.js";
 import {
   FIXTURE_TIME,
@@ -140,6 +140,36 @@ describe("a channel with something in its Infomercials bucket", () => {
       expect(minute).toBeGreaterThanOrEqual(120);
       expect(minute).toBeLessThan(300);
     }
+  });
+
+  it("airs each only in the hours its member allows", async () => {
+    const { server, db, schedules } = await boot();
+    const hours = (from: number, to: number) => ({
+      startMinute: from * 60,
+      endMinute: to * 60,
+    });
+
+    const { status } = await putBucket(server, BUCKET_URL, [
+      itemMember("info-1", hours(10, 12)),
+      itemMember("info-2", hours(2, 3)),
+      itemMember("info-3"),
+    ]);
+    expect(status).toBe(200);
+    await schedules.coverageCompleted();
+
+    const infomercials = (await read(db)).filter(isInfomercial);
+    const aired = new Set(infomercials.map((entry) => entry.media_item_id));
+    expect(aired).toEqual(new Set(["info-2", "info-3"]));
+    for (const { media_item_id, starts_at } of infomercials) {
+      if (media_item_id !== "info-2") continue;
+      expect(((starts_at - FIXTURE_TIME) / MINUTE) % DAY).toBeLessThan(180);
+    }
+    // The other goes on past 3 AM, so the window itself did not end then.
+    expect(
+      infomercials.some(
+        ({ starts_at }) => ((starts_at - FIXTURE_TIME) / MINUTE) % DAY >= 180,
+      ),
+    ).toBe(true);
   });
 
   it("resumes its shows at the episode they would have played", async () => {
@@ -548,6 +578,44 @@ describe("restarting under another programming timezone", () => {
       );
     },
   );
+
+  it("moves the nights planned before, though their files are missing at that restart", async () => {
+    const zone = "America/New_York";
+    const { db, clock, dataDirectory } = await boot();
+    clock.set(at(600));
+    const setStatus = (status: "missing" | "available") =>
+      db
+        .updateTable("media_items")
+        .set({ status })
+        .where("id", "like", "info-%")
+        .execute();
+    const startLater = async (name: string) => {
+      const { db, dependencies } = await startScheduleServer(
+        dataDirectory,
+        clock,
+        name,
+        { programmingTimezone: zone },
+      );
+      await dependencies.schedules.coverageCompleted();
+      return (await read(db)).filter(
+        (entry) => isInfomercial(entry) && entry.starts_at > at(600),
+      );
+    };
+
+    await setStatus("missing");
+    await expect(startLater("missing")).resolves.toEqual([]);
+
+    // Found again by the next restart, whose extension plans a night with them.
+    await setStatus("available");
+    clock.set(at(600 + DAY));
+    const planned = await startLater("found");
+    expect(planned.length).toBeGreaterThan(0);
+    for (const { starts_at } of planned) {
+      const local = ((starts_at - FIXTURE_TIME) / MINUTE - 300 + DAY) % DAY;
+      expect(local).toBeGreaterThanOrEqual(120);
+      expect(local).toBeLessThan(300);
+    }
+  });
 
   it.each([
     ["a bucket holding an empty collection", []],
