@@ -9,7 +9,16 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { UNREACHABLE_SENTENCE } from "../http/api-client.js";
-import { adminFixtures, cartoonBroadcast } from "../testing/admin-fixtures.js";
+import {
+  displayClockTime,
+  displayTimeRange,
+} from "../controls/formatting/display-time.js";
+import {
+  adminFixtures,
+  betweenShowsNow,
+  cartoonBroadcast,
+  midBreakNow,
+} from "../testing/admin-fixtures.js";
 import { BrowserApi } from "../testing/browser-api.js";
 import { rememberTv } from "../channel-tuning/tv-memory.js";
 import { ChannelObservation } from "./channel-observation.js";
@@ -35,11 +44,11 @@ function monitorApi() {
       resumeTime: "8:00 PM",
       offsetMs: 300_000,
     },
-    nextItem: {
+    program: null,
+    nextProgram: {
       type: "program",
       title: "Reserved Movie",
       startsAt: at("20:00"),
-      endsAt: at("21:30"),
     },
     broadcast: null,
   });
@@ -88,12 +97,92 @@ it("reports Off air with the resume time the server worded while the channel is 
   expect(screen.getByText("Reserved Movie", { selector: "dd" })).toBeTruthy();
 });
 
+// Reads each line of On now and Broadcast by its label.
+const lines = () =>
+  Object.fromEntries(
+    [...document.querySelectorAll("dt")].map((label) => [
+      label.textContent,
+      label.nextElementSibling?.textContent,
+    ]),
+  );
+const ALPHA_AIRTIME = displayTimeRange(
+  "2026-10-05T14:50:00.000Z",
+  "2026-10-05T15:10:00.000Z",
+);
+
+it("reports a show on the air with how far into it the channel is", async () => {
+  monitorApi().reply("/channels/one/now", {
+    ...adminFixtures.now,
+    broadcast: cartoonBroadcast,
+  });
+
+  await openMonitor();
+
+  await screen.findByText("Alpha");
+  expect(lines()).toMatchObject({
+    "On air": "Alpha",
+    Position: "10:00",
+    Airtime: ALPHA_AIRTIME,
+    "Next program": "Zulu",
+  });
+  expect(lines()).not.toHaveProperty("Clip");
+});
+
+it.each([
+  [
+    "a break inside a show",
+    midBreakNow,
+    `Alpha — In a break, back at ${displayClockTime("2026-10-05T15:04:00.000Z")}`,
+  ],
+  ["a break between shows", betweenShowsNow, "In a break after Alpha"],
+])(
+  "keeps the show through %s, and names the clip beside its plan",
+  async (_case, now, onAir) => {
+    monitorApi().reply("/channels/one/now", {
+      ...now,
+      broadcast: cartoonBroadcast,
+    });
+
+    await openMonitor();
+
+    await screen.findByText(onAir);
+    expect(lines()).toMatchObject({
+      "On air": onAir,
+      Airtime: ALPHA_AIRTIME,
+      "Next program": "Zulu",
+      Clip: "Commercial: soda-spot-1987",
+      Sending: expect.stringContaining("640x480") as string,
+    });
+    // How far into the clip the channel is would read as the show's position.
+    expect(lines()).not.toHaveProperty("Position");
+  },
+);
+
+it("names a clip with no file by its kind alone", async () => {
+  monitorApi().reply("/channels/one/now", {
+    ...midBreakNow,
+    currentItem: {
+      ...midBreakNow.currentItem,
+      clipKind: "station_id",
+      mediaItemId: null,
+      title: "Clip",
+    },
+    broadcast: cartoonBroadcast,
+  });
+
+  await openMonitor();
+
+  expect(await screen.findByText("Station ID")).toBeTruthy();
+  expect(lines().Clip).toBe("Station ID");
+});
+
 it("says in plain words why nothing is on air, never the server's reason code", async () => {
   const api = monitorApi();
   api.reply("/channels/one/now", {
     evaluatedAt: at("19:50"),
     currentItem: null,
-    nextItem: null,
+    program: null,
+    nextProgram: null,
     reason: "schedule_gap",
     broadcast: null,
   });

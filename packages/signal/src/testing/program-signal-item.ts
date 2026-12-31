@@ -29,6 +29,7 @@ export function programSignalItem(
     airsAt: 0,
     playDurationMs: 1_000,
     blackTailMs: 0,
+    stopsMidMedia: false,
     ...overrides,
   };
 }

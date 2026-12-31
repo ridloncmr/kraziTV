@@ -222,7 +222,8 @@ viewer what it was short of, for good.
   five silent seconds above put the card a fixed time after the file's end
   instead, and a small picture's card starts sooner, so each such clip put the
   viewer up to 1.5 s further behind the schedule.
-- **What an item runs over counts against the next one**, up to half a second, so
+- **What an item runs over counts against the next one**, up to half a second
+  (since amended: up to a second, what a card that starts at once runs over), so
   a break of cut-off files does not put the viewer further behind with each. It is
   bounded because a viewer who tuned in since never got that time.
 - **After a card that covered a late boundary, an item counts from its commit**,
@@ -271,9 +272,11 @@ schedule the viewer was at its end. One run each; a range is two:
 | A 3 s clip cut to half its bytes, then a boundary 7.5 s late | 5.3 s        | 4.4 s         | None         |
 
 - What the nine clips still take comes from the two that never open.
-- **Being behind the schedule adds up, and nothing catches it up** until the
-  viewer tunes again, because a splice only moves later items forward
-  ([ADR 0021](0021-continuous-splice-timestamps.md)). What is left is about
+- **Being behind the schedule added up, and nothing caught it up** until the
+  viewer tuned again, because a splice only moves later items forward. (Since
+  amended: later items
+  [give it back](0021-continuous-splice-timestamps.md#amendment-2026-12-31-what-joins-add-is-given-back),
+  up to a second.) What was left was about
   0.03 s for each clip, cut off or good, and up to about half a second once after
   a run of cut-off clips: a small picture's card starts sooner than the second
   allowed for it, and only the next cut-off item takes that back.
@@ -281,7 +284,8 @@ schedule the viewer was at its end. One run each; a range is two:
   viewer up to 0.15 s each time. What the items before it ran over counts as sent,
   up to half a second, so after a long run of splices the range reaches about
   4.2 s and the cost about 0.65 s. Most of that takes back time the viewer had
-  gained.
+  gained. (Since amended: joins no longer add up, so it takes something like a
+  run of cut-off files or an interrupted program to run over that far.)
 - **A session's first item is not measured**, because it starts with a backlog.
   Its card still waits for five silent seconds, and it can cost up to about a
   second and a half, or leave the viewer about a second behind, once.
@@ -440,6 +444,6 @@ Not covered:
   crashes.
 - **A held process that a cut discards and that cannot be killed** keeps the next
   item from starting, because a session holds one preparation at a time.
-- **A restart can skip up to 0.5 s** when items before it ran over, which brings
+- **A restart can skip up to 0.5 s** (since amended: 1 s) when items before it ran over, which brings
   the viewer back toward the schedule.
 - **Break scans' FFmpeg** can still write core files.

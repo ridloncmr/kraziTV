@@ -59,7 +59,10 @@ describe("BucketRepository", () => {
         bucket,
         members: [],
         clips: [],
-        ...(bucket === "infomercial" && { givesWindow: false }),
+        ...(bucket === "infomercial" && {
+          givesWindow: false,
+          clipsInWindow: [],
+        }),
       })),
     );
   });

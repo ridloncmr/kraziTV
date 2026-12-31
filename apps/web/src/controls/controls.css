@@ -93,6 +93,10 @@
 .bucket-contents:focus-visible {
   outline: 1px dotted var(--xp-text);
 }
+/* What only one bucket has to set stands off from the buttons above it. */
+.bucket-contents ~ .form-stack {
+  margin-top: 14px;
+}
 .program-page button:disabled {
   opacity: 0.55;
 }
@@ -206,6 +210,20 @@
 }
 .empty-state p {
   margin: 0 0 8px;
+}
+/* The Breaks tab's upcoming shows, each with its breaks under it. An unmatched file's title may have no space to wrap at. */
+.next-hours {
+  overflow-wrap: anywhere;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.next-hours > li {
+  margin: 6px 0;
+}
+/* What an earlier read answered, while a newer one is on its way. */
+.out-of-date {
+  opacity: 0.55;
 }
 .info-strip {
   padding: 8px;

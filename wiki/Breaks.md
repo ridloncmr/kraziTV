@@ -10,8 +10,8 @@ the breaks it has. A channel with nothing in its buckets plays its shows back to
 back. [How programming works](How-Programming-Works#breaks) says where breaks go
 and what fills them.
 
-**Infomercials** are different: they air in place of your shows, every night from
-2 AM to 5 AM. [How programming works](How-Programming-Works#infomercials) says how.
+**Infomercials** are different: they air in place of your shows, every day at the
+times you choose under [Infomercials](#infomercials).
 
 ## The six buckets
 
@@ -175,6 +175,34 @@ channel that airs the file.
 If a save fails, the window stays open, says why, and reads the list again. What
 you ticked stays ticked, as long as the file is still on the page.
 
+## Infomercials
+
+Infomercials can take over part of the night. **From** and **To** under
+**Infomercials** say when, every day: 2:00 AM to 5:00 AM until you change it. The
+times follow the server's programming timezone, and a **To** earlier than **From**
+is on the next day. Both times are saved when you leave the two fields or press Enter.
+
+With nothing in the bucket, your shows play all night. Once something in it fits
+between the two times, infomercials air there in place of your shows. The show that
+is on at **From** finishes first. If that leaves the channel off the half hour, one
+long break of commercials and filler can bring it back before the first infomercial.
+There is none on a night that doesn't need it, without commercials or filler, or with
+**Line up with the clock** on **Never**.
+
+An infomercial always airs whole and ends by **To**. When the next one is too long
+for the time left, your shows start early.
+
+- **Too long to fit between From and To**, on a row, means that those files are
+  longer than the whole time you set. They never air there unless you set more.
+- **Nothing here can air from 4 AM to 5 AM** means that the [hours](#hours) you gave
+  the rows leave out that part. Your shows play then, unless an infomercial that
+  started earlier is still on.
+- **From** and **To** can't be the same time. Nothing is saved until one of them
+  changes.
+
+Tick **Hide titles in the guide** to list every infomercial as **Paid Programming**
+in Program Guide and in Plex, as real channels do.
+
 ## Break settings
 
 Under the buckets, **Break settings** says how this channel's breaks behave. It
@@ -212,6 +240,34 @@ the time to the next half hour. Add commercials or filler to line up.
 
 If a choice can't be saved, the tab says why and shows what is stored. If you had
 already closed the window, it says so the next time you open the tab.
+
+## What you'll see
+
+Once something in your buckets can air, **Next few hours** at the bottom of the
+tab shows what the buckets and settings do to your own channel. It lists the shows
+after the one that is on now. Under each are its breaks: when each one starts and
+how long it is, and whether it comes inside the show or after it. A show with none
+reads **No breaks**. A show that starts within half a minute of the hour or half
+hour is marked **On the half hour**.
+
+The list is worked out again after every change you make on the tab. It is dimmed
+until the new one is ready. It doesn't say which clips will air, because kraziTV
+may still choose others. A [Special](Specials) has no breaks, so its shows aren't
+listed. Where one comes before, between, or right after the shows, the list reads
+**A Special, or off the air**.
+
+A show marked **On the half hour** reads as that half hour even when it starts a few
+seconds before it. The Preview tab and the Program Guide say 7:59 for a show that
+starts 15 seconds before 8:00. Every other time is the same on all three.
+
+**Commercials** also says how often you would see the same ad: "About 60 different
+ads, 30:00 total. Each would air about 4 times a day." That is an estimate from
+the ads in the channel's coming shows, and not a limit. Add more ads if it is more
+often than you like. You don't see it when no ads would air in those shows, or
+when some ads have [hours](#hours) and kraziTV can't look a whole day ahead.
+
+The [Preview tab](My-Channels#the-preview-tab) lists the channel's next turns
+instead, with any rule that chose each and when it ends, breaks included.
 
 ## Taking something out
 

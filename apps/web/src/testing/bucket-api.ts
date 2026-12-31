@@ -8,6 +8,7 @@ import type {
 import { memberKey } from "../media-search/collection-or-item-search.js";
 import { serveBreakSettings } from "./break-settings-api.js";
 import type { BrowserApi } from "./browser-api.js";
+import { serveProgrammingPreview } from "./programming-preview-api.js";
 
 /** The six buckets in the order the server lists them. */
 const BUCKETS: readonly Bucket[] = [
@@ -76,8 +77,9 @@ function notFound(source: BucketMember["source"]) {
  * built from, or when a source is not in the library, naming the first; the next
  * read lists what it holds now with its counts. `library` is what else can be added, as a bucket would list
  * it. No two members of a bucket share a file here, so a bucket's count is its
- * members' sum. The break settings the tab reads beside them are the
- * defaults. Returns what each bucket holds, for a test to change as another
+ * members' sum without what is too long for the infomercial
+ * window, which is as listed, whatever the window. The break settings the tab reads beside them are the
+ * defaults, and the preview lists nothing. Returns what each bucket holds, for a test to change as another
  * browser would.
  */
 export function serveBuckets(
@@ -86,6 +88,7 @@ export function serveBuckets(
   library: readonly ListedBucketMember[] = [],
 ): Map<Bucket, ListedBucketMember[]> {
   serveBreakSettings(api);
+  serveProgrammingPreview(api);
   const held = new Map(BUCKETS.map((bucket) => [bucket, filled[bucket] ?? []]));
   const fingerprintOf = (bucket: Bucket) =>
     JSON.stringify(
@@ -96,7 +99,8 @@ export function serveBuckets(
       BUCKETS.map((bucket): ChannelBucket => {
         const members = held.get(bucket) ?? [];
         const clipCount = members.reduce(
-          (sum, each) => sum + each.clipCount,
+          (sum, each) =>
+            sum + each.clipCount - (each.tooLongForWindowCount ?? 0),
           0,
         );
         return {
@@ -105,6 +109,9 @@ export function serveBuckets(
           clipCount,
           totalDurationMs: clipCount * 30_000,
           members,
+          ...(bucket === "infomercial" && {
+            givesWindow: clipCount > 0,
+          }),
         };
       }),
     ),

@@ -14,6 +14,9 @@ const DEFAULTS: BreakSettings = {
   adsInMovies: "light",
   movieBreaks: "throughout",
   longestBreakMinutes: 3,
+  infomercialStartMinute: 120,
+  infomercialEndMinute: 300,
+  hideInfomercialTitles: false,
 };
 
 /** The server's answer for a channel whose owner chose `chosen` and left the rest. */

@@ -7,7 +7,8 @@ between the shows around the clock, so you never schedule anything by hand.
 ![My Channels](images/my-channels.png)
 
 The list shows every channel with what it is airing now and what comes
-next. Double-click a channel, or select it and click **Properties**, to
+next. During a break it reads **In a break**, with the show and when it comes
+back, or **In a break after** the show once it is over. Double-click a channel, or select it and click **Properties**, to
 open its own window. The row menu and the buttons underneath also offer
 **Watch**, which opens it in [TV](TV), **Disable**, and **Delete…**.
 
@@ -160,7 +161,7 @@ Every change to what a channel plays applies as soon as you save it.
 ([Broadcast](#the-broadcast-tab) settings wait until the channel next
 starts.) Whatever is airing right now
 always finishes; kraziTV rebuilds the schedule after it. If a program is
-on the air when you save, it asks what to do:
+on the air when you save, even during one of its breaks, it asks what to do:
 
 - **Let it finish** is the default and disturbs no one.
 - **Stop it now and start the new lineup** cuts the program. Viewers are
@@ -172,7 +173,8 @@ when you want a fresh start without changing anything.
 ## The Preview tab
 
 Preview lists the next ten or so turns in order, with each show, how much
-it plays, and how long that takes. A turn already on the air reads
+it plays, how long that takes, and when it ends. The end counts any
+[breaks](Breaks), as the Program Guide does. A turn already on the air reads
 **continues at** the time its next program starts, with what it has left,
 such as "1 more episode". When rules are involved it says which rule chose
 each turn. A show that cannot air, because its collection is empty or its

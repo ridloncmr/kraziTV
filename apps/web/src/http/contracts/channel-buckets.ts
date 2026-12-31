@@ -28,6 +28,8 @@ export interface ListedBucketMember extends BucketMember {
   clipCount: number;
   /** How many could be played, and are left out only for being too short. */
   tooShortCount: number;
+  /** How many of its `clipCount` are longer than the infomercial window; only in Infomercials. */
+  tooLongForWindowCount?: number;
 }
 
 /** One bucket with its members in saved order; one without any is off. */
@@ -35,11 +37,19 @@ export interface ChannelBucket {
   bucket: Bucket;
   /** Names exactly what it holds, for a write to send back. */
   fingerprint: string;
-  /** Each file counted once, however many members hold it. */
+  /**
+   * Each file that can air counted once, however many members hold it. One too
+   * long for the infomercial window is not in Infomercials' count.
+   */
   clipCount: number;
   /** How long those files run together. */
   totalDurationMs: number;
   members: ListedBucketMember[];
+  /**
+   * Whether anything in Infomercials is a program that fits between **From** and
+   * **To**, whatever its hours; only on that bucket.
+   */
+  givesWindow?: boolean;
 }
 
 /** Whether a bumper leads out to a break or back in from one; null is either. */

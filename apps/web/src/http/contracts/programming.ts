@@ -89,17 +89,34 @@ export interface PreviewTurn {
   airtimeMinutes: number;
   /** Minutes past an airtime target the turn's whole programs run. */
   overrunMinutes: number | null;
-  programs: {
-    mediaItemId: string;
-    title: string;
-    startsAt: string;
-    endsAt: string;
-  }[];
+  programs: PreviewProgram[];
+}
+/** One program of a previewed turn; it ends when its last break does. */
+export interface PreviewProgram {
+  mediaItemId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  /** Whether it starts within 30 seconds of a half hour in the programming timezone. */
+  startsOnHalfHour: boolean;
+  /** In the order they air; empty when it has none. */
+  breaks: PreviewBreak[];
+}
+/** Where one break of a previewed program falls and how long it is; its clips are never named. */
+export interface PreviewBreak {
+  startsAt: string;
+  /** Whether it follows the program rather than interrupting it. */
+  isAfterProgram: boolean;
+  durationMs: number;
+  /** How much of it is commercials. */
+  commercialMs: number;
 }
 /** The channel's next turns as a regeneration from now would air them. */
 export interface ProgrammingPreview {
   /** The programming configuration the preview was generated from. */
   configurationRevision: number;
+  /** Where the preview begins; the first turn starts later when a Special, which has no turn, comes first. */
+  startsAt: string;
   turns: PreviewTurn[];
   skips: { assignmentId: string; roundNumber: number; reasons: string[] }[];
 }

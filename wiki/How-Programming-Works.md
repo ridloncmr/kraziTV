@@ -70,10 +70,11 @@ the right times. It lists the shows and never a clip.
 
 ## Infomercials
 
-Put something in a channel's **Infomercials** bucket and it airs every night from
-2 AM to 5 AM, in place of your shows.
+Put something in a channel's **Infomercials** bucket and it airs every day between
+**From** and **To**, in place of your shows. That is 2 AM to 5 AM until you
+[change it](Breaks#infomercials).
 
-- **The show on the air at 2 AM finishes first.** If that leaves the channel off
+- **The show on the air at From finishes first.** If that leaves the channel off
   the half hour, one long block of ads brings it back, and infomercials start on the
   half hour from then on. Without commercials or filler, or with **Line up with the
   clock** on **Never**, there is no long block and they start when they start.
@@ -82,12 +83,12 @@ Put something in a channel's **Infomercials** bucket and it airs every night fro
 - **[Specials](Specials) win over infomercials.** A special airs at its exact time,
   and infomercials go on after it.
 - **Every infomercial airs before one repeats**, in a shuffled order.
-- **The last one ends by 5 AM.** When the next one would not, your shows start
-  early, and that infomercial opens the next night.
+- **The last one ends by To.** When the next one would not, your shows start
+  early, and that infomercial goes first the next day.
 - **Your shows pick up where they left off**, at the episode they would have played.
 
-A channel with nothing in the bucket, or nothing short enough for those three
-hours, plays its shows all night.
+A channel with nothing in the bucket, or nothing short enough for the time between
+**From** and **To**, plays its shows straight through.
 
 ## Shows that cannot air
 

@@ -182,6 +182,8 @@ export class SchedulePreview {
           skips: generated.skips,
           ruleSkips: generated.ruleSkips,
           configurationRevision,
+          startsAt: inputs.startsAt,
+          timeZone: this.#timeZone,
         };
   }
 

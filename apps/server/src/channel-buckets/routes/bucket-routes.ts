@@ -68,15 +68,20 @@ export function registerBucketRoutes(
     const resolved = await buckets.readForChannel(id);
     if (resolved === undefined) return sendChannelNotFound(reply, id);
     // The clips themselves can number thousands, so the API only counts them.
-    return resolved.map(({ bucket, members, clips, givesWindow }) => ({
-      bucket,
-      fingerprint: bucketFingerprint(members),
-      clipCount: clips.length,
-      totalDurationMs: clips.reduce((sum, clip) => sum + clip.durationMs, 0),
-      members,
-      // Left out of every other bucket's answer, where it is undefined.
-      givesWindow,
-    }));
+    return resolved.map((contents) => {
+      const { bucket, members, givesWindow } = contents;
+      // An infomercial longer than its window never airs, so it adds no variety.
+      const airing = contents.clipsInWindow ?? contents.clips;
+      return {
+        bucket,
+        fingerprint: bucketFingerprint(members),
+        clipCount: airing.length,
+        totalDurationMs: airing.reduce((sum, clip) => sum + clip.durationMs, 0),
+        members,
+        // Left out of every other bucket's answer, where it is undefined.
+        givesWindow,
+      };
+    });
   });
 
   server.put("/channels/:id/buckets/:bucket", async (request, reply) => {

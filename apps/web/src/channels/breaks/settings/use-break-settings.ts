@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { resourcePath } from "../../../http/api-client.js";
 import type {
   BreakSettings,
   ChannelBreakSettings,
 } from "../../../http/contracts/break-settings.js";
 import { useResource } from "../../../http/resources/use-resource.js";
 import {
+  breakSettingsPath,
   forgetToldFailure,
   saveBreakSettings,
   useBreakSettingsSaves,
+  useRefreshAfterSaves,
 } from "./break-settings-saves.js";
 
 /**
@@ -19,7 +20,7 @@ import {
  * opened before it is stored shows it too.
  */
 export function useBreakSettings(channelId: string, visible: boolean) {
-  const path = `${resourcePath("channels", channelId)}/break-settings`;
+  const path = breakSettingsPath(channelId);
   const read = useResource<ChannelBreakSettings>(path, visible);
   const { saving, chosen, answer, failure } = useBreakSettingsSaves(path);
   // What the server last said, whether to a read or a write. An answer from
@@ -35,14 +36,7 @@ export function useBreakSettings(channelId: string, visible: boolean) {
     setLastAnswer(answer);
     setStored(answer);
   }
-  // Reads again once the saves are done, whichever window began them. It also
-  // drops a read that began before a save and would answer without it.
-  const { refresh } = read;
-  const wasSaving = useRef(saving);
-  useEffect(() => {
-    if (wasSaving.current && !saving) refresh();
-    wasSaving.current = saving;
-  }, [saving, refresh]);
+  useRefreshAfterSaves(saving, read.refresh);
   // A failure is told only once the settings it stands under are in sight. The
   // tab stays mounted behind the others and in a minimized window, where the
   // owner sees nothing of it.
@@ -56,10 +50,14 @@ export function useBreakSettings(channelId: string, visible: boolean) {
   return {
     settings: stored && { ...stored.settings, ...chosen },
     adsPerHourMs: stored?.adsPerHourMs,
-    loading: read.loading || saving,
+    loading: read.loading,
+    saving,
     readError: read.error,
     failure,
     choose: (change: Partial<BreakSettings>) =>
       void saveBreakSettings(path, change),
   };
 }
+
+/** What `useBreakSettings` gives, for the parts of the tab that show some of it. */
+export type BreakSettingsForm = ReturnType<typeof useBreakSettings>;

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { RequestFeedback } from "../../../controls/dialogs/request-feedback.js";
+import type { TimeWindow } from "../../../controls/time-window/time-window.js";
 import { useRowFocus } from "../../../controls/selection/use-row-focus.js";
 import type { ProgramId } from "../../../desktop/contracts.js";
 import type {
@@ -13,9 +14,13 @@ import {
   bucketName,
   CHECK_THE_LIST,
   EMPTY_BUCKET,
+  repetitionWords,
 } from "../breaks-words.js";
 import { HoursDialog } from "../hours/hours-dialog.js";
-import { uncoveredHoursWords } from "../hours/hours-words.js";
+import {
+  uncoveredHoursWords,
+  uncoveredWindowWords,
+} from "../hours/hours-words.js";
 import { SortBumpersButton } from "../sort-bumpers/sort-bumpers-button.js";
 import { BucketRow } from "./bucket-row.js";
 import { FindingBreaksNote } from "./finding-breaks-note.js";
@@ -30,6 +35,9 @@ export function BucketGroup({
   path,
   contents,
   stale,
+  airingsPerDay,
+  infomercialWindow,
+  children,
   visible,
   changed,
   onDirtyChange,
@@ -41,6 +49,12 @@ export function BucketGroup({
   contents: ChannelBucket;
   /** Whether `contents` may be out of date, when nothing may be written from it. */
   stale: boolean;
+  /** About how often each clip would air in a day, when that can be told. */
+  airingsPerDay?: number | undefined;
+  /** When infomercials air, once that is known. Their hours matter only within it. */
+  infomercialWindow?: TimeWindow | undefined;
+  /** What only this bucket has to set, below its list. */
+  children?: ReactNode;
   visible: boolean;
   /** Reads the buckets again after a write, whatever came of it. */
   changed: () => void;
@@ -56,7 +70,10 @@ export function BucketGroup({
   const removal = useBucketWrite(path, contents, changed);
   const [adding, setAdding] = useState(false);
   const [settingHours, setSettingHours] = useState<ListedBucketMember>();
-  const uncovered = uncoveredHoursWords(contents);
+  const uncovered =
+    bucket !== "infomercial"
+      ? uncoveredHoursWords(contents)
+      : infomercialWindow && uncoveredWindowWords(contents, infomercialWindow);
   const focus = useRowFocus();
   const locked = removal.pending || stale;
   // Saves the bucket without one of its members; the rest keep their order.
@@ -99,7 +116,11 @@ export function BucketGroup({
                 </tbody>
               </table>
             </div>
-            <p className="secondary">{bucketCountWords(contents)}</p>
+            <p className="secondary">
+              {bucketCountWords(contents)}
+              {airingsPerDay !== undefined &&
+                ` ${repetitionWords(contents.clipCount, airingsPerDay)}`}
+            </p>
             {uncovered && <p className="warning-label">{uncovered}</p>}
           </>
         )}
@@ -136,6 +157,7 @@ export function BucketGroup({
           />
         )}
       </div>
+      {children}
       {adding && (
         <AddToBucketDialog
           path={path}

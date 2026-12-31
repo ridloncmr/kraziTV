@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
-import { apiRequest } from "../../../http/api-client.js";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { apiRequest, resourcePath } from "../../../http/api-client.js";
 import type {
   BreakSettings,
   ChannelBreakSettings,
@@ -42,9 +42,30 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** Where a channel's break settings are read and saved, which also names its saves. */
+export function breakSettingsPath(channelId: string): string {
+  return `${resourcePath("channels", channelId)}/break-settings`;
+}
+
 /** Follows the saves of the break settings at `path`, whichever window began them. */
 export function useBreakSettingsSaves(path: string): BreakSettingsSaves {
   return useSyncExternalStore(subscribe, () => savesOf(path));
+}
+
+/**
+ * Calls `refresh` once the saves are done, whichever window began them, for a
+ * read whose answer they change. It also drops a read that began before a save
+ * and would answer without it.
+ */
+export function useRefreshAfterSaves(
+  saving: boolean,
+  refresh: () => void,
+): void {
+  const wasSaving = useRef(saving);
+  useEffect(() => {
+    if (wasSaving.current && !saving) refresh();
+    wasSaving.current = saving;
+  }, [saving, refresh]);
 }
 
 /**

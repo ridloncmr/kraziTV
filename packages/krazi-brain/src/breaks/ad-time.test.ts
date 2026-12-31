@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_BREAK_SETTINGS } from "./default-break-settings.js";
-import { type AdTimeRequest, planAdTime, planCatchUp } from "./ad-time.js";
+import {
+  type AdTimeRequest,
+  isOnHalfHour,
+  planAdTime,
+  planCatchUp,
+} from "./ad-time.js";
 import type {
   AdAmount,
   BreakSettings,
@@ -490,5 +495,25 @@ describe("the catch-up block's length", () => {
   it("follows the programming timezone's half hours", () => {
     // Kathmandu is 5:45 ahead, so 8:15 there is a quarter past.
     expect(seconds(0, "Asia/Kathmandu")).toBe(15 * 60);
+  });
+});
+
+describe("a start on the half hour", () => {
+  const isOnTime = (seconds: number, timeZone = "UTC") =>
+    isOnHalfHour(EIGHT + seconds * 1000, timeZone);
+
+  it("is within 30 seconds of it, on either side", () => {
+    expect([-30, 0, 30, 29.5 * 60, 30 * 60].map((s) => isOnTime(s))).toEqual(
+      Array(5).fill(true),
+    );
+    expect([-31, 31, 15 * 60].map((s) => isOnTime(s))).toEqual(
+      Array(3).fill(false),
+    );
+  });
+
+  it("goes by the programming timezone's clock", () => {
+    // Kathmandu is 5:45 ahead.
+    expect(isOnTime(0, "Asia/Kathmandu")).toBe(false);
+    expect(isOnTime(15 * 60, "Asia/Kathmandu")).toBe(true);
   });
 });

@@ -72,10 +72,22 @@ export function planCatchUp(
   programEndsAt: number,
   timeZone: string,
 ): number | null {
-  const waitMs = nextHalfHour(programEndsAt, timeZone) - programEndsAt;
-  return waitMs <= ON_TIME_MS || HALF_HOUR_MS - waitMs <= ON_TIME_MS
+  return isOnHalfHour(programEndsAt, timeZone)
     ? null
-    : Math.min(waitMs, MOST_CATCH_UP_MS);
+    : Math.min(
+        nextHalfHour(programEndsAt, timeZone) - programEndsAt,
+        MOST_CATCH_UP_MS,
+      );
+}
+
+/**
+ * Whether a program starting at `startsAt` is on time: near enough to a local
+ * half hour, on either side. Exported so a preview marks as on time exactly
+ * what lining up counts as it.
+ */
+export function isOnHalfHour(startsAt: number, timeZone: string): boolean {
+  const waitMs = nextHalfHour(startsAt, timeZone) - startsAt;
+  return waitMs <= ON_TIME_MS || HALF_HOUR_MS - waitMs <= ON_TIME_MS;
 }
 
 /**

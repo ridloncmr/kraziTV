@@ -164,6 +164,42 @@ describe("a segment after a break", () => {
   });
 });
 
+describe("whether an item stops partway through its media", () => {
+  const show = { startsAt: 0, endsAt: 10_000, durationMs: 60_000 };
+
+  it.each([
+    { what: "a part before a break", overrides: show, stops: true },
+    {
+      what: "a show's last part",
+      overrides: { ...show, startOffsetMs: 50_000 },
+      stops: false,
+    },
+    {
+      what: "a whole program",
+      overrides: { ...show, durationMs: 10_000 },
+      stops: false,
+    },
+    {
+      what: "a program shorter than its airtime",
+      overrides: { ...show, durationMs: 9_000 },
+      stops: false,
+    },
+  ])("says $stops of $what", ({ overrides, stops }) => {
+    expect(toFollowingSignalItem(item(1, overrides))).toMatchObject({
+      stopsMidMedia: stops,
+    });
+  });
+
+  it("answers the same for a viewer who joins partway", () => {
+    expect(
+      toSignalItem(current(4_000, 4_000, { durationMs: 12_000 }), "channel-1"),
+    ).toMatchObject({ stopsMidMedia: true });
+    expect(
+      toSignalItem(current(4_000, 4_000, { durationMs: 10_000 }), "channel-1"),
+    ).toMatchObject({ stopsMidMedia: false });
+  });
+});
+
 describe("following playout projection timing", () => {
   it("plays the full airtime with no black tail when media covers it", () => {
     expect(
