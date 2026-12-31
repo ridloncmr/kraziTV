@@ -7,9 +7,12 @@ import { becauseWords, sendingWords, sourceWords } from "./broadcast-words.js";
  */
 export function BroadcastPanel({
   broadcast,
+  clip,
 }: {
   /** Null while nobody watches the channel. */
   broadcast: BroadcastState | null;
+  /** Names the clip on the air, or null outside a break. */
+  clip: string | null;
 }) {
   const source = broadcast && sourceWords(broadcast.item);
   return (
@@ -17,6 +20,12 @@ export function BroadcastPanel({
       <legend>Broadcast</legend>
       {broadcast ? (
         <dl className="facts">
+          {clip && (
+            <>
+              <dt>Clip</dt>
+              <dd>{clip}</dd>
+            </>
+          )}
           {source && (
             <>
               <dt>Source</dt>

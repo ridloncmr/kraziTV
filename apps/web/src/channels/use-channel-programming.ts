@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { useChannelNow } from "../channel-observation/use-channel-now.js";
 import { resourcePath } from "../http/api-client.js";
-import type { ChannelState } from "../http/contracts/channels.js";
 import type { MediaCollectionSummary } from "../http/contracts/collections.js";
 import type {
   ProgrammingRule,
@@ -27,17 +27,11 @@ export function useChannelProgramming(channelId: string, visible: boolean) {
   const channelPath = resourcePath("channels", channelId);
   const assignmentsPath = `${channelPath}/programming-assignments`;
   const assignments = useResource<SourceAssignment[]>(assignmentsPath, visible);
-  const now = useResource<ChannelState>(
-    `${channelPath}/now`,
-    visible,
-    AIRING_POLL_MS,
-  );
-  // The airing program's title; nothing while off air or nothing airs, or
-  // until the first read lands, so a write then applies silently.
-  const airingProgram =
-    now.data?.currentItem?.type === "program"
-      ? now.data.currentItem.title
-      : undefined;
+  const now = useChannelNow(channelId, visible, AIRING_POLL_MS);
+  // The airing program's title, its breaks included; nothing while off air or
+  // nothing airs, or until the first read lands, so a write then applies
+  // silently.
+  const airingProgram = now.data?.program?.title;
   const collections = useResource<MediaCollectionSummary[]>(
     "/media-collections",
     visible,

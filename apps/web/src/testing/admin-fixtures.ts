@@ -218,21 +218,54 @@ export const adminFixtures: {
       endsAt: "2026-10-05T15:10:00.000Z",
       offsetMs: 600_000,
     },
-    nextItem: {
+    program: {
+      title: "Alpha",
+      startsAt: "2026-10-05T14:50:00.000Z",
+      endsAt: "2026-10-05T15:10:00.000Z",
+      returnsAt: null,
+    },
+    nextProgram: {
       type: "program",
       title: "Zulu",
       startsAt: "2026-10-05T15:10:00.000Z",
-      endsAt: "2026-10-05T15:31:40.000Z",
     },
     broadcast: null,
   },
   offAir: {
     evaluatedAt: "2026-10-05T15:00:00.000Z",
     currentItem: null,
-    nextItem: null,
+    program: null,
+    nextProgram: null,
     reason: "schedule_gap",
     broadcast: null,
   },
+};
+
+/**
+ * `adminFixtures.now` during Alpha's first break, with a commercial on the air
+ * and the program back at 15:04.
+ */
+export const midBreakNow = {
+  ...adminFixtures.now,
+  currentItem: {
+    type: "clip",
+    clipKind: "commercial",
+    mediaItemId: "soda",
+    title: "soda-spot-1987",
+    startsAt: "2026-10-05T14:59:45.000Z",
+    endsAt: "2026-10-05T15:00:15.000Z",
+    offsetMs: 15_000,
+  },
+  program: {
+    ...adminFixtures.now.program,
+    returnsAt: "2026-10-05T15:04:00.000Z",
+  },
+};
+
+/** The same channel in the break between Alpha and Zulu. */
+export const betweenShowsNow = {
+  ...midBreakNow,
+  program: adminFixtures.now.program,
 };
 
 /** A listed manual collection with no members unless `overrides` say otherwise. */
