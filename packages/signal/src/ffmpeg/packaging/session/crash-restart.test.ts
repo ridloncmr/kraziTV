@@ -235,29 +235,96 @@ describe("an item whose FFmpeg crashes on the air", () => {
     await stopSession(session, card, restart);
   });
 
-  it("restarts once, then leaves the card until the next item", async () => {
-    const [card, restart, secondCard, next] = [
-      new FakeProcess(),
-      new FakeProcess(),
-      new FakeProcess(),
-      new FakeProcess(),
-    ];
-    const { child, session, completed, started, broadcast } = await startAiring(
-      [card, restart, secondCard, next],
+  it("restarts a film after every crash, however many, each time from where it had got to", async () => {
+    const [card, ...later] = Array.from(
+      { length: 13 },
+      () => new FakeProcess(),
+    );
+    if (card === undefined) throw new Error("A card");
+    const { child, session, completed, spawner, started } = await startAiring(
+      [card, ...later],
+      {
+        item: initialItem({
+          mediaOffsetMs: 0,
+          startOffsetMs: 0,
+          playDurationMs: 7_200_000,
+        }),
+      },
     );
     await crash(child);
-    await write(restart, opening());
 
-    await crash(restart);
+    // Each restart airs for ten seconds, and its card never beats it.
+    for (let index = 0; index < 10; index += 2) {
+      const restart = later[index];
+      if (restart === undefined) throw new Error("A restart");
+      await write(restart, Buffer.concat([opening(), output("on", 10_100)]));
+      await crash(restart);
+    }
 
-    expect(started()).toEqual(["item", "card", "item", "card"]);
+    expect(started().filter((what) => what === "item")).toHaveLength(7);
+    const offsets = spawner.spawnCalls
+      .filter((_, index) => started()[index] === "item")
+      .slice(1)
+      .map(({ args }) => Number(argument(args, "-ss")));
+    for (const [index, offset] of offsets.entries()) {
+      expect(offset).toBeCloseTo(10 + index * 10.1, 0);
+    }
+    expect(completed.settled).toBe(false);
+    await stopSession(session, ...later);
+  });
+
+  it("gives a file that crashes at the same spot two more tries, then the card until the next item", async () => {
+    const [card, restart, secondCard, again, lastCard, next] = Array.from(
+      { length: 6 },
+      () => new FakeProcess(),
+    ) as [
+      FakeProcess,
+      FakeProcess,
+      FakeProcess,
+      FakeProcess,
+      FakeProcess,
+      FakeProcess,
+    ];
+    const { child, session, completed, started, broadcast } = await startAiring(
+      [card, restart, secondCard, again, lastCard, next],
+    );
+    await crash(child);
+    for (const process of [restart, again]) {
+      await write(process, Buffer.concat([opening(), output("on", 4_000)]));
+      await crash(process);
+    }
+
+    expect(started()).toEqual(["item", "card", "item", "card", "item", "card"]);
     const preparation = await session.prepare(initialItem());
     await write(next, output("next", 1_000));
     preparation.commit();
     await settlePromises();
     expect(broadcast()).toContain("next");
     expect(completed.settled).toBe(false);
-    await stopSession(session, card, secondCard, next);
+    await stopSession(session, lastCard, next);
+  });
+
+  it("tries again behind the same card when a restart crashes before it airs", async () => {
+    const [card, restart, again] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { child, session, started, broadcast } = await startAiring([
+      card,
+      restart,
+      again,
+    ]);
+    await crash(child);
+    // However long the card has aired by then, the restart itself never did.
+    await write(card, output("card", 15_000));
+    await crash(restart);
+    await crash(again);
+
+    expect(started()).toEqual(["item", "card", "item", "item"]);
+    await write(card, frameAt(15_000));
+    expect(broadcast()).toContain("card");
+    await stopSession(session, card);
   });
 
   it.each<[string, (process: FakeProcess) => Promise<void>]>([
@@ -321,14 +388,15 @@ describe("an item whose FFmpeg crashes on the air", () => {
   });
 
   it("restarts on the graphics chip it aired on, and never counts against it", async () => {
-    const [card, restart, secondCard] = [
+    const [card, restart, secondCard, again] = [
+      new FakeProcess(),
       new FakeProcess(),
       new FakeProcess(),
       new FakeProcess(),
     ];
     const evidence: string[] = [];
     const { child, session, spawner } = await startAiring(
-      [card, restart, secondCard],
+      [card, restart, secondCard, again],
       {
         sentMs: 5_000,
         currentEncoder: () => VAAPI,
@@ -347,8 +415,264 @@ describe("an item whose FFmpeg crashes on the air", () => {
       "libx264",
       "h264_vaapi",
       "libx264",
+      "h264_vaapi",
     ]);
     expect(evidence).not.toContain("retry");
-    await stopSession(session, card, secondCard);
+    await stopSession(session, card, secondCard, again);
+  });
+});
+
+describe("a card that crashes on the air", () => {
+  it("is followed by another, and the restart on its way still takes over", async () => {
+    const [card, restart, another] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { child, session, completed, started, broadcast } = await startAiring(
+      [card, restart, another],
+    );
+    await crash(child);
+    const why = session.describe().standIn;
+    await write(card, output("card", 1_000));
+
+    await crash(card);
+
+    expect(started()).toEqual(["item", "card", "item", "card"]);
+    expect(session.describe().standIn).toEqual(why);
+    await write(another, output("another", 1_000));
+    await write(restart, opening());
+    expect(broadcast()).toMatch(/card.*another.*opened/s);
+    expect(completed.settled).toBe(false);
+    await stopSession(session, another, restart);
+  });
+
+  it("ends the session when it only ever crashes", async () => {
+    const cards = [new FakeProcess(), new FakeProcess(), new FakeProcess()];
+    const { child, session, completed, started } = await startAiring(cards);
+    await fail(child);
+    for (const card of cards) {
+      expect(completed.settled).toBe(false);
+      await crash(card);
+    }
+
+    expect(started()).toEqual(["item", "card", "card", "card"]);
+    await expect(session.completion).rejects.toThrow();
+  });
+});
+
+describe("a card with no restart behind it", () => {
+  /** Airs a ten-second clip, half a second ahead of the clock once 8 s of it are sent. */
+  const airClip = async (later: readonly FakeProcess[]) => {
+    const clip = new FakeProcess();
+    const aired = await startAiring([clip, ...later]);
+    const preparation = await aired.session.prepare(
+      initialItem({
+        scheduleEntryId: "clip",
+        mediaOffsetMs: 0,
+        airsAt: aired.timers.now(),
+        playDurationMs: 10_000,
+      }),
+    );
+    preparation.commit();
+    aired.timers.advanceBy(6_000);
+    await write(clip, output("clip", 8_000));
+    await write(clip, frameAt(8_000));
+    return { ...aired, clip };
+  };
+
+  it.each([
+    { what: "crashed with too little left", end: (p: FakeProcess) => crash(p) },
+    { what: "failed on its media", end: fail },
+  ])(
+    "starts only as what its item sent runs out, when that $what",
+    async ({ end }) => {
+      const card = new FakeProcess();
+      const { child, clip, session, timers, started } = await airClip([card]);
+
+      await end(clip);
+      // Two seconds of it have yet to play, and a card takes one to start.
+      timers.advanceBy(900);
+      expect(started()).toEqual(["item", "item"]);
+      expect(session.describe().standIn).toBeNull();
+      timers.advanceBy(200);
+
+      expect(started()).toEqual(["item", "item", "card"]);
+      expect(session.describe().standIn).toEqual({ code: "packaging_failed" });
+      await stopSession(session, child, card);
+    },
+  );
+
+  it("never starts when the next item airs first", async () => {
+    const next = new FakeProcess();
+    const { child, clip, session, timers, started } = await airClip([next]);
+    const preparation = await session.prepare(initialItem());
+    await write(next, output("next", 1_000));
+    await crash(clip);
+
+    preparation.commit();
+    timers.advanceBy(3_000);
+
+    expect(started()).toEqual(["item", "item", "item"]);
+    await stopSession(session, child, next);
+  });
+});
+
+describe("an item whose FFmpeg crashes before it airs", () => {
+  /** A session on air with the next program held, due in three seconds. */
+  const holdNext = async (
+    later: readonly FakeProcess[],
+    options: Parameters<typeof createPackagerHarness>[1] = {},
+  ) => {
+    const held = new FakeProcess();
+    const aired = await startAiring([held, ...later], options);
+    const preparation = await aired.session.prepare(
+      initialItem({
+        scheduleEntryId: "entry-2",
+        mediaOffsetMs: 7_000,
+        airsAt: aired.timers.now() + 3_000,
+      }),
+    );
+    await write(held, output("lost", 2_000));
+    return { ...aired, held, preparation };
+  };
+
+  it("is held again from its start, reading ahead for the time it lost", async () => {
+    const restart = new FakeProcess();
+    const { child, held, preparation, session, spawner, logger, ...aired } =
+      await holdNext([restart]);
+    aired.timers.advanceBy(2_000);
+
+    await crash(held);
+
+    expect(aired.started()).toEqual(["item", "item", "item"]);
+    const { args } = spawner.spawnCalls[2];
+    expect(argument(args, "-ss")).toBe("7.000");
+    expect(argument(args, "-t")).toBe("30.000");
+    expect(Number(argument(args, "-readrate_initial_burst"))).toBeGreaterThan(
+      Number(argument(spawner.spawnCalls[1].args, "-readrate_initial_burst")),
+    );
+    expect(logger.warns.map(({ message }) => message)).toEqual([
+      "signal_item_restarted",
+    ]);
+    await write(restart, output("restarted", 1_000));
+    preparation.commit();
+    await settlePromises();
+    expect(aired.broadcast()).toContain("restarted");
+    expect(aired.broadcast()).not.toContain("lost");
+    expect(session.describe().standIn).toBeNull();
+    await stopSession(session, child, restart);
+  });
+
+  it("airs a moment late, without a card, when it crashed just before its boundary", async () => {
+    const restart = new FakeProcess();
+    const { child, held, preparation, session, timers, ...aired } =
+      await holdNext([restart]);
+    timers.advanceBy(2_900);
+    await crash(held);
+    timers.advanceBy(100);
+
+    preparation.commit();
+    timers.advanceBy(1_500);
+    await write(restart, output("restarted", 1_000));
+
+    expect(aired.broadcast()).toContain("restarted");
+    expect(aired.started()).toEqual(["item", "item", "item"]);
+    await stopSession(session, child, restart);
+  });
+
+  it("gets its card, held for the boundary, when it crashes again", async () => {
+    const [restart, card] = [new FakeProcess(), new FakeProcess()];
+    const { child, held, preparation, session, ...aired } = await holdNext([
+      restart,
+      card,
+    ]);
+    await crash(held);
+    await crash(restart);
+
+    expect(aired.started()).toEqual(["item", "item", "item", "card"]);
+    await write(card, output("card", 1_000));
+    preparation.commit();
+    await settlePromises();
+    expect(aired.broadcast()).toContain("card");
+    await stopSession(session, child, card);
+  });
+
+  it("gets its card when it cannot be started again", async () => {
+    const { child, held, session, spawner, logger, started } = await holdNext(
+      [],
+    );
+
+    // No process is arranged, so both the restart's spawn and the card's throw.
+    await crash(held);
+
+    expect(started()).toEqual(["item", "item", "item", "card"]);
+    expect(spawner.spawnCalls).toHaveLength(4);
+    expect(logger.warns.map(({ message }) => message)).toContain(
+      "signal_item_replaced_by_stand_in",
+    );
+    await stopSession(session, child);
+  });
+
+  it("still gets its software retry first on hardware, and one restart after that", async () => {
+    const [retry, restart, card] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { child, held, session, spawner, started } = await holdNext(
+      [retry, restart, card],
+      { currentEncoder: () => VAAPI },
+    );
+    await crash(held);
+    await crash(retry);
+    await crash(restart);
+
+    expect(spawner.spawnCalls.map(({ args }) => videoEncoderOf(args))).toEqual([
+      "h264_vaapi",
+      "h264_vaapi",
+      "libx264",
+      "libx264",
+      "libx264",
+    ]);
+    expect(started().at(-1)).toBe("card");
+    await stopSession(session, child, card);
+  });
+
+  it("stops the restart when a cut discards it, and starts nothing in its place", async () => {
+    const restart = new FakeProcess();
+    const { child, held, preparation, session, started } = await holdNext([
+      restart,
+    ]);
+    await crash(held);
+
+    const discarded = preparation.discard();
+    expect(restart.terminationSignals).toEqual(["SIGKILL"]);
+    await crash(restart);
+    await discarded;
+
+    expect(started()).toEqual(["item", "item", "item"]);
+    await stopSession(session, child);
+  });
+
+  it("starts a session's first item over, backlog included, when it crashes before the tune is answered", async () => {
+    const [restart, card] = [new FakeProcess(), new FakeProcess()];
+    const { child, packager, spawner } = createPackagerHarness([restart, card]);
+    const session = packager.start(
+      initialItem({ mediaOffsetMs: 60_000 }),
+      DEFAULT_BROADCAST_PROFILE,
+    );
+    const ready = trackSettlement(session.ready);
+    session.output.resume();
+    await write(child, frames(4_000));
+
+    await crash(child);
+
+    expect(spawner.spawnCalls[1]?.args).toEqual(spawner.spawnCalls[0]?.args);
+    expect(ready.settled).toBe(false);
+    await write(restart, output("restarted", 10_000));
+    await session.ready;
+    expect(session.describe().standIn).toBeNull();
+    await stopSession(session, restart);
   });
 });

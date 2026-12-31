@@ -6,9 +6,10 @@ Accepted on 2026-12-23. Amends
 [ADR 0020](0020-failed-item-stand-in.md), under which a signal session never
 retries an item whose FFmpeg process failed.
 
-Amended on 2026-12-30: an item already on the air is started again once when its
-process crashed, on the encoder it had. That restart is not a software retry and
-never counts against the graphics chip. See
+Amended on 2026-12-30: an item already on the air is started again when its
+process crashed, on the encoder it had. A software retry that crashes before its
+item airs is started over once, in software. Neither restart is a software retry or
+counts against the graphics chip. See
 [ADR 0020](0020-failed-item-stand-in.md#amendment-2026-12-30-a-process-that-crashes).
 
 ## Context
@@ -42,7 +43,8 @@ driver and version, so reading them would be guesswork.
   does. A first item's retry keeps the session unready until it produces
   usable output.
 - **One retry per item, from hardware to software only.** When the retry
-  fails, ADR 0020 applies as written. A software process, a stand-in, and
+  fails, ADR 0020 applies as written. (Since amended: one that crashed is
+  started over once first.) A software process, a stand-in, and
   filler are never retried, and neither is a program whose media check found
   the file missing.
 - **A discarded preparation or a stopping session never starts a retry**, and

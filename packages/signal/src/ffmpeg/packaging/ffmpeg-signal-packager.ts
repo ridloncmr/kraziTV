@@ -166,8 +166,8 @@ export class FfmpegSignalPackager implements SignalPackager {
         new MpegTsBacklogInspector(1, this.dependencies.clock, Infinity),
       planItem: (item, previous) =>
         this.planItem(item, broadcastProfile, previous),
-      startProcess: (item, plan) =>
-        this.spawnFor(item, this.argumentsFor(item, plan, false)),
+      startProcess: (item, plan, startsSession = false) =>
+        this.spawnFor(item, this.argumentsFor(item, plan, startsSession)),
       startRetry: (item, previous) => {
         const plan = this.planItem(item, broadcastProfile, previous, {
           hardware: null,

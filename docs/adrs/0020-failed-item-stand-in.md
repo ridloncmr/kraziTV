@@ -37,6 +37,12 @@ started again once behind its card. A held card that fails, and a process that
 cannot be stopped at a boundary, no longer end the session. See
 [that amendment](#amendment-2026-12-30-a-process-that-crashes).
 
+Amended a fourth time on 2026-12-30: a crashed item is started again as often as
+it crashes, unless it keeps crashing at one spot, and once while it is still held.
+A card that crashes is followed by another, and a card with no restart behind it
+waits until what its item sent runs out. See
+[that amendment](#amendment-2026-12-30-a-process-that-keeps-crashing).
+
 ## Context
 
 A signal session serves one channel from successive FFmpeg processes, one
@@ -89,13 +95,13 @@ same way mid-program.
   next playout item airs at its scheduled start.
 - **The session never decides what airs instead.** A stand-in is packaging
   continuity, like a black tail, not programming: it never retries, skips
-  ahead, or picks another item. (Since amended: a crashed item is started again
-  once.) Its wording is one fixed string the owner
+  ahead, or picks another item. (Since amended: a crashed item is started
+  again.) Its wording is one fixed string the owner
   chose; unlike filler's (ADR 0014) it names no time, because the session
   cannot know when programming resumes in the programming timezone.
 - **One stand-in per item, and none for itself.** A stand-in that fails, or
   cannot start, fails the session as any process did before. (Since amended: only
-  one on the air does.) A
+  one on the air does, and not on its first crash.) A
   preparation that cannot start at all still rejects `prepare()`, and held
   output past its limit still fails the session.
 - **A prepared program's media is checked before FFmpeg starts.** When the
@@ -291,7 +297,8 @@ fails on its media would only fail again, which is why nothing was restarted. A
 crash is different.
 
 - **An item whose process dies on the air from SIGSEGV, SIGILL, or SIGBUS is
-  started again, once.** The card starts first, as for any failure. The new
+  started again, once.** (Since amended: as often as it crashes, unless it keeps
+  crashing at one spot.) The card starts first, as for any failure. The new
   process runs behind it like a stalled item that may recover, and cuts in at its
   first keyframe. Should it crash too, or fail, the card stays until the next
   commit. An exit with an error, SIGKILL, and SIGABRT, with which FFmpeg ends
@@ -322,7 +329,7 @@ crash is different.
   HTTP answer and the screen's words are the same for both.
 - **A held card that fails before its boundary is replaced at the commit**, by one
   that starts cold. Only a card that fails or hangs on the air still ends the
-  session.
+  session. (Since amended: one that crashes there is followed by another.)
 - **A process that cannot be stopped never ends the broadcast.** The amendment
   above covered an item already behind its card. The same now holds for whatever
   is on the air when a boundary replaces it: the next item is already airing, and
@@ -348,17 +355,55 @@ A viewer tuned 6 s into a 24 s program, whose process got SIGSEGV 6 s later:
 - On VAAPI a crashed item was back in 0.2 to 0.45 s, still on the chip, with no
   card.
 
+## Amendment 2026-12-30: A Process That Keeps Crashing
+
+One restart was too few. On the reference machine FFmpeg crashed about once in
+four minutes under load, so a long program would crash again and then air the card
+to its end. A crash before an item aired cost the whole program.
+
+- **An item is restarted after every crash, as long as each process airs ten
+  seconds.** Of processes that do not, two in a row are allowed; after a third
+  crash the card stays until the next commit. So there is no limit on random
+  crashes, and a film survives any number of them. A file that always crashes at
+  one spot is stopped, because a restart begins just before that spot and airs only
+  what the crashed process still held, at most about four seconds. Such a file costs
+  the viewer two short returns before the card.
+- **Why two and not one.** At one crash in four minutes, about 4% of restarts
+  crash again within ten seconds. With one allowed, a film that crashes five times
+  would lose its rest in about one case of five; with two, in fewer than one of a
+  hundred. A plain limit per item would have to be guessed for each length, and a
+  limit by the clock would not tell a file that is slow to open from one that
+  plays.
+- **Each restart continues where the broadcast has got to**, cards included, so
+  it takes back the time a card before it took, by skipping that much. Being late
+  does not add up over a program's crashes.
+- **An item that crashes before it airs is started over, once, from its
+  beginning.** That covers a held item and a session's first one, whose tune then
+  waits for the second try. On hardware the software retry of
+  [ADR 0023](0023-software-retry-for-hardware-items.md) still comes first, and the
+  restart follows only if that crashes. It is once because a lead is about three
+  seconds, and a second try would take the time its card needs. It is tried
+  however little time is left: an item not open at its commit airs as soon as it
+  is, a second or two late, and the watch for silence covers one that is slower. A
+  card would take about as long to start and then replace the whole program.
+- **A card that crashes on the air is followed by another**, under the same limit,
+  and a restart on its way still takes over from that one. A card that fails in
+  any other way, or hangs, still ends the session.
+- **A card with no restart behind it starts about a second before what its item
+  sent runs out**, as the one for a cut-off file does, instead of at once. It goes
+  for every failure on the air, not only a crash. Until then the program is still
+  on the viewer's screen, and is described as airing. A session's first item is
+  not measured, so its card still starts at once.
+
 Not covered:
 
-- **A process that crashes while it is still held** gets a card for its whole
-  airtime, and so does a session's first item that crashes in software before it
-  is on the air.
-- **A card that crashes on the air** ends the session, also while a restart is on
-  its way.
-- **A crash that ends in a card** leaves the viewer 1.3 to 2.2 s behind the
-  schedule until they tune again. The card starts at once, while about 2 s of what
-  was already sent has yet to play. Any item that failed on the air already did
-  this.
+- **A file that always crashes as it opens** gets its card up to about a second
+  later than before when it is held, since it is tried twice first.
+- **A session's first item whose crash ends in a card** still leaves the viewer
+  1.3 to 2.2 s behind the schedule until they tune again, and so does a card that
+  crashes.
+- **A held process that a cut discards and that cannot be killed** keeps the next
+  item from starting, because a session holds one preparation at a time.
 - **A restart can skip up to 0.5 s** when items before it ran over, which brings
   the viewer back toward the schedule.
 - **Break scans' FFmpeg** can still write core files.

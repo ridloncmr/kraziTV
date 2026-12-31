@@ -29,8 +29,15 @@ export type FfmpegSignalSessionOptions = {
   createPictureInspector: () => OutputReadinessInspector;
   /** Decides how an item is encoded, given the plan of the one it follows. */
   planItem: (item: SignalPlayoutItem, previous: PackagingPlan) => PackagingPlan;
-  /** Validates an item by building its argv, then starts its FFmpeg process. */
-  startProcess: (item: SignalPlayoutItem, plan: PackagingPlan) => FfmpegProcess;
+  /**
+   * Validates an item by building its argv, then starts its FFmpeg process: as
+   * the session's first, with its join backlog, when `startsSession`.
+   */
+  startProcess: (
+    item: SignalPlayoutItem,
+    plan: PackagingPlan,
+    startsSession?: boolean,
+  ) => FfmpegProcess;
   /** Plans an item again in software and starts it; without a `previous` plan it starts the session. */
   startRetry: (
     item: SignalPlayoutItem,

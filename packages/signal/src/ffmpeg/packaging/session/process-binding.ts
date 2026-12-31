@@ -38,8 +38,8 @@ export type ProcessBindingEvents = {
 
 /**
  * What a process is to its item: the first try, the one software retry of a
- * hardware try that never aired (ADR 0023), the one restart after a crash on
- * the air (ADR 0020), or the card that covers for it.
+ * hardware try that never aired (ADR 0023), a restart after a crash (ADR 0020),
+ * or the card that covers for it.
  */
 export type ProcessRole = "item" | "retry" | "restart" | "stand_in";
 
@@ -53,6 +53,8 @@ type ProcessBindingOptions = {
   role: ProcessRole;
   /** Why a stand-in covers its item; none in any other role. */
   covers?: ItemFailure | undefined;
+  /** How many restarts in a row led to it; none for a first process. */
+  restartsInARow?: number | undefined;
   /** Where a prepared process's output waits for its commit; none for a live one. */
   held: HeldOutput | undefined;
   /** Where a live process's packets go: the broadcast. */
@@ -82,6 +84,8 @@ export class ProcessBinding {
   readonly role: ProcessRole;
   /** Why a stand-in covers its item; none in any other role. */
   readonly covers: ItemFailure | undefined;
+  /** How many restarts in a row led to it, none of which aired for long. */
+  readonly restartsInARow: number;
   readonly forwarder: MpegTsPacketForwarder;
   readonly context: LogContext;
   /** Whether it started as a preparation, its output held for a commit. */
@@ -92,8 +96,10 @@ export class ProcessBinding {
   committed: boolean;
   /** Set once the worker discarded the preparation, so a late end means nothing. */
   discarded = false;
-  /** Why the process ended or stayed silent before its commit, which that commit reports. */
+  /** Why the process failed before its commit, or before its card is due; the card reports it. */
   failure: unknown;
+  /** How much of the broadcast it carried before it last left the air. */
+  airedMs: DurationMs = 0;
   /** Whether it ever produced usable output, which tells a stall from a slow start. */
   usableOutputSeen = false;
   /** Whether output still goes through the readiness inspector. */
@@ -128,6 +134,7 @@ export class ProcessBinding {
     this.plan = options.plan;
     this.role = options.role;
     this.covers = options.covers;
+    this.restartsInARow = options.restartsInARow ?? 0;
     this.held = options.held;
     this.prepared = options.held !== undefined;
     this.committed = !this.prepared;
@@ -192,6 +199,16 @@ export class ProcessBinding {
    */
   stallIn(delayMs: DurationMs): void {
     this.restartStallTimer(this.stallTimeoutMs - delayMs);
+  }
+
+  /**
+   * Leaves a failed process on the air for `delayMs`, while what it sent still
+   * plays, and then counts it as stalled, for the reason it failed.
+   */
+  outlast(delayMs: DurationMs, failure: unknown): void {
+    this.failure = failure;
+    this.watching = true;
+    this.stallIn(delayMs);
   }
 
   /**

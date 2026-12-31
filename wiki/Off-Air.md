@@ -35,7 +35,8 @@ be read**, the channel skips it in future turns.
 
 If the card shows for only a second or two partway through a program, the video
 converter crashed, and kraziTV started it again where it stopped. It does this
-once for each program. Usually it is quick enough that no card shows.
+after every crash. Usually it is quick enough that no card shows. Only when a
+program keeps crashing at the same spot does the card stay until the next one.
 
 The card can also show for a few seconds between two programs while kraziTV
 saves a scan of many thousands of files. Nothing is wrong with either program,
