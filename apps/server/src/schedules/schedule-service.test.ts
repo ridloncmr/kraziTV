@@ -962,7 +962,11 @@ describe("ScheduleService.applyInputChange", () => {
     const counter = countQueries(db, (node) => {
       if (JSON.stringify(node).includes("is_passed_over")) memberReads += 1;
     });
-    const service = new ScheduleService(counter.db, { now: clock.now });
+    const service = new ScheduleService(counter.db, {
+      now: clock.now,
+      // Kept whole on a busy machine too: only one transaction shares reads.
+      inputChangeMs: Infinity,
+    });
 
     await service.applyInputChange(log, "membership_changed", async (trx) => {
       await loadCollectionMembers(trx, collectionId);
@@ -1003,7 +1007,11 @@ describe("ScheduleService.applyInputChange", () => {
     const counter = countQueries(db, (node) => {
       if (JSON.stringify(node).includes("movie_tmdb_id")) contentReads += 1;
     });
-    const service = new ScheduleService(counter.db, { now: clock.now });
+    const service = new ScheduleService(counter.db, {
+      now: clock.now,
+      // Kept whole on a busy machine too: only one transaction shares reads.
+      inputChangeMs: Infinity,
+    });
     const affectedChannelIds = [channelId, "second"];
     await service.applyInputChange(log, "membership_changed", async () => ({
       value: undefined,
