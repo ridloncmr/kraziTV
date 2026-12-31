@@ -1,4 +1,5 @@
 import type { BreakScanProgress } from "../contracts.js";
+import { isOutOfReach } from "../file-check/is-out-of-reach.js";
 import type {
   FileList,
   FileReport,
@@ -41,11 +42,10 @@ export function sortIntoLists(
   { files, requestedIds, showIds }: LibrarySurvey,
   /** What kraziTV chose itself, in the order the checks take it in. */
   leftIds: readonly string[],
-  {
-    running,
-    missingIds,
-    unreadableRootIds,
-  }: Pick<BreakScanProgress, "running" | "missingIds" | "unreadableRootIds">,
+  progress: Pick<
+    BreakScanProgress,
+    "running" | "missingIds" | "unreadableRootIds"
+  >,
 ): SortedFiles {
   const placed = new Set<string>();
   /** Takes the wanted ones of these files that no earlier list has. */
@@ -62,12 +62,10 @@ export function sortIntoLists(
     }
     return taken;
   };
-  const isReachable = (file: FileReport) =>
-    !missingIds.has(file.mediaItemId) &&
-    !unreadableRootIds.includes(file.mediaRootId);
+  const isReachable = (file: FileReport) => !isOutOfReach(file, progress);
   const isLeft = (file: FileReport) => file.isDue && !file.usesChapterMarks;
 
-  const checking = take(running.keys(), () => true);
+  const checking = take(progress.running.keys(), () => true);
   const up_next = [
     ...take(requestedIds, (file) => file.isRequested && isReachable(file)),
     ...take(leftIds, (file) => isLeft(file) && isReachable(file)),

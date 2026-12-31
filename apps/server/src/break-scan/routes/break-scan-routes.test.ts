@@ -117,6 +117,7 @@ describe("break scan routes", () => {
         failureKind: null,
         request: null,
         cannotUseFfmpeg: false,
+        isOutOfReach: false,
         noBreaks: false,
         isEdited: false,
         isFileChanged: false,

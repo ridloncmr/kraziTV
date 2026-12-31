@@ -133,6 +133,11 @@ export interface ItemBreaks extends Pick<
   request: "waiting" | "checking" | null;
   /** Whether a waiting file waits for FFmpeg to work; never during a media scan. */
   cannotUseFfmpeg: boolean;
+  /**
+   * Whether it waits because it could not be found or read when last looked for,
+   * as when its drive is unplugged; never during a media scan.
+   */
+  isOutOfReach: boolean;
   /** How long the file is now, or null when no scan could tell. */
   durationMs: number | null;
   /** In file order. */

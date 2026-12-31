@@ -1015,6 +1015,36 @@ it("says why a file asked for is not checked while FFmpeg cannot be started, and
   expect(text()).not.toContain("FFmpeg");
 });
 
+it("says that a file asked for waits for its drive, until the drive is back, and can be asked again", async () => {
+  const { api, text } = await openDialog(UNCHECKED);
+  const gone = {
+    ...UNCHECKED,
+    request: "waiting" as const,
+    isOutOfReach: true,
+    // FFmpeg is not tried on a file that is not there.
+    cannotUseFfmpeg: true,
+  };
+  acceptCheck(api, gone);
+  await press("Check now");
+  expect(text()).toContain("This file can't be found or read right now");
+  expect(text()).toContain(
+    "It waits until it's back. If its drive is unplugged, plug it back in.",
+  );
+  expect(text()).not.toContain("Looking for breaks");
+  expect(text()).not.toContain("It starts as soon as");
+  expect(text()).not.toContain("FFmpeg");
+
+  await press("Check now");
+  expect(api.requestsTo(CHECK)).toHaveLength(2);
+  expect(text()).toContain("This file can't be found or read right now");
+
+  // kraziTV found it again by itself.
+  api.reply(BREAKS, { ...UNCHECKED, request: "checking" });
+  await elapse(1_000);
+  expect(text()).toContain("Looking for breaks");
+  expect(text()).not.toContain("can't be found or read");
+});
+
 it("offers no check of a file replaced since the last media scan", async () => {
   const { text } = await openDialog({
     ...THREE,

@@ -87,6 +87,13 @@ many:
 While finding breaks is paused, both also wait until you press **Resume**. A
 file you [asked for by itself](#asking-for-one-file) doesn't.
 
+If you ask for a file that can't be found or read, its
+[**Breaks** window](#correcting-breaks) says so and that the file waits until
+it's back. Press **Check now** or **Check again** there to have kraziTV look for
+it right away. Otherwise kraziTV looks again by itself: every ten minutes for a
+drive it couldn't read, and every hour for a single file that was gone. The
+message goes away once the file is found, so you can leave the window open.
+
 ### When FFmpeg doesn't work
 
 FFmpeg is the program kraziTV looks through your files with. If Break Finder

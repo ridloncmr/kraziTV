@@ -30,6 +30,9 @@ export const NOTHING_CAN_BE_CHECKED = "Nothing can be checked right now";
 export const CANNOT_USE_FFMPEG =
   "kraziTV can't use FFmpeg, the program it checks files with. It may be missing or damaged. Files stay in line until it works. The server log says what went wrong.";
 
+/** What is wrong with files whose drive is unplugged, or that are gone. */
+export const CANNOT_BE_REACHED = "can't be found or read right now";
+
 /** What has kraziTV check files by itself, while it has none to check. */
 export const HOW_CHECKING_STARTS =
   "Add commercials to a channel and its shows are checked.";
@@ -133,7 +136,7 @@ export function waitingWords({ state, waiting }: BreakScanStatus): string[] {
       : []),
     ...(forFile > 0
       ? [
-          `${filesWords(forFile)} can't be found or read right now. kraziTV checks ${them} ${isPaused ? `once ${theyAre} back and you resume` : `when ${theyAre} back`}.`,
+          `${filesWords(forFile)} ${CANNOT_BE_REACHED}. kraziTV checks ${them} ${isPaused ? `once ${theyAre} back and you resume` : `when ${theyAre} back`}.`,
         ]
       : []),
     ...(isPaused && forRetry + forFile > 0

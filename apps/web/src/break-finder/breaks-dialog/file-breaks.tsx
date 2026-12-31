@@ -9,9 +9,7 @@ import type { MediaItem } from "../../http/contracts/media.js";
 import { refusalWords } from "../../http/refusal-words.js";
 import {
   actionLabel,
-  CANNOT_USE_FFMPEG,
   FILE_CHANGED_NOTE,
-  NOTHING_CAN_BE_CHECKED,
   staleRowWords,
 } from "../break-finder-words.js";
 import { BreakList, type BreakAction } from "./break-list/break-list.js";
@@ -21,6 +19,7 @@ import {
   ADD_HERE,
   BREAK_ACTIONS,
   CROWDING_NOTE,
+  heldUpWords,
   KEEP_WHOLE_HINT,
   KEEP_WHOLE_LABEL,
   LOOKING,
@@ -130,9 +129,9 @@ function Failure({
 /**
  * Says whether a file was checked and how that went, and offers another check.
  * A file merely in line still gets the button, since a pause holds it up but not
- * one asked for by itself, and so does one that waits for FFmpeg to start again,
- * in the words Break Finder has for that. A file replaced since the last media scan gets none,
- * because asking cannot help it.
+ * one asked for by itself, and so does one held up by its drive or by FFmpeg,
+ * since asking again tries it at once. A file replaced since the last media scan
+ * gets none, because asking cannot help it.
  */
 function CheckState({
   breaks,
@@ -143,16 +142,13 @@ function CheckState({
   isLooking: boolean;
   onCheck: () => void;
 }) {
-  const isHeldUp =
-    !isLooking && breaks.request === "waiting" && breaks.cannotUseFfmpeg;
-  const progress = isHeldUp
-    ? CANNOT_USE_FFMPEG
-    : requestWords(breaks.request, isLooking);
+  const heldUp = isLooking ? undefined : heldUpWords(breaks);
+  const progress = heldUp?.detail ?? requestWords(breaks.request, isLooking);
   return (
     <div className="break-check">
       <div role="status">
         {isLooking && <strong>{LOOKING}</strong>}
-        {isHeldUp && <strong>{NOTHING_CAN_BE_CHECKED}</strong>}
+        {heldUp && <strong>{heldUp.title}</strong>}
         {progress !== undefined && <p>{progress}</p>}
         {!isLooking && <p>{resultWords(breaks)}</p>}
         {breaks.isFileChanged && (
