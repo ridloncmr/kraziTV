@@ -1,10 +1,13 @@
 import { fileURLToPath } from "node:url";
 
-import { NodeProcessSpawner, type ProcessSpawner } from "@krazitv/process";
+import {
+  describeFailedExit,
+  NodeProcessSpawner,
+  type ProcessSpawner,
+  runChildProcess,
+  withinBudget,
+} from "@krazitv/process";
 
-import { describeFailedExit } from "../child-process/describe-failed-exit.js";
-import { runChildProcess } from "../child-process/run-child-process.js";
-import { withinBudget } from "../child-process/within-budget.js";
 import { LogoRefusedError, type LogoRefusal } from "./logo-refused-error.js";
 
 const RENDERER_PATH = fileURLToPath(

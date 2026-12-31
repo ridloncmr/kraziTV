@@ -6,6 +6,10 @@ Accepted on 2026-10-01. Amended on 2026-10-05: the per-consumer allowance
 covers every test double and fixture, not only the fake process, and the
 package holds the shared stderr summary and diagnostic truncation. The server
 also reuses the safe-integer option checks.
+Amended on 2026-12-31: the package also holds running one child to its end
+within a time limit, and telling a program that does not work from one that
+failed on what it was given. Both came from `packages/media`, because rendering
+a generated clip in `packages/signal` needs them too.
 
 ## Context
 

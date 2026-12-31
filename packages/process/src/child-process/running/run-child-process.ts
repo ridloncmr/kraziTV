@@ -1,18 +1,20 @@
 import type { Readable } from "node:stream";
 
+import type {
+  ProcessExit,
+  ProcessSpawner,
+  ProcessSpawnRequest,
+} from "../contracts.js";
 import {
   OutputTail,
   STDERR_TAIL_LIMIT_BYTES,
-  terminateProcess,
-  type ProcessExit,
-  type ProcessSpawner,
-  type ProcessSpawnRequest,
-} from "@krazitv/process";
+} from "../diagnostics/output-tail.js";
+import { terminateProcess } from "./terminate-process.js";
 
 const DEFAULT_STDOUT_LIMIT_BYTES = 1024 * 1024;
 const TERMINATION_GRACE_MS = 5_000;
 
-/** Why this package stopped a child; the reason its `AbortController` aborts with. */
+/** Why a child was stopped; the reason its `AbortController` aborts with. */
 export type StopReason = "timed_out" | "cancelled" | "output_limit_exceeded";
 
 /** What one closed child left behind. */

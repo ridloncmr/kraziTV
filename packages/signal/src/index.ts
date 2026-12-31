@@ -1,5 +1,6 @@
 // Factories the server composes the signal runtime from.
 export { createChannelStreamManager } from "./create-channel-stream-manager.js";
+export { createClipRenderer } from "./create-clip-renderer.js";
 export { createEncoderState } from "./create-encoder-state.js";
 export { createFfmpegSignalPackager } from "./create-ffmpeg-signal-packager.js";
 export { defaultOffAirFontFile } from "./ffmpeg/packaging/arguments/default-off-air-font.js";
@@ -64,3 +65,8 @@ export {
   BUILT_IN_BACKGROUNDS,
   BUILT_IN_MUSIC,
 } from "./built-in-media/built-in-media.js";
+
+// What the server decides a generated clip by: whether an owner's line is short
+// enough, and whether a clip made earlier is out of date.
+export { CLIP_RENDERER_VERSION } from "./generated-clips/arguments/clip-arguments.js";
+export { MAX_LINE_CHARACTERS } from "./generated-clips/arguments/clip-picture.js";

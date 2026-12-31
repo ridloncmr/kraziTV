@@ -1,8 +1,11 @@
 import { readFile } from "node:fs/promises";
 
-import { NodeProcessSpawner, type ProcessSpawner } from "@krazitv/process";
+import {
+  NodeProcessSpawner,
+  type ProcessSpawner,
+  withinBudget,
+} from "@krazitv/process";
 
-import { withinBudget } from "../child-process/within-budget.js";
 import { runFfprobe } from "../probe/ffprobe/run-ffprobe.js";
 import { MediaProbeError } from "../probe/media-probe-error.js";
 import { checkPngChunks } from "./check-png-chunks.js";

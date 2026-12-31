@@ -1,0 +1,61 @@
+import {
+  describeFailedExit,
+  DOES_NOT_WORK,
+  doesProgramWork,
+  isNotStartedExit,
+  runChildProcess,
+  type ProcessSpawner,
+} from "@krazitv/process";
+
+import { ClipRenderError } from "./clip-render-error.js";
+
+/** The FFmpeg a clip is made with. */
+export type ClipRenderTools = {
+  ffmpegPath: string;
+  spawner: ProcessSpawner;
+  /**
+   * Asks FFmpeg for its version after it failed. It must not wait for a busy
+   * drive, or a bad file would pass for an FFmpeg that does not work.
+   */
+  versionSpawner: ProcessSpawner;
+};
+
+/**
+ * Runs one FFmpeg to its end, and settles only once it has closed. Rejects with
+ * a ClipRenderError that says whether the clip or FFmpeg is at fault. After an
+ * abort of `stop` the outcome means nothing, so the caller asks about that first.
+ */
+export async function runClipFfmpeg(
+  args: readonly string[],
+  { ffmpegPath, spawner, versionSpawner }: ClipRenderTools,
+  stop: AbortController,
+  redactions: readonly string[],
+): Promise<void> {
+  const { exit, stderrTail } = await runChildProcess(
+    spawner,
+    { command: ffmpegPath, args },
+    stop,
+  ).catch((cause: unknown) => {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new ClipRenderError(false, `FFmpeg could not be started: ${detail}`, {
+      cause,
+    });
+  });
+  const failure = describeFailedExit("FFmpeg", exit, stderrTail, redactions);
+  if (failure === undefined || stop.signal.aborted) return;
+  // A signal is a crash, or the system out of memory. The same crash has hit
+  // good files, so it is not held against the clip.
+  if (exit.signal !== null || isNotStartedExit(exit)) {
+    throw new ClipRenderError(false, failure);
+  }
+  const works = await doesProgramWork(
+    "ffmpeg",
+    ffmpegPath,
+    versionSpawner,
+    stop.signal,
+  );
+  throw new ClipRenderError(
+    works,
+    works ? failure : `FFmpeg: ${DOES_NOT_WORK} (${failure})`,
+  );
+}

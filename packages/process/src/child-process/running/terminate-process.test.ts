@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FakeSpawnedProcess } from "../testing/fake-spawned-process.js";
+import { FakeSpawnedProcess } from "../../testing/fake-spawned-process.js";
 import { terminateProcess } from "./terminate-process.js";
 
 const GRACE_MS = 1_000;

@@ -1,0 +1,128 @@
+import { escapeFilterValue } from "../../ffmpeg/packaging/arguments/escape-filter-value.js";
+import type { GeneratedClip } from "../contracts.js";
+import { fitLine } from "./fit-line.js";
+
+const WIDTH = 1_920;
+const HEIGHT = 1_080;
+/** Frames a second, for every background. */
+const CLIP_FPS = 30;
+
+/** Leaves a twentieth of the frame free on each side. */
+const MAX_TEXT_WIDTH = WIDTH * 0.9;
+const NAME_SIZES = { fontSize: 150, smallestFontSize: 60 };
+const LINE_SIZES = { fontSize: 88, smallestFontSize: 40 };
+const ROW_GAP = 36;
+
+/**
+ * The most characters a line an owner types may hold: about what fits at the
+ * smallest size. A line made longer by a show's name, or by wide letters, is
+ * still drawn, cut short.
+ */
+export const MAX_LINE_CHARACTERS = 60;
+
+/**
+ * Tags the picture BT.709, as every 1080p file is read. FFmpeg 6.1 converts a
+ * picture to it and leaves it untagged.
+ */
+const TAG_BT709 = "setparams=colorspace=bt709";
+
+/** Converts a picture made here, which has no matrix of its own yet. */
+const TO_BT709 = `scale=${WIDTH}:${HEIGHT}:flags=neighbor:out_color_matrix=bt709,format=yuv420p,${TAG_BT709}`;
+
+/**
+ * Fills the frame whatever a file's shape, cutting off what does not fit. In one
+ * scale, which reads the shape of the pixels too, so a DVD's are made square.
+ * Limited range, because a browser may ignore a tag that says full.
+ */
+const FILL_FRAME = [
+  `scale=w=max(${WIDTH}\\,2*round(${HEIGHT}*dar/2)):h=max(${HEIGHT}\\,2*round(${WIDTH}/dar/2)):out_range=tv`,
+  `crop=${WIDTH}:${HEIGHT}`,
+  "setsar=1",
+].join(",");
+
+/**
+ * Static in blocks of four pixels, as a small picture enlarged. Never near
+ * white, so the words stand out, and in gray, so it has no color to shift.
+ */
+const STATIC_SOURCE = `nullsrc=s=${WIDTH / 4}x${HEIGHT / 4}:r=${CLIP_FPS},format=gray,geq=lum=16+random(1)*150`;
+
+/** The clip's picture before anything is drawn on it: an input, and its filters. */
+export function clipBackground(background: GeneratedClip["background"]): {
+  input: string[];
+  filter: string;
+} {
+  switch (background.kind) {
+    case "static":
+      return { input: ["-f", "lavfi", "-i", STATIC_SOURCE], filter: TO_BT709 };
+    case "color": {
+      const color = escapeFilterValue(background.color);
+      const source = `color=c=${color}:s=${WIDTH}x${HEIGHT}:r=${CLIP_FPS},format=gbrp`;
+      return { input: ["-f", "lavfi", "-i", source], filter: TO_BT709 };
+    }
+    case "loop":
+    case "media": {
+      const startMs =
+        background.kind === "media"
+          ? Math.floor(background.durationMs / 10)
+          : 0;
+      return {
+        // Repeats from the file's start if it ends before the clip does.
+        input: [
+          ...["-stream_loop", "-1", "-ss", `${startMs / 1_000}`],
+          ...["-i", background.file],
+        ],
+        // From the first instant, even where the picture begins a little late.
+        filter: `${TAG_BT709},${FILL_FRAME},fps=${CLIP_FPS}:start_time=0,format=yuv420p`,
+      };
+    }
+  }
+}
+
+/** Draws the name over the lines, as one block in the middle of the frame. */
+export function drawClipWords(
+  { name, lines }: Pick<GeneratedClip, "name" | "lines">,
+  fontFile: string | undefined,
+): string[] {
+  const rows = [
+    fitLine(name, { maxWidth: MAX_TEXT_WIDTH, ...NAME_SIZES }),
+    ...lines.map((line) =>
+      fitLine(line, { maxWidth: MAX_TEXT_WIDTH, ...LINE_SIZES }),
+    ),
+  ].filter(({ text }) => text !== "");
+  const blockHeight = rows.reduce(
+    (total, { fontSize }) => total + fontSize + ROW_GAP,
+    -ROW_GAP,
+  );
+  let top = (HEIGHT - blockHeight) / 2;
+  return rows.map(({ text, fontSize }) => {
+    const middle = Math.round(top + fontSize / 2);
+    top += fontSize + ROW_GAP;
+    return drawText(text, { fontSize, middle, fontFile });
+  });
+}
+
+/** Draws one centered row, edged in black so it reads on any background. */
+function drawText(
+  text: string,
+  {
+    fontSize,
+    middle,
+    fontFile,
+  }: { fontSize: number; middle: number; fontFile: string | undefined },
+): string {
+  const options = [
+    `text=${escapeFilterValue(text)}`,
+    // Words are shown as written; `%{...}` is never expanded.
+    "expansion=none",
+    ...(fontFile === undefined
+      ? []
+      : [`fontfile=${escapeFilterValue(fontFile)}`]),
+    "fontcolor=white",
+    `fontsize=${fontSize}`,
+    "borderw=4",
+    "bordercolor=black@0.6",
+    "x=(w-text_w)/2",
+    `y=${middle}-text_h/2`,
+  ];
+  return `drawtext=${options.join(":")}`;
+}
