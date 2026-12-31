@@ -10,8 +10,8 @@ the breaks it has. A channel with nothing in its buckets plays its shows back to
 back. [How programming works](How-Programming-Works#breaks) says where breaks go
 and what fills them.
 
-**Infomercials don't air yet.** You can fill that bucket now, ready for when they
-do.
+**Infomercials** are different: they air in place of your shows, every night from
+2 AM to 5 AM. [How programming works](How-Programming-Works#infomercials) says how.
 
 ## The six buckets
 

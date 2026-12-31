@@ -15,6 +15,7 @@ import {
 } from "./collection-progress.js";
 import { loadBreakInputs } from "./breaks/break-inputs.js";
 import { loadLatestTurn } from "./generated-blocks.js";
+import { loadInfomercialInputs } from "./infomercial-inputs.js";
 import { listRestorableEntriesFrom } from "./schedule-repository.js";
 
 /**
@@ -22,7 +23,8 @@ import { listRestorableEntriesFrom } from "./schedule-repository.js";
  * from `startsAt`. Without `keptBefore` it reads the state as stored, as
  * generation continues it; with it, it reads what a regeneration from that
  * boundary would keep: the latest turn and aired totals before it, and where
- * every collection and every bucket's shuffle would resume. Only reservations ending
+ * every collection and every bucket's shuffle would resume, the infomercials'
+ * included. Only reservations ending
  * after the latest turn began can still matter to generation. The schedule
  * writer and previews share it, so a preview reads what a write would; one of
  * a reservation not yet saved passes it as `previewed`, since a save would read
@@ -73,6 +75,7 @@ export async function loadProgrammingInputs(
       startsAt,
       keptBefore,
     ),
+    infomercials: await loadInfomercialInputs(trx, channelId, keptBefore),
     latestTurn,
     progress: [
       ...stored.filter((entry) => !restoredKeys.has(progressKey(entry))),

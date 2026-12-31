@@ -93,7 +93,8 @@ export function registerProgrammingPreviewRoutes(
  * Explains one turn: its member, the size it resolved and where its
  * settings came from, what it airs, and, for an airtime target the preview
  * starts, by how much whole programs ran over it. A marathon names the
- * channel chance that drew it. The first active rule naming the turn's
+ * channel chance that drew it. A night of the infomercial window is listed as a
+ * turn that names no assignment and no member. The first active rule naming the turn's
  * source when it was decided, and the rules dropped as unusable, say why
  * its source was eligible.
  */
@@ -110,6 +111,8 @@ function toApiTurn(
   return {
     assignmentId: block.assignmentId,
     member: block.source,
+    // Neither names one: the infomercial window, and a show deleted since.
+    isInfomercialWindow: block.isInfomercialWindow === true,
     roundNumber: block.roundNumber,
     turnIndex: block.turnIndex,
     continues,

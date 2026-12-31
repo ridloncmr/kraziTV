@@ -6,6 +6,7 @@ import {
   findStartedTurn,
   markTurnEnded,
 } from "./persistence/generated-blocks.js";
+import { hasInfomercialWindow } from "./persistence/infomercial-inputs.js";
 
 /** Whether startup found a new programming timezone, and which channels it regenerated. */
 type TimezoneChangeResult =
@@ -14,9 +15,10 @@ type TimezoneChangeResult =
 
 /**
  * Lists the channels whose programming reads local time, in ID order: those with
- * a rule, and those with anything in a bucket a break airs from, because a
- * clip's hours and the half hour are both local. What the bucket holds need not
- * be able to air now, since it may again later.
+ * a rule, those with anything in a bucket a break airs from, because a clip's
+ * hours and the half hour are both local, and those with an infomercial window.
+ * What a break's bucket holds need not be able to air now, since it may again
+ * later.
  */
 async function findChannelsReadingLocalTime(
   trx: Kysely<DatabaseSchema>,
@@ -34,29 +36,27 @@ async function findChannelsReadingLocalTime(
         )
         .as("has_rules"),
     )
-    .where((eb) =>
-      eb.or([
-        eb.exists(
-          eb
-            .selectFrom("programming_rules")
-            .select("programming_rules.id")
-            .whereRef("programming_rules.channel_id", "=", "channels.id"),
-        ),
-        eb.exists(
+    .select((eb) =>
+      eb
+        .exists(
           eb
             .selectFrom("channel_bucket_members as member")
             .select("member.channel_id")
             .whereRef("member.channel_id", "=", "channels.id")
             .where("member.bucket", "!=", "infomercial"),
-        ),
-      ]),
+        )
+        .as("has_clips"),
     )
     .orderBy("channels.id")
     .execute();
-  return rows.map(({ id, has_rules }) => ({
-    channelId: id,
-    hasRules: Boolean(has_rules),
-  }));
+  const channels: { channelId: string; hasRules: boolean }[] = [];
+  for (const { id, has_rules, has_clips } of rows) {
+    const hasRules = Boolean(has_rules);
+    if (hasRules || has_clips || (await hasInfomercialWindow(trx, id))) {
+      channels.push({ channelId: id, hasRules });
+    }
+  }
+  return channels;
 }
 
 /**
@@ -89,9 +89,10 @@ export async function recordTimezoneUnlessNeeded(
  * regenerates after the airing program, and the new timezone is recorded in the
  * same transaction, so a later restart under it changes nothing. A channel with
  * a rule ends its started turn too, because its rules may no longer choose it;
- * clips and the half hour never chose a program, so one with breaks alone goes
- * on with its turn. Other channels are not touched, and covered entries are
- * never re-evaluated outside regeneration.
+ * clips and the half hour never chose a program, and the infomercial window ends
+ * a turn itself when it opens, so a channel with no rule goes on with its turn.
+ * Other channels are not touched, and covered entries are never re-evaluated
+ * outside regeneration.
  */
 export function programmingTimezoneChange(
   timeZone: string,

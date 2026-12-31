@@ -189,11 +189,8 @@ export function registerReservationRoutes(
     if (!body.success) {
       return sendInvalidRequest(reply, body.error);
     }
-    await schedules.completeCoverage(id, request.log);
-    const preview = await schedulePreview.previewReservation(
-      id,
-      body.data,
-      request.log,
+    const preview = await schedules.readComplete(id, request.log, () =>
+      schedulePreview.previewReservation(id, body.data, request.log),
     );
     switch (preview.kind) {
       case "channel_not_found":

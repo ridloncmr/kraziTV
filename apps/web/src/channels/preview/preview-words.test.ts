@@ -16,6 +16,7 @@ const program = (title: string) => ({
 
 const turn: PreviewTurn = {
   assignmentId: "bluey",
+  isInfomercialWindow: false,
   member: {
     kind: "collection",
     mediaCollectionId: "bluey",

@@ -24,6 +24,7 @@ import {
   insertEntryBreaks,
   readClipProgress,
   readEntryBreaks,
+  readInfomercialProgress,
   restoreClipProgress,
 } from "./entry-breaks.js";
 import { insertEntries } from "../schedule-repository.js";
@@ -283,6 +284,61 @@ describe("clip progress", () => {
       "2 promo",
       "3 commercial",
       "4 commercial",
+    ]);
+  });
+});
+
+describe("infomercial progress", () => {
+  const aired = (sequenceNumber: number, clipProgress?: ClipProgress) => ({
+    ...entry(sequenceNumber, clipProgress),
+    infomercialProgress: {
+      shuffle: shuffle(sequenceNumber, { heldMediaItemIds: ["ad-2"] }),
+      lastStartedAt: entry(sequenceNumber).startsAt,
+    },
+  });
+
+  it("is read from the last infomercial, however many shows follow, and never as a clip's", async () => {
+    const { db, write } = await setup();
+    await expect(readInfomercialProgress(db, CHANNEL)).resolves.toBeNull();
+    const clips = {
+      lastBreakMediaItemIds: ["ad-1"],
+      shuffles: { commercial: shuffle(0) },
+    };
+
+    await write([aired(0), aired(1, clips), entry(2, clips), entry(3, clips)]);
+
+    await expect(readInfomercialProgress(db, CHANNEL)).resolves.toEqual(
+      aired(1).infomercialProgress,
+    );
+    await expect(readClipProgress(db, CHANNEL)).resolves.toEqual(clips);
+  });
+
+  it("goes back to the last infomercial a regeneration keeps, and is previewed there", async () => {
+    const { db, write } = await setup();
+    await write([aired(0), entry(1), aired(2), entry(3)]);
+
+    await expect(
+      readInfomercialProgress(db, CHANNEL, entry(2).startsAt),
+    ).resolves.toEqual(aired(0).infomercialProgress);
+    await restoreClipProgress(db, CHANNEL, [
+      { sequenceNumber: 3 },
+      { sequenceNumber: 2 },
+    ]);
+    await expect(readInfomercialProgress(db, CHANNEL)).resolves.toEqual(
+      aired(0).infomercialProgress,
+    );
+  });
+
+  it("keeps only the newest of the infomercials that have ended", async () => {
+    const { db, write } = await setup();
+    await write([aired(0), aired(1), aired(2)]);
+
+    await write([aired(3)], entry(2).startsAt);
+
+    await expect(progressRows(db)).resolves.toEqual([
+      "1 infomercial",
+      "2 infomercial",
+      "3 infomercial",
     ]);
   });
 });

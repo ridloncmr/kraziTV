@@ -1,4 +1,6 @@
 // CLOCK-015: a channel airs breaks once its buckets give it something to air.
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+
 import type { FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
@@ -33,6 +35,7 @@ import {
   readScheduleEntries,
   seedScheduleScenario,
 } from "../testing/schedule-fixtures.js";
+import { createBarrier } from "../testing/test-barrier.js";
 import {
   cleanUpTestEnvironment,
   createTemporaryDirectory,
@@ -478,25 +481,22 @@ describe("restarting under another programming timezone", () => {
   });
 });
 
-describe("straight after an answered change", () => {
+describe("beside a change", () => {
   const HOURS_AHEAD = 40;
 
   /** What Up Next and a Special's preview say of the channel's schedule. */
   async function readAhead(server: FastifyInstance, now: number) {
-    const upNext = await send(
-      server,
-      "GET",
-      `${CHANNEL_URL}/programming-assignments/${assignmentFixture.id}/preview?mediaCollectionId=${collectionFixture.id}`,
-    );
-    const special = await send(
-      server,
-      "POST",
-      `${CHANNEL_URL}/reservations/preview`,
-      {
+    const [upNext, special] = await Promise.all([
+      send(
+        server,
+        "GET",
+        `${CHANNEL_URL}/programming-assignments/${assignmentFixture.id}/preview?mediaCollectionId=${collectionFixture.id}`,
+      ),
+      send(server, "POST", `${CHANNEL_URL}/reservations/preview`, {
         startsAt: iso(now + HOURS_AHEAD * 60 * MINUTE),
         source: { kind: "media_items", mediaItemIds: ["special"] },
-      },
-    );
+      }),
+    ]);
     const { upcoming } = upNext.body as { upcoming: unknown[] };
     const { beyondHorizon, resumesWith } = special.body as {
       beyondHorizon: boolean;
@@ -505,43 +505,73 @@ describe("straight after an answered change", () => {
     return { upcoming, beyondHorizon, resumesWith };
   }
 
+  /** Boots with eight shows, so one's next ten selections reach past the first part. */
+  async function bootEightShows(channelCount = 1) {
+    const context = await boot({
+      seed: async (db, itemIds) => {
+        await seedBreaks(db, itemIds);
+        await db
+          .insertInto("media_items")
+          .values(titledItemFixture("special", { duration_ms: 90 * MINUTE }))
+          .execute();
+        for (const index of [1, 2, 3, 4, 5, 6, 7]) {
+          const id = `other-${index}`;
+          await insertCollectionOfItems(
+            db,
+            id,
+            Array<number>(3).fill(22 * MINUTE),
+          );
+          await insertMixedAssignment(db, id, [collectionSource(id)], index);
+        }
+        for (let index = 1; index < channelCount; index += 1) {
+          const id = `ahead-${index}`;
+          await db
+            .insertInto("channels")
+            .values({ ...channelFixture, id, number: `9${index}`, name: id })
+            .execute();
+          await insertCollectionAssignment(db, { id, channelId: id });
+          await replaceBucket(db, id, "commercial", [collectionMember("ads")]);
+        }
+      },
+    });
+    context.clock.set(at(8));
+    return context;
+  }
+
+  it("still being saved, Up Next and a Special's preview read the whole schedule", async () => {
+    const { server, clock, schedules } = await bootEightShows();
+    const barrier = createBarrier();
+    const saving = schedules.applyInputChange(
+      recordingLog(),
+      "bucket_changed",
+      async () => {
+        await barrier.wait();
+        return { value: undefined, affectedChannelIds: [CHANNEL_ID] };
+      },
+    );
+    await barrier.reached;
+
+    const reading = readAhead(server, clock.now());
+    // Long enough for both to be waiting for the database the change holds.
+    for (let turn = 0; turn < 20; turn += 1) await yieldToEventLoop();
+    barrier.release();
+    const beside = await reading;
+
+    await saving;
+    await schedules.coverageCompleted();
+    expect(beside).toEqual(await readAhead(server, clock.now()));
+    expect(beside.upcoming).toHaveLength(10);
+    expect(beside.beyondHorizon).toBe(false);
+  });
+
   it.each([
     ["to one channel", 1],
     ["to several", 3],
   ])(
-    "%s, Up Next and a Special's preview read the whole schedule",
+    "just answered, %s, Up Next and a Special's preview read the whole schedule",
     async (_, channelCount) => {
-      const { server, db, clock, schedules } = await boot({
-        seed: async (db, itemIds) => {
-          await seedBreaks(db, itemIds);
-          await db
-            .insertInto("media_items")
-            .values(titledItemFixture("special", { duration_ms: 90 * MINUTE }))
-            .execute();
-          // Eight shows, so one's next ten selections reach past the first part.
-          for (const index of [1, 2, 3, 4, 5, 6, 7]) {
-            const id = `other-${index}`;
-            await insertCollectionOfItems(
-              db,
-              id,
-              Array<number>(3).fill(22 * MINUTE),
-            );
-            await insertMixedAssignment(db, id, [collectionSource(id)], index);
-          }
-          for (let index = 1; index < channelCount; index += 1) {
-            const id = `ahead-${index}`;
-            await db
-              .insertInto("channels")
-              .values({ ...channelFixture, id, number: `9${index}`, name: id })
-              .execute();
-            await insertCollectionAssignment(db, { id, channelId: id });
-            await replaceBucket(db, id, "commercial", [
-              collectionMember("ads"),
-            ]);
-          }
-        },
-      });
-      clock.set(at(8));
+      const { server, db, clock, schedules } =
+        await bootEightShows(channelCount);
       const others = Array.from(
         { length: channelCount - 1 },
         (_, index) => `ahead-${index + 1}`,
