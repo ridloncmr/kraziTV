@@ -105,7 +105,7 @@ create a separate `playoutItemId`. Following-item lookup finds the source
 schedule entry within the channel and continues in channel sequence order.
 Revalidating the entry prevents a worker from continuing with a cursor into
 future entries that regeneration has replaced. Among the first 500 entries a
-regeneration writes, which always hold the next program, one with the same file
+regeneration writes, or 40 on a channel that airs breaks, which always hold the next program, one with the same file
 at the same time keeps its ID, so the cursor into it stays valid. Later entries
 get new IDs.
 

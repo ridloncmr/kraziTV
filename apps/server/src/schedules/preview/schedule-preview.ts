@@ -2,7 +2,7 @@ import {
   deriveChannelSeed,
   deriveProgrammingSeed,
   findRegenerationBoundary,
-  generateProgramming,
+  type GenerateProgrammingOptions,
   type Reservation,
   SCHEDULE_HORIZON_MS,
 } from "@krazitv/krazi-brain";
@@ -34,6 +34,8 @@ import {
   loadCollectionMembers,
   loadConfigurationRevision,
 } from "../persistence/assignment-sources.js";
+import { generateInTurns } from "../persistence/breaks/generate-in-turns.js";
+import { readProgramBreakPoints } from "../persistence/breaks/program-break-points.js";
 import { loadProgrammingInputs } from "../persistence/programming-inputs.js";
 import {
   findChannelEnabled,
@@ -55,7 +57,8 @@ const PREVIEW_UPCOMING_ENTRIES = 10;
  * The read side of schedules: schedule windows and the previews that show
  * what a regeneration would generate. Every read runs in one deferred
  * snapshot and never writes, so it never takes write authority from the
- * schedule writer. Built on the writer's clock and programming timezone, so
+ * schedule writer. A preview generates after its snapshot has ended, because a
+ * stream's next lookup waits for one. Built on the writer's clock and programming timezone, so
  * a preview evaluates the same time and rules a write would.
  */
 export class SchedulePreview {
@@ -148,41 +151,38 @@ export class SchedulePreview {
   /**
    * Previews the channel's programming as a regeneration from now would
    * generate it, without writing: the same boundary, kept turn, restored
-   * progress, rotation state, and cooldown, run through kraziPlan on copied
-   * inputs across a horizon. Read in one deferred snapshot, so previewing
-   * changes no entry, block, progress, decision, or revision.
+   * progress, rotation state, cooldown, and breaks, run through kraziPlan on
+   * copied inputs across a horizon. Read in one deferred snapshot, so
+   * previewing changes no entry, block, progress, decision, or revision.
    */
   async previewProgramming(
     channelId: string,
     log: ScheduleLog,
   ): Promise<ProgrammingPreview> {
-    return this.#previewSnapshot(
+    const read = await this.#previewSnapshot(
       channelId,
       log,
-      async (trx, state, effectiveNow) => {
-        const { inputs, generated } = await this.#previewGeneration(
-          trx,
-          channelId,
-          state,
-          effectiveNow,
-        );
-        return generated.kind === "unschedulable"
-          ? generated
-          : {
-              kind: "preview",
-              continuedTurn: inputs.latestTurn?.block,
-              marathons: inputs.marathons,
-              blocks: generated.blocks,
-              entries: generated.entries,
-              skips: generated.skips,
-              ruleSkips: generated.ruleSkips,
-              configurationRevision: await loadConfigurationRevision(
-                trx,
-                channelId,
-              ),
-            };
-      },
+      async (trx, state, effectiveNow) => ({
+        kind: "read" as const,
+        inputs: await this.#readInputs(trx, channelId, state, effectiveNow),
+        configurationRevision: await loadConfigurationRevision(trx, channelId),
+      }),
     );
+    if (read.kind !== "read") return read;
+    const { inputs, configurationRevision } = read;
+    const generated = await this.#generate(inputs);
+    return generated.kind === "unschedulable"
+      ? generated
+      : {
+          kind: "preview",
+          continuedTurn: inputs.latestTurn?.block,
+          marathons: inputs.marathons,
+          blocks: generated.blocks,
+          entries: generated.entries,
+          skips: generated.skips,
+          ruleSkips: generated.ruleSkips,
+          configurationRevision,
+        };
   }
 
   /**
@@ -196,7 +196,7 @@ export class SchedulePreview {
     previewed: PreviewSettings,
     log: ScheduleLog,
   ): Promise<ReservationPreview> {
-    return this.#previewSnapshot(
+    const read = await this.#previewSnapshot(
       channelId,
       log,
       async (trx, state, effectiveNow) => {
@@ -226,43 +226,51 @@ export class SchedulePreview {
           endsAt: range.endsAt,
           source: settings.source,
         });
-        const { boundary, reservations, generated } =
-          await this.#previewGeneration(
+        return {
+          kind: "read" as const,
+          inputs: await this.#readInputs(
             trx,
             channelId,
             state,
             effectiveNow,
             reservation,
             replacesReservationId,
-          );
-        if (generated.kind === "unschedulable") {
-          return { ...generated, scheduleRevision, programmingRevision };
-        }
-        return {
-          kind: "preview",
-          scheduleRevision,
-          programmingRevision,
-          startsAt: reservation.startsAt,
-          endsAt: reservation.endsAt,
-          endKind: range.endKind,
-          // Coverage read in the preview's own snapshot; none yet means the
-          // first save plans everything, so nothing is planned already.
-          beyondHorizon:
-            reservation.startsAt >=
-            (state?.lastGeneratedThrough ?? effectiveNow),
-          sourceKind: settings.source.kind,
-          ...(resolvedMediaItemIds === undefined
-            ? {}
-            : { mediaItemIds: resolvedMediaItemIds }),
-          boundary,
-          reservations,
-          reservationBlockId: generated.blocks.find(
-            (block) => block.reservationId === PREVIEW_RESERVATION_ID,
-          )?.id,
-          entries: generated.entries,
+          ),
+          revisions: { scheduleRevision, programmingRevision },
+          range: {
+            startsAt: reservation.startsAt,
+            endsAt: reservation.endsAt,
+            endKind: range.endKind,
+            // Coverage read in the preview's own snapshot; none yet means the
+            // first save plans everything, so nothing is planned already.
+            beyondHorizon:
+              reservation.startsAt >=
+              (state?.lastGeneratedThrough ?? effectiveNow),
+            sourceKind: settings.source.kind,
+            ...(resolvedMediaItemIds === undefined
+              ? {}
+              : { mediaItemIds: resolvedMediaItemIds }),
+          },
         };
       },
     );
+    if (read.kind !== "read") return read;
+    const { inputs, revisions, range } = read;
+    const generated = await this.#generate(inputs);
+    if (generated.kind === "unschedulable") {
+      return { ...generated, ...revisions };
+    }
+    return {
+      kind: "preview",
+      ...revisions,
+      ...range,
+      boundary: inputs.startsAt,
+      reservations: inputs.reservations,
+      reservationBlockId: generated.blocks.find(
+        (block) => block.reservationId === PREVIEW_RESERVATION_ID,
+      )?.id,
+      entries: generated.entries,
+    };
   }
 
   /**
@@ -295,20 +303,19 @@ export class SchedulePreview {
   }
 
   /**
-   * Runs kraziPlan from the regeneration boundary on copied inputs, as a
-   * regeneration from now would, adding a reservation not yet saved when
-   * one is given, in place of `replaced` for an edit, and generating
-   * through at least its end. The one generator both previews share; it
-   * never writes.
+   * Reads what a regeneration from now would generate from, starting at its
+   * boundary, adding a reservation not yet saved when one is given, in place of
+   * `replaced` for an edit, and reaching through at least its end. Both previews
+   * share it; it never writes.
    */
-  async #previewGeneration(
+  async #readInputs(
     trx: Kysely<DatabaseSchema>,
     channelId: string,
     state: ScheduleState | undefined,
     effectiveNow: number,
     added?: Reservation,
     replaced?: string,
-  ) {
+  ): Promise<GenerateProgrammingOptions> {
     // An unsaved interrupting reservation cuts what airs at its start
     // (ADR 0015); a save refuses any other that starts before the boundary.
     const boundary = Math.min(
@@ -336,7 +343,7 @@ export class SchedulePreview {
         : { ...stored, reservations: [...kept, added] };
     const anchorTime = state?.anchorTime ?? effectiveNow;
     let previewed = 0;
-    const generated = generateProgramming({
+    return {
       channelSeed: state?.seed ?? deriveChannelSeed(channelId, anchorTime),
       programmingSeed:
         state?.programmingSeed ?? deriveProgrammingSeed(channelId, anchorTime),
@@ -348,7 +355,19 @@ export class SchedulePreview {
       nextSequenceNumber: state?.nextSequenceNumber ?? 0,
       maxEntries: PREVIEW_MAX_ENTRIES,
       createBlockId: () => `preview-${(previewed += 1)}`,
-    });
-    return { boundary, inputs, reservations: inputs.reservations, generated };
+    };
+  }
+
+  /**
+   * Runs kraziPlan on the inputs read, holding no snapshot while it does. Each
+   * break point read is one of its own: a break scan that ends in between only
+   * lets the programs still to come use its points, as an extension would.
+   */
+  #generate(inputs: GenerateProgrammingOptions) {
+    return generateInTurns(inputs, (mediaItemIds) =>
+      this.#db
+        .transaction()
+        .execute((trx) => readProgramBreakPoints(trx, mediaItemIds)),
+    );
   }
 }

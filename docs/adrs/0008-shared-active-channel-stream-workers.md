@@ -39,6 +39,9 @@ same program again and again until its viewers were cut off: four deletions of
 depend on later entries, still needs the revision. Where this ADR says below
 that a revision change invalidates a preparation, read it so.
 
+Amended on 2026-12-31: on a channel that airs breaks it is the first 40 entries,
+not 500, which still always hold the next program.
+
 ## Context
 
 kraziTV channels should behave like broadcasts, not viewer sessions. The earlier MVP streaming shape allowed each viewer request to own its own FFmpeg process or process sequence. That can prove basic playback, but it does not match the product model where a channel exists independently of its viewers.

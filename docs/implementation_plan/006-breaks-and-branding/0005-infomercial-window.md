@@ -90,7 +90,7 @@ ticket that rests on it.
 | Bucket contents           | BKT-004's resolver in `apps/server/src/channel-buckets/`; CLOCK-009's bucket shuffle progress; CLOCK-015's generation inputs                       | The Infomercials bucket is read like the others and passed as the window's programs. INFO-004 adds to the bucket read whether the bucket gives a window.                                   |
 | Stored blocks             | `apps/server/src/database/schema/programming-block-table.ts`, `schedules/persistence/generated-blocks.ts`                                          | A block says it is the window's. The block writer refuses a block with no source and no Special today; INFO-005 lets the mark through.                                                     |
 | Guide wording             | `apps/server/src/schedules/guide/guide-program.ts` (`guideProgram`, `guidePrograms`), `apps/server/src/plex/xmltv-programme.ts`                    | `guidePrograms` learns which entries the window aired and whether titles are hidden. Its two callers are `plex/plex-routes.ts` and `schedules/routes/schedule-routes.ts`.                  |
-| Timezone change           | `apps/server/src/schedules/timezone-change.ts` (`recordTimezoneUnlessRulesNeedIt`, `programmingTimezoneChange`)                                    | Both regenerate only channels that have a programming rule. INFO-005 widens both to channels whose Infomercials bucket gives a window.                                                     |
+| Timezone change           | `apps/server/src/schedules/timezone-change.ts` (`findChannelsReadingLocalTime`)                                                                    | It lists the channels with a rule or anything in a bucket a break airs from. INFO-005 adds channels whose Infomercials bucket gives a window.                                              |
 | Breaks tab                | `apps/web/src/channels/breaks/` (BKT-006), the time fields `channels/rules/rule-dialog.tsx` uses, BKT-009's hours arithmetic                       | The Infomercials bucket gains its window. Reuse the time fields and the minutes-of-day arithmetic.                                                                                         |
 | Rule words                | `apps/web/src/channels/rules/rule-words.ts`, `apps/web/src/channels/use-channel-programming.ts`                                                    | The Breaks tab reads the channel's rules it already loads.                                                                                                                                 |
 | Explaining a turn         | `apps/web/src/channels/preview/` (`preview-words.ts`, `upcoming-programming.tsx`), `apps/server/src/schedules/preview/schedule-preview.ts`         | A turn the window aired reads **Infomercials**. `preview-words.ts` words only turns today; it has no line for a Special.                                                                   |
@@ -414,7 +414,7 @@ infomercials overnight.
 
 **Scope**:
 
-- Migration `058`: a programming block says it is the window's, and a schedule
+- Migration `059`: a programming block says it is the window's, and a schedule
   entry keeps the infomercial cycle's progress INFO-002 put on it, where
   CLOCK-009 stores the other buckets' if that fits, or else in a new column.
   CLOCK-009 stores a row for each cycle key an entry moved and restores each
@@ -447,15 +447,15 @@ adds the bucket reads this extends and switches breaks on.
 - `schedule-service.ts` is over 700 lines. New code goes in
   `schedules/persistence/`, beside CLOCK-009's bucket progress.
 - An infomercial is a schedule entry, not a break clip, so CLOCK-009's restore
-  cannot see it. Store the progress INFO-002 puts on the entry as `058` says,
+  cannot see it. Store the progress INFO-002 puts on the entry as `059` says,
   and restore from the last kept entry that carries infomercial progress. The last
   kept entry of all is often a daytime show with none, and reading that one would
   start the cycle again.
 - The block writer in `generated-blocks.ts` throws on a block with no source
   and no Special. Let the mark through there.
-- `timezone-change.ts` finds its channels in `programming_rules` only, and
-  `recordTimezoneUnlessRulesNeedIt` just records the timezone when no rule
-  exists. Widen both to channels whose Infomercials bucket gives a window.
+- `findChannelsReadingLocalTime` in `timezone-change.ts` lists the channels a new
+  timezone regenerates. It leaves the Infomercials bucket out: add the channels
+  whose bucket gives a window.
 - CLOCK-017 also edits `schedules/preview/schedule-preview.ts` and
   `http/contracts/programming.ts`. Each adds its own field; the second to merge
   rebases.

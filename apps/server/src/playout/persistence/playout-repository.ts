@@ -6,7 +6,7 @@ import {
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "../../database/schema/database-schema.js";
-import { readEntryBreaks } from "../../schedules/persistence/entry-breaks.js";
+import { readEntryBreaks } from "../../schedules/persistence/breaks/entry-breaks.js";
 import { readPlayoutMedia } from "./playout-media.js";
 
 // Every query takes the caller's executor, so the snapshot read and the

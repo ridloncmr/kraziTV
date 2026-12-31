@@ -155,6 +155,7 @@ function chooseClips(
     judge: (clip: BucketClip) => TurnVerdict = takesOne(),
     take: typeof takeNext<BucketClip> = takeNext,
   ): BreakClip[] {
+    if (shortestMs(clips) > limitMs - lengthMs) return [];
     const next = take(
       clips,
       hash32(`clips:${channelSeed}:${cycleKey}`),
@@ -191,6 +192,9 @@ function chooseClips(
     return () => {
       const helpsNow = helps(missWithout());
       const couldHelp = (helpedFirst ??= helpsNow);
+      // Where the shortest is no help, none is, and asking each of a large
+      // bucket in turn took most of a run's time.
+      if (!helpsNow({ durationMs: shortestMs(clips) })) return [];
       return place(kind, kind, clips, (clip) => {
         if (helpsNow(clip)) return "play";
         return couldHelp(clip) ? "stop" : "hold";
@@ -396,6 +400,22 @@ export function hasCommercialsOrFiller({
   filler,
 }: ChannelBuckets): boolean {
   return commercials.length > 0 || filler.length > 0;
+}
+
+// The shortest clip of each bucket already looked through, by its array, which
+// always holds the same clips.
+const shortestByBucket = new WeakMap<readonly BucketClip[], number>();
+
+/** How long a bucket's shortest clip is; Infinity when it is empty. */
+function shortestMs(clips: readonly BucketClip[]): number {
+  const known = shortestByBucket.get(clips);
+  if (known !== undefined) return known;
+  const shortest = clips.reduce(
+    (least, { durationMs }) => Math.min(least, durationMs),
+    Infinity,
+  );
+  shortestByBucket.set(clips, shortest);
+  return shortest;
 }
 
 /** How long a break lasts: exactly as long as its clips. */
