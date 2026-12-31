@@ -28,6 +28,8 @@ const ITEM_MS = 4_000;
 const PREPARE_LEAD_MS = 3_000;
 /** Longer than any capture, so nothing is looked up after the last item. */
 const LAST_ITEM_MS = 10_000;
+/** As long as any item, since a shorter file ends in silence (ADR 0020). */
+const MEDIA_SECONDS = LAST_ITEM_MS / 1_000;
 
 /** Encoder effort never shapes a canvas, and Low keeps pace on a busy machine. */
 const PROFILE: BroadcastProfile = {
@@ -40,6 +42,13 @@ const LIT_LUMA = 100;
 
 /** Between the widths of a stand-in's words and a resume time's: 202 and 345. */
 const MIN_MESSAGE_WIDTH = 270;
+
+/**
+ * How many of a capture's last frames to leave out. It stops while its last item
+ * is still being encoded, and x264 sends a frame before the up to three B-frames
+ * shown ahead of it, so those may be missing.
+ */
+const UNFINISHED_FRAMES = 3;
 
 const NTSC = 30_000 / 1_001;
 const FILM = 24_000 / 1_001;
@@ -63,10 +72,12 @@ beforeAll(async () => {
   runFfmpeg(["-version"], "FFmpeg is required for test:ffmpeg");
   fixtureDirectory = await mkdtemp(join(tmpdir(), "krazitv-native-canvas-"));
   cartoonPath = join(fixtureDirectory, "cartoon.mkv");
-  makeTonedClip(cartoonPath, "testsrc=s=640x480:r=15", { seconds: 5 });
+  makeTonedClip(cartoonPath, "testsrc=s=640x480:r=15", {
+    seconds: MEDIA_SECONDS,
+  });
   sitcomPath = join(fixtureDirectory, "sitcom.mkv");
   makeTonedClip(sitcomPath, "testsrc2=s=1920x1080:r=30000/1001", {
-    seconds: 5,
+    seconds: MEDIA_SECONDS,
     frequency: 660,
   });
   // A widescreen DVD stores its picture in pixels wider than they are tall.
@@ -74,7 +85,7 @@ beforeAll(async () => {
   makeTonedClip(
     dvdPath,
     "smptebars=s=720x480:r=24000/1001",
-    { seconds: 5, frequency: 880 },
+    { seconds: MEDIA_SECONDS, frequency: 880 },
     ...["-vf", "setsar=32/27"],
   );
 }, 60_000);
@@ -120,7 +131,7 @@ describe("real FFmpeg native canvas", () => {
     ]);
     expectSteadyRate(items[0]?.frames ?? [], 15);
     expectSteadyRate(items[1]?.frames ?? [], NTSC);
-    expectSteadyRate(items[2]?.frames ?? [], FILM);
+    expectSteadyRate(items[2]?.frames.slice(0, -UNFINISHED_FRAMES) ?? [], FILM);
   }, 60_000);
 
   it("keeps a 4:3 program's canvas and rate through its black tail and the off-air interval after it", async () => {
@@ -215,6 +226,6 @@ describe("real FFmpeg native canvas", () => {
     // The cartoon's side bars make it the darker of the two.
     const boundary = frames.findIndex((frame) => frame.brightness > 110);
     expectSteadyRate(frames.slice(0, boundary), 30);
-    expectSteadyRate(frames.slice(boundary), 30);
+    expectSteadyRate(frames.slice(boundary, -UNFINISHED_FRAMES), 30);
   }, 60_000);
 });

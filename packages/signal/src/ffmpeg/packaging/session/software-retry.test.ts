@@ -17,6 +17,7 @@ import type { RecordingLogger } from "../../../testing/recording-logger.js";
 import { settlePromises } from "../../../testing/settle-promises.js";
 import { trackSettlement } from "../../../testing/settlement-flag.js";
 import { transportPacket } from "../../../testing/transport-packet.js";
+import { VIDEO_PID } from "../../mpeg-ts/mpeg-ts-packet-run.js";
 import { EncoderState } from "../../../video-encoder/encoder-state.js";
 
 const nextItem = initialItem({
@@ -180,7 +181,7 @@ describe("software retry of a hardware item", () => {
       expect(
         args.slice(args.indexOf("-af"), args.indexOf("-streamid")),
       ).toEqual([
-        ...["-af", "aformat=channel_layouts=5.1"],
+        ...["-af", "aformat=channel_layouts=5.1,apad=pad_dur=3.5"],
         ...["-c:a", "aac", "-ar", "48000", "-ac", "6", "-b:a", "384k"],
       ]);
     }
@@ -612,6 +613,44 @@ describe("evidence against the encoder", () => {
 
     expect(state.status().disabledAfterFailure).toBe(false);
     await stopAll();
+  });
+
+  it("counts only a retry that sends a picture, never one that sends silence for a cut-off file", async () => {
+    const [second, silentRetry, card, third, retry] = [
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+      new FakeProcess(),
+    ];
+    const { child, session, encoderEvidence, started } = startOnHardware(
+      [second, silentRetry, card, third, retry],
+      // The real rule: any three packets are usable.
+      { createReadinessInspector: undefined },
+    );
+    const sound = transportPacket({ pid: 257, pesStart: true });
+    const silence = Buffer.concat([sound, sound, sound]);
+    await write(child, silence);
+
+    const cutOff = await session.prepare(nextItem);
+    await fail(second);
+    await write(silentRetry, silence);
+    await fail(silentRetry);
+    expect(started().at(-1)).toBe("card");
+    expect(encoderEvidence.recordSoftwareRetryReady).not.toHaveBeenCalled();
+    cutOff.commit();
+
+    await session.prepare(nextItem);
+    await fail(third);
+    await write(
+      retry,
+      Buffer.concat([
+        silence,
+        transportPacket({ pid: VIDEO_PID, keyframe: true }),
+      ]),
+    );
+    expect(encoderEvidence.recordSoftwareRetryReady).toHaveBeenCalledOnce();
+    await stopSession(session, child, card, retry);
   });
 
   it("does not take a card's readiness for hardware's", async () => {

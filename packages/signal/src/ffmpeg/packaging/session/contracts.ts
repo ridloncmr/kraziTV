@@ -25,6 +25,8 @@ export type FfmpegSignalSessionOptions = {
   ) => OutputReadinessInspector;
   /** Decides when each prepared process is ready for its commit. */
   createReadinessInspector: () => OutputReadinessInspector;
+  /** Decides when a process has written a picture, the proof its encoder works. */
+  createPictureInspector: () => OutputReadinessInspector;
   /** Decides how an item is encoded, given the plan of the one it follows. */
   planItem: (item: SignalPlayoutItem, previous: PackagingPlan) => PackagingPlan;
   /** Validates an item by building its argv, then starts its FFmpeg process. */

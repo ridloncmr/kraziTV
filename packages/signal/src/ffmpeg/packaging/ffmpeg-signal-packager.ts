@@ -160,6 +160,10 @@ export class FfmpegSignalPackager implements SignalPackager {
         this.dependencies.createReadinessInspector?.() ??
         this.initialReadinessInspector(initialItem, plan, startedAt),
       createReadinessInspector,
+      // One keyframe, however long it takes.
+      createPictureInspector: () =>
+        this.dependencies.createReadinessInspector?.() ??
+        new MpegTsBacklogInspector(1, this.dependencies.clock, Infinity),
       planItem: (item, previous) =>
         this.planItem(item, broadcastProfile, previous),
       startProcess: (item, plan) =>
