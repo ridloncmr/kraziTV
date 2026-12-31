@@ -1,8 +1,7 @@
 import { displayClockTime } from "../controls/formatting/display-time.js";
-import { resourcePath } from "../http/api-client.js";
-import type { Channel, ChannelState } from "../http/contracts/channels.js";
-import { useResource } from "../http/resources/use-resource.js";
-import { airingLabel, offAirWords } from "./airing-words.js";
+import type { Channel } from "../http/contracts/channels.js";
+import { airingLabel, offAirWords, onAirLabel } from "./airing-words.js";
+import { useChannelNow } from "./use-channel-now.js";
 
 // A glance at a list, not a monitor, so a minute matches the guide's now line.
 const NOW_NEXT_POLL_MS = 60_000;
@@ -21,8 +20,8 @@ export function ChannelNowNext({
   channel: Channel;
   visible: boolean;
 }) {
-  const now = useResource<ChannelState>(
-    channel.enabled ? `${resourcePath("channels", channel.id)}/now` : null,
+  const now = useChannelNow(
+    channel.enabled ? channel.id : null,
     visible,
     NOW_NEXT_POLL_MS,
   );
@@ -30,15 +29,16 @@ export function ChannelNowNext({
     return <span className="secondary">Not broadcasting</span>;
   if (now.error) return <span className="secondary">Unavailable</span>;
   if (!now.data) return <span className="secondary">Checking…</span>;
-  const { currentItem, nextItem } = now.data;
+  const { currentItem, nextProgram } = now.data;
   if (!currentItem)
     return <span className="secondary">{offAirWords(now.data.reason)}</span>;
   return (
     <>
-      <span>{airingLabel(currentItem)}</span>
-      {nextItem && (
+      <span>{onAirLabel(now.data)}</span>
+      {nextProgram && (
         <small className="secondary now-next-line">
-          Next at {displayClockTime(nextItem.startsAt)}: {airingLabel(nextItem)}
+          Next at {displayClockTime(nextProgram.startsAt)}:{" "}
+          {airingLabel(nextProgram)}
         </small>
       )}
     </>
