@@ -175,6 +175,34 @@ channel that airs the file.
 If a save fails, the window stays open, says why, and reads the list again. What
 you ticked stays ticked, as long as the file is still on the page.
 
+## Infomercials
+
+Infomercials can take over part of the night. **From** and **To** under
+**Infomercials** say when, every day: 2:00 AM to 5:00 AM until you change it. The
+times follow the server's programming timezone, and a **To** earlier than **From**
+is on the next day. Both times are saved when you leave the two fields or press Enter.
+
+With nothing in the bucket, your shows play all night. Once something in it fits
+between the two times, infomercials air there in place of your shows. The show that
+is on at **From** finishes first. If that leaves the channel off the half hour, one
+long break of commercials and filler can bring it back before the first infomercial.
+There is none on a night that doesn't need it, without commercials or filler, or with
+**Line up with the clock** on **Never**.
+
+An infomercial always airs whole and ends by **To**. When the next one is too long
+for the time left, your shows start early.
+
+- **Too long to fit between From and To**, on a row, means that those files are
+  longer than the whole time you set. They never air there unless you set more.
+- **Nothing here can air from 4 AM to 5 AM** means that the [hours](#hours) you gave
+  the rows leave out that part. Your shows play then, unless an infomercial that
+  started earlier is still on.
+- **From** and **To** can't be the same time. Nothing is saved until one of them
+  changes.
+
+Tick **Hide titles in the guide** to list every infomercial as **Paid Programming**
+in Program Guide and in Plex, as real channels do.
+
 ## Break settings
 
 Under the buckets, **Break settings** says how this channel's breaks behave. It

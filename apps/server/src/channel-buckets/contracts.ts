@@ -66,6 +66,11 @@ export interface ResolvedBucket {
    */
   givesWindow?: boolean;
   /**
+   * Only on the Infomercials bucket: those of `clips` its window could ever air.
+   * The others stay in `clips`, because the window's shuffle passes over them itself.
+   */
+  clipsInWindow?: BumperClip[];
+  /**
    * Each clip once, in the order of the members and what they hold. Every
    * bucket's name which way they face, though only a bumper's is used.
    */

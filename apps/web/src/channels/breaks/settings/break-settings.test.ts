@@ -69,10 +69,9 @@ const saves = (api: BrowserApi) =>
     .filter(({ method }) => method === "PATCH")
     .map(({ body }) => body);
 
-it("offers no settings while Commercials and Filler are empty, and asks for none", async () => {
-  const { api } = await openSettings({});
+it("offers no settings while Commercials and Filler are empty", async () => {
+  await openSettings({});
   expect(group()).toBeNull();
-  expect(api.requestsTo(SETTINGS)).toEqual([]);
 });
 
 it("shows every default once Commercials holds something", async () => {

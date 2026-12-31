@@ -4,6 +4,7 @@ import type {
 } from "../../../http/contracts/channel-buckets.js";
 import { BREAK_SETTINGS, WILL_NOT_LINE_UP } from "../breaks-words.js";
 import { BreakSettingsFields } from "./break-settings-fields.js";
+import type { BreakSettingsForm } from "./use-break-settings.js";
 
 /**
  * Offers the break settings once something can fill a break's time. A channel
@@ -11,13 +12,11 @@ import { BreakSettingsFields } from "./break-settings-fields.js";
  * one with none of either is told nothing.
  */
 export function BreakSettingsSection({
-  channelId,
+  breakSettings,
   buckets,
-  visible,
 }: {
-  channelId: string;
+  breakSettings: BreakSettingsForm;
   buckets: readonly ChannelBucket[];
-  visible: boolean;
 }) {
   const holds = (...kinds: Bucket[]) =>
     buckets.some(
@@ -26,9 +25,8 @@ export function BreakSettingsSection({
   if (holds("commercial", "filler")) {
     return (
       <BreakSettingsFields
-        channelId={channelId}
+        breakSettings={breakSettings}
         hasCommercials={holds("commercial")}
-        visible={visible}
       />
     );
   }

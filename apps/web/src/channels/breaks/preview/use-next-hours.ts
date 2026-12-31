@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { resourcePath } from "../../../http/api-client.js";
 import type { ChannelBucket } from "../../../http/contracts/channel-buckets.js";
 import type { ProgrammingPreview } from "../../../http/contracts/programming.js";
@@ -6,6 +5,7 @@ import { useResource } from "../../../http/resources/use-resource.js";
 import {
   breakSettingsPath,
   useBreakSettingsSaves,
+  useRefreshAfterSaves,
 } from "../settings/break-settings-saves.js";
 
 // The most the server lists, so turns of one short show still fill the hours
@@ -36,11 +36,7 @@ export function useNextHours(
     visible,
   );
   const { saving } = useBreakSettingsSaves(breakSettingsPath(channelId));
-  const wasSaving = useRef(saving);
-  useEffect(() => {
-    if (wasSaving.current && !saving) refresh();
-    wasSaving.current = saving;
-  }, [saving, refresh]);
+  useRefreshAfterSaves(saving, refresh);
   return {
     canAirBreaks,
     // What an earlier read answered says nothing once a later one failed.

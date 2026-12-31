@@ -109,6 +109,27 @@ describe("channel bucket routes", () => {
     });
   });
 
+  it("counts an infomercial too long for the window nowhere but on its rows", async () => {
+    const { server, db } = await midEpisode();
+    const hour = 60 * 60_000;
+    await insertCollectionOfItems(db, "paid", [4 * hour, hour]);
+    await putBucket(server, `${BUCKETS_URL}/infomercial`, [
+      collectionMember("paid"),
+      itemMember("paid-1"),
+    ]);
+
+    const { body } = await send(server, "GET", BUCKETS_URL);
+    expect((body as unknown[]).at(-1)).toMatchObject({
+      bucket: "infomercial",
+      clipCount: 1,
+      totalDurationMs: hour,
+      members: [
+        { clipCount: 2, tooLongForWindowCount: 1 },
+        { clipCount: 1, tooLongForWindowCount: 1 },
+      ],
+    });
+  });
+
   it("counts what the resolver gives, leaving out a file that is missing or too short", async () => {
     const { server, db } = await midEpisode();
     await insertCollectionOfItems(db, "mixed", [15_000, 2_000, 45_000]);
