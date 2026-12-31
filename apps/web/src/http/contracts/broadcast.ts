@@ -53,6 +53,8 @@ export type PlanReason =
   /** Given for a clip in a break. */
   | { rule: "show_canvas" }
   | { rule: "deinterlace"; because: "header" | "detected" | "hint" | "always" }
+  /** The channel's logo is drawn in a corner. Never given for a card. */
+  | { rule: "station_bug" }
   /** Never given for a card, which is always encoded by the processor. */
   | {
       rule: "encoder";

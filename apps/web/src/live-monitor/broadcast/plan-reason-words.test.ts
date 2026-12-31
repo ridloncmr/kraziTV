@@ -132,6 +132,12 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
       "Interlacing is Always fix, so kraziTV fixes every file.",
     ],
   ],
+  station_bug: [
+    [
+      { rule: "station_bug" },
+      "The logo in the corner comes from the channel's Branding tab.",
+    ],
+  ],
   encoder: [
     [
       { rule: "encoder", name: "h264_vaapi", because: "hardware" },
