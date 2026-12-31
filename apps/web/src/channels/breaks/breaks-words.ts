@@ -25,6 +25,10 @@ export const BREAKS_INTRO =
 export const FINDING_BREAKS =
   "kraziTV will look for places to put these in this channel's shows. It runs in the background.";
 
+/** Follows a failed read of the rules, when the bucket cannot be trusted to name each one it replaces. */
+export const RULES_UNREAD =
+  "Without this channel's rules, kraziTV can't say here which ones infomercials replace.";
+
 /** What an empty bucket reads, which is also how it is turned off. */
 export const EMPTY_BUCKET = "Nothing yet";
 

@@ -197,6 +197,10 @@ for the time left, your shows start early.
 - **Nothing here can air from 4 AM to 5 AM** means that the [hours](#hours) you gave
   the rows leave out that part. Your shows play then, unless an infomercial that
   started earlier is still on.
+- **This replaces your Horror rule from 2 AM to 4 AM** means that the rule and
+  infomercials want the same hours, and infomercials win. There is a line for every
+  [rule](Rules) that loses hours, whichever days or dates it is for. A rule without
+  shows isn't named.
 - **From** and **To** can't be the same time. Nothing is saved until one of them
   changes.
 

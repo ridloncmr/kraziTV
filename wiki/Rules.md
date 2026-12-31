@@ -77,6 +77,9 @@ consequences you will notice:
 
 If something must start at an exact time, use a [special](Specials).
 
+A channel's [infomercials](Breaks#infomercials) win over every rule, whatever its
+priority. The **Breaks** tab names each rule that loses hours to them.
+
 ## Changing rules
 
 Select a rule and click **Properties** to edit it or **Delete…** to remove

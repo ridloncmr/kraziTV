@@ -3,9 +3,11 @@ import type {
   Bucket,
   ListedBucketMember,
 } from "../../../http/contracts/channel-buckets.js";
+import { ruleFixture } from "../../../testing/admin-fixtures.js";
 import { bucketCollection } from "../../../testing/bucket-api.js";
 import {
   hoursWords,
+  replacedRuleWords,
   uncoveredHoursWords,
   uncoveredWindowWords,
 } from "./hours-words.js";
@@ -139,4 +141,73 @@ it("counts only members with something that fits the infomercial window", () => 
   expect(saidInWindow(hours(2, 5), tooLong, { hours: hours(2, 4) })).toBe(
     "Nothing here can air from 4 AM to 5 AM.",
   );
+});
+
+// What Infomercials says of a Horror rule with the given hours, in a window.
+const saidOfRule = (
+  ruleHours: ReturnType<typeof hours> | null,
+  window = hours(2, 5),
+  members = [bucketCollection("knives", "Knives")],
+  givesWindow = true,
+) =>
+  replacedRuleWords(
+    ruleFixture("horror", "Horror", ["favorites"], { window: ruleHours }),
+    {
+      bucket: "infomercial",
+      fingerprint: "",
+      clipCount: 1,
+      totalDurationMs: 0,
+      members,
+      givesWindow,
+    },
+    window,
+  );
+
+it.each<[string, ReturnType<typeof hours> | null, string]>([
+  ["inside the window", hours(3, 4), "from 3 AM to 4 AM"],
+  ["around it", hours(1, 6), "from 2 AM to 5 AM"],
+  ["the same as it", hours(2, 5), "from 2 AM to 5 AM"],
+  ["over its start", hours(0, 4), "from 2 AM to 4 AM"],
+  ["over its end", hours(4.5, 9), "from 4:30 AM to 5 AM"],
+  ["past midnight into it", hours(22, 3), "from 2 AM to 3 AM"],
+  ["there without any", null, "from 2 AM to 5 AM"],
+  [
+    "at both of its ends",
+    hours(4, 3),
+    "from 2 AM to 3 AM and from 4 AM to 5 AM",
+  ],
+])("names what a rule loses with hours %s", (_, ruleHours, range) => {
+  expect(saidOfRule(ruleHours)).toBe(
+    `This replaces your Horror rule ${range}.`,
+  );
+});
+
+it("names what a rule loses to a window past midnight, from its start on", () => {
+  const night = hours(23, 5);
+  expect(saidOfRule(null, night)).toMatch(/ from 11 PM to 5 AM\.$/);
+  expect(saidOfRule(hours(22, 1), night)).toMatch(/ from 11 PM to 1 AM\.$/);
+  expect(saidOfRule(hours(0, 2), night)).toMatch(/ from 12 AM to 2 AM\.$/);
+  expect(saidOfRule(hours(4, 23.5), night)).toMatch(
+    / from 11 PM to 11:30 PM and from 4 AM to 5 AM\.$/,
+  );
+});
+
+it("says nothing of a rule the window does not touch", () => {
+  expect(saidOfRule(hours(5, 2))).toBeUndefined();
+  expect(saidOfRule(hours(18, 23))).toBeUndefined();
+});
+
+it("leaves a rule the hours when nothing here can air", () => {
+  const only = (start: number, end: number) => [
+    bucketCollection("knives", "Knives", { hours: hours(start, end) }),
+  ];
+  expect(saidOfRule(null, hours(2, 5), only(2, 4))).toMatch(
+    / from 2 AM to 4 AM\.$/,
+  );
+  expect(saidOfRule(hours(4, 6), hours(2, 5), only(2, 4))).toBeUndefined();
+  expect(saidOfRule(null, hours(2, 5), only(8, 12))).toBeUndefined();
+});
+
+it("says nothing of a rule while the bucket gives no window", () => {
+  expect(saidOfRule(null, hours(2, 5), [], false)).toBeUndefined();
 });

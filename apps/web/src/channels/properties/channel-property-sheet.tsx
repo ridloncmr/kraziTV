@@ -152,6 +152,7 @@ export function ChannelPropertySheet({
         <div hidden={shown !== "breaks"}>
           <BreaksTab
             channelId={channel.id}
+            programming={programming}
             visible={visible && shown === "breaks"}
             onDirtyChange={onDirtyChange}
             openProgram={openProgram}
