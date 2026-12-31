@@ -1,58 +1,37 @@
-// The station bug's proof: BRAND-001's chosen way of drawing it, on the packager's own arguments.
-import { mkdtemp, rm } from "node:fs/promises";
+// Opt-in check that the station bug is drawn where it belongs and leaves the show alone.
+import { mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { NodeProcessSpawner, type ProcessSpawner } from "@krazitv/process";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { FfmpegSignalPackager } from "../src/ffmpeg/packaging/ffmpeg-signal-packager.js";
-import { DEFAULT_BROADCAST_PROFILE, SystemRuntime } from "../src/index.js";
-import { offAirSignalItem } from "../src/testing/off-air-signal-item.js";
-import { presentMedia } from "../src/testing/packager-harness.js";
+import { DEFAULT_BROADCAST_PROFILE } from "../src/index.js";
+import type { StationBug } from "../src/krazi-morph/contracts.js";
+import { planPackaging } from "../src/krazi-morph/plan-packaging.js";
+import { buildFfmpegArguments } from "../src/ffmpeg/packaging/arguments/ffmpeg-arguments.js";
 import { programSignalItem } from "../src/testing/program-signal-item.js";
-import { RecordingLogger } from "../src/testing/recording-logger.js";
-import { airItems } from "./aired-items.js";
-import { decodeCapture, expectSteadyRate } from "./captured-frames.js";
+import { SOFTWARE_ENCODER } from "../src/video-encoder/contracts.js";
 import {
-  DECODE_CLOCK,
-  ffmpegPath,
-  fontFile,
-  hasCatchUpRate,
-  makeTonedClip,
-  runFfmpeg,
-  videoFacts,
-} from "./real-ffmpeg.js";
+  airWhileLogoChanges,
+  brightBoxes,
+  expectBugAcrossSplices,
+  expectBugThroughSizeChange,
+  expectNoOutline,
+  largeBug,
+  makeLogo,
+} from "./aired-bug.js";
+import { packageClip, runFfmpeg, videoFacts } from "./real-ffmpeg.js";
 
-const AIRTIME_MS = 4_000;
-/** The second program ends here and its black tail runs to its airtime. */
-const MEDIA_MS = 2_000;
-const FPS = 30;
-/** The bug's height and its distance from both edges, over the canvas height. */
-const BUG_HEIGHT = 0.12;
-const BUG_MARGIN = 0.04;
+type Size = readonly [width: number, height: number];
+const HD: Size = [1_920, 1_080];
+const SD: Size = [640, 480];
 
 let directory: string;
-let logoPath: string;
 
 beforeAll(async () => {
   runFfmpeg(["-version"], "FFmpeg is required for test:ffmpeg");
   directory = await mkdtemp(join(tmpdir(), "krazitv-station-bug-"));
-  logoPath = join(directory, "logo.png");
-  runFfmpeg(
-    [
-      ...["-f", "lavfi", "-i", "color=c=white:s=1024x512,format=rgba"],
-      ...["-frames:v", "1", logoPath],
-    ],
-    "FFmpeg could not draw the logo",
-  );
-  // Black programs, so everything bright in a frame is the bug or a card's text.
-  for (const size of ["640x480", "1920x1080"]) {
-    makeTonedClip(clipPath(size), `color=c=black:s=${size}:r=${FPS}`, {
-      seconds: 5,
-    });
-  }
-}, 60_000);
+});
 
 afterAll(async () => {
   if (directory !== undefined) {
@@ -60,143 +39,231 @@ afterAll(async () => {
   }
 });
 
-const clipPath = (size: string): string => join(directory, `${size}.mkv`);
-
-const evenPixels = (pixels: number): number => 2 * Math.round(pixels / 2);
-
-/**
- * Starts every program with the logo in its top right corner. The filter graph
- * opens the logo itself, so it is scaled once and survives a file that changes
- * size partway, and it goes over the finished chain, black tail included. Cards
- * have no fitted picture and pass through untouched. BRAND-007 replaces this
- * with a bug on the item.
- */
-const bugDrawingSpawner = (): ProcessSpawner => {
-  const spawner = new NodeProcessSpawner();
-  return {
-    spawn: ({ command, args }) =>
-      spawner.spawn({
-        command,
-        args: args.map((arg, index) => {
-          const canvasHeight = Number(/pad=\d+:(\d+)/.exec(arg)?.[1]);
-          if (args[index - 1] !== "-vf" || !canvasHeight) return arg;
-          const margin = evenPixels(canvasHeight * BUG_MARGIN);
-          return [
-            `movie=${logoPath},scale=-2:${evenPixels(canvasHeight * BUG_HEIGHT)},format=rgba,colorchannelmixer=aa=0.7[bug]`,
-            `[in]${arg}[picture]`,
-            `[picture][bug]overlay=x=W-w-${margin}:y=${margin}[out]`,
-          ].join(";");
-        }),
-      }),
-  };
-};
-
-/** The box around everything bright in each frame, in the order aired. */
-const brightBoxes = (
-  capture: Buffer,
-): { left: number; right: number; top: number; bottom: number }[] => {
-  const report = runFfmpeg(
-    [
-      ...["-i", "pipe:0", "-map", "0:v:0", ...DECODE_CLOCK],
-      ...["-vf", "cropdetect=limit=20:round=2:skip=0:reset=1"],
-      ...["-f", "null", "-"],
-    ],
-    "FFmpeg could not find the bug",
-    capture,
+/** Makes a one-second silent file of a generated picture. */
+function makeClip(
+  name: string,
+  picture: string,
+  ...encoding: string[]
+): string {
+  const path = join(directory, `${name}.mkv`);
+  runFfmpeg(
+    ["-y", "-f", "lavfi", "-i", `${picture}:r=30:d=1`, ...encoding, path],
+    `FFmpeg could not generate ${name}`,
   );
-  return [...report.matchAll(/x1:(\d+) x2:(\d+) y1:(\d+) y2:(\d+)/g)].map(
-    ([, x1, x2, y1, y2]) => ({
-      left: Number(x1),
-      right: Number(x2) + 1,
-      top: Number(y1),
-      bottom: Number(y2) + 1,
-    }),
-  );
-};
+  return path;
+}
 
 it("keeps the bug the same relative size at 480p and 1080p, through a black tail, and across splices to a card and back", async () => {
-  const runtime = new SystemRuntime();
-  const logger = new RecordingLogger();
-  const packager = new FfmpegSignalPackager({
-    ffmpegPath,
-    hasCatchUpRate,
-    logger,
-    spawner: bugDrawingSpawner(),
-    isMediaPresent: presentMedia,
-    timers: runtime,
-    clock: runtime,
-    offAirFontFile: fontFile,
-  });
-
-  const capture = await airItems(
-    packager,
-    [
-      {
-        item: programSignalItem({
-          mediaPath: clipPath("640x480"),
-          sourceFacts: videoFacts(640, 480),
-          playDurationMs: AIRTIME_MS,
-        }),
-        airtimeMs: AIRTIME_MS,
-      },
-      {
-        item: offAirSignalItem({ airtimeMs: AIRTIME_MS }),
-        airtimeMs: AIRTIME_MS,
-      },
-      {
-        item: programSignalItem({
-          scheduleEntryId: "entry-2",
-          mediaPath: clipPath("1920x1080"),
-          sourceFacts: videoFacts(1_920, 1_080),
-          playDurationMs: MEDIA_MS,
-          blackTailMs: AIRTIME_MS - MEDIA_MS,
-        }),
-        airtimeMs: AIRTIME_MS,
-      },
-    ],
-    { ...DEFAULT_BROADCAST_PROFILE, effort: "low" },
-  );
-
-  expect(logger.warns).toEqual([]);
-  // Fails on a corrupt frame or a timestamp that runs backward at a splice.
-  const { frames } = decodeCapture(capture);
-  const boxes = brightBoxes(capture);
-  expect(boxes).toHaveLength(frames.length);
-
-  const secondAt = frames.findIndex(({ size }) => size === "1920x1080");
-  // The card's centered text starts lower than the bug ever does.
-  const cardAt = boxes.findIndex(({ top }) => top > 100);
-  const items = [
-    { height: 480, width: 640, from: 0, to: cardAt },
-    { height: 1_080, width: 1_920, from: secondAt, to: frames.length },
-  ];
-  expect(boxes.slice(cardAt, secondAt).every(({ top }) => top > 100)).toBe(
-    true,
-  );
-  for (const { height, width, from, to } of items) {
-    expectSteadyRate(frames.slice(from, to), FPS);
-    for (const { left, right, top, bottom } of boxes.slice(from, to)) {
-      // Two pixels of rounding and compression at the smaller size.
-      const tolerance = 2 / 480;
-      expect(Math.abs((bottom - top) / height - BUG_HEIGHT)).toBeLessThan(
-        tolerance,
-      );
-      expect(Math.abs((right - left) / height - 2 * BUG_HEIGHT)).toBeLessThan(
-        2 * tolerance,
-      );
-      expect(Math.abs(top / height - BUG_MARGIN)).toBeLessThan(tolerance);
-      expect(Math.abs((width - right) / height - BUG_MARGIN)).toBeLessThan(
-        tolerance,
-      );
-    }
-  }
-  // The second program's own media is two seconds; the rest is its tail.
-  expect(frames.length - secondAt).toBeGreaterThan(
-    (MEDIA_MS / 1_000) * FPS + FPS,
-  );
-  // No splice leaves the viewer without a new picture for half a second.
-  const steps = frames
-    .slice(1)
-    .map(({ atS }, index) => atS - (frames[index]?.atS ?? 0));
-  expect(Math.max(...steps)).toBeLessThan(0.5);
+  await expectBugAcrossSplices(directory);
 }, 60_000);
+
+it("keeps the bug when a file changes size and pixel format partway", async () => {
+  await expectBugThroughSizeChange(directory);
+}, 60_000);
+
+it("draws no outline around a logo with a clear background", async () => {
+  await expectNoOutline(directory);
+}, 30_000);
+
+describe("a logo that changes on disk while its program airs", () => {
+  // FFmpeg opens the logo again when the picture changes size, four seconds in.
+  it("costs the program only its bug when it is removed", async () => {
+    const { warnings, boxes } = await airWhileLogoChanges(directory, (path) =>
+      rm(path),
+    );
+
+    expect(warnings).toEqual([
+      "signal_item_replaced_by_stand_in",
+      "signal_item_restarted",
+      "station_logo_missing",
+    ]);
+    // The bug, then the offline card, then black programs with nothing on them,
+    // whose frames `cropdetect` gives no real box.
+    const cardAt = boxes.findIndex(({ top }) => top > 100);
+    const backAt = boxes.findIndex(
+      ({ left, right }, index) => index > cardAt && right <= left,
+    );
+    expect(cardAt).toBeGreaterThan(3 * 30);
+    expect(backAt).toBeGreaterThan(cardAt);
+    expect(backAt - cardAt).toBeLessThan(75);
+  }, 30_000);
+
+  it("is drawn anew when it is replaced", async () => {
+    const { warnings, boxes } = await airWhileLogoChanges(
+      directory,
+      async (path) => {
+        const next = `${path}.next.png`;
+        makeLogo(next, { color: "white", size: "512x512" });
+        await rename(next, path);
+      },
+    );
+
+    expect(warnings).toEqual([]);
+    // Twice as wide as it is tall, then square.
+    const widths = new Set(boxes.map(({ left, right }) => right - left));
+    expect([...widths]).toEqual([172, 86]);
+  }, 30_000);
+});
+
+describe("a logo", () => {
+  it.each([
+    ["in a folder named like a numbered sequence", "100%d", "1024x512"],
+    ["4096 pixels wide and 1 tall", "wide", "4096x1"],
+    ["1 pixel wide and 4096 tall", "tall", "1x4096"],
+  ])(
+    "%s is drawn in its corner",
+    async (_label, folder, size) => {
+      await mkdir(join(directory, folder));
+      const logoPath = join(directory, folder, "logo.png");
+      makeLogo(logoPath, { color: "white", size });
+      const aired = packageClip(makeClip(folder, "color=c=black:s=640x480"), {
+        sourceFacts: videoFacts(...SD),
+        stationBug: largeBug(logoPath, { opacity: 1 }),
+      });
+
+      const boxes = brightBoxes(await readFile(aired), "bbox=min_val=60");
+      expect(boxes.length).toBeGreaterThan(25);
+      for (const { left, top, bottom } of boxes) {
+        expect(left).toBeGreaterThan(440);
+        expect(top).toBeLessThan(24);
+        expect(bottom).toBeLessThan(82);
+      }
+    },
+    30_000,
+  );
+
+  it.each([
+    ["a 480p", SD, "smpte170m"],
+    ["a 1080p", HD, "bt709"],
+  ] as const)(
+    "that is red is seen as red on %s picture",
+    (name, [width, height], matrix) => {
+      const logoPath = join(directory, "red.png");
+      makeLogo(logoPath, { color: "red" });
+      const aired = packageClip(
+        makeClip(name, `color=c=gray:s=${width}x${height}`),
+        {
+          sourceFacts: videoFacts(width, height),
+          stationBug: largeBug(logoPath, { opacity: 1 }),
+        },
+      );
+
+      // The middle of the logo, read as a player reads a file of this size.
+      const report = runFfmpeg(
+        [
+          ...["-i", aired, "-vf"],
+          `crop=16:16:iw-ih*0.16-8:ih*0.1-8,scale=in_color_matrix=${matrix},format=gbrp,showinfo`,
+          ...["-f", "null", "-"],
+        ],
+        "FFmpeg could not read the logo's color",
+      );
+      const [, green, blue, red] =
+        /mean:\[(\d+) (\d+) (\d+)/.exec(report)?.map(Number) ?? [];
+      expect(red, report).toBeGreaterThan(245);
+      expect(green, report).toBeLessThan(10);
+      expect(blue, report).toBeLessThan(10);
+    },
+    30_000,
+  );
+});
+
+/**
+ * Packages a one-second file as it would air but losslessly, because the
+ * encoder's rounding would hide a change, or make one.
+ */
+function packageLosslessly(
+  mediaPath: string,
+  size: Size,
+  stationBug?: StationBug,
+): string {
+  const item = programSignalItem({
+    mediaPath,
+    hasAudio: false,
+    sourceFacts: videoFacts(...size),
+    ...(stationBug && { stationBug }),
+  });
+  const plan = planPackaging(item, {
+    profile: DEFAULT_BROADCAST_PROFILE,
+    encoder: SOFTWARE_ENCODER,
+    startsSession: false,
+    previous: undefined,
+  });
+  const args = [...buildFfmpegArguments(item, plan).slice(0, -1)];
+  args.splice(args.indexOf("-crf"), 2, "-qp", "0");
+  const aired = `${mediaPath}.${stationBug ? "bug" : "plain"}.ts`;
+  runFfmpeg(["-y", ...args, aired], `FFmpeg could not package ${mediaPath}`);
+  return aired;
+}
+
+/** A checksum of every decoded frame, blacked out first where the filter says. */
+async function frameChecksums(path: string, filter: string): Promise<string[]> {
+  const list = `${path}.md5`;
+  runFfmpeg(
+    ["-y", "-i", path, "-vf", filter, "-f", "framemd5", list],
+    `FFmpeg could not read ${path}`,
+  );
+  const lines = (await readFile(list, "utf8")).split("\n");
+  return lines
+    .filter((line) => line !== "" && !line.startsWith("#"))
+    .map((line) => line.split(",").at(-1)?.trim() ?? "");
+}
+
+/** The pixel format and color tags FFmpeg reports for a file, such as `yuv420p(tv, bt709)`. */
+function colorTags(path: string): string | undefined {
+  const report = runFfmpeg(
+    ["-i", path, "-frames:v", "1", "-f", "null", "-"],
+    `FFmpeg could not read ${path}`,
+  );
+  return /Video: h264[^\n]*?, (\w+(?:\([^)]*\))?), \d+x\d+/.exec(report)?.[1];
+}
+
+/** Encodes a file whose header says how its color is stored, or that it is not said. */
+const h264Tagged = (code: number): string[] => [
+  ...["-pix_fmt", "yuv420p", "-c:v", "libx264", "-bsf:v"],
+  `h264_metadata=colour_primaries=${code}:transfer_characteristics=${code}:matrix_coefficients=${code}`,
+];
+const ffv1 = (pixelFormat: string): string[] => [
+  ...["-c:v", "ffv1", "-pix_fmt", pixelFormat],
+];
+const [BT_709, UNTAGGED, BT_601] = [1, 2, 6];
+
+it.each([
+  ["an untagged HD show", HD, h264Tagged(UNTAGGED)],
+  ["an HD show tagged BT.709", HD, h264Tagged(BT_709)],
+  ["an untagged SD show", SD, h264Tagged(UNTAGGED)],
+  ["an SD show tagged BT.601", SD, h264Tagged(BT_601)],
+  ["an SD show tagged BT.709", SD, h264Tagged(BT_709)],
+  // These have no matrix of their own, so FFmpeg 7.1 would take the logo's.
+  ["an RGB HD show", HD, ffv1("gbrp")],
+  ["an RGB SD show", SD, ffv1("bgr0")],
+  ["a gray SD show", SD, ffv1("gray")],
+] as const)(
+  "changes nothing of %s but the logo's own corner",
+  async (name, size, encoding) => {
+    const [width, height] = size;
+    const logoPath = join(directory, "red.png");
+    makeLogo(logoPath, { color: "red" });
+    const clip = makeClip(name, `testsrc2=s=${width}x${height}`, ...encoding);
+    const plain = packageLosslessly(clip, size);
+    const drawn = packageLosslessly(clip, size, largeBug(logoPath));
+
+    // Covers a 2:1 logo with its margin, to an even pixel past its edges.
+    const [coverWidth, coverHeight] = [0.3, 0.18].map(
+      (share) => 2 * Math.round((height * share) / 2),
+    );
+    const cover = `drawbox=x=iw-${coverWidth}:y=0:w=${coverWidth}:h=${coverHeight}:color=black:t=fill`;
+    const [plainShow, drawnShow] = [
+      await frameChecksums(plain, cover),
+      await frameChecksums(drawn, cover),
+    ];
+    expect(plainShow.length).toBeGreaterThan(25);
+    expect(drawnShow).toEqual(plainShow);
+    expect(colorTags(plain)).toBeDefined();
+    expect(colorTags(drawn)).toBe(colorTags(plain));
+    // The logo really is under the cover.
+    expect(await frameChecksums(drawn, "null")).not.toEqual(
+      await frameChecksums(plain, "null"),
+    );
+  },
+  60_000,
+);
