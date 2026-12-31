@@ -52,6 +52,10 @@ const FFMPEG_DEFAULT_BURST_MS = 500;
  */
 export const CATCH_UP_ARGUMENTS = ["-readrate_catchup", "1000"] as const;
 
+// The loudest a raised clip's peaks may get, as a fraction of full scale: -2 dB,
+// what ATSC A/85 leaves for the overshoot of the encoder and the viewer's player.
+const RAISED_PEAK_LIMIT = 0.794;
+
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type OffAirItem = Extract<SignalPlayoutItem, { kind: "off_air" }>;
 
@@ -341,8 +345,30 @@ function blackVideoSource({ canvas, frameRate }: PackagingPlan): string {
 
 /** The generated sound for an item with none, already in the session's layout. */
 function silentAudioSource({ audio }: PackagingPlan): string {
-  const layout = audio.channels === 6 ? "5.1" : "stereo";
-  return `anullsrc=channel_layout=${layout}:sample_rate=48000`;
+  return `anullsrc=channel_layout=${layoutName(audio)}:sample_rate=48000`;
+}
+
+/** FFmpeg's name for the session's speaker layout. */
+function layoutName({ channels }: PackagingPlan["audio"]): string {
+  return channels === 6 ? "5.1" : "stereo";
+}
+
+/**
+ * Applies a plan's gain. Lowering can never overload the sound. Raising can, so
+ * a limiter turns down only the peaks that would, on the layout and rate aired,
+ * because mixing speakers together afterwards could raise them again. It never
+ * evens out the rest, and `latency` keeps the sound with its picture.
+ */
+function gainFilters({ gainDb }: PackagingPlan): string[] {
+  if (gainDb === 0) return [];
+  const volume = `volume=${gainDb}dB`;
+  return gainDb < 0
+    ? [volume]
+    : [
+        "aresample=48000",
+        volume,
+        `alimiter=limit=${RAISED_PEAK_LIMIT}:level=disabled:latency=1`,
+      ];
 }
 
 /**
@@ -352,7 +378,7 @@ function silentAudioSource({ audio }: PackagingPlan): string {
  * session.
  */
 function encodedOutput(
-  { frameRate, video, audio }: PackagingPlan,
+  plan: PackagingPlan,
   {
     zeroLatency,
     videoFilter,
@@ -364,10 +390,15 @@ function encodedOutput(
     audioFilter: string | undefined;
   },
 ): string[] {
+  const { frameRate, video, audio, gainDb } = plan;
   const surround = audio.channels === 6;
-  // The layout comes first, so a black tail pads sound already in it.
+  // The layout comes first, so a gain and a black tail work on sound already in
+  // it. `-ac` alone is enough for stereo that is not raised.
   const audioFilters = [
-    ...(surround ? ["aformat=channel_layouts=5.1"] : []),
+    ...(surround || gainDb > 0
+      ? [`aformat=channel_layouts=${layoutName(audio)}`]
+      : []),
+    ...gainFilters(plan),
     ...(audioFilter === undefined ? [] : [audioFilter]),
   ];
   return [

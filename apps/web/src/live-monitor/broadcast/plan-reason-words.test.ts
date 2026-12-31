@@ -172,6 +172,24 @@ const SENTENCES: Record<PlanReason["rule"], [PlanReason, string][]> = {
       "kraziTV starts a channel on Low so it comes on quickly.",
     ],
   ],
+  clip_volume: [
+    [
+      { rule: "clip_volume", follows: "show", gainDb: -12.5 },
+      "A break follows the volume of the show around it, so this airs 12.5 dB quieter.",
+    ],
+    [
+      { rule: "clip_volume", follows: "show", gainDb: 3 },
+      "A break follows the volume of the show around it, so this airs 3 dB louder.",
+    ],
+    [
+      { rule: "clip_volume", follows: "typical", gainDb: -6 },
+      "There is no show's volume to follow here, so this follows a typical one and airs 6 dB quieter.",
+    ],
+    [
+      { rule: "clip_volume", follows: "typical", gainDb: 0 },
+      "There is no show's volume to follow here, so this follows a typical one and keeps its own volume.",
+    ],
+  ],
   sound: [
     [
       { rule: "sound", layout: "stereo" },

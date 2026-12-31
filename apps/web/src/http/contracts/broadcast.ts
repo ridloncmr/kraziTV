@@ -67,4 +67,6 @@ export type PlanReason =
   | ({ rule: "quality" } & ({ crf: number } | { qp: number } | { cq: number }))
   | { rule: "effort"; preset: string }
   | { rule: "startup"; preset: "veryfast" }
+  /** Given for a clip in a break with sound; `gainDb` is negative when lowered. */
+  | { rule: "clip_volume"; follows: "show" | "typical"; gainDb: number }
   | { rule: "sound"; layout: "stereo" | "5.1" };

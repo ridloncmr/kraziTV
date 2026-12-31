@@ -1,10 +1,20 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { packageClip, runFfmpeg, videoFacts } from "./real-ffmpeg.js";
+import { createFfmpegSignalPackager, SystemRuntime } from "../src/index.js";
+import { programSignalItem } from "../src/testing/program-signal-item.js";
+import { airItems } from "./aired-items.js";
+import {
+  ffmpegPath,
+  hasCatchUpRate,
+  packageClip,
+  runFfmpeg,
+  silentLogger,
+  videoFacts,
+} from "./real-ffmpeg.js";
 
 const AIRTIME_MS = 7_000;
 const NTSC = { num: 30_000, den: 1_001 };
@@ -45,8 +55,8 @@ function makeFlashingClip({ num, den }: FrameRate): string {
   return path;
 }
 
-/** How late each flash after the first is against its beep, in milliseconds. */
-function pictureDelaysMs(path: string): number[] {
+/** When each flash and each beep after the first begins, in seconds. */
+function readFlashes(path: string): { flashes: number[]; beeps: number[] } {
   const report = runFfmpeg(
     [
       ...["-i", path, "-map", "0:v:0", "-map", "0:a:0", "-vf", "showinfo"],
@@ -61,12 +71,22 @@ function pictureDelaysMs(path: string): number[] {
   const flashes = frames.filter(
     ({ isLit }, index) => isLit && frames[index - 1]?.isLit === false,
   );
-  const beeps = [...report.matchAll(/silence_end: ([\d.]+)/g)];
+  return {
+    flashes: flashes.map(({ atS }) => atS),
+    beeps: [...report.matchAll(/silence_end: ([\d.]+)/g)].map(([, atS]) =>
+      Number(atS),
+    ),
+  };
+}
+
+/** How late each flash after the first is against its beep, in milliseconds. */
+function pictureDelaysMs(path: string): number[] {
+  const { flashes, beeps } = readFlashes(path);
   expect(flashes.length).toBeGreaterThanOrEqual(3);
   // The silence the file ends in counts as one more.
   expect(beeps).toHaveLength(flashes.length + 1);
-  return flashes.map(({ atS }, index) =>
-    Math.round((atS - Number(beeps[index]?.[1])) * 1_000),
+  return flashes.map((atS, index) =>
+    Math.round((atS - Number(beeps[index])) * 1_000),
   );
 }
 
@@ -103,4 +123,46 @@ describe("real FFmpeg clip on its show's frame rate", () => {
     },
     30_000,
   );
+
+  it("keeps them together through many joins of clips raised and lowered in volume", async () => {
+    const own = videoFacts(320, 240, { frameRate: NTSC });
+    const mediaPath = makeFlashingClip(NTSC);
+    const runtime = new SystemRuntime();
+    const packager = createFfmpegSignalPackager({
+      ffmpegPath,
+      hasCatchUpRate,
+      logger: silentLogger,
+      timers: runtime,
+      clock: runtime,
+    });
+    // Raised to the most a clip is, so the limiter holds every beep down.
+    const gains = [12, -8, 12, 12, -8, 12, -8, 12];
+
+    const capture = await airItems(
+      packager,
+      gains.map((gainDb) => ({
+        item: programSignalItem({
+          mediaPath,
+          sourceFacts: own,
+          canvasSource: {
+            sourceFacts: videoFacts(640, 480, { frameRate: FILM }),
+            sourceHints: null,
+          },
+          clipLoudness: { ownLufs: -24 - gainDb, programLufs: -24 },
+          playDurationMs: 4_000,
+        }),
+        airtimeMs: 4_000,
+      })),
+    );
+
+    const path = join(directory, "joins.ts");
+    await writeFile(path, capture);
+    const { flashes, beeps } = readFlashes(path);
+    // Two in each clip, less the one the broadcast opens on.
+    expect(flashes.length).toBeGreaterThanOrEqual(2 * gains.length - 2);
+    for (const flash of flashes) {
+      const gap = Math.min(...beeps.map((beep) => Math.abs(beep - flash)));
+      expect(gap).toBeLessThan(FILM.den / FILM.num);
+    }
+  }, 60_000);
 });

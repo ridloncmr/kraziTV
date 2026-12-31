@@ -943,6 +943,55 @@ describe("buildFfmpegArguments: surround", () => {
   });
 });
 
+describe("buildFfmpegArguments: gain", () => {
+  const SURROUND = { codec: "aac", channels: 6, bitrate: "384k" } as const;
+  const RAISE =
+    "aresample=48000,volume=6.5dB,alimiter=limit=0.794:level=disabled:latency=1";
+
+  it.each([
+    ["lowers", -12.5, {}, {}, "volume=-12.5dB,apad=pad_dur=3.5"],
+    [
+      "raises, holding peaks down,",
+      6.5,
+      {},
+      {},
+      `aformat=channel_layouts=stereo,${RAISE},apad=pad_dur=3.5`,
+    ],
+    [
+      "raises in 5.1",
+      6.5,
+      {},
+      { audio: SURROUND },
+      `aformat=channel_layouts=5.1,${RAISE},apad=pad_dur=3.5`,
+    ],
+    [
+      "lowers before a black tail",
+      -3,
+      { blackTailMs: 5_000 },
+      {},
+      "volume=-3dB,apad,arealtime",
+    ],
+  ])("%s the sound by the plan's gain", (_label, gainDb, known, plan, af) => {
+    const args = buildFfmpegArguments(
+      item(known),
+      packagingPlan({ gainDb, ...plan }),
+    );
+
+    expect(valueOf(args, "-af")).toBe(af);
+  });
+
+  it("changes nothing else, and nothing at all without a gain", () => {
+    const withGain = (gainDb: number) =>
+      buildFfmpegArguments(item(), packagingPlan({ gainDb }));
+    const plain = withGain(0);
+
+    expect(valueOf(plain, "-af")).toBe("apad=pad_dur=3.5");
+    expect(withGain(-3).map((arg) => arg.replace("volume=-3dB,", ""))).toEqual(
+      plain,
+    );
+  });
+});
+
 describe("buildFfmpegArguments: sound packets", () => {
   it.each([
     { kind: "a program", planned: item() },

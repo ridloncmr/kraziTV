@@ -229,6 +229,10 @@ function toPackagedProgram(
     sourceFacts: item.sourceFacts,
     sourceHints: item.sourceHints,
     canvasSource: item.clip?.canvasSource ?? null,
+    clipLoudness: item.clip && {
+      ownLufs: item.loudnessLufs,
+      programLufs: item.clip.programLoudnessLufs,
+    },
     startsAt: item.startsAt,
     startOffsetMs: item.startOffsetMs,
     mediaOffsetMs,

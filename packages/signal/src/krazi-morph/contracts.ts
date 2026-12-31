@@ -66,6 +66,8 @@ export type PackagingPlan = {
   video: VideoEncoding;
   /** The same for every item of a session, so the splice never changes it. */
   audio: { codec: "aac"; channels: 2 | 6; bitrate: "128k" | "384k" };
+  /** How far the item's sound is raised, or lowered when negative; 0 leaves it alone. */
+  gainDb: number;
   /** Every rule that shaped the plan, in the order applied. */
   reasons: PlanReason[];
 };
@@ -107,6 +109,11 @@ export type PlanReason =
   | ({ rule: "quality" } & ({ crf: number } | { qp: number } | { cq: number }))
   | { rule: "effort"; preset: string }
   | { rule: "startup"; preset: "veryfast" }
+  /**
+   * A clip was matched to the show around it, or to a typical loudness when it
+   * airs between shows or its show is not measured. 0 when that changes nothing.
+   */
+  | { rule: "clip_volume"; follows: "show" | "typical"; gainDb: number }
   | { rule: "sound"; layout: "stereo" | "5.1" };
 
 /** One rule's answer, with the reasons it adds to the plan. */

@@ -1012,6 +1012,7 @@ describe("FfmpegSignalPackager", () => {
       deinterlace: false,
       video: { encoder: "libx264", preset: "slow", crf: 20 },
       audio: { codec: "aac", channels: 2, bitrate: "128k" },
+      gainDb: 0,
       reasons: [
         { rule: "native_canvas", from: "640x480", to: "640x480" },
         { rule: "native_frame_rate", fps: "23.976" },
