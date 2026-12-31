@@ -52,9 +52,11 @@ const FFMPEG_DEFAULT_BURST_MS = 500;
  */
 export const CATCH_UP_ARGUMENTS = ["-readrate_catchup", "1000"] as const;
 
-// The loudest a raised clip's peaks may get, as a fraction of full scale: -2 dB,
-// what ATSC A/85 leaves for the overshoot of the encoder and the viewer's player.
-const RAISED_PEAK_LIMIT = 0.794;
+// The loudest a raised clip's peaks may get before encoding, as a fraction of
+// full scale: -6 dB. AAC gives sudden sounds higher peaks than it was given, by
+// up to 4.7 dB in a burst of noise in 5.1 on FFmpeg 6.1, and a viewer's player
+// cuts off what passes full scale.
+const RAISED_PEAK_LIMIT = 0.5;
 
 type ProgramItem = Extract<SignalPlayoutItem, { kind: "program" }>;
 type OffAirItem = Extract<SignalPlayoutItem, { kind: "off_air" }>;

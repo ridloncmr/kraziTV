@@ -76,7 +76,7 @@ export function loudnessLufs(
   const report = runFfmpeg(
     [
       ...["-i", "pipe:0", "-vn", "-af"],
-      `asetpts=PTS-STARTPTS,atrim=${fromS}:${toS},ebur128=framelog=quiet`,
+      `asetpts=PTS-STARTPTS,aselect=between(t\\,${fromS}\\,${toS}),ebur128=framelog=quiet`,
       ...["-f", "null", "-"],
     ],
     "FFmpeg could not measure the recording's loudness",

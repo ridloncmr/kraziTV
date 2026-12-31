@@ -130,7 +130,7 @@ describe("real FFmpeg clip volume", () => {
 
       const peak = peakDb(await readFile(aired));
       // Raised to the limit, so the peaks were held down rather than left low.
-      expect(peak).toBeGreaterThan(-6);
+      expect(peak).toBeGreaterThan(-7);
       expect(peak).toBeLessThan(0);
     },
     30_000,

@@ -946,7 +946,7 @@ describe("buildFfmpegArguments: surround", () => {
 describe("buildFfmpegArguments: gain", () => {
   const SURROUND = { codec: "aac", channels: 6, bitrate: "384k" } as const;
   const RAISE =
-    "aresample=48000,volume=6.5dB,alimiter=limit=0.794:level=disabled:latency=1";
+    "aresample=48000,volume=6.5dB,alimiter=limit=0.5:level=disabled:latency=1";
 
   it.each([
     ["lowers", -12.5, {}, {}, "volume=-12.5dB,apad=pad_dur=3.5"],
