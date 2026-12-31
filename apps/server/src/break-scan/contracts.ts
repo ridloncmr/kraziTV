@@ -148,9 +148,17 @@ export interface BreakScanProgress {
   maxRunning: number;
   /**
    * When each check for breaks under way started, by media item, oldest first.
-   * Measuring a clip's loudness takes a place too, but is never told of.
+   * Measuring a clip's loudness takes a place too, but is not in here.
    */
   running: ReadonlyMap<string, number>;
+  /**
+   * Whether a file is being measured, or waits only for its turn, a media scan
+   * or FFmpeg. Nothing says how many, since their loudness is all that is wanted
+   * of them; a show in a bucket may be due a check for breaks besides.
+   */
+  hasLoudnessLeft: boolean;
+  /** Whether one of them is being measured now, which a media scan does not stop. */
+  isMeasuringLoudness: boolean;
   /** Files a check did not find on the disk, passed over for up to an hour. */
   missingIds: ReadonlySet<string>;
   /** Media roots that could not be read, whose files are passed over too. */

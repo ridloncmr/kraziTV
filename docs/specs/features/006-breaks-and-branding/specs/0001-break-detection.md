@@ -154,6 +154,7 @@ The top says what is happening:
 | State            | Words                                                                             |
 | ---------------- | --------------------------------------------------------------------------------- |
 | Running          | **Looking for breaks**: 1,204 of 12,455 files checked                             |
+| Measuring clips  | **Measuring how loud commercials and other clips are**                            |
 | Waiting          | **Waiting for a media scan to finish**                                            |
 | Paused           | **Paused**: 11,251 files left                                                     |
 | Nothing to do    | **All caught up**: 12,455 files checked, last one today at 3:12 PM                |
@@ -164,6 +165,10 @@ The top says what is happening:
   have finished to tell, both read **Working out how long this will take…**.
 - **Pause** and **Resume**. A pause lasts through a restart. The files in
   progress start over on resume.
+- Measuring clips for loudness goes ahead of the shows in line. The top says so
+  while nothing else is worked on, followed by the files checked if any show or
+  movie is in line, and **Pause** is there even when none is. Clips are in no list
+  or count, and Gregg says nothing of them.
 - One standing sentence sets expectations: **This can take days for a large
   library and keeps your processor busy. Faster computers finish sooner, and
   your channels keep playing.**
@@ -563,8 +568,10 @@ What could be tried next, none of it built:
   another processor, or the system is out of processes. How it ends does not tell,
   so after a failure kraziTV asks it for its version, and one that has none could
   get through no file. It asks at normal disk priority, since at idle priority a
-  busy drive could hold the answer back, and takes no answer within 30 seconds
-  for a program that does not work. An FFmpeg that says nothing at all about a
+  busy drive could hold the answer back. An FFmpeg that gives no answer within 30
+  seconds counts as one that does not work. ffprobe has only what is left of its
+  own time limit to answer, so a late answer there counts a try against the file;
+  **Try again** brings back one that used up both. An FFmpeg that says nothing at all about a
   file does not work either. A healthy check runs nothing more. No try is
   counted, nothing is stored, and the file keeps its turn and the owner's request. No more checks
   start; kraziTV tries again every ten minutes, or at once when the owner asks
