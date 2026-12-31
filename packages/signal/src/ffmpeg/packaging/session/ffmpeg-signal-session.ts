@@ -9,7 +9,7 @@ import type {
   SignalSession,
 } from "../../../signal-packager/contracts.js";
 import type { PackagingPlan } from "../../../krazi-morph/contracts.js";
-import type { TimestampMs } from "../../../runtime/clock.js";
+import type { DurationMs, TimestampMs } from "../../../runtime/clock.js";
 import { Deferred } from "../../../runtime/deferred.js";
 import { RetryableAttempt } from "../../../runtime/retryable-attempt.js";
 import { MpegTsContinuity } from "../../mpeg-ts/mpeg-ts-continuity.js";
@@ -24,6 +24,7 @@ import type {
 import { FfmpegSignalPreparation } from "./ffmpeg-signal-preparation.js";
 import { HeldOutput } from "./held-output.js";
 import { failureSummary, itemContext } from "./item-log-context.js";
+import { ItemAirtime } from "./item-airtime.js";
 import { isItemMediaPresent } from "./media-check.js";
 import {
   itemReadinessTimeout,
@@ -79,6 +80,8 @@ export class FfmpegSignalSession implements SignalSession {
   });
   /** When the viewers last received anything, or the session's start. */
   private lastOutputAt: TimestampMs;
+  /** Decides when an item whose process ended needs a card. */
+  private readonly airtime: ItemAirtime;
   /** Settled once by the first process's readiness, or by an end before it. */
   private readonly readiness = new Deferred<void>();
   /** Settled once by a verified stop or the first fatal failure. */
@@ -94,6 +97,7 @@ export class FfmpegSignalSession implements SignalSession {
   /** How the session hears from every process it binds. */
   private readonly bindingEvents: ProcessBindingEvents = {
     onReady: (binding) => this.itemReady(binding),
+    onPictureReady: (binding) => this.recordEvidence(binding),
     onExited: (binding) => this.itemExited(binding),
     onFailed: (binding, error) => this.itemFailed(binding, error),
     onStalled: (binding) => this.itemStalled(binding),
@@ -108,6 +112,7 @@ export class FfmpegSignalSession implements SignalSession {
   ) {
     this.output = this.sessionOutput;
     this.lastOutputAt = options.clock.now();
+    this.airtime = new ItemAirtime(options.outputStallTimeoutMs);
     this.ready = this.readiness.promise;
     this.completion = this.outcome.promise;
     void this.ready.catch(() => undefined);
@@ -206,7 +211,11 @@ export class FfmpegSignalSession implements SignalSession {
     const silentMs =
       this.active.role === "stand_in"
         ? this.options.outputStallTimeoutMs
-        : this.options.clock.now() - this.lastOutputAt;
+        : this.silentMs();
+    const coveredUntil =
+      this.active.role === "stand_in" && this.active.usableOutputSeen
+        ? this.options.clock.now()
+        : undefined;
     // The previous process's finished packets go out before anything new.
     // The set-aside item is forgotten before it is retired, because retiring
     // flushes its finished packets into its rejoin gate, which must not
@@ -219,8 +228,10 @@ export class FfmpegSignalSession implements SignalSession {
     void suspended?.release(() => undefined);
     if (binding.failure === undefined) {
       this.active = binding;
+      this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.packetOutput.splice();
       binding.commit(this.packetOutput, silentMs);
+      if (!this.bindings.has(binding.process)) this.watchEndedItem(binding);
     } else if (binding.role === "stand_in") {
       const failure = toSignalError(
         binding.failure,
@@ -231,6 +242,7 @@ export class FfmpegSignalSession implements SignalSession {
       this.fail(failure);
       throw failure;
     } else {
+      this.airtime.start(binding.item, this.packetOutput.endMs, coveredUntil);
       this.replaceWithStandIn(binding, binding.failure);
     }
     this.options.logger.info("signal_transition_committed", binding.context);
@@ -280,6 +292,7 @@ export class FfmpegSignalSession implements SignalSession {
         : undefined,
       output: this.packetOutput,
       inspector,
+      pictureInspector: options.createPictureInspector(),
       timers: options.timers,
       readinessTimeout: readinessTimeoutFor({ plan, role, prepared }, options),
       stallTimeoutMs: options.outputStallTimeoutMs,
@@ -292,14 +305,8 @@ export class FfmpegSignalSession implements SignalSession {
   /**
    * A live process's first usable output makes the session ready for its
    * first viewer; a prepared one's is only logged, since its commit decides.
-   * Either is evidence for the encoder, or against it from a software retry.
    */
   private itemReady(binding: ProcessBinding): void {
-    if (binding.usesHardware) {
-      this.options.encoderEvidence?.recordHardwareReady();
-    } else if (binding.role === "retry") {
-      this.options.encoderEvidence?.recordSoftwareRetryReady();
-    }
     if (binding.prepared) {
       this.options.logger.info("signal_prepared_item_ready", binding.context);
       return;
@@ -309,9 +316,23 @@ export class FfmpegSignalSession implements SignalSession {
     this.readiness.resolve();
   }
 
+  /**
+   * Tells the server a picture proves the graphics chip works, or, from a
+   * software retry, that the chip failed on a file it should encode. A file
+   * with no picture left sends only silence, which says nothing about either.
+   */
+  private recordEvidence(binding: ProcessBinding): void {
+    if (binding.usesHardware) {
+      this.options.encoderEvidence?.recordHardwareReady();
+    } else if (binding.role === "retry") {
+      this.options.encoderEvidence?.recordSoftwareRetryReady();
+    }
+  }
+
   /** Forgets an ended process, which nothing needs to stop or bring back now. */
   private itemExited(binding: ProcessBinding): void {
     this.bindings.delete(binding.process);
+    if (binding === this.active) this.watchEndedItem(binding);
     if (this.suspended === binding) this.suspended = undefined;
   }
 
@@ -396,6 +417,26 @@ export class FfmpegSignalSession implements SignalSession {
       inspector: this.options.createInitialReadinessInspector(retry.plan),
     });
     return true;
+  }
+
+  /** How long the airing item has left the viewer without output, never below none. */
+  private silentMs(): DurationMs {
+    const since = this.airtime.silentSince(
+      this.active.item,
+      this.packetOutput.endMs,
+      this.lastOutputAt,
+    );
+    return Math.max(0, this.options.clock.now() - since);
+  }
+
+  /** Times the card that follows a process that ended, by what it sent (ADR 0020). */
+  private watchEndedItem(binding: ProcessBinding): void {
+    const delayMs = this.airtime.cardDelayMs(
+      binding.item,
+      this.packetOutput.endMs,
+      this.options.clock.now(),
+    );
+    if (delayMs !== undefined) binding.stallIn(delayMs);
   }
 
   /**

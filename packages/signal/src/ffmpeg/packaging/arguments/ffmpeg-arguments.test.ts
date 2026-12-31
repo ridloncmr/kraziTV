@@ -88,6 +88,9 @@ const factsWith = (
   audio: null,
 });
 
+/** What every program without a black tail adds in case its file is cut off. */
+const CUT_OFF_TAIL = "tpad=stop_mode=clone:stop_duration=3.5";
+
 describe("buildFfmpegArguments", () => {
   it("builds the paced 1080p MPEG-TS command for a program with unknown facts", () => {
     expect(defaultArguments(item())).toEqual([
@@ -106,6 +109,8 @@ describe("buildFfmpegArguments", () => {
       "0:v:0",
       "-map",
       "0:a:0",
+      "-abort_on",
+      "empty_output_stream",
       "-c:v",
       "libx264",
       "-preset",
@@ -123,7 +128,9 @@ describe("buildFfmpegArguments", () => {
       "-sc_threshold",
       "0",
       "-vf",
-      "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1",
+      `scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,${CUT_OFF_TAIL}`,
+      "-af",
+      "apad=pad_dur=3.5",
       "-c:a",
       "aac",
       "-ar",
@@ -363,11 +370,54 @@ describe("buildFfmpegArguments", () => {
     expect(args).toEqual(expect.arrayContaining(["-map", "1:a:0"]));
   });
 
-  it("leaves the command unchanged when media covers its airtime", () => {
+  it("fills the airtime a cut-off file leaves with its last frame and silence", () => {
     const args = defaultArguments(item());
 
-    expect(args).not.toContain("-af");
+    expect(args[args.indexOf("-vf") + 1]).toMatch(
+      new RegExp(`,${CUT_OFF_TAIL}$`),
+    );
+    expect(args[args.indexOf("-af") + 1]).toBe("apad=pad_dur=3.5");
+    // The airtime still ends it, so a file that lasts adds nothing.
     expect(args.filter((arg) => arg === "-t")).toHaveLength(1);
+    // Silence made for a file with no sound already lasts.
+    expect(defaultArguments(item({ hasAudio: false }))).not.toContain("-af");
+  });
+
+  it.each([
+    {
+      kind: "sound",
+      planned: item({ hasAudio: false }),
+      filter: "-vf",
+      trim: "trim",
+    },
+    {
+      kind: "picture",
+      planned: item({ hasVideo: false }),
+      filter: "-af",
+      trim: "atrim",
+    },
+  ])(
+    "ends $kind generated for a file that lacks it with that file, held to its airtime",
+    ({ planned, filter, trim }) => {
+      const args = defaultArguments(planned);
+      expect(args).toContain("-shortest");
+      // A limit on both would cost a whole file its last frame.
+      expect(args).not.toContain("-t");
+      expect(args[args.indexOf(filter) + 1]).toMatch(
+        new RegExp(`,${trim}=duration=67\\.890$`),
+      );
+
+      // A black tail runs on past the file, to the end of the airtime.
+      const tail = defaultArguments({ ...planned, blackTailMs: 5_000 });
+      expect(tail).not.toContain("-shortest");
+      expect(defaultArguments(item())).not.toContain("-shortest");
+    },
+  );
+
+  it("fails a file cut off before the item starts in it, so a card airs instead", () => {
+    expect(defaultArguments(item())).toEqual(
+      expect.arrayContaining(["-abort_on", "empty_output_stream"]),
+    );
   });
 
   it.each([NaN, Infinity, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
@@ -555,7 +605,8 @@ describe("buildFfmpegArguments: packaging plan", () => {
       ...["-r", "24000/1001", "-g", "24", "-keyint_min", "24"],
       ...["-sc_threshold", "0"],
       "-vf",
-      "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,setsar=1",
+      `scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,setsar=1,${CUT_OFF_TAIL}`,
+      ...["-af", "apad=pad_dur=3.5"],
     ]);
   });
 
@@ -588,7 +639,7 @@ describe("buildFfmpegArguments: packaging plan", () => {
     // Non-square pixels are made square before the fit, which ignores them.
     expect(valueOf(args, "-vf")).toBe(
       "bwdif=mode=send_frame,scale=iw*sar:ih," +
-        "scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,setsar=1",
+        `scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,setsar=1,${CUT_OFF_TAIL}`,
     );
   });
 
@@ -606,7 +657,7 @@ describe("buildFfmpegArguments: packaging plan", () => {
 
     expect(valueOf(args, "-vf")).toBe(
       "bwdif=mode=send_frame,crop=min(iw\\,540):min(ih\\,480),scale=iw*sar:ih," +
-        "scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,setsar=1",
+        `scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,setsar=1,${CUT_OFF_TAIL}`,
     );
   });
 
@@ -619,7 +670,7 @@ describe("buildFfmpegArguments: packaging plan", () => {
       );
 
       expect(valueOf(args, "-vf")).toBe(
-        "scale=720:480:force_original_aspect_ratio=decrease,pad=720:480:(ow-iw)/2:(oh-ih)/2,setsar=1",
+        `scale=720:480:force_original_aspect_ratio=decrease,pad=720:480:(ow-iw)/2:(oh-ih)/2,setsar=1,${CUT_OFF_TAIL}`,
       );
     },
   );
@@ -680,7 +731,8 @@ describe("buildFfmpegArguments: hardware encoders", () => {
     expect(args.slice(args.indexOf("-c:v"), args.indexOf("-c:a"))).toEqual([
       ...["-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "22"],
       ...["-noautoscale", "-r", "24000/1001", "-g", "24"],
-      ...["-vf", `${SMALL_FILM_FIT},format=nv12,hwupload`],
+      ...["-vf", `${SMALL_FILM_FIT},${CUT_OFF_TAIL},format=nv12,hwupload`],
+      ...["-af", "apad=pad_dur=3.5"],
     ]);
   });
 
@@ -697,7 +749,9 @@ describe("buildFfmpegArguments: hardware encoders", () => {
       ...["-c:v", "h264_nvenc", "-preset", "p4"],
       ...["-rc", "vbr", "-b:v", "0", "-cq", "23"],
       ...["-no-scenecut", "1", "-forced-idr", "1", "-pix_fmt", "yuv420p"],
-      ...["-r", "24000/1001", "-g", "24", "-vf", SMALL_FILM_FIT],
+      ...["-r", "24000/1001", "-g", "24", "-vf"],
+      `${SMALL_FILM_FIT},${CUT_OFF_TAIL}`,
+      ...["-af", "apad=pad_dur=3.5"],
     ]);
   });
 
@@ -723,7 +777,9 @@ describe("buildFfmpegArguments: hardware encoders", () => {
     expect(lavfiSources(args)).toEqual([
       "color=c=black:s=640x480:r=24000/1001",
     ]);
-    expect(valueOf(args, "-vf")).toBe(`${SMALL_FILM_FIT},format=nv12,hwupload`);
+    expect(valueOf(args, "-vf")).toBe(
+      `${SMALL_FILM_FIT},${CUT_OFF_TAIL},format=nv12,hwupload`,
+    );
   });
 
   it.each(HARDWARE_VIDEOS)(
@@ -767,7 +823,12 @@ describe("buildFfmpegArguments: surround", () => {
   const LAYOUT = "aformat=channel_layouts=5.1";
 
   it.each([
-    { kind: "a program", planned: item(), sources: [], filter: LAYOUT },
+    {
+      kind: "a program",
+      planned: item(),
+      sources: [],
+      filter: `${LAYOUT},apad=pad_dur=3.5`,
+    },
     {
       kind: "a program with no sound",
       planned: item({ hasAudio: false }),

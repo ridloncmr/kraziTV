@@ -26,6 +26,8 @@ import { itemReadinessTimeout, prematureExit } from "./packaging-errors.js";
 export type ProcessBindingEvents = {
   /** The process produced usable output for the first time. */
   onReady(binding: ProcessBinding): void;
+  /** A ready process has written a picture too, so its encoder works. */
+  onPictureReady(binding: ProcessBinding): void;
   /** The process ended, cleanly or not, so the session no longer owns it. */
   onExited(binding: ProcessBinding): void;
   /** The process failed, exited before usable output, or missed its readiness timeout. */
@@ -55,6 +57,8 @@ type ProcessBindingOptions = {
   /** Where a live process's packets go: the broadcast. */
   output: PacketSink;
   inspector: OutputReadinessInspector;
+  /** Decides when the output holds a picture, which sound alone never does. */
+  pictureInspector: OutputReadinessInspector;
   timers: TimerScheduler;
   /** None for a process only the worker's startup timeout bounds. */
   readinessTimeout: ReadinessTimeout | undefined;
@@ -106,6 +110,8 @@ export class ProcessBinding {
   private stallTimer: ScheduledTask | undefined;
   private readonly readinessTimeout: ReadinessTimeout | undefined;
   private readonly inspector: OutputReadinessInspector;
+  /** None once a picture was reported, or no longer matters. */
+  private pictureInspector: OutputReadinessInspector | undefined;
   private readonly timers: TimerScheduler;
   private readonly stallTimeoutMs: number;
   private readonly events: ProcessBindingEvents;
@@ -128,6 +134,7 @@ export class ProcessBinding {
     this.context = itemContext(options.item);
     this.readinessTimeout = options.readinessTimeout;
     this.inspector = options.inspector;
+    this.pictureInspector = options.pictureInspector;
     this.timers = options.timers;
     this.stallTimeoutMs = options.stallTimeoutMs;
     this.events = options.events;
@@ -179,6 +186,14 @@ export class ProcessBinding {
   }
 
   /**
+   * Counts the process as stalled in `delayMs` instead, for one that ended: the
+   * session knows how long what it sent lasts. Does nothing off the air.
+   */
+  stallIn(delayMs: DurationMs): void {
+    this.restartStallTimer(this.stallTimeoutMs - delayMs);
+  }
+
+  /**
    * Hides a stalled process behind its stand-in, sending what it writes to
    * `gate`. It has the rest of its airtime to recover, so no timer runs, but
    * its output is still judged: one that had not opened yet may be ready later.
@@ -208,6 +223,7 @@ export class ProcessBinding {
   release(onStopFailure: (error: unknown) => void): Promise<void> {
     this.cancelReadiness();
     this.cancelStallWatch();
+    this.pictureInspector = undefined;
     this.forwarder.detach();
     this.held?.discard();
     return this.process.stop({ force: !this.committed }).catch(onStopFailure);
@@ -228,8 +244,8 @@ export class ProcessBinding {
 
   /** Judges readiness from each chunk until it is settled, and restarts the stall timer. */
   private readonly observe = (chunk: Buffer | Uint8Array | string): void => {
+    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
     if (this.inspecting) {
-      const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
       if (this.inspector.observe(bytes)) {
         this.usableOutputSeen = true;
         this.cancelReadiness();
@@ -237,6 +253,10 @@ export class ProcessBinding {
       } else {
         this.restartSilenceTimer();
       }
+    }
+    if (this.pictureInspector?.observe(bytes) && this.usableOutputSeen) {
+      this.pictureInspector = undefined;
+      this.events.onPictureReady(this);
     }
     this.restartStallTimer();
   };

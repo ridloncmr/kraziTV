@@ -1,0 +1,119 @@
+import type { DurationMs, TimestampMs } from "../../../runtime/clock.js";
+import type { SignalPlayoutItem } from "../../../signal-packager/contracts.js";
+import { READ_AHEAD_MS } from "../arguments/ffmpeg-arguments.js";
+
+/** About what a card's FFmpeg takes to its first output: 0.7 to 1.2 s measured. */
+const CARD_START_MS = 1_000;
+/** What an item may fall short of its airtime without a card: a few frames. */
+const SHORTEST_CARD_MS = 150;
+/**
+ * The most a card may hold back for items before it that ran over their
+ * boundary. Bounded, because a viewer who tuned in since never got that time.
+ */
+const MAX_CARRIED_MS = 500;
+
+/**
+ * Compares what the committed item has sent with its airtime, so a file cut off
+ * before its cataloged length still ends at its boundary (ADR 0020). Output
+ * positions are milliseconds along the broadcast's own timeline.
+ */
+export class ItemAirtime {
+  /**
+   * Where the committed item should start in the output. None for a session's
+   * first item, which starts with a backlog, and for off-air time.
+   */
+  private itemStart: { at: TimestampMs; ms: DurationMs } | undefined;
+
+  /** Takes how long the broadcast may be silent before a late boundary's card. */
+  constructor(private readonly stallTimeoutMs: DurationMs) {}
+
+  /**
+   * Marks a committed item's start: the output's end, or a little sooner when
+   * the items before it ran over, as a card that was quick to start does. What
+   * they ran over then counts as this item's, so a break of cut-off files does
+   * not put the viewer further behind the schedule with each. `coveredUntil` is
+   * when a card before it gave way: one that covered a late boundary kept the
+   * viewer supplied until then, so the item's own time counts from there.
+   */
+  start(
+    item: SignalPlayoutItem,
+    outputEndMs: DurationMs,
+    coveredUntil: TimestampMs | undefined,
+  ): void {
+    const previous = this.itemStart;
+    if (item.kind === "off_air") {
+      this.itemStart = undefined;
+      return;
+    }
+    const at = Math.max(item.airsAt, coveredUntil ?? item.airsAt);
+    const dueMs =
+      previous === undefined ? outputEndMs : previous.ms + at - previous.at;
+    this.itemStart = {
+      at,
+      ms: Math.min(outputEndMs, Math.max(outputEndMs - MAX_CARRIED_MS, dueMs)),
+    };
+  }
+
+  /**
+   * How long after `now` an item whose process ended needs a card. One cut off
+   * needs it as what it sent runs out: sooner puts the viewer behind the
+   * schedule for good, and later takes time they never get back. One that filled
+   * its airtime needs it only if the boundary is late, after the usual silence,
+   * and no sooner than it runs out, which a late start of its own puts off.
+   * Undefined leaves that silence alone, when there is nothing to compare.
+   */
+  cardDelayMs(
+    item: SignalPlayoutItem,
+    outputEndMs: DurationMs,
+    now: TimestampMs,
+  ): DurationMs | undefined {
+    const sent = this.measure(item, outputEndMs);
+    if (sent === undefined) return undefined;
+    const cutOff =
+      sent.airtimeEndsAt - Math.max(now, sent.runsOutAt) > SHORTEST_CARD_MS;
+    const beforeRunningOut = sent.runsOutAt - CARD_START_MS;
+    const silentTooLong =
+      Math.max(now, sent.airtimeEndsAt - READ_AHEAD_MS) + this.stallTimeoutMs;
+    const cardAt = cutOff
+      ? beforeRunningOut
+      : Math.max(silentTooLong, beforeRunningOut);
+    return Math.max(0, cardAt - now);
+  }
+
+  /**
+   * Since when the broadcast counts as silent. A cut-off file whose held frame
+   * filled its airtime was all sent long before its boundary, which costs the
+   * viewer nothing: its silence starts no sooner than a whole file's would, or
+   * its boundary, and a next item a moment late, would each start a card.
+   */
+  silentSince(
+    item: SignalPlayoutItem,
+    outputEndMs: DurationMs,
+    lastOutputAt: TimestampMs,
+  ): TimestampMs {
+    const sent = this.measure(item, outputEndMs);
+    if (
+      sent === undefined ||
+      sent.airtimeEndsAt - sent.runsOutAt > SHORTEST_CARD_MS
+    ) {
+      return lastOutputAt;
+    }
+    return Math.max(lastOutputAt, sent.airtimeEndsAt - READ_AHEAD_MS);
+  }
+
+  /** When what the item sent runs out, and when its airtime does; none unmeasured. */
+  private measure(
+    item: SignalPlayoutItem,
+    outputEndMs: DurationMs,
+  ): { runsOutAt: TimestampMs; airtimeEndsAt: TimestampMs } | undefined {
+    if (this.itemStart === undefined || item.kind === "off_air") {
+      return undefined;
+    }
+    const sentMs = outputEndMs - this.itemStart.ms;
+    if (sentMs <= 0) return undefined;
+    return {
+      runsOutAt: this.itemStart.at + sentMs,
+      airtimeEndsAt: item.airsAt + item.playDurationMs + item.blackTailMs,
+    };
+  }
+}

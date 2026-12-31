@@ -102,6 +102,28 @@ describe("MpegTsTimestamps", () => {
     ]);
   });
 
+  it("continues after the sound frames the last packet really holds, as near silence shares packets", () => {
+    const { sink, written } = collector();
+    const timestamps = new MpegTsTimestamps(sink);
+    const silence = (pts: number, frames: number) => {
+      const packet = transportPacket({ pid: AUDIO, pts });
+      // 13-byte ADTS frames, after the PES header.
+      for (let frame = 0; frame < frames; frame += 1) {
+        packet.set([0xff, 0xf1, 0x4c, 0x80, 0x01, 0xbf, 0xfc], 18 + 13 * frame);
+      }
+      return packet;
+    };
+    timestamps.write(
+      Buffer.concat([silence(START, 12), silence(START + 12 * 1_920, 1)]),
+    );
+    expect(timestamps.endMs).toBe(Math.round((13 * 1_920) / 90));
+
+    timestamps.splice();
+    timestamps.write(silence(START, 1));
+
+    expect(written.at(-1)?.pts).toBe(START + 13 * 1_920);
+  });
+
   it("holds a splice's packets until every stream that aired has shown a timestamp", () => {
     const { sink, written } = collector();
     const timestamps = new MpegTsTimestamps(sink);
