@@ -96,14 +96,42 @@ describe("BreakScanService, reading a file that cannot be reached", () => {
     });
   });
 
-  it("goes on saying it once a media scan has not found the file either", async () => {
-    const { service, setItem } = await setUp(true);
+  it("tells a file the last media scan did not find apart, which only another scan brings back", async () => {
+    const context = await setUp(true);
+    const { service, setItem } = context;
+    await expect(service.read("d")).resolves.toMatchObject({
+      isAvailable: true,
+      isOutOfReach: true,
+    });
     await setItem("d", { status: "missing" });
     // As the end of a scan does, which has every file looked for again.
     service.lookAgain();
-    await expect(service.read("d")).resolves.toMatchObject({
+    const gone = {
       request: "waiting",
-      isOutOfReach: true,
+      isAvailable: false,
+      isOutOfReach: false,
+    };
+    await expect(service.read("d")).resolves.toMatchObject(gone);
+
+    // Back on the disk, but no look or request finds it.
+    context.bringBack();
+    service.lookAgain();
+    for (const [index, id] of ["a", "b"].entries()) {
+      (await context.started(index + 1)).resolve(FOUND);
+      await context.settled(id);
+    }
+    await expect(service.request("d")).resolves.toBe("unavailable");
+    await expect(service.read("d")).resolves.toMatchObject(gone);
+    expect(context.checked()).not.toContain("d");
+
+    await setItem("d", { status: "available" });
+    service.lookAgain();
+    await context.checkAll();
+    expect(context.checked()).toContain("d");
+    await expect(service.read("d")).resolves.toMatchObject({
+      request: null,
+      isAvailable: true,
+      isChecked: true,
     });
   });
 });

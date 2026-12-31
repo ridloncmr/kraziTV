@@ -134,8 +134,13 @@ export interface ItemBreaks extends Pick<
   /** Whether a waiting file waits for FFmpeg to work; never during a media scan. */
   cannotUseFfmpeg: boolean;
   /**
-   * Whether it waits because it could not be found or read when last looked for,
-   * as when its drive is unplugged; never during a media scan.
+   * Whether the last media scan could find and read the file. Until another one
+   * does, it is not checked, and asking for that is refused.
+   */
+  isAvailable: boolean;
+  /**
+   * Whether it waits because a check last could not find or read it, as when its
+   * drive is unplugged; kraziTV looks again by itself. Never during a media scan.
    */
   isOutOfReach: boolean;
   /** How long the file is now, or null when no scan could tell. */

@@ -131,7 +131,8 @@ function Failure({
  * A file merely in line still gets the button, since a pause holds it up but not
  * one asked for by itself, and so does one held up by its drive or by FFmpeg,
  * since asking again tries it at once. A file replaced since the last media scan
- * gets none, because asking cannot help it.
+ * gets none, nor does a waiting one that scan did not find: only another media
+ * scan helps those.
  */
 function CheckState({
   breaks,
@@ -143,6 +144,9 @@ function CheckState({
   onCheck: () => void;
 }) {
   const heldUp = isLooking ? undefined : heldUpWords(breaks);
+  const needsMediaScan =
+    breaks.failureKind === "file_changed" ||
+    (breaks.request === "waiting" && !breaks.isAvailable);
   const progress = heldUp?.detail ?? requestWords(breaks.request, isLooking);
   return (
     <div className="break-check">
@@ -155,7 +159,7 @@ function CheckState({
           <p className="warning-label">{FILE_CHANGED_NOTE}</p>
         )}
       </div>
-      {breaks.failureKind !== "file_changed" && (
+      {!needsMediaScan && (
         <button disabled={isLooking} onClick={onCheck}>
           {actionLabel(breaks.isChecked ? "again" : "now")}
         </button>

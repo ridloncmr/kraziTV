@@ -94,6 +94,14 @@ it right away. Otherwise kraziTV looks again by itself: every ten minutes for a
 drive it couldn't read, and every hour for a single file that was gone. The
 message goes away once the file is found, so you can leave the window open.
 
+If a media scan has run since and didn't find the file or couldn't read it, the
+window says **The last media scan couldn't find or read this file** instead.
+kraziTV then no longer looks for it by itself, and there is no button to have it
+checked. Put the file back, then choose **Scan** on its media root in
+[Media Library](Media-Library). The file can be checked after that. If the file
+was marked **Missing**, the [daily look](Media-Library#new-files) counts it among
+the new files once it is back, but only a media scan brings it back.
+
 ### When FFmpeg doesn't work
 
 FFmpeg is the program kraziTV looks through your files with. If Break Finder

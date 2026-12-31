@@ -98,15 +98,23 @@ export function requestWords(
 
 /**
  * Says what a waiting file waits for beside its turn, or nothing when that is
- * all. Its own drive comes first, since FFmpeg is not tried on a file that is
- * not there. The file may be asked for again meanwhile, which tries it at once.
+ * all. The file itself comes first, since FFmpeg is not tried on one that is not
+ * there. One the last media scan did not find comes back only through another,
+ * and asking for it is refused; asking again tries any other at once.
  */
 export function heldUpWords({
   request,
+  isAvailable,
   isOutOfReach,
   cannotUseFfmpeg,
 }: ItemBreaks): { title: string; detail: string } | undefined {
   if (request !== "waiting") return undefined;
+  if (!isAvailable)
+    return {
+      title: "The last media scan couldn't find or read this file",
+      detail:
+        "Once it's there and can be read, choose Scan on its media root in Media Library. It can be checked after that.",
+    };
   if (isOutOfReach)
     return {
       title: `This file ${CANNOT_BE_REACHED}`,

@@ -1045,6 +1045,37 @@ it("says that a file asked for waits for its drive, until the drive is back, and
   expect(text()).not.toContain("can't be found or read");
 });
 
+it("sends the owner to a media scan for a waiting file the last one did not find, until one does", async () => {
+  const { api, text } = await openDialog(UNCHECKED);
+  acceptCheck(api, {
+    ...UNCHECKED,
+    request: "waiting",
+    isOutOfReach: true,
+  });
+  await press("Check now");
+  expect(text()).toContain("It waits until it's back.");
+
+  // A media scan ended without finding it.
+  api.reply(BREAKS, { ...UNCHECKED, request: "waiting", isAvailable: false });
+  await elapse(1_000);
+  expect(text()).toContain(
+    "The last media scan couldn't find or read this file",
+  );
+  expect(text()).toContain(
+    "Once it's there and can be read, choose Scan on its media root in Media Library. It can be checked after that.",
+  );
+  expect(text()).not.toContain("It waits until it's back");
+  expect(text()).not.toContain("It starts as soon as");
+  // The server would refuse it.
+  expect(screen.queryByRole("button", { name: /^Check/ })).toBeNull();
+
+  // Another one did.
+  api.reply(BREAKS, { ...UNCHECKED, request: "checking" });
+  await elapse(1_000);
+  expect(text()).toContain("Looking for breaks");
+  expect(text()).not.toContain("The last media scan");
+});
+
 it("offers no check of a file replaced since the last media scan", async () => {
   const { text } = await openDialog({
     ...THREE,

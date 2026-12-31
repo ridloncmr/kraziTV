@@ -254,13 +254,17 @@ as a place is free. It runs even while Break Finder is paused, and the rest stay
 paused. It still waits for a media scan. The dialog shows **Looking for breaks**
 until it finishes, then the new results. While FFmpeg does not work it says
 **Nothing can be checked right now** and why, in Break Finder's words, and the
-button stays usable, since pressing it tries at once. A file that is not on the
-disk, or whose media root cannot be read, is treated the same: the dialog says
-**This file can't be found or read right now** and that it waits until it is
-back. That comes before FFmpeg, which is not tried on it. During a media scan it
-names neither: after a press it says the check starts once no media scan is
-running, and opened again it says the file is in line. The old breaks stay in use
-until then, and stay if the check fails.
+button stays usable, since pressing it tries at once. A file that a check did
+not find on the disk, or whose media root cannot be read, is treated the same:
+the dialog says **This file can't be found or read right now** and that it waits
+until it is back. That comes before FFmpeg, which is not tried on it. A waiting
+file that the last media scan could not find or read is different: only another
+media scan brings it back, and a check of it is refused. The dialog says **The
+last media scan couldn't find or read this file**, sends the owner to **Scan**
+in Media Library, and has no button for a check. During a media scan it names
+neither the drive nor FFmpeg: after a press it says the check starts once no
+media scan is running, and opened again it says the file is in line. The old
+breaks stay in use until then, and stay if the check fails.
 
 The owner's edits always win. A later scan never changes a point the owner set
 or brings back one they moved or removed. A break already found when the owner

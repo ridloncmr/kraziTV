@@ -152,8 +152,8 @@ export function useItemBreaks({ id }: MediaItem, visible: boolean) {
       }),
     /**
      * Whether a check asked for here, or any under way, is not over yet. Until
-     * the first read after asking, the old one cannot say so. One held up by its
-     * drive or FFmpeg may be asked for once more, which tries it at once.
+     * the first read after asking, the old one cannot say so. One held up by
+     * something is not being looked at, whatever would get it going again.
      */
     isLooking:
       breaks?.request === "checking" ||

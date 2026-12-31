@@ -351,7 +351,7 @@ export class BreakScanService {
     const { breaks: scans, now } = this.#options;
     const stored = await scans.read(mediaItemId, now());
     if (stored === undefined) return undefined;
-    const { mediaRootId, isAvailable, isRequested, ...breaks } = stored;
+    const { mediaRootId, isRequested, ...breaks } = stored;
     const running = this.#running.get(mediaItemId);
     const isChecking = running?.target.isLoudnessOnly === false;
     const isScanning = this.#options.isScanning();
@@ -361,14 +361,13 @@ export class BreakScanService {
       cannotUseFfmpeg: !isScanning && this.#isFfmpegUnavailable(),
       isOutOfReach:
         !isScanning &&
-        (!isAvailable ||
-          isOutOfReach(
-            { mediaItemId, mediaRootId },
-            {
-              missingIds: this.#resting.missingIds(),
-              unreadableRootIds: this.#roots.restingIds(),
-            },
-          )),
+        isOutOfReach(
+          { mediaItemId, mediaRootId },
+          {
+            missingIds: this.#resting.missingIds(),
+            unreadableRootIds: this.#roots.restingIds(),
+          },
+        ),
       request: isChecking ? "checking" : isRequested ? "waiting" : null,
     };
   }
