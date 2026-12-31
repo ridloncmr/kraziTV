@@ -40,6 +40,19 @@ export type FfmpegSignalSessionOptions = {
   /** Validates an item by building its argv, then starts its FFmpeg process. */
   startProcess: (item: SignalPlayoutItem, plan: PackagingPlan) => FfmpegProcess;
   /**
+   * Whether a plan draws a logo that is gone since. FFmpeg opens it again when a
+   * file changes size partway, and ends over it.
+   */
+  hasLostLogo: (item: SignalPlayoutItem, plan: PackagingPlan) => boolean;
+  /**
+   * Starts the `rest` of an item on the plan it had, less a bug whose logo
+   * is gone since.
+   */
+  startRestart: (
+    rest: SignalPlayoutItem,
+    plan: PackagingPlan,
+  ) => PlannedProcess;
+  /**
    * Plans an item again in software and starts the `rest` of it; without a
    * `previous` plan it is still planned as its session's first, for speed.
    */

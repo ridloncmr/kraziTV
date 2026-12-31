@@ -96,6 +96,18 @@ describe("deriveChannelState", () => {
         createdAt: successor.createdAt,
         updatedAt: successor.updatedAt,
       },
+      program: {
+        title: "Show A - Episode 2",
+        startsAt: EPISODE_STARTS_AT,
+        endsAt: EPISODE_ENDS_AT,
+        returnsAt: null,
+      },
+      nextProgram: {
+        type: "program",
+        scheduleEntryId: "entry_457",
+        title: successor.title,
+        startsAt: EPISODE_ENDS_AT,
+      },
     };
 
     expect(stateAt(TUNED_AT, [episode, successor])).toEqual(golden);

@@ -49,6 +49,7 @@ export const createPackagerHarness = (
 
   const packager = new FfmpegSignalPackager({
     isMediaPresent: presentMedia,
+    isLogoPresent: () => true,
     ffmpegPath: "ffmpeg",
     hasCatchUpRate: false,
     spawner,
