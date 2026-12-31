@@ -578,9 +578,9 @@ missing logo airs the program without one and is logged. RGB shows keep their
 colors on FFmpeg 7.1, because the logo's matrix is hidden from the overlay.
 
 Measured on the reference machine with a 1080p film, medians of 4 or 5 runs: a Large bug
-took encoding from 2.99 to 2.96 times real time in software and from 3.71 to 3.68
-on VAAPI. The media a viewer has in hand changed by 10 ms or less, and first
-output came 10 to 85 ms later.
+took encoding from 2.99 to 2.98 times real time in software and from 3.71 to 3.68
+on VAAPI. The media a viewer has in hand changed by about 10 ms or less, and first
+output came 10 to 105 ms later.
 
 Decided without the owner: a logo that cannot be read for any reason counts as
 missing. An item that ends over a logo removed while it airs starts again without
