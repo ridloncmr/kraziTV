@@ -164,9 +164,15 @@ function planShowFrame(
   const show = { ...clip, ...canvasSource, hasVideo: true };
   const safe = applyPlaySafe(show, profile).value;
   const crop = planCrop(show, safe.hints).value;
+  const frame = planFrame(show, safe.profile, encoder, undefined, crop);
   return {
-    value: planFrame(show, safe.profile, encoder, undefined, crop).value,
-    reasons: [{ rule: "show_canvas" }],
+    value: frame.value,
+    reasons: [
+      // The show's other reasons speak of its file. This one is the channel's,
+      // and explains a software retry smaller than the show it is in.
+      ...frame.reasons.filter(({ rule }) => rule === "ceiling_unavailable"),
+      { rule: "show_canvas" },
+    ],
   };
 }
 

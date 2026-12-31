@@ -632,6 +632,26 @@ describe("planPackaging clips", () => {
     }
   });
 
+  it("says why a clip retried in software airs smaller than its show", () => {
+    const show = known(video(3840, 2160));
+    const isEncoder = ({ rule }: PlanReason) => rule === "encoder";
+    const reasonsOn = (encoder: CurrentEncoder) => {
+      const { reasons } = plan(
+        clipIn(show, known(video(640, 480))),
+        { ceiling: 1440 },
+        undefined,
+        encoder,
+      );
+      return reasons.slice(0, reasons.findIndex(isEncoder));
+    };
+
+    expect(reasonsOn(vaapiUpTo(1440))).toEqual([{ rule: "show_canvas" }]);
+    expect(reasonsOn({ hardware: null, because: "retry" })).toEqual([
+      { rule: "ceiling_unavailable", saved: 1440 },
+      { rule: "show_canvas" },
+    ]);
+  });
+
   it("follows its show, not the item before it, and a session it starts", () => {
     const show = known(video(1280, 720));
     const other = plan(programOf(video(640, 480)));

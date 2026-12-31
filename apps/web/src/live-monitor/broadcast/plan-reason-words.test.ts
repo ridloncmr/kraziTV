@@ -209,6 +209,18 @@ it("credits Play it safe, not the channel's setting, for the fixed size it cause
   ]);
 });
 
+it("never says a break keeps its show's size once the saved size is unavailable", () => {
+  expect(
+    wordsFor([
+      { rule: "ceiling_unavailable", saved: 1440 },
+      { rule: "show_canvas" },
+    ]),
+  ).toEqual([
+    "The channel's saved Picture size is not available now, so it airs at 1080p at most.",
+    "A break follows the shape and frame rate of the show it belongs to.",
+  ]);
+});
+
 it("blames the size in use, not the saved one, once the saved size is unavailable", () => {
   expect(
     wordsFor([
