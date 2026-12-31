@@ -207,7 +207,7 @@ describe("a channel with something in its Infomercials bucket", () => {
         expect(lateness(starts_at)).toBeLessThanOrEqual(30 * SECOND);
         expect(ends_at).toBeLessThanOrEqual(at(day * DAY + 300) + 30 * SECOND);
       }
-      const resumed = night[night.indexOf(shown.at(-1)) + 1];
+      const resumed = night[first + shown.length];
       expect(resumed?.starts_at).toBeLessThanOrEqual(at(day * DAY + 301));
       // Back only once no further one would fit.
       expect(resumed?.starts_at).toBeGreaterThan(at(day * DAY + 300 - 28));
