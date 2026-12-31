@@ -4,7 +4,7 @@ import { expect } from "vitest";
 import { DECODE_CLOCK, expectCleanDecode, runFfmpeg } from "./real-ffmpeg.js";
 
 /** One frame as a viewer decodes it. */
-interface DecodedFrame {
+export interface DecodedFrame {
   atS: number;
   size: string;
   isKeyframe: boolean;
