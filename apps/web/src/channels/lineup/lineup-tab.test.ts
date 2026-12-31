@@ -12,8 +12,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { SourceAssignment } from "../../http/contracts/programming.js";
 import {
   adminFixtures,
+  betweenShowsNow,
   collectionWith,
   favoritesAssignment,
+  midBreakNow,
   ruleFixture,
 } from "../../testing/admin-fixtures.js";
 import { BrowserApi } from "../../testing/browser-api.js";
@@ -514,6 +516,32 @@ it("removes a show only after a confirmation that names it", async () => {
   expect(api.requestsTo("/channels/one/programming/rebuild")).toHaveLength(1);
 });
 
+it.each([
+  ["a break inside it", midBreakNow],
+  ["the break after it", betweenShowsNow],
+])("asks what to do with the show on the air during %s", async (_case, now) => {
+  const { api } = await openLineup(
+    [favoritesAssignment("chronological")],
+    [],
+    (api) => api.reply("/channels/one/now", now),
+  );
+  api.reply(ASSIGNMENT, undefined, "DELETE", 204);
+  fireEvent.click(await screen.findByRole("button", { name: "Favorites" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Remove show" })).getByRole(
+      "button",
+      { name: "Remove" },
+    ),
+  );
+
+  expect(
+    await screen.findByRole("dialog", {
+      name: "What should happen to Alpha?",
+    }),
+  ).toBeTruthy();
+});
+
 it("removes a show without asking while the channel is off air", async () => {
   const { api } = await openLineup(
     [favoritesAssignment("chronological")],
@@ -527,6 +555,7 @@ it("removes a show without asking while the channel is off air", async () => {
           endsAt: "2026-10-05T15:10:00.000Z",
           resumeTime: "11:10 AM",
         },
+        program: null,
       }),
   );
   api.handle(

@@ -108,20 +108,24 @@ export function becauseWords(broadcast: BroadcastState): string[] {
 }
 
 const COULD_NOT_PLAY =
-  "The program could not be played. Its file may be missing or damaged; check the Media Library.";
+  "The file could not be played. It may be missing or damaged; check the Media Library.";
 
-/** One sentence for every failure a stand-in can cover; one missing here fails the typecheck. */
+/**
+ * One sentence for every failure a stand-in can cover; one missing here fails
+ * the typecheck. Each blames the file, because it may be a clip's and not the
+ * program's.
+ */
 const FAILURE_WORDS: Record<
   ItemFailure["code"] | NonNullable<ItemFailure["reason"]>,
   string
 > = {
   media_unavailable:
-    "The program's file is missing or can't be opened. Check the Media Library.",
+    "The file is missing or can't be opened. Check the Media Library.",
   packaging_start_failed: COULD_NOT_PLAY,
   packaging_failed: COULD_NOT_PLAY,
-  item_readiness_timeout: "The program took too long to start.",
-  output_stalled: "The program stopped partway through.",
-  premature_exit: "The program ended before it could start.",
+  item_readiness_timeout: "The file took too long to start.",
+  output_stalled: "The file stopped partway through.",
+  premature_exit: "The file ended before it could start.",
 };
 
 /** Words the failure the log names; one a newer server gives stays plain. */

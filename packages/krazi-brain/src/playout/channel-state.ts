@@ -94,9 +94,10 @@ export function findPlayoutItemAt({
 /**
  * Derives what a channel transmits at `evaluatedAt` and the offset a viewer
  * joins at: the program or clip airing, or planned off-air time, which reports
- * itself current like a program (ADR 0024). Never substitutes another program
- * for unplayable media, because that would disagree with the published schedule;
- * time neither covers is a schedule gap.
+ * itself current like a program (ADR 0024). Beside a clip it names the program
+ * the clip belongs to, and what follows that program. Never substitutes another
+ * program for unplayable media, because that would disagree with the published
+ * schedule; time neither covers is a schedule gap.
  *
  * `entries` must be in start order and hold the entry covering
  * `evaluatedAt`, or else the last one before it, and the entries starting
@@ -123,12 +124,24 @@ export function deriveChannelState({
       reason: "schedule_gap",
     };
   }
+  const following = itemStartingAt(airing.endsAt, entries, offAir);
+  const nextProgram =
+    following === null || following.type === "off_air"
+      ? following
+      : {
+          type: "program" as const,
+          scheduleEntryId: following.scheduleEntryId,
+          title: following.title,
+          startsAt: following.startsAt,
+        };
   if ("type" in airing) {
     return {
       ...base,
       kind: "current",
       currentItem: { ...airing, offsetMs: evaluatedAt - airing.startsAt },
-      nextItem: itemStartingAt(airing.endsAt, entries, offAir),
+      nextItem: following,
+      program: null,
+      nextProgram,
     };
   }
 
@@ -140,10 +153,8 @@ export function deriveChannelState({
     reason: "media_unavailable",
     scheduleEntryId: airing.id,
   };
-  const item = findCovering(
-    evaluatedAt,
-    expandEntry(airing, channelId, scheduleRevision),
-  );
+  const items = expandEntry(airing, channelId, scheduleRevision);
+  const item = findCovering(evaluatedAt, items);
   if (!item) {
     return mediaUnavailable;
   }
@@ -158,6 +169,19 @@ export function deriveChannelState({
     kind: "current",
     currentItem: { ...item, offsetMs },
     nextItem: itemStartingAt(item.endsAt, entries, offAir),
+    program: {
+      title: airing.title,
+      startsAt: airing.startsAt,
+      endsAt: airing.endsAt,
+      returnsAt:
+        item.type === "clip"
+          ? (items.find(
+              ({ type, startsAt }) =>
+                type === "program" && startsAt > evaluatedAt,
+            )?.startsAt ?? null)
+          : null,
+    },
+    nextProgram,
   };
 }
 
